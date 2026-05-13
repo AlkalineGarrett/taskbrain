@@ -292,13 +292,21 @@
         <pre><code>[x: <span class="number">5</span>; y: <span class="number">10</span>; <span class="function">add</span>(x, y)]   <span class="comment"># Returns 15</span></code></pre>
 
         <h3>Context References</h3>
-        <p>The dot <code>.</code> refers to the current context object. For example, in a note-taking app:</p>
+        <p>The dot <code>.</code> refers to the current context object. In a note-taking app the current note exposes these properties:</p>
 
-        <pre><code>[.path]                    <span class="comment"># Get this item's path</span>
-[.name]                    <span class="comment"># Get this item's name</span>
-[.path: <span class="string">"journal/today"</span>]   <span class="comment"># Set this item's path</span>
-[.up.name]                 <span class="comment"># Get parent item's name</span>
-[.root.path]               <span class="comment"># Get root ancestor's path</span></code></pre>
+        <pre><code>[.id]                      <span class="comment"># This note's stable id</span>
+[.path]                    <span class="comment"># Get this note's path</span>
+[.name]                    <span class="comment"># Get this note's name (first line of content)</span>
+[.created]                 <span class="comment"># DateTime when the note was created</span>
+[.modified]                <span class="comment"># DateTime of the last modification</span>
+[.up.name]                 <span class="comment"># Get parent note's name</span>
+[.root.path]               <span class="comment"># Get root ancestor's path</span>
+
+[.path: <span class="string">"journal/today"</span>]   <span class="comment"># Set this note's path</span>
+[.name: <span class="string">"New title"</span>]         <span class="comment"># Replace the first line of content</span>
+[.append(<span class="string">"more text"</span>)]      <span class="comment"># Append text (method call &mdash; parentheses required)</span></code></pre>
+
+        <p>Methods on a note (such as <code>.append</code>) always use parenthesized call syntax; only zero-argument property reads use the bare-identifier form.</p>
 
         <h2>Data Types</h2>
 
@@ -339,9 +347,29 @@
                 <td>Ordered collection</td>
             </tr>
             <tr>
+                <td><code>Boolean</code></td>
+                <td><code>eq(1, 1)</code></td>
+                <td>Produced by comparison and logic functions</td>
+            </tr>
+            <tr>
                 <td><code>Lambda</code></td>
-                <td><code>lambda[add(i, 1)]</code></td>
-                <td>Anonymous function</td>
+                <td><code>[add(i, 1)]</code></td>
+                <td>Anonymous function (see Lambdas below)</td>
+            </tr>
+            <tr>
+                <td><code>Pattern</code></td>
+                <td><code>pattern(digit*4)</code></td>
+                <td>Compiled string-matching pattern</td>
+            </tr>
+            <tr>
+                <td><code>Note</code></td>
+                <td>(returned by <code>find</code>, <code>new</code>)</td>
+                <td>Reference to a note in the host application</td>
+            </tr>
+            <tr>
+                <td><code>Undefined</code></td>
+                <td>(returned when data is missing)</td>
+                <td>Graceful default for absent values</td>
             </tr>
         </table>
 
@@ -368,90 +396,171 @@
 <span class="function">or</span>(a, b)      <span class="comment"># Logical OR</span>
 <span class="function">not</span>(a)        <span class="comment"># Logical NOT</span></code></pre>
 
-        <h3>Date & Time</h3>
-        <pre><code><span class="function">date</span>                         <span class="comment"># Today's date</span>
-<span class="function">time</span>                         <span class="comment"># Current time</span>
-<span class="function">datetime</span>                     <span class="comment"># Current date and time</span>
-<span class="function">add_days</span>(<span class="function">date</span>, <span class="number">7</span>)            <span class="comment"># One week from today</span>
-<span class="function">diff_days</span>(d1, d2)            <span class="comment"># Days between dates</span>
-<span class="function">parse_date</span>(<span class="string">"2026-01-15"</span>)     <span class="comment"># Parse string to date</span></code></pre>
+        <h3>Date &amp; Time</h3>
+        <pre><code><span class="function">date</span>                                     <span class="comment"># Today's date (dynamic)</span>
+<span class="function">time</span>                                     <span class="comment"># Current time (dynamic)</span>
+<span class="function">datetime</span>                                 <span class="comment"># Current date and time (dynamic)</span>
+<span class="function">datetime</span>(d, t)                           <span class="comment"># Combine a Date and a Time into a DateTime</span>
+<span class="function">parse_date</span>(<span class="string">"2026-01-15"</span>)                 <span class="comment"># String to Date</span>
+<span class="function">parse_datetime</span>(<span class="string">"2026-01-15 09:00"</span>)       <span class="comment"># String to DateTime ("YYYY-MM-DD HH:mm[:ss]")</span>
+<span class="function">add_days</span>(<span class="function">date</span>, <span class="number">7</span>)                        <span class="comment"># One week from today</span>
+<span class="function">diff_days</span>(d1, d2)                        <span class="comment"># Whole-day difference (d1 - d2)</span>
+<span class="function">before</span>(d1, d2)                           <span class="comment"># True if d1 &lt; d2 (Date arguments)</span>
+<span class="function">after</span>(d1, d2)                            <span class="comment"># True if d1 &gt; d2 (Date arguments)</span></code></pre>
+
+        <p>Date/time values also auto-coerce against well-formed ISO strings in the comparison functions (<code>eq</code>, <code>lt</code>, etc.), so e.g. <code>lt(date, "2027-01-01")</code> works without an explicit <code>parse_date</code>.</p>
 
         <h3>Strings</h3>
-        <pre><code><span class="function">string</span>(<span class="string">"Hello "</span> name <span class="string">"!"</span>)          <span class="comment"># Concatenation (space-separated)</span>
+        <p><code>string</code> takes any number of values and concatenates their display form. It uses a flat argument list, so positional args may be separated by either spaces or commas.</p>
+        <pre><code><span class="function">string</span>(<span class="string">"Hello "</span> name <span class="string">"!"</span>)          <span class="comment"># Concatenation</span>
 <span class="function">string</span>(<span class="string">"He said "</span> qt <span class="string">"hi"</span> qt)      <span class="comment"># Produces: He said "hi"</span>
-<span class="function">string</span>(<span class="string">"Line 1"</span> nl <span class="string">"Line 2"</span>)       <span class="comment"># Produces two lines</span></code></pre>
+<span class="function">string</span>(<span class="string">"Line 1"</span> nl <span class="string">"Line 2"</span>)       <span class="comment"># Produces two lines</span>
+<span class="function">maybe</span>(value)                         <span class="comment"># Returns "" if value is undefined, else value</span>
+<span class="function">run</span>(deferred)                        <span class="comment"># Force-evaluate a lambda/deferred block</span>
+<span class="function">matches</span>(<span class="string">"abc123"</span>, <span class="function">pattern</span>(letter*(<span class="number">1</span>..) digit*(<span class="number">1</span>..)))  <span class="comment"># Boolean</span></code></pre>
+
+        <h3>Special characters</h3>
+        <p>Strings have no escape sequences. Use these zero-argument constants to inject special characters:</p>
+        <pre><code><span class="function">qt</span>      <span class="comment"># Double quote: "</span>
+<span class="function">nl</span>      <span class="comment"># Newline</span>
+<span class="function">tab</span>     <span class="comment"># Tab</span>
+<span class="function">ret</span>     <span class="comment"># Carriage return</span></code></pre>
 
         <h3>Lists</h3>
-        <pre><code><span class="function">list</span>(<span class="number">1</span>, <span class="number">2</span>, <span class="number">3</span>)                          <span class="comment"># Create a list</span>
-<span class="function">first</span>(myList)                          <span class="comment"># Get first item</span>
-<span class="function">sort</span>(myList, order: descending)        <span class="comment"># Sort descending</span></code></pre>
+        <pre><code><span class="function">list</span>(<span class="number">1</span>, <span class="number">2</span>, <span class="number">3</span>)                                  <span class="comment"># Create a list</span>
+<span class="function">first</span>(myList)                                  <span class="comment"># First item, or undefined</span>
+<span class="function">sort</span>(myList)                                   <span class="comment"># Natural ascending sort</span>
+<span class="function">sort</span>(myList, order: descending)                <span class="comment"># Sort descending</span>
+<span class="function">sort</span>(myList, key: [i.path], order: ascending)  <span class="comment"># Sort by a key lambda</span></code></pre>
+
+        <p><code>sort</code> takes exactly one positional argument (the list) plus the optional named arguments <code>key</code> (a lambda) and <code>order</code> (<code>ascending</code> or <code>descending</code>; ascending by default).</p>
+
+        <h3>Notes</h3>
+        <pre><code><span class="function">find</span>(path: <span class="string">"inbox"</span>)                       <span class="comment"># Find by exact path</span>
+<span class="function">find</span>(name: <span class="string">"Today"</span>)                       <span class="comment"># Find by exact name (first line)</span>
+<span class="function">find</span>(where: [<span class="function">after</span>(i.modified, <span class="function">date</span>)])  <span class="comment"># Custom lambda filter</span>
+<span class="function">new</span>(path: <span class="string">"journal/today"</span>, content: <span class="string">""</span>)   <span class="comment"># Create a note (errors if path exists)</span>
+<span class="function">maybe_new</span>(path: <span class="function">date</span>, maybe_content: <span class="string">""</span>)  <span class="comment"># Get-or-create at path</span>
+<span class="function">view</span>(noteList)                              <span class="comment"># Inline a list of notes' rendered content</span></code></pre>
 
         <h3>Conditionals</h3>
         <pre><code><span class="function">if</span>(condition, then_value, else_value)</code></pre>
 
+        <h3>Actions</h3>
+        <p>Action functions produce values that the host application reacts to (button clicks, scheduled firings, alarm references). See the Scheduling, Deferred Execution, and Interactive Buttons sections for usage.</p>
+        <pre><code><span class="function">button</span>(label, action)                  <span class="comment"># Clickable button; action is a lambda</span>
+<span class="function">schedule</span>(frequency, action)            <span class="comment"># Recurring or one-time scheduled action</span>
+<span class="function">alarm</span>(<span class="string">"alarmDocId"</span>)                  <span class="comment"># Stable reference to a host-managed alarm</span>
+<span class="function">recurringAlarm</span>(<span class="string">"templateId"</span>)        <span class="comment"># Reference to a recurring alarm template</span></code></pre>
+
+        <p>Frequency helpers for <code>schedule</code>: <code>daily</code>, <code>hourly</code>, <code>weekly</code>, <code>daily_at("HH:mm")</code>, <code>weekly_at("HH:mm")</code>, <code>at(<i>datetime</i>)</code>. The two <code>_at</code> helpers also accept <code>precise: <i>boolean</i></code>.</p>
+
         <h2>Lambdas</h2>
-        <p>Anonymous functions use the implicit parameter <code>i</code>:</p>
+        <p>Anonymous functions are written as bracketed expressions. A bare <code>[body]</code> defines a single-argument lambda whose parameter is implicitly named <code>i</code>. For more than one parameter, prefix the body with a parenthesized parameter list.</p>
 
         <pre><code><span class="comment"># Single-argument lambda with implicit 'i'</span>
-[f: <span class="keyword">lambda</span>[<span class="function">mul</span>(i, <span class="number">2</span>)]; f(<span class="number">5</span>)]              <span class="comment"># Returns 10</span>
+[f: [<span class="function">mul</span>(i, <span class="number">2</span>)]; f(<span class="number">5</span>)]                       <span class="comment"># Returns 10</span>
 
-<span class="comment"># Multi-argument lambda with named parameters</span>
-[compare: <span class="keyword">lambda</span>(a, b)[<span class="function">gt</span>(a, b)]; compare(<span class="number">10</span>, <span class="number">5</span>)]   <span class="comment"># Returns true</span></code></pre>
+<span class="comment"># Multi-argument lambda</span>
+[compare: (a, b)[<span class="function">gt</span>(a, b)]; compare(<span class="number">10</span>, <span class="number">5</span>)]         <span class="comment"># Returns true</span>
+
+<span class="comment"># Passed inline as a named argument</span>
+[<span class="function">sort</span>(<span class="function">list</span>(<span class="number">3</span>, <span class="number">1</span>, <span class="number">2</span>), key: [<span class="function">neg</span>(i)])]              <span class="comment"># Returns list(3, 2, 1)</span></code></pre>
 
         <div class="tip">
-            <strong>Tip:</strong> Lambdas are commonly used for <code>sort</code> keys and <code>find</code> filters.
+            <strong>Tip:</strong> Lambdas are commonly used for <code>sort</code> keys and <code>find</code> filters. They also appear as the second argument to <code>button</code> and <code>schedule</code>, where they act as deferred action bodies.
         </div>
 
         <h2>Querying Data</h2>
-        <p>Search for items by path, name, or custom criteria:</p>
+        <p>The <code>find</code> function searches the host application's notes. Each named filter is optional; with no filters it returns every live note (except the one the directive is running inside). Filters compose as a logical AND.</p>
 
-        <pre><code><span class="comment"># Find by exact path</span>
+        <pre><code><span class="comment"># All live notes (excluding the current one)</span>
+[<span class="function">find</span>()]
+
+<span class="comment"># Find by exact path or name (string equality)</span>
 [<span class="function">find</span>(path: <span class="string">"inbox"</span>)]
+[<span class="function">find</span>(name: <span class="string">"Today"</span>)]
 
-<span class="comment"># Find by pattern (matches ISO date paths)</span>
+<span class="comment"># Find by pattern (path or name)</span>
 [<span class="function">find</span>(path: <span class="function">pattern</span>(digit*<span class="number">4</span> <span class="string">"-"</span> digit*<span class="number">2</span> <span class="string">"-"</span> digit*<span class="number">2</span>))]
 
-<span class="comment"># Find with custom filter (modified in the last week)</span>
-[<span class="function">find</span>(where: <span class="keyword">lambda</span>[<span class="function">after</span>(i.modified, <span class="function">add_days</span>(<span class="function">date</span>, -<span class="number">7</span>))])]</code></pre>
+<span class="comment"># Find with a custom lambda filter (modified in the last week)</span>
+[<span class="function">find</span>(where: [<span class="function">after</span>(i.modified, <span class="function">add_days</span>(<span class="function">date</span>, -<span class="number">7</span>))])]</code></pre>
+
+        <p><code>find</code> returns a <code>List</code> of notes; the <code>where</code> lambda must return a boolean.</p>
 
         <h2>Scheduling</h2>
-        <p>Schedule actions to run at specific times:</p>
+        <p>The <code>schedule</code> function takes a frequency and a deferred action lambda. The frequency can be a bare identifier (<code>daily</code>, <code>hourly</code>, <code>weekly</code>) or one of the time-specific constructors below.</p>
+
+        <table>
+            <tr>
+                <th>Frequency</th>
+                <th>Meaning</th>
+            </tr>
+            <tr>
+                <td><code>daily</code>, <code>hourly</code>, <code>weekly</code></td>
+                <td>Recurring at that interval (no specific time)</td>
+            </tr>
+            <tr>
+                <td><code>daily_at("HH:mm")</code></td>
+                <td>Recurring daily at the given 24-hour time</td>
+            </tr>
+            <tr>
+                <td><code>weekly_at("HH:mm")</code></td>
+                <td>Recurring weekly at the given 24-hour time</td>
+            </tr>
+            <tr>
+                <td><code>at(<i>datetime</i>)</code></td>
+                <td>One-time firing at a specific datetime</td>
+            </tr>
+        </table>
+
+        <p>The time-specific recurring constructors (<code>daily_at</code>, <code>weekly_at</code>) accept an optional <code>precise:</code> boolean to request exact (rather than approximate) timing. Mindl has no <code>true</code>/<code>false</code> literals, so the value is typically produced by a comparison (e.g. <code>precise: eq(1, 1)</code>).</p>
 
         <div class="example-section">
             <h4>Daily at a specific time</h4>
             <p>Append today's date every morning at 6 AM:</p>
-            <pre><code>[<span class="function">schedule</span>(<span class="function">daily_at</span>(<span class="string">"06:00"</span>), <span class="keyword">later</span>[.append <span class="function">date</span>])]</code></pre>
+            <pre><code>[<span class="function">schedule</span>(<span class="function">daily_at</span>(<span class="string">"06:00"</span>), <span class="keyword">later</span>[.append(<span class="function">date</span>)])]</code></pre>
         </div>
 
         <div class="example-section">
             <h4>One-time reminder</h4>
-            <p>Schedule a one-time action for 9 AM tomorrow:</p>
-            <pre><code>[<span class="function">schedule</span>(<span class="function">at</span>(<span class="function">datetime</span>(<span class="function">add_days</span>(<span class="function">date</span>, <span class="number">1</span>), <span class="string">"09:00"</span>)), <span class="keyword">later</span>[.append <span class="string">"Don't forget!"</span>])]</code></pre>
+            <p>Schedule a one-time action for 9 AM on a specific date:</p>
+            <pre><code>[<span class="function">schedule</span>(<span class="function">at</span>(<span class="function">parse_datetime</span>(<span class="string">"2026-01-15 09:00"</span>)), <span class="keyword">later</span>[.append(<span class="string">"Don't forget!"</span>)])]</code></pre>
         </div>
 
         <h2>Deferred Execution</h2>
-        <p>Use <code>later</code> to defer evaluation until execution time:</p>
+        <p>Use <code>later</code> to defer evaluation until execution time. It wraps the next expression in a single-argument implicit-<code>i</code> lambda. Two forms exist:</p>
+        <ul>
+            <li><code>later <i>expr</i></code> &mdash; wraps a single primary expression (number, string, identifier, or parenthesized call).</li>
+            <li><code>later[<i>expr</i>]</code> &mdash; wraps a multi-token body in brackets.</li>
+        </ul>
 
         <pre><code><span class="comment"># Without 'later' - date is captured NOW</span>
 [x: <span class="function">date</span>]                    <span class="comment"># x = today's date, fixed</span>
 
 <span class="comment"># With 'later' - date is captured when run</span>
-[x: <span class="keyword">later</span> <span class="function">date</span>]              <span class="comment"># x = deferred; evaluates later</span></code></pre>
+[x: <span class="keyword">later</span> <span class="function">date</span>]              <span class="comment"># x = deferred lambda; evaluates later</span>
+
+<span class="comment"># Block form, for multi-token bodies</span>
+[<span class="keyword">later</span>[.append(<span class="function">date</span>)]]         <span class="comment"># Action passed to schedule/button</span></code></pre>
 
         <h2>Interactive Buttons</h2>
-        <p>Create tappable buttons that execute actions:</p>
+        <p>The <code>button</code> function takes a label string and an action lambda. The action runs each time the button is tapped &mdash; so any time-dependent values inside it should be wrapped in <code>later</code> (or written directly as a deferred bracket block) to be evaluated at click time, not when the button is rendered.</p>
 
         <pre><code>[<span class="function">button</span>(<span class="string">"Create Today's Entry"</span>, <span class="keyword">later</span>[<span class="function">new</span>(path: <span class="function">date</span>, content: <span class="function">string</span>(<span class="string">"# "</span> <span class="function">date</span>))])]</code></pre>
 
         <h2>Dynamic Views</h2>
-        <p>Inline content from other sources, with automatic refresh:</p>
+        <p>The <code>view</code> function inlines a list of notes' rendered content into the current note. Wrapping it in <code>refresh[...]</code> tells the host application to re-evaluate the view when its inputs change.</p>
 
         <pre><code><span class="comment"># Show all entries with date-based paths, most recent first</span>
-[<span class="keyword">refresh</span> <span class="function">view</span>(<span class="function">sort</span>(
+[<span class="keyword">refresh</span>[<span class="function">view</span>(<span class="function">sort</span>(
     <span class="function">find</span>(path: <span class="function">pattern</span>(digit*<span class="number">4</span> <span class="string">"-"</span> digit*<span class="number">2</span> <span class="string">"-"</span> digit*<span class="number">2</span>)),
-    key: <span class="keyword">lambda</span>[<span class="function">parse_date</span>(i.path)],
+    key: [<span class="function">parse_date</span>(i.path)],
     order: descending
-))]</code></pre>
+))]]</code></pre>
+
+        <p><code>refresh</code> always requires a bracketed body: <code>refresh[<i>expr</i>]</code>. The view skips the note the directive is running inside, and a circular view dependency is reported as an execution error.</p>
 
         <h2>Patterns</h2>
         <p>String matching using word-based syntax instead of regex symbols:</p>
@@ -480,6 +589,10 @@
                 <td>Whitespace</td>
             </tr>
             <tr>
+                <td><code>punct</code></td>
+                <td>Punctuation characters</td>
+            </tr>
+            <tr>
                 <td><code>any</code></td>
                 <td>Any character</td>
             </tr>
@@ -495,6 +608,10 @@
                 <td>Exactly 4 times</td>
             </tr>
             <tr>
+                <td><code>*any</code></td>
+                <td>Any number (zero or more)</td>
+            </tr>
+            <tr>
                 <td><code>*(0..)</code></td>
                 <td>Zero or more</td>
             </tr>
@@ -508,11 +625,13 @@
             </tr>
         </table>
 
+        <p>Patterns are used with <code>matches(<i>string</i>, <i>pattern</i>)</code> and as filters in <code>find(path: <i>pattern</i>)</code> / <code>find(name: <i>pattern</i>)</code>.</p>
+
         <h2>Complete Example</h2>
         <div class="example-section">
             <h4>Use Case: Daily Journal in a Notes App</h4>
             <p>Combine scheduling, buttons, and dynamic views to build an automated journal system:</p>
-            <pre><code><span class="comment"># Automatically create today's entry at midnight</span>
+            <pre><code><span class="comment"># Automatically create today's entry shortly after midnight</span>
 [<span class="function">schedule</span>(<span class="function">daily_at</span>(<span class="string">"00:01"</span>), <span class="keyword">later</span>[
     <span class="function">maybe_new</span>(path: <span class="function">date</span>, maybe_content: <span class="function">string</span>(<span class="string">"# "</span> <span class="function">date</span>))
 ])]
@@ -521,17 +640,17 @@
 [<span class="function">button</span>(<span class="string">"New Entry"</span>, <span class="keyword">later</span>[<span class="function">new</span>(path: <span class="function">date</span>, content: <span class="function">string</span>(<span class="string">"# "</span> <span class="function">date</span>))])]
 
 <span class="comment"># View all entries, newest first</span>
-[<span class="keyword">refresh</span> <span class="function">view</span>(<span class="function">sort</span>(
+[<span class="keyword">refresh</span>[<span class="function">view</span>(<span class="function">sort</span>(
     <span class="function">find</span>(path: <span class="function">pattern</span>(digit*<span class="number">4</span> <span class="string">"-"</span> digit*<span class="number">2</span> <span class="string">"-"</span> digit*<span class="number">2</span>)),
-    key: <span class="keyword">lambda</span>[<span class="function">parse_date</span>(i.path)],
+    key: [<span class="function">parse_date</span>(i.path)],
     order: descending
-))]</code></pre>
+))]]</code></pre>
         </div>
 
         <h2>Escaping Brackets</h2>
-        <p>Escape brackets in text by doubling them:</p>
-        <pre><code>This is not a directive: [[just text]]
-<span class="comment"># Displays: This is not a directive: [just text]</span></code></pre>
+        <p>Doubled brackets are not parsed as directives. The directive scanner skips any <code>[[</code> or <code>]]</code> pair, so literal bracketed text can sit alongside real directives without being mistaken for one. The doubled characters are preserved verbatim in the displayed text &mdash; there is no <code>[[</code>-to-<code>[</code> rewrite step.</p>
+        <pre><code>Not a directive: [[just text]] but this is: [<span class="function">date</span>]
+<span class="comment"># Displays: Not a directive: [[just text]] but this is: 2026-05-12</span></code></pre>
 
     </div>
 

@@ -8,6 +8,7 @@ import kotlinx.coroutines.tasks.await
 import org.alkaline.taskbrain.EmulatorTestSupport
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStore
+import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.bumpNotesSignalAsCurrentUser
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.firestore
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.readRawNote
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.repo
@@ -81,6 +82,7 @@ class CorruptContainedNotesHealTest {
                 "updatedAt" to FieldValue.serverTimestamp(),
             ),
         ).await()
+        bumpNotesSignalAsCurrentUser()
         waitFor(timeoutMs = 5_000) {
             NoteStore.getRawNoteById(rootId)?.containedNotes == listOf(c1, c2, foreignId)
         }

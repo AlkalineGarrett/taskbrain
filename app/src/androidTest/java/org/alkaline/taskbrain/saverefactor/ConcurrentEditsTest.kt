@@ -8,6 +8,7 @@ import kotlinx.coroutines.tasks.await
 import org.alkaline.taskbrain.EmulatorTestSupport
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteStore
+import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.bumpNotesSignalAsCurrentUser
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.firestore
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.readRawNote
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.repo
@@ -64,6 +65,7 @@ class ConcurrentEditsTest {
                 "updatedAt" to FieldValue.serverTimestamp(),
             ),
         ).await()
+        bumpNotesSignalAsCurrentUser()
         waitFor(timeoutMs = 5_000) {
             NoteStore.getRawNoteById(a2)?.content == "a2-from-other-client"
         }
@@ -139,6 +141,7 @@ class ConcurrentEditsTest {
                 "updatedAt" to FieldValue.serverTimestamp(),
             ),
         ).await()
+        bumpNotesSignalAsCurrentUser()
         waitFor(timeoutMs = 5_000) {
             NoteStore.getRawNoteById(a1)?.content == "a1-edited-by-B"
         }
@@ -185,6 +188,7 @@ class ConcurrentEditsTest {
                 "updatedAt" to FieldValue.serverTimestamp(),
             ),
         ).await()
+        bumpNotesSignalAsCurrentUser()
         waitFor(timeoutMs = 5_000) {
             NoteStore.getRawNoteById(a2)?.content == "a2-from-other-client"
         }
@@ -254,6 +258,7 @@ class ConcurrentEditsTest {
                 "updatedAt" to FieldValue.serverTimestamp(),
             ),
         ).await()
+        bumpNotesSignalAsCurrentUser()
         waitFor(timeoutMs = 5_000) {
             NoteStore.getRawNoteById(x)?.parentNoteId == c2
         }

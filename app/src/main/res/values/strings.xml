@@ -106,6 +106,7 @@
     <string name="command_unindent">Unindent</string>
     <string name="command_move_up">Move lines up</string>
     <string name="command_move_down">Move lines down</string>
+    <string name="command_recycle">Recycle: defer past same-state siblings</string>
     <string name="command_add_alarm">Add alarm</string>
 
     <!-- Show Completed Strings -->

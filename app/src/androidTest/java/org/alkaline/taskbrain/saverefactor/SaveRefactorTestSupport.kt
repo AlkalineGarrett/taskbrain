@@ -8,6 +8,7 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStore
+import org.alkaline.taskbrain.data.UserDocSignal
 
 /**
  * Shared helpers for the save-refactor emulator test suite. Built on top
@@ -52,9 +53,29 @@ internal object SaveRefactorTestSupport {
     }
 
     /**
+     * Bump the NOTES signal for the currently-signed-in user. Tests that do
+     * raw Firestore writes (`firestore().collection("notes").document(X).set/update(...)`)
+     * must call this afterwards to nudge `DeltaPullEngine` — otherwise the
+     * local NoteStore won't see the change until the next once-per-session
+     * count() check. Production write paths (NoteRepository.*) handle this
+     * automatically; tests that bypass NoteRepository do not.
+     */
+    suspend fun bumpNotesSignalAsCurrentUser() {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+            ?: error("bumpNotesSignalAsCurrentUser: no signed-in user")
+        UserDocSignal.bump(firestore(), uid, UserDocSignal.Channel.NOTES).join()
+    }
+
+    /**
      * Write a note doc directly via [FirebaseFirestore], bypassing
      * `NoteRepository.planSave`. Use this to simulate concurrent clients
      * in merge tests.
+     *
+     * Also bumps `UserDocSignal.Channel.NOTES` because production write paths
+     * (NoteRepository, etc.) bump the signal after every successful commit so
+     * the `DeltaPullEngine` triggers a pull. Without the bump here, NoteStore
+     * would only catch this write on the next once-per-session count() check,
+     * and `waitForNoteInStore` would time out.
      */
     suspend fun writeAsOtherClient(
         noteId: String,
@@ -76,13 +97,15 @@ internal object SaveRefactorTestSupport {
             put("updatedAt", FieldValue.serverTimestamp())
         }
         firestore().collection("notes").document(noteId).set(data).await()
+        UserDocSignal.bump(firestore(), userId, UserDocSignal.Channel.NOTES).join()
     }
 
     /**
      * Append [childId] to [parentId]'s `containedNotes` directly via
      * Firestore.update. Pairs with [writeAsOtherClient] when the test
      * needs to simulate "second client added a child to an existing
-     * parent".
+     * parent". Bumps the notes signal for the same reason
+     * [writeAsOtherClient] does.
      */
     suspend fun otherClientAppendChild(parentId: String, childId: String) {
         firestore().collection("notes").document(parentId).update(
@@ -91,6 +114,9 @@ internal object SaveRefactorTestSupport {
                 "updatedAt" to FieldValue.serverTimestamp(),
             ),
         ).await()
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+            ?: error("otherClientAppendChild: no signed-in user to bump signal for")
+        UserDocSignal.bump(firestore(), uid, UserDocSignal.Channel.NOTES).join()
     }
 
     /**

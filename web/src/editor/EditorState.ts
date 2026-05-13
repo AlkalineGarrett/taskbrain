@@ -385,6 +385,12 @@ export class EditorState {
     )
   }
 
+  getRecyclePlan(): MTF.RecyclePlan | null {
+    return MTF.getRecyclePlan(
+      this.lines, this.hasSelection, this.selection, this.focusedLineIndex,
+    )
+  }
+
   moveLinesInternal(sourceFirst: number, sourceLast: number, targetIndex: number): [number, number] | null {
     const selectionForCalc = this.hasSelection ? this.selection : null
     // Capture noteIds before move

@@ -20,6 +20,7 @@ export enum OperationType {
   CHECKBOX_TOGGLE = 'CHECKBOX_TOGGLE',
   ALARM_SYMBOL = 'ALARM_SYMBOL',
   MOVE_LINES = 'MOVE_LINES',
+  RECYCLE = 'RECYCLE',
   DIRECTIVE_EDIT = 'DIRECTIVE_EDIT',
   SORT_COMPLETED = 'SORT_COMPLETED',
 }
@@ -242,6 +243,9 @@ export class EditorController {
         um.commitPendingUndoState(s.lines, s.focusedLineIndex)
         um.captureStateBeforeChange(s.lines, s.focusedLineIndex)
         break
+      case OperationType.RECYCLE:
+        um.captureStateBeforeChange(s.lines, s.focusedLineIndex)
+        break
       case OperationType.MOVE_LINES:
         break // has its own undo handling
     }
@@ -270,6 +274,9 @@ export class EditorController {
       case OperationType.COMMAND_INDENT:
       case OperationType.ALARM_SYMBOL:
       case OperationType.MOVE_LINES:
+        break
+      case OperationType.RECYCLE:
+        um.beginEditingLine(s.lines, s.focusedLineIndex, s.focusedLineIndex)
         break
     }
   }
@@ -473,6 +480,46 @@ export class EditorController {
       s.requestScrollIntoView()
     }
     return newRange != null
+  }
+
+  getRecycleState(): MoveButtonState {
+    return {
+      isEnabled: this.state.getRecyclePlan() != null,
+      isWarning: false,
+    }
+  }
+
+  /**
+   * Move the focused line's logical block (or eligible selection) past the
+   * contiguous same-state same-indent siblings that follow. Returns false
+   * when there's nothing to leapfrog. Each call is its own undo entry —
+   * consecutive recycles are deliberately not grouped (see docs/recycle-primitive.md).
+   *
+   * Focus stays at the original line *index* (the position the cursor was
+   * in), not on the moved line. Recycle's UX is "defer this task and bring
+   * up the next one" — chasing the deferred line to the bottom would make
+   * the button immediately disable itself and prevent the user from
+   * recycling further items at the same cursor position. This deliberately
+   * diverges from move-up / move-down's focus-follows-the-line semantics.
+   */
+  recycle(): boolean {
+    const s = this.state
+    const plan = s.getRecyclePlan()
+    if (plan == null) return false
+
+    let moved = false
+    this.executeOperation(OperationType.RECYCLE, () => {
+      const newRange = s.moveLinesInternal(plan.rangeFirst, plan.rangeLast, plan.target)
+      if (newRange) {
+        moved = true
+        s.clearSelection()
+        s.focusedLineIndex = plan.rangeFirst
+        const line = s.lines[plan.rangeFirst]
+        if (line) line.updateFull(line.text, line.text.length)
+        s.requestScrollIntoView()
+      }
+    })
+    return moved
   }
 
   /**

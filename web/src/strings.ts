@@ -104,6 +104,7 @@ export const COMMAND_INDENT = 'Indent'
 export const COMMAND_UNINDENT = 'Unindent'
 export const COMMAND_MOVE_UP = 'Move lines up'
 export const COMMAND_MOVE_DOWN = 'Move lines down'
+export const COMMAND_RECYCLE = 'Recycle: defer past same-state siblings'
 export const COMMAND_ADD_ALARM = 'Add alarm'
 
 // Show completed (Android: action_show_completed, completed_count)

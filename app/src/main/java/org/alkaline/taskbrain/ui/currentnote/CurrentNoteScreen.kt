@@ -565,6 +565,17 @@ fun CurrentNoteScreen(
             },
             moveUpState = activeController.getMoveUpState(),
             moveDownState = activeController.getMoveDownState(),
+            onRecycle = {
+                guarded {
+                    if (activeController.recycle()) {
+                        if (!inlineEditState.isActive) {
+                            editorContent.updateContent(editorState.text)
+                            editorContent.markUnsaved()
+                        }
+                    }
+                }
+            },
+            recycleState = activeController.getRecycleState(),
             onPaste = { clipText, html -> guarded { activeController.paste(clipText, html) } },
             isPasteEnabled = (editorContent.isMainContentFocused || inlineEditState.isActive) &&
                 !(inlineEditState.activeSession?.editorState?.hasSelection ?: editorState.hasSelection),

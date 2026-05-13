@@ -2,6 +2,7 @@ import type { LineState } from './LineState'
 import type { EditorSelection } from './EditorSelection'
 import * as SC from './SelectionCoordinates'
 import * as IU from './IndentationUtils'
+import * as LP from './LinePrefixes'
 
 export function findMoveUpTarget(lines: LineState[], rangeFirst: number, rangeLast: number, hiddenIndices: Set<number> = new Set()): number | null {
   void rangeLast
@@ -117,4 +118,109 @@ export function wouldOrphanChildren(
 
   const [, blockLast] = IU.getLogicalBlock(lines, selFirst)
   return selLast < blockLast
+}
+
+/**
+ * Classifies a line for recycle's same-state walk.
+ * - `checked`: ☑ prefix — recycle is disabled (sortCompletedToBottom handles it).
+ * - `unchecked`: ☐ prefix — primary recycle target.
+ * - `empty`: zero-length text — terminates any same-state run.
+ * - `plain`: anything else (bullets, plain text) — still recyclable among other plain siblings.
+ */
+export type RecycleState = 'unchecked' | 'checked' | 'plain' | 'empty'
+
+export function lineRecycleState(text: string): RecycleState {
+  if (text.length === 0) return 'empty'
+  const afterTabs = text.replace(/^\t+/, '')
+  if (afterTabs.startsWith(LP.CHECKBOX_UNCHECKED)) return 'unchecked'
+  if (afterTabs.startsWith(LP.CHECKBOX_CHECKED)) return 'checked'
+  return 'plain'
+}
+
+/**
+ * Finds the insertion target for recycling `[rangeFirst..rangeLast]` — walks
+ * forward past each contiguous same-indent, same-state sibling (skipping that
+ * sibling's full subtree, mirroring `findMoveDownTarget`'s block expansion).
+ * Stops at the first sibling with a different state, different indent, empty,
+ * or end-of-document. Returns null when nothing to leapfrog.
+ *
+ * Caller must have validated that the source range itself is eligible (no
+ * checked / empty source, no mixed-state top-level lines). See `getRecycleTarget`.
+ */
+export function findRecycleTarget(
+  lines: LineState[],
+  rangeFirst: number,
+  rangeLast: number,
+): number | null {
+  if (rangeFirst < 0 || rangeLast >= lines.length || rangeFirst > rangeLast) return null
+  const sourceIndent = IU.getIndentLevel(lines, rangeFirst)
+  const sourceState = lineRecycleState(lines[rangeFirst]!.text)
+  if (sourceState === 'checked' || sourceState === 'empty') return null
+
+  let target = rangeLast + 1
+  while (target < lines.length) {
+    const indent = IU.getIndentLevel(lines, target)
+    if (indent !== sourceIndent) break
+    const state = lineRecycleState(lines[target]!.text)
+    if (state !== sourceState) break
+    // Eligible sibling — leapfrog its full subtree.
+    target++
+    while (target < lines.length && IU.getIndentLevel(lines, target) > sourceIndent) {
+      target++
+    }
+  }
+
+  if (target === rangeLast + 1) return null
+  return target
+}
+
+export interface RecyclePlan {
+  rangeFirst: number
+  rangeLast: number
+  target: number
+}
+
+/**
+ * Validates the current focus/selection and returns the recycle plan (source
+ * range + insertion target), or null when recycle should be disabled. Single
+ * source of truth for both enablement (`getRecycleState`) and execution
+ * (`recycle`) — returning the range avoids the controller having to recompute
+ * it before calling `moveLinesInternal`.
+ *
+ * Rules:
+ * - No selection: act on the focused line's logical block.
+ * - With selection: must not orphan children (`wouldOrphanChildren`), and
+ *   every top-level line in the range (at the source indent) must share the
+ *   same state — mixed states / checked top-levels disable.
+ * - Source must not be checked or empty.
+ * - At least one eligible sibling must follow (handled by `findRecycleTarget`).
+ */
+export function getRecyclePlan(
+  lines: LineState[],
+  hasSel: boolean,
+  selection: EditorSelection,
+  focusedLineIndex: number,
+): RecyclePlan | null {
+  let rangeFirst: number, rangeLast: number
+  if (hasSel) {
+    ;[rangeFirst, rangeLast] = SC.getSelectedLineRange(lines, selection, focusedLineIndex)
+    if (wouldOrphanChildren(lines, hasSel, selection, focusedLineIndex)) return null
+  } else {
+    ;[rangeFirst, rangeLast] = IU.getLogicalBlock(lines, focusedLineIndex)
+  }
+  if (rangeFirst < 0 || rangeLast >= lines.length) return null
+
+  const sourceIndent = IU.getIndentLevel(lines, rangeFirst)
+  const sourceState = lineRecycleState(lines[rangeFirst]!.text)
+  if (sourceState === 'checked' || sourceState === 'empty') return null
+
+  // Every top-level line in the range must match the source state.
+  for (let i = rangeFirst; i <= rangeLast; i++) {
+    if (IU.getIndentLevel(lines, i) !== sourceIndent) continue
+    if (lineRecycleState(lines[i]!.text) !== sourceState) return null
+  }
+
+  const target = findRecycleTarget(lines, rangeFirst, rangeLast)
+  if (target == null) return null
+  return { rangeFirst, rangeLast, target }
 }

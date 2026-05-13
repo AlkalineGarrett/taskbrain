@@ -38,6 +38,8 @@ fun CommandBar(
     onMoveDown: () -> Unit,
     moveUpState: MoveButtonState,
     moveDownState: MoveButtonState,
+    onRecycle: () -> Unit,
+    recycleState: MoveButtonState,
     onPaste: (plainText: String, html: String?) -> Unit,
     isPasteEnabled: Boolean,
     onAddAlarm: () -> Unit,
@@ -138,6 +140,20 @@ fun CommandBar(
                     moveDownState.isWarning -> WarningTint
                     else -> EnabledTint
                 },
+                modifier = Modifier.size(24.dp)
+            )
+        }
+
+        // Recycle button
+        IconButton(
+            onClick = onRecycle,
+            enabled = recycleState.isEnabled,
+            modifier = Modifier.size(40.dp)
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_recycle),
+                contentDescription = stringResource(R.string.command_recycle),
+                tint = if (recycleState.isEnabled) EnabledTint else DisabledTint,
                 modifier = Modifier.size(24.dp)
             )
         }

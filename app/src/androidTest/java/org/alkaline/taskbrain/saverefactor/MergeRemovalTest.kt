@@ -7,6 +7,7 @@ import org.alkaline.taskbrain.EmulatorTestSupport
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteState
 import org.alkaline.taskbrain.data.NoteStore
+import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.bumpNotesSignalAsCurrentUser
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.firestore
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.readRawNote
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.repo
@@ -65,6 +66,7 @@ class MergeRemovalTest {
                 "updatedAt" to FieldValue.serverTimestamp(),
             ),
         ).await()
+        bumpNotesSignalAsCurrentUser()
         waitFor(timeoutMs = 5_000) {
             NoteStore.getRawNoteById(rootId)?.containedNotes == listOf(c2)
         }

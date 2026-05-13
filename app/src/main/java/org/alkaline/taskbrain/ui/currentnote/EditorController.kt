@@ -38,6 +38,7 @@ enum class OperationType {
     CHECKBOX_TOGGLE,  // Gutter checkbox toggle - same as COMMAND_CHECKBOX
     ALARM_SYMBOL,     // Alarm symbol insertion - commits pending, captures state
     MOVE_LINES,       // Consecutive moves of same lines are grouped
+    RECYCLE,          // Defer past same-state siblings — each press is its own undo step
     DIRECTIVE_EDIT,   // Confirming directive edit row - always separate undo step
     SORT_COMPLETED,   // Save-time sort of checked lines to bottom - always separate undo step
 }
@@ -233,6 +234,9 @@ class EditorController(
             OperationType.MOVE_LINES -> {
                 // Move lines has its own undo handling via recordMoveCommand
             }
+            OperationType.RECYCLE -> {
+                undoManager.captureStateBeforeChange(state)
+            }
             OperationType.DIRECTIVE_EDIT, OperationType.SORT_COMPLETED -> {
                 undoManager.commitPendingUndoState(state)
                 undoManager.captureStateBeforeChange(state)
@@ -257,6 +261,9 @@ class EditorController(
             }
             OperationType.MOVE_LINES -> {
                 // Move lines has its own undo handling via recordMoveCommand/updateMoveRange
+            }
+            OperationType.RECYCLE -> {
+                undoManager.beginEditingLine(state, state.focusedLineIndex)
             }
             OperationType.DIRECTIVE_EDIT, OperationType.SORT_COMPLETED -> {
                 undoManager.beginEditingLine(state, state.focusedLineIndex)
@@ -702,6 +709,46 @@ class EditorController(
         undoManager.markContentChanged()
         state.requestScrollIntoView()
         return true
+    }
+
+    /**
+     * Gets the current state of the recycle button.
+     */
+    fun getRecycleState(): MoveButtonState =
+        MoveButtonState(
+            isEnabled = state.getRecyclePlan() != null,
+            isWarning = false
+        )
+
+    /**
+     * Move the focused line's logical block (or eligible selection) past the
+     * contiguous same-state same-indent siblings that follow. Returns false
+     * when there's nothing to leapfrog. Each call is its own undo entry —
+     * consecutive recycles are deliberately not grouped (see docs/recycle-primitive.md).
+     *
+     * Focus stays at the original line *index* (the position the cursor was
+     * in), not on the moved line. Recycle's UX is "defer this task and bring
+     * up the next one" — chasing the deferred line to the bottom would make
+     * the button immediately disable itself and prevent the user from
+     * recycling further items at the same cursor position. This deliberately
+     * diverges from move-up / move-down's focus-follows-the-line semantics.
+     */
+    fun recycle(): Boolean {
+        val plan = state.getRecyclePlan() ?: return false
+        var moved = false
+        executeOperation(OperationType.RECYCLE) {
+            val newRange = state.moveLinesInternal(plan.sourceRange, plan.target)
+            if (newRange != null) {
+                moved = true
+                state.clearSelection()
+                state.focusedLineIndex = plan.sourceRange.first
+                state.lines.getOrNull(plan.sourceRange.first)?.let { line ->
+                    line.updateFull(line.text, line.text.length)
+                }
+                state.requestScrollIntoView()
+            }
+        }
+        return moved
     }
 
     /**

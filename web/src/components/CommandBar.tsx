@@ -5,7 +5,7 @@ import {
   SAVE, SAVING, SAVED, NEEDS_FIX,
   COMMAND_TOGGLE_BULLET, COMMAND_TOGGLE_CHECKBOX,
   COMMAND_INDENT, COMMAND_UNINDENT,
-  COMMAND_MOVE_UP, COMMAND_MOVE_DOWN,
+  COMMAND_MOVE_UP, COMMAND_MOVE_DOWN, COMMAND_RECYCLE,
   DELETE_NOTE, RESTORE_NOTE, NOTE_MENU,
   SHOW_COMPLETED, PASTE,
 } from '@/strings'
@@ -18,6 +18,8 @@ const IC_UNINDENT = "M11,17h10v-2H11v2zM3,12l4,4V8l-4,4zM3,21h18v-2H3v2zM3,3v2h1
 const IC_INDENT = "M3,21h18v-2H3v2zM3,8v8l4,-4 -4,-4zM11,17h10v-2H11v2zM3,3v2h18V3H3zM11,9h10V7H11v2zM11,13h10v-2H11v2z"
 const IC_ARROW_UP = "M4,12l1.41,1.41L11,7.83V20h2V7.83l5.58,5.59L20,12l-8,-8 -8,8z"
 const IC_ARROW_DOWN = "M20,12l-1.41,-1.41L13,16.17V4h-2v12.17l-5.58,-5.59L4,12l8,8 8,-8z"
+// Material "autorenew" — the closed loop reads as "send this back around to the bottom."
+const IC_RECYCLE = "M12,6v3l4,-4l-4,-4v3c-4.42,0 -8,3.58 -8,8c0,1.57 0.46,3.03 1.24,4.26L6.7,14.8c-0.45,-0.83 -0.7,-1.79 -0.7,-2.8c0,-3.31 2.69,-6 6,-6zM18.76,7.74L17.3,9.2c0.44,0.84 0.7,1.79 0.7,2.8c0,3.31 -2.69,6 -6,6v-3l-4,4l4,4v-3c4.42,0 8,-3.58 8,-8c0,-1.57 -0.46,-3.03 -1.24,-4.26z"
 const IC_UNDO = "M12.5,8c-2.65,0 -5.05,0.99 -6.9,2.6L2,7v9h9l-3.62,-3.62c1.39,-1.16 3.16,-1.88 5.12,-1.88 3.54,0 6.55,2.31 7.6,5.5l2.37,-0.78C21.08,11.03 17.15,8 12.5,8z"
 const IC_REDO = "M18.4,10.6C16.55,8.99 14.15,8 11.5,8c-4.65,0 -8.58,3.03 -9.96,7.22L3.9,16c1.05,-3.19 4.05,-5.5 7.6,-5.5 1.95,0 3.73,0.72 5.12,1.88L13,16h9V7l-3.6,3.6z"
 const IC_PASTE = "M19,2h-4.18C14.4,0.84 13.3,0 12,0c-1.3,0 -2.4,0.84 -2.82,2L5,2c-1.1,0 -2,0.9 -2,2v16c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2L21,4c0,-1.1 -0.9,-2 -2,-2zM12,2c0.55,0 1,0.45 1,1s-0.45,1 -1,1 -1,-0.45 -1,-1 0.45,-1 1,-1zM19,20L5,20L5,4h2v3h10L17,4h2v16z"
@@ -62,6 +64,7 @@ export function CommandBar({
 
   const moveUp = controller.getMoveUpState()
   const moveDown = controller.getMoveDownState()
+  const recycle = controller.getRecycleState()
 
   return (
     <div className={styles.bar} onMouseDown={(e) => e.preventDefault()}>
@@ -135,6 +138,14 @@ export function CommandBar({
           disabled={!moveDown.isEnabled}
         >
           <MdIcon path={IC_ARROW_DOWN} />
+        </button>
+        <button
+          className={styles.button}
+          onClick={() => controller.recycle()}
+          title={COMMAND_RECYCLE}
+          disabled={!recycle.isEnabled}
+        >
+          <MdIcon path={IC_RECYCLE} />
         </button>
         <button
           className={styles.button}

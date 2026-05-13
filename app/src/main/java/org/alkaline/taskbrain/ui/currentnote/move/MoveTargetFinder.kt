@@ -4,6 +4,7 @@ import org.alkaline.taskbrain.ui.currentnote.LineState
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelection
 import org.alkaline.taskbrain.ui.currentnote.selection.SelectionCoordinates
 import org.alkaline.taskbrain.ui.currentnote.util.IndentationUtils
+import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes
 
 /**
  * Utility functions for finding move targets when reordering lines.
@@ -148,5 +149,94 @@ object MoveTargetFinder {
         // Check if selection excludes children of the first line
         val logicalBlock = IndentationUtils.getLogicalBlock(lines, selectedRange.first)
         return selectedRange.last < logicalBlock.last
+    }
+
+    /**
+     * Recycle line classification — mirrors the web `lineRecycleState`.
+     * - CHECKED: ☑ prefix; recycle is disabled (sortCompletedToBottom handles it).
+     * - UNCHECKED: ☐ prefix; primary recycle target.
+     * - EMPTY: zero-length text; terminates any same-state run.
+     * - PLAIN: anything else; still recyclable among other plain siblings.
+     */
+    enum class RecycleState { UNCHECKED, CHECKED, PLAIN, EMPTY }
+
+    fun lineRecycleState(text: String): RecycleState {
+        if (text.isEmpty()) return RecycleState.EMPTY
+        val afterTabs = text.trimStart('\t')
+        if (afterTabs.startsWith(LinePrefixes.CHECKBOX_UNCHECKED)) return RecycleState.UNCHECKED
+        if (afterTabs.startsWith(LinePrefixes.CHECKBOX_CHECKED)) return RecycleState.CHECKED
+        return RecycleState.PLAIN
+    }
+
+    /**
+     * Finds the insertion target for recycling [sourceRange] — walks forward past
+     * each contiguous same-indent, same-state sibling (skipping that sibling's
+     * full subtree, mirroring [findMoveDownTarget]'s block expansion). Stops at
+     * the first sibling with a different state, different indent, empty, or
+     * end-of-document. Returns null when nothing to leapfrog.
+     *
+     * Caller must have validated that the source range itself is eligible. See
+     * [getRecycleTarget].
+     */
+    fun findRecycleTarget(
+        lines: List<LineState>,
+        sourceRange: IntRange
+    ): Int? {
+        if (sourceRange.first < 0 || sourceRange.last >= lines.size || sourceRange.first > sourceRange.last) return null
+        val sourceIndent = IndentationUtils.getIndentLevel(lines, sourceRange.first)
+        val sourceState = lineRecycleState(lines[sourceRange.first].text)
+        if (sourceState == RecycleState.CHECKED || sourceState == RecycleState.EMPTY) return null
+
+        var target = sourceRange.last + 1
+        while (target < lines.size) {
+            val indent = IndentationUtils.getIndentLevel(lines, target)
+            if (indent != sourceIndent) break
+            val state = lineRecycleState(lines[target].text)
+            if (state != sourceState) break
+            // Eligible sibling — leapfrog its full subtree.
+            target++
+            while (target < lines.size && IndentationUtils.getIndentLevel(lines, target) > sourceIndent) {
+                target++
+            }
+        }
+
+        if (target == sourceRange.last + 1) return null
+        return target
+    }
+
+    data class RecyclePlan(val sourceRange: IntRange, val target: Int)
+
+    /**
+     * Validates the current focus/selection and returns the recycle plan
+     * (source range + insertion target), or null when recycle should be
+     * disabled. Single source of truth for both enablement and execution —
+     * returning the range avoids the controller having to recompute it
+     * before calling `moveLinesInternal`.
+     */
+    fun getRecyclePlan(
+        lines: List<LineState>,
+        hasSelection: Boolean,
+        selection: EditorSelection,
+        focusedLineIndex: Int
+    ): RecyclePlan? {
+        val sourceRange: IntRange = if (hasSelection) {
+            if (wouldOrphanChildren(lines, hasSelection, selection, focusedLineIndex)) return null
+            SelectionCoordinates.getSelectedLineRange(lines, selection, focusedLineIndex)
+        } else {
+            IndentationUtils.getLogicalBlock(lines, focusedLineIndex)
+        }
+        if (sourceRange.first < 0 || sourceRange.last >= lines.size) return null
+
+        val sourceIndent = IndentationUtils.getIndentLevel(lines, sourceRange.first)
+        val sourceState = lineRecycleState(lines[sourceRange.first].text)
+        if (sourceState == RecycleState.CHECKED || sourceState == RecycleState.EMPTY) return null
+
+        for (i in sourceRange) {
+            if (IndentationUtils.getIndentLevel(lines, i) != sourceIndent) continue
+            if (lineRecycleState(lines[i].text) != sourceState) return null
+        }
+
+        val target = findRecycleTarget(lines, sourceRange) ?: return null
+        return RecyclePlan(sourceRange, target)
     }
 }

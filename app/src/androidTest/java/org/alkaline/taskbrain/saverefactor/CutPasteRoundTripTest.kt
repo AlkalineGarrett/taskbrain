@@ -10,6 +10,7 @@ import org.alkaline.taskbrain.data.NoteState
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.readRawNote
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.repo
+import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.waitFor
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.waitForListener
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -115,6 +116,14 @@ class CutPasteRoundTripTest {
 
         val raw = readRawNote(childId)!!
         assertEquals(NoteState.CUT_DELETE, raw["state"])
+        // saveNoteWithChildren commits to Firestore + bumps the NOTES signal
+        // fire-and-forget. The local NoteStore reflects the cut-delete state
+        // only after DeltaPullEngine pulls the change, which is async. Wait
+        // until the local mirror catches up before reading via
+        // loadNoteLinesAwait (which reads from NoteStore, not Firestore).
+        waitFor(timeoutMs = 5_000) {
+            NoteStore.getRawNoteById(childId)?.state == NoteState.CUT_DELETE
+        }
         // Reconstruction must filter cut-delete docs out of A.
         val aLines = repo().loadNoteLinesAwait(aId).getOrThrow()
         assertEquals(1, aLines.size)

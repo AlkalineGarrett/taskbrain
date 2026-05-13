@@ -572,6 +572,13 @@ class EditorState {
         MoveTargetFinder.wouldOrphanChildren(lines, hasSelection, selection, focusedLineIndex)
 
     /**
+     * Gets the recycle plan (source range + insertion target) for the current
+     * state, or null when recycle is disabled. See [MoveTargetFinder.getRecyclePlan].
+     */
+    fun getRecyclePlan(): MoveTargetFinder.RecyclePlan? =
+        MoveTargetFinder.getRecyclePlan(lines, hasSelection, selection, focusedLineIndex)
+
+    /**
      * Sets a full-line selection from the start of [range].first through the
      * end of [range].last (including the trailing newline if present), matching
      * what a gutter drag produces. No-op if [range] is out of bounds.
