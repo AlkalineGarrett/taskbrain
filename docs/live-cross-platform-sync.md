@@ -7,7 +7,7 @@ The collection-level snapshot listener pattern (`notes WHERE userId = X`) was re
 ## Channels
 
 - `Channel.NOTES` — field `lastNoteChange`, owned by `NoteStore`, watermark `lastSync_NOTES_${uid}`.
-- `Channel.ALARMS` — field `lastAlarmChange`, owned by `AlarmRepository`, watermark `lastSync_ALARMS_${uid}` (Android only — alarms are an Android-only feature per `docs/cross-platform-parity.md`).
+- `Channel.ALARMS` — field `lastAlarmChange`, owned by `AlarmRepository`, watermark `lastSync_ALARMS_${uid}` (Android only — see [`cross-platform-non-parity.md`](cross-platform-non-parity.md)).
 
 To add a channel: extend the `Channel` enum (Kotlin) / union (TS), give it a field name, route the subsystem's writes through `UserDocSignal.bump(db, uid, channel)`, and construct a `DeltaPullEngine<T>` with a `DeltaPullSink<T>` that implements `applyFullPull`, `applyDelta`, `localCount`, `raiseSyncWarning`, and `clearSyncWarning`. The engine handles the rest.
 

@@ -7,6 +7,7 @@ Repositories (`NoteRepository.ts`, etc.), the notes cache (`NoteStore.ts`, signa
 @docs/firestore-efficiency.md
 @docs/live-cross-platform-sync.md
 @docs/cross-platform-parity.md
+@docs/cross-platform-non-parity.md
 
 ## Web-specific notes
 

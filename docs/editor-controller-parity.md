@@ -12,6 +12,8 @@ The two are intentionally kept signature-compatible: same method names, same arg
 order, same return semantics. Internal helpers may differ in idiom (Kotlin
 class-private vs TS module-level functions) but their inputs and outputs match.
 
+Method-level platform-only cases below are catalogued for editor-controller maintenance. Subsystem-level intentional asymmetries (alarms, recover screen, etc.) are in [`cross-platform-non-parity.md`](cross-platform-non-parity.md).
+
 ## Method-by-method
 
 | Method | Status | Notes |

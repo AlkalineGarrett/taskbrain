@@ -2,6 +2,8 @@
 
 Plan for closing the parity gap between web and Android DSL implementations, introducing schema-driven argument binding (which carries the language-wide scalar→list coercion rule), and adding cross-platform conformance tests. Written against the alpha codebase after a doc-update agent revealed substantial Android/web divergence.
 
+> Known DSL non-parity items (intentional or open-gap) live in [`cross-platform-non-parity.md`](cross-platform-non-parity.md). Conformance tests must mark known-divergent directives explicitly rather than asserting equality.
+
 ## Why this exists
 
 The doc-update pass at `mindl/index.html` revealed nine builtins present in the web DSL but missing on Android: `string`, `maybe`, `run`, `parse_datetime`, `add_days`, `diff_days`, `before`, `after`, `at`. Cross-platform parity is a documented invariant (`docs/cross-platform-parity.md`); the current divergence violates it directly.
@@ -66,11 +68,21 @@ Apply the Step-1 audit decisions: port behaviors to Android, fix any web cases i
 
 ### Step 6 — Conformance test harness
 
-Shared input corpus (probably under `dsl-conformance/`) with directives + expected outputs. Both platforms parse and evaluate, assert equality. Run in CI on every PR that touches DSL code. Cover:
+Status: **scaffold landed 2026-05-13.** Initial corpus + both runners in place; corpus is small and incremental from here.
+
+- Corpus: `dsl-conformance/corpus.json` (format documented in `dsl-conformance/README.md`).
+- Web runner: `web/src/__tests__/dsl/Conformance.test.ts` (Vitest).
+- Android runner: `app/src/test/java/org/alkaline/taskbrain/dsl/ConformanceTest.kt` (JUnit).
+- Both serialize results via existing `serializeValue` / `DslValue.serialize()` and compare as JSON. Number normalization (int ↔ double) is handled in each runner.
+- `knownDivergent` cases are listed in the corpus and not asserted — currently just `refresh[]` per `docs/cross-platform-non-parity.md`.
+
+Cover (incremental — add as cases are written, do not gate landing the scaffold on full coverage):
 - Each builtin's basic call (positional + named args, default application).
 - Each value type's methods and properties.
 - Pattern syntax variations.
 - Escape and refresh edge cases.
+
+The corpus runs as part of each platform's normal test suite (`npm --prefix web run test`, `./gradlew :app:testDebugUnitTest`). No separate CI gate is wired — if conformance breaks, the standard test runs already fail.
 
 ## Risks / open questions
 

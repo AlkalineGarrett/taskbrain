@@ -47,7 +47,32 @@ Per the plan doc's instruction: default direction is "Android catches up to web,
 | Temporal type representation | **Keep as-is on both** | ✅ Done 2026-05-13 (step 1 commit). Android `DateVal`/`TimeVal`/`DateTimeVal` now wrap ISO strings matching the web shape; conformance harness reconciles output shape. |
 | Scalar→list coercion | **Centralize in schema binder (steps 2 & 3)** | ✅ Done 2026-05-13. Active on web (`view`, `sort`, `first`) and Android (same three). Per `project_dsl_scalar_to_list_coercion` memory. |
 | Async/await in web Executor | **Resolved 2026-05-13 (step 1)** | Web Executor now tracks async builtin promises via `env.trackMutation`; errors surface in `env.getMutationErrors()` and callers can `await env.awaitMutations()`. |
-| Cache layer | **Audit before step 6** | Add a brief side-by-side of `web/src/dsl/cache/` vs `app/src/main/java/org/alkaline/taskbrain/dsl/cache/` before the conformance harness lands. |
+| Cache layer | **Audit completed 2026-05-13. See "Cache layer audit" below.** | One real gap (`refresh[]` time-trigger scheduler missing on web). One stylistic difference (hash algorithm) flagged as a non-issue. EditSessionManager API mismatch is minor. |
+
+## Cache layer audit (2026-05-13)
+
+Side-by-side of `web/src/dsl/cache/` vs `app/src/main/java/org/alkaline/taskbrain/dsl/cache/`. The exploratory agent flagged three items as "BLOCKING for conformance"; verification reclassified them.
+
+**`refresh[]` time-trigger scheduler — real gap, behavioral.**
+- Android: `RefreshScheduler.kt` polls every 60s, invalidates cache when a registered `TimeTrigger` fires; `RefreshTriggerAnalyzer.kt` walks the AST extracting `time.gt(...)` / `date.eq(...)` thresholds to know when to re-fire. Wired from `NoteDirectiveManager.kt:75` and registered at `:229` and `:352`.
+- Web: `evaluateRefresh` at `web/src/dsl/runtime/Executor.ts:113-115` is a pass-through — `return this.evaluate(expr.body, env)`. No analyzer, no scheduler, no time-driven invalidation anywhere in `web/src/dsl/`, `web/src/hooks/`, or `web/src/data/`.
+- User-visible consequence: `refresh[if(time.gt("12:00"), "afternoon", "morning")]` on web returns whatever it evaluated to on initial load and never updates as the clock passes 12:00. On Android it re-fires at 12:00. The web pass-through is a partial implementation that masquerades as parity.
+- Decision: documented as a known gap in [`cross-platform-non-parity.md`](cross-platform-non-parity.md). Conformance harness (step 6) should mark `refresh[]` test cases as known-divergent rather than asserting equality.
+
+**Hash algorithm divergence — not a parity issue, internal.**
+- Web `ContentHasher.ts` / `MetadataHasher.ts` use a fast DJB2-style string hash → 8-char hex. Android uses `Sha256Hasher.hash(...)`.
+- Hashes are in-memory cache keys only — not persisted, not migrated, not transmitted. Cross-platform divergence here cannot manifest as observable behavior. The agent's "BLOCKING" classification was wrong. Keep as-is on both.
+- Cleanup nit: web's `simpleHash` comment claims it's "Simple synchronous SHA-256 hash using a fast hash approximation" — it's not SHA-256 of any kind. Fix comment in passing if/when touched.
+
+**EditSessionManager API shape — minor, no port required for conformance.**
+- Android `requestInvalidation(noteId, reason, directiveKeys)` supports per-directive invalidation; web is note-level only.
+- Affects performance under churn (web invalidates more than necessary) but produces correct results either way. Not a step-5 item. Tracked in [`cross-platform-non-parity.md`](cross-platform-non-parity.md).
+
+**HierarchyResolver organization — not a gap.**
+- Web: separate `HierarchyResolver.ts` file with exported functions.
+- Android: same logic, folded into the `StalenessChecker.HierarchyResolver` companion. Same algorithm, different file split.
+
+**Files not yet verified line-by-line:** `AstNormalizer`, `DependencyAnalyzer`, `CachedDirectiveExecutor`, `DirectiveError`. Public API and class shapes look aligned per the exploratory pass, but a conformance corpus that hashes intermediate normalized AST would expose any drift. Defer detailed inspection to when conformance corpus surfaces a mismatch.
 
 ## Detail (preserved from agent outputs)
 

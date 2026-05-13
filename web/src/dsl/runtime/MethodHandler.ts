@@ -3,6 +3,7 @@ import { booleanVal, dateVal, timeVal, dateTimeVal } from './DslValue'
 import type { Arguments } from './Arguments'
 import { ExecutionException } from './ExecutionException'
 import { compareValues } from '../builtins/ComparisonFunctions'
+import { pad2, parseIsoDateUtcMs } from '../builtins/DateFunctions'
 
 /**
  * Handles method calls on all DslValue types (except NoteVal which has its own handler).
@@ -86,9 +87,12 @@ function callDateMethod(target: DslValue & { kind: 'DateVal' }, methodName: stri
   const days = args.getNamed('days')
   if (!days) throw new ExecutionException("date.plus() requires 'days' parameter", position)
   if (days.kind !== 'NumberVal') throw new ExecutionException("date.plus() 'days' must be a number", position)
-  const d = new Date(target.value + 'T00:00:00')
-  d.setDate(d.getDate() + Math.floor(days.value))
-  return dateVal(d.toISOString().slice(0, 10))
+  // UTC math avoids both DST surprises and the toISOString-shifts-by-local-tz
+  // bug. Treats the ISO string as a wall-clock position, matching Android's
+  // LocalDate.plusDays semantics.
+  const d = new Date(parseIsoDateUtcMs(target.value))
+  d.setUTCDate(d.getUTCDate() + Math.floor(days.value))
+  return dateVal(`${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`)
 }
 
 function callTimeMethod(target: DslValue & { kind: 'TimeVal' }, methodName: string, args: Arguments, position: number): DslValue {
@@ -126,20 +130,26 @@ function callDateTimeMethod(target: DslValue & { kind: 'DateTimeVal' }, methodNa
   if (!days && !hours && !minutes) {
     throw new ExecutionException('datetime.plus() requires at least one of: days, hours, minutes', position)
   }
-
-  const d = new Date(target.value)
+  // UTC math throughout — avoids DST surprises and the toISOString-shifts-by-
+  // local-tz bug from `new Date(target.value)`. Treats the ISO string as a
+  // pure wall-clock value, matching Android's LocalDateTime arithmetic.
+  const m = target.value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/)
+  if (!m) throw new ExecutionException(`Invalid datetime: '${target.value}'`, position)
+  const d = new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!))
   if (days) {
     if (days.kind !== 'NumberVal') throw new ExecutionException("datetime.plus() 'days' must be a number", position)
-    d.setDate(d.getDate() + Math.floor(days.value))
+    d.setUTCDate(d.getUTCDate() + Math.floor(days.value))
   }
   if (hours) {
     if (hours.kind !== 'NumberVal') throw new ExecutionException("datetime.plus() 'hours' must be a number", position)
-    d.setHours(d.getHours() + Math.floor(hours.value))
+    d.setUTCHours(d.getUTCHours() + Math.floor(hours.value))
   }
   if (minutes) {
     if (minutes.kind !== 'NumberVal') throw new ExecutionException("datetime.plus() 'minutes' must be a number", position)
-    d.setMinutes(d.getMinutes() + Math.floor(minutes.value))
+    d.setUTCMinutes(d.getUTCMinutes() + Math.floor(minutes.value))
   }
-
-  return dateTimeVal(d.toISOString().slice(0, 19))
+  return dateTimeVal(
+    `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}T` +
+    `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}:${pad2(d.getUTCSeconds())}`
+  )
 }

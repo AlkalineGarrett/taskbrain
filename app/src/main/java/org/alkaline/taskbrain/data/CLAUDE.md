@@ -7,6 +7,7 @@ Repositories (`NoteRepository`, `AlarmRepository`, etc.), the notes cache (`Note
 @docs/firestore-efficiency.md
 @docs/live-cross-platform-sync.md
 @docs/cross-platform-parity.md
+@docs/cross-platform-non-parity.md
 
 ## Android-specific notes
 

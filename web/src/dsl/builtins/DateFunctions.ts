@@ -3,7 +3,7 @@ import { booleanVal, dateVal, dateTimeVal, numberVal, timeVal } from '../runtime
 import type { BuiltinFunction } from '../runtime/BuiltinRegistry'
 import { ExecutionException } from '../runtime/ExecutionException'
 
-function pad2(n: number): string {
+export function pad2(n: number): string {
   return String(n).padStart(2, '0')
 }
 
@@ -35,7 +35,7 @@ function parseIsoDate(value: string): Date {
  * across spring-forward / fall-back, which can corrupt day-count math.
  * UTC has no DST, so `(ms1 - ms2) / 86_400_000` is always exact.
  */
-function parseIsoDateUtcMs(value: string): number {
+export function parseIsoDateUtcMs(value: string): number {
   const parts = value.split('-')
   if (parts.length !== 3) throw new ExecutionException(`Invalid date format: '${value}'`)
   return Date.UTC(parseInt(parts[0]!), parseInt(parts[1]!) - 1, parseInt(parts[2]!))

@@ -85,6 +85,14 @@ tasks.withType<Test>().configureEach {
             excludeCategories("org.alkaline.taskbrain.testutil.SlowTest")
         }
     }
+    // Cross-platform DSL conformance corpus — declared so the test re-runs
+    // when the corpus changes (Gradle would otherwise treat the JVM test task
+    // as UP-TO-DATE based on classpath + source inputs only). rootProject's
+    // projectDir IS the repo root here, so the corpus sits at
+    // `${rootProject.projectDir}/dsl-conformance/corpus.json` (no `..`).
+    inputs.file(rootProject.file("dsl-conformance/corpus.json"))
+        .withPropertyName("dslConformanceCorpus")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // Custom task to run only slow tests

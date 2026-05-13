@@ -4,9 +4,9 @@
 
 ## Documented exceptions
 
-- **Alarms** are Android-only. Notification scheduling, the alarm UI, and the recurring-alarm machinery (`AlarmRepository`, `RecurringAlarmRepository`, `AlarmManager`) live only under `app/`. If you find yourself writing alarm code on web, stop and reconsider.
+The canonical list of intentional and known-gap divergences is in **[`cross-platform-non-parity.md`](cross-platform-non-parity.md)**. Read it before assuming a divergence is a bug. Anything not listed there is either a bug, a temporary state during a port, or guidance that needs updating.
 
-That's the only intentional asymmetry. Anything else divergent is either a bug, a temporary state during a port, or guidance that needs updating.
+When you discover a new asymmetry, add it to that doc (under "by design" or "known gap" as applicable) rather than leaving it implicit.
 
 ## Porting workflow
 
