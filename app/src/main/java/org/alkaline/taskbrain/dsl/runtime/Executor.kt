@@ -421,12 +421,13 @@ class Executor {
             namedArg.name to evaluate(namedArg.value, env)
         }
 
-        // Build Arguments container
-        val args = Arguments(positionalValues, namedValues)
+        // Build Arguments container + bind via schema
+        val rawArgs = Arguments(positionalValues, namedValues)
+        val bound = bindArgs(expr.name, rawArgs, function.schema)
 
         // Call the function
         return try {
-            function.call(args, env)
+            function.call(bound, env)
         } catch (e: ExecutionException) {
             throw e
         } catch (e: Exception) {

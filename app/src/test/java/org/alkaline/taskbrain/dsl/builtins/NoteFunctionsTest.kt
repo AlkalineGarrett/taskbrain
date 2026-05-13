@@ -589,7 +589,7 @@ class NoteFunctionsTest {
             execute("[view()]")
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
-            assertTrue(e.message?.contains("requires a list") == true)
+            assertTrue(e.message ?: "null", e.message?.contains("missing 'notes'") == true)
         }
     }
 

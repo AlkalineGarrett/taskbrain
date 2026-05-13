@@ -308,7 +308,26 @@ class ExecutorTest {
         val exception = assertThrows(ExecutionException::class.java) {
             execute("[date 42]")
         }
-        assertTrue(exception.message!!.contains("takes no arguments"))
+        assertTrue(exception.message!!, exception.message!!.contains("takes 0 positional arguments"))
+    }
+
+    @Test
+    fun `or type error names 'or' not 'and'`() {
+        val exception = assertThrows(ExecutionException::class.java) {
+            execute("[or(1, 2)]")
+        }
+        val message = exception.message!!
+        assertTrue("error should name 'or', got: $message", message.contains("'or'"))
+        assertFalse("error should not misname as 'and', got: $message", message.contains("'and'"))
+    }
+
+    @Test
+    fun `and type error still names 'and'`() {
+        val exception = assertThrows(ExecutionException::class.java) {
+            execute("[and(1, 2)]")
+        }
+        val message = exception.message!!
+        assertTrue("error should name 'and', got: $message", message.contains("'and'"))
     }
 
     // endregion
@@ -617,7 +636,7 @@ class ExecutorTest {
         val exception = assertThrows(ExecutionException::class.java) {
             execute("[add(1)]")
         }
-        assertTrue(exception.message!!.contains("requires 2 arguments"))
+        assertTrue(exception.message!!, exception.message!!.contains("missing 'b'"))
     }
 
     @Test
@@ -636,6 +655,26 @@ class ExecutorTest {
         assertFalse(BuiltinRegistry.isDynamic("div"))
         assertFalse(BuiltinRegistry.isDynamic("mod"))
     }
+
+    // region Scalar to list coercion (Phase 2 / DSL parity)
+
+    @Test
+    fun `first wraps scalar in single-item list`() {
+        val result = execute("[first(42)]")
+        assertTrue(result is NumberVal)
+        assertEquals(42.0, (result as NumberVal).value, 0.0)
+    }
+
+    @Test
+    fun `sort accepts a bare scalar`() {
+        val result = execute("[sort(7)]")
+        assertTrue(result is org.alkaline.taskbrain.dsl.runtime.values.ListVal)
+        val items = (result as org.alkaline.taskbrain.dsl.runtime.values.ListVal).items
+        assertEquals(1, items.size)
+        assertEquals(7.0, (items[0] as NumberVal).value, 0.0)
+    }
+
+    // endregion
 
     // endregion
 

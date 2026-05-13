@@ -1,58 +1,48 @@
-import type { DslValue } from '../runtime/DslValue'
+import type { DslValue, BooleanVal } from '../runtime/DslValue'
 import { booleanVal, dateVal, timeVal, dateTimeVal } from '../runtime/DslValue'
 import type { BuiltinFunction } from '../runtime/BuiltinRegistry'
 import { ExecutionException } from '../runtime/ExecutionException'
 
+const twoAny = {
+  positionals: [
+    { name: 'a', type: 'any' as const },
+    { name: 'b', type: 'any' as const },
+  ],
+} as const
+
+const twoBool = {
+  positionals: [
+    { name: 'a', type: 'boolean' as const },
+    { name: 'b', type: 'boolean' as const },
+  ],
+} as const
+
 export function getComparisonFunctions(): BuiltinFunction[] {
   return [
-    { name: 'if', call: (args) => {
-      args.requireExactCount(3, 'if')
-      const condition = args.requireBoolean(0, 'if', 'condition')
-      const thenValue = args.require(1, 'then value')
-      const elseValue = args.require(2, 'else value')
-      return condition.value ? thenValue : elseValue
-    }},
-    { name: 'eq', call: (args) => {
-      args.requireExactCount(2, 'eq')
-      return booleanVal(compareValues(args.require(0, 'first argument'), args.require(1, 'second argument')) === 0)
-    }},
-    { name: 'ne', call: (args) => {
-      args.requireExactCount(2, 'ne')
-      return booleanVal(compareValues(args.require(0, 'first argument'), args.require(1, 'second argument')) !== 0)
-    }},
-    { name: 'gt', call: (args) => {
-      args.requireExactCount(2, 'gt')
-      return booleanVal(compareValues(args.require(0, 'first argument'), args.require(1, 'second argument')) > 0)
-    }},
-    { name: 'lt', call: (args) => {
-      args.requireExactCount(2, 'lt')
-      return booleanVal(compareValues(args.require(0, 'first argument'), args.require(1, 'second argument')) < 0)
-    }},
-    { name: 'gte', call: (args) => {
-      args.requireExactCount(2, 'gte')
-      return booleanVal(compareValues(args.require(0, 'first argument'), args.require(1, 'second argument')) >= 0)
-    }},
-    { name: 'lte', call: (args) => {
-      args.requireExactCount(2, 'lte')
-      return booleanVal(compareValues(args.require(0, 'first argument'), args.require(1, 'second argument')) <= 0)
-    }},
-    { name: 'and', call: (args) => {
-      args.requireExactCount(2, 'and')
-      const a = args.requireBoolean(0, 'and', 'first argument')
-      const b = args.requireBoolean(1, 'and', 'second argument')
-      return booleanVal(a.value && b.value)
-    }},
-    { name: 'or', call: (args) => {
-      args.requireExactCount(2, 'or')
-      const a = args.requireBoolean(0, 'or', 'first argument')
-      const b = args.requireBoolean(1, 'or', 'second argument')
-      return booleanVal(a.value || b.value)
-    }},
-    { name: 'not', call: (args) => {
-      args.requireExactCount(1, 'not')
-      const a = args.requireBoolean(0, 'not', 'argument')
-      return booleanVal(!a.value)
-    }},
+    {
+      name: 'if',
+      schema: {
+        positionals: [
+          { name: 'condition', type: 'boolean' },
+          { name: 'then', type: 'any' },
+          { name: 'else', type: 'any' },
+        ],
+      },
+      call: (bound) => bound.pos<BooleanVal>(0).value ? bound.positional[1]! : bound.positional[2]!,
+    },
+    { name: 'eq', schema: twoAny, call: (b) => booleanVal(compareValues(b.positional[0]!, b.positional[1]!) === 0) },
+    { name: 'ne', schema: twoAny, call: (b) => booleanVal(compareValues(b.positional[0]!, b.positional[1]!) !== 0) },
+    { name: 'gt', schema: twoAny, call: (b) => booleanVal(compareValues(b.positional[0]!, b.positional[1]!) > 0) },
+    { name: 'lt', schema: twoAny, call: (b) => booleanVal(compareValues(b.positional[0]!, b.positional[1]!) < 0) },
+    { name: 'gte', schema: twoAny, call: (b) => booleanVal(compareValues(b.positional[0]!, b.positional[1]!) >= 0) },
+    { name: 'lte', schema: twoAny, call: (b) => booleanVal(compareValues(b.positional[0]!, b.positional[1]!) <= 0) },
+    { name: 'and', schema: twoBool, call: (b) => booleanVal(b.pos<BooleanVal>(0).value && b.pos<BooleanVal>(1).value) },
+    { name: 'or', schema: twoBool, call: (b) => booleanVal(b.pos<BooleanVal>(0).value || b.pos<BooleanVal>(1).value) },
+    {
+      name: 'not',
+      schema: { positionals: [{ name: 'a', type: 'boolean' }] },
+      call: (b) => booleanVal(!b.pos<BooleanVal>(0).value),
+    },
   ]
 }
 

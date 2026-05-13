@@ -445,7 +445,7 @@ class PatternTest {
         val exception = assertThrows(ExecutionException::class.java) {
             execute("[matches(123, pattern(digit*3))]")
         }
-        assertTrue(exception.message!!.contains("first argument must be a string"))
+        assertTrue(exception.message!!, exception.message!!.contains("argument 'string' must be a string"))
     }
 
     @Test
@@ -453,7 +453,7 @@ class PatternTest {
         val exception = assertThrows(ExecutionException::class.java) {
             execute("[matches(\"test\", \"test\")]")
         }
-        assertTrue(exception.message!!.contains("second argument must be a pattern"))
+        assertTrue(exception.message!!, exception.message!!.contains("argument 'pattern' must be a pattern"))
     }
 
     @Test
@@ -461,7 +461,7 @@ class PatternTest {
         val exception = assertThrows(ExecutionException::class.java) {
             execute("[matches(\"test\")]")
         }
-        assertTrue(exception.message!!.contains("requires 2 arguments"))
+        assertTrue(exception.message!!, exception.message!!.contains("missing 'pattern'"))
     }
 
     @Test

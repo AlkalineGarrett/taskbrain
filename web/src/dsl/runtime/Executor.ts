@@ -10,6 +10,7 @@ import {
   UNDEFINED,
 } from './DslValue'
 import { Arguments } from './Arguments'
+import { bindArgs } from './ArgSchema'
 import { Environment } from './Environment'
 import { ExecutionException } from './ExecutionException'
 import { BuiltinRegistry } from './BuiltinRegistry'
@@ -199,11 +200,12 @@ export class Executor {
 
     const positionalValues = expr.args.map((a) => this.evaluate(a, env))
     const namedValues = new Map(expr.namedArgs.map((na) => [na.name, this.evaluate(na.value, env)]))
-    const args = new Arguments(positionalValues, namedValues)
+    const rawArgs = new Arguments(positionalValues, namedValues)
+    const bound = bindArgs(expr.name, rawArgs, fn.schema)
 
     let result: DslValue | Promise<DslValue>
     try {
-      result = fn.call(args, env)
+      result = fn.call(bound, env)
     } catch (e) {
       if (e instanceof ExecutionException) throw e
       throw new ExecutionException(`Error in '${expr.name}': ${(e as Error).message}`, expr.position)

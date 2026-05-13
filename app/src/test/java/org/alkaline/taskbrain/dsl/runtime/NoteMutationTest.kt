@@ -286,7 +286,7 @@ class NoteMutationTest {
             execute("[new(content: \"Hello\")]")
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
-            assertTrue(e.message?.contains("requires a 'path' argument") == true)
+            assertTrue(e.message ?: "null", e.message?.contains("missing required named argument 'path'") == true)
         }
     }
 
@@ -341,7 +341,7 @@ class NoteMutationTest {
             execute("[maybe_new(maybe_content: \"Hello\")]")
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
-            assertTrue(e.message?.contains("requires a 'path' argument") == true)
+            assertTrue(e.message ?: "null", e.message?.contains("missing required named argument 'path'") == true)
         }
     }
 

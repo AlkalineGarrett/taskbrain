@@ -37,12 +37,12 @@ Per the plan doc's instruction: default direction is "Android catches up to web,
 
 | Gap | Decision | Notes |
 |---|---|---|
-| 9 missing Android builtins | **Port to Android** (default direction) | Date functions implemented against `java.time`, not naive string math. |
-| `datetime(date, time)` 2-arg form | **Port to Android** | One-line addition once schema infrastructure lands. |
-| `or` arg-name bug | **Fix Android in place** | Pure typo; doesn't need schema work. Could land before step 2 if useful. |
-| Temporal type representation | **Keep as-is on both** | Conformance harness reconciles output shape; do not force web to LocalDate-equivalent or Android to strings. |
-| Scalar→list coercion | **Centralize in schema binder (step 2)** | Per the plan doc and `project_dsl_scalar_to_list_coercion` memory. |
-| Async/await in web Executor | **Defer** | Pre-existing technical debt; not blocking phase 2's stated goals. Track as a follow-up. Worst-case behavior is a silently-dropped Promise rejection during property assignment, which would show up as a write that appears to succeed but didn't — worth a dedicated test in the existing executor test file but not in scope here. |
+| 9 missing Android builtins | **Port to Android** (default direction) | Pending (step 4). Date functions implemented against `java.time`, not naive string math. |
+| `datetime(date, time)` 2-arg form | **Port to Android** | Pending (step 4). Done on web in step 2 as part of the binder migration. |
+| `or` arg-name bug | **Fix Android in place** | ✅ Done 2026-05-13. Pure typo; landed before step 2. |
+| Temporal type representation | **Keep as-is on both** | ✅ Done 2026-05-13 (step 1 commit). Android `DateVal`/`TimeVal`/`DateTimeVal` now wrap ISO strings matching the web shape; conformance harness reconciles output shape. |
+| Scalar→list coercion | **Centralize in schema binder (steps 2 & 3)** | ✅ Done 2026-05-13. Active on web (`view`, `sort`, `first`) and Android (same three). Per `project_dsl_scalar_to_list_coercion` memory. |
+| Async/await in web Executor | **Resolved 2026-05-13 (step 1)** | Web Executor now tracks async builtin promises via `env.trackMutation`; errors surface in `env.getMutationErrors()` and callers can `await env.awaitMutations()`. |
 | Cache layer | **Audit before step 6** | Add a brief side-by-side of `web/src/dsl/cache/` vs `app/src/main/java/org/alkaline/taskbrain/dsl/cache/` before the conformance harness lands. |
 
 ## Detail (preserved from agent outputs)

@@ -262,6 +262,22 @@ describe('Executor', () => {
     })
   })
 
+  describe('scalar to list coercion', () => {
+    it('first(42) wraps scalar in single-item list', () => {
+      const result = execute('[first(42)]')
+      expect(result.kind).toBe('NumberVal')
+      expect((result as NumberVal).value).toBe(42)
+    })
+
+    it('sort(7) accepts a bare scalar', () => {
+      const result = execute('[sort(7)]')
+      expect(result.kind).toBe('ListVal')
+      const items = (result as { kind: 'ListVal'; items: DslValue[] }).items
+      expect(items).toHaveLength(1)
+      expect((items[0] as NumberVal).value).toBe(7)
+    })
+  })
+
   describe('dynamic function classification', () => {
     it('should classify date as dynamic', () => {
       expect(BuiltinRegistry.isDynamic('date')).toBe(true)

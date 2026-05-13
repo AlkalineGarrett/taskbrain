@@ -1,3 +1,4 @@
+import type { DateVal, NumberVal, StringVal, TimeVal } from '../runtime/DslValue'
 import { booleanVal, dateVal, dateTimeVal, numberVal, timeVal } from '../runtime/DslValue'
 import type { BuiltinFunction } from '../runtime/BuiltinRegistry'
 import { ExecutionException } from '../runtime/ExecutionException'
@@ -29,104 +30,113 @@ function parseIsoDate(value: string): Date {
 
 export function getDateFunctions(): BuiltinFunction[] {
   return [
-    { name: 'date', isDynamic: true, call: (args, env) => {
-      args.requireNoArgs('date')
-      return dateVal(currentDate(env))
-    }},
-    { name: 'datetime', isDynamic: true, call: (args, env) => {
-      // No args: return current datetime (dynamic)
-      // Two args: construct from date + time (static)
-      if (args.size === 0) {
-        return dateTimeVal(currentDateTime(env))
-      }
-      if (args.size === 2) {
-        const dateArg = args.require(0, 'date')
-        const timeArg = args.require(1, 'time')
-        if (dateArg.kind !== 'DateVal') {
-          throw new ExecutionException(`'datetime' first argument must be a date, got ${dateArg.kind}`)
+    {
+      name: 'date',
+      isDynamic: true,
+      schema: {},
+      call: (_bound, env) => dateVal(currentDate(env)),
+    },
+    {
+      // datetime() — current datetime (dynamic, 0 args).
+      // datetime(date, time) — compose from a date and time (static, 2 args).
+      // The binder can't express 0-or-2, so the two positions are declared
+      // optional and the body distinguishes the modes.
+      name: 'datetime',
+      isDynamic: true,
+      schema: {
+        positionals: [
+          { name: 'date', type: { union: ['date', 'undefined'] }, default: { kind: 'UndefinedVal' } },
+          { name: 'time', type: { union: ['time', 'undefined'] }, default: { kind: 'UndefinedVal' } },
+        ],
+      },
+      call: (bound, env) => {
+        const dateGiven = bound.positional[0]!.kind !== 'UndefinedVal'
+        const timeGiven = bound.positional[1]!.kind !== 'UndefinedVal'
+        if (!dateGiven && !timeGiven) return dateTimeVal(currentDateTime(env))
+        if (dateGiven && timeGiven) {
+          return dateTimeVal(`${bound.pos<DateVal>(0).value}T${bound.pos<TimeVal>(1).value}`)
         }
-        if (timeArg.kind !== 'TimeVal') {
-          throw new ExecutionException(`'datetime' second argument must be a time, got ${timeArg.kind}`)
+        throw new ExecutionException(`'datetime' takes 0 or 2 arguments, got 1`)
+      },
+    },
+    {
+      name: 'time',
+      isDynamic: true,
+      schema: {},
+      call: (_bound, env) => timeVal(currentTime(env)),
+    },
+    {
+      name: 'parse_date',
+      schema: { positionals: [{ name: 'string', type: 'string' }] },
+      call: (bound) => {
+        const str = bound.pos<StringVal>(0).value
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+          throw new ExecutionException(`'parse_date' failed to parse date: '${str}'`)
         }
-        return dateTimeVal(`${dateArg.value}T${timeArg.value}`)
-      }
-      throw new ExecutionException(`'datetime' takes 0 or 2 arguments, got ${args.size}`)
-    }},
-    { name: 'time', isDynamic: true, call: (args, env) => {
-      args.requireNoArgs('time')
-      return timeVal(currentTime(env))
-    }},
-    { name: 'parse_date', call: (args) => {
-      args.requireExactCount(1, 'parse_date')
-      const str = args.getPositional(0)
-      if (!str || str.kind !== 'StringVal') {
-        throw new ExecutionException(`'parse_date' argument must be a string, got ${str?.kind ?? 'nothing'}`)
-      }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(str.value)) {
-        throw new ExecutionException(`'parse_date' failed to parse date: '${str.value}'`)
-      }
-      return dateVal(str.value)
-    }},
-    { name: 'parse_datetime', call: (args) => {
-      args.requireExactCount(1, 'parse_datetime')
-      const str = args.requireString(0, 'parse_datetime', 'datetime string')
-      // Accept "YYYY-MM-DD HH:mm", "YYYY-MM-DD HH:mm:ss", or "YYYY-MM-DDTHH:mm:ss"
-      const match = str.value.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)$/)
-      if (!match) {
-        throw new ExecutionException(`'parse_datetime' failed to parse: '${str.value}'. Expected format: "YYYY-MM-DD HH:mm" or "YYYY-MM-DDTHH:mm:ss"`)
-      }
-      const timePart = match[2]!.length === 5 ? `${match[2]}:00` : match[2]!
-      return dateTimeVal(`${match[1]}T${timePart}`)
-    }},
-    { name: 'add_days', call: (args) => {
-      args.requireExactCount(2, 'add_days')
-      const dateArg = args.require(0, 'date')
-      if (dateArg.kind !== 'DateVal') {
-        throw new ExecutionException(`'add_days' first argument must be a date, got ${dateArg.kind}`)
-      }
-      const nArg = args.requireNumber(1, 'add_days', 'days')
-      const d = parseIsoDate(dateArg.value)
-      d.setDate(d.getDate() + nArg.value)
-      return dateVal(`${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`)
-    }},
-    { name: 'diff_days', call: (args) => {
-      args.requireExactCount(2, 'diff_days')
-      const d1 = args.require(0, 'date1')
-      const d2 = args.require(1, 'date2')
-      if (d1.kind !== 'DateVal') {
-        throw new ExecutionException(`'diff_days' first argument must be a date, got ${d1.kind}`)
-      }
-      if (d2.kind !== 'DateVal') {
-        throw new ExecutionException(`'diff_days' second argument must be a date, got ${d2.kind}`)
-      }
-      const date1 = parseIsoDate(d1.value)
-      const date2 = parseIsoDate(d2.value)
-      const diffMs = date1.getTime() - date2.getTime()
-      return numberVal(Math.round(diffMs / (1000 * 60 * 60 * 24)))
-    }},
-    { name: 'before', call: (args) => {
-      args.requireExactCount(2, 'before')
-      const d1 = args.require(0, 'date1')
-      const d2 = args.require(1, 'date2')
-      if (d1.kind !== 'DateVal') {
-        throw new ExecutionException(`'before' first argument must be a date, got ${d1.kind}`)
-      }
-      if (d2.kind !== 'DateVal') {
-        throw new ExecutionException(`'before' second argument must be a date, got ${d2.kind}`)
-      }
-      return booleanVal(d1.value < d2.value)
-    }},
-    { name: 'after', call: (args) => {
-      args.requireExactCount(2, 'after')
-      const d1 = args.require(0, 'date1')
-      const d2 = args.require(1, 'date2')
-      if (d1.kind !== 'DateVal') {
-        throw new ExecutionException(`'after' first argument must be a date, got ${d1.kind}`)
-      }
-      if (d2.kind !== 'DateVal') {
-        throw new ExecutionException(`'after' second argument must be a date, got ${d2.kind}`)
-      }
-      return booleanVal(d1.value > d2.value)
-    }},
+        return dateVal(str)
+      },
+    },
+    {
+      name: 'parse_datetime',
+      schema: { positionals: [{ name: 'string', type: 'string' }] },
+      call: (bound) => {
+        const str = bound.pos<StringVal>(0).value
+        // Accept "YYYY-MM-DD HH:mm", "YYYY-MM-DD HH:mm:ss", or "YYYY-MM-DDTHH:mm:ss"
+        const match = str.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)$/)
+        if (!match) {
+          throw new ExecutionException(`'parse_datetime' failed to parse: '${str}'. Expected format: "YYYY-MM-DD HH:mm" or "YYYY-MM-DDTHH:mm:ss"`)
+        }
+        const timePart = match[2]!.length === 5 ? `${match[2]}:00` : match[2]!
+        return dateTimeVal(`${match[1]}T${timePart}`)
+      },
+    },
+    {
+      name: 'add_days',
+      schema: {
+        positionals: [
+          { name: 'date', type: 'date' },
+          { name: 'days', type: 'number' },
+        ],
+      },
+      call: (bound) => {
+        const d = parseIsoDate(bound.pos<DateVal>(0).value)
+        d.setDate(d.getDate() + bound.pos<NumberVal>(1).value)
+        return dateVal(`${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`)
+      },
+    },
+    {
+      name: 'diff_days',
+      schema: {
+        positionals: [
+          { name: 'date1', type: 'date' },
+          { name: 'date2', type: 'date' },
+        ],
+      },
+      call: (bound) => {
+        const t1 = parseIsoDate(bound.pos<DateVal>(0).value).getTime()
+        const t2 = parseIsoDate(bound.pos<DateVal>(1).value).getTime()
+        return numberVal(Math.round((t1 - t2) / (1000 * 60 * 60 * 24)))
+      },
+    },
+    {
+      name: 'before',
+      schema: {
+        positionals: [
+          { name: 'date1', type: 'date' },
+          { name: 'date2', type: 'date' },
+        ],
+      },
+      call: (bound) => booleanVal(bound.pos<DateVal>(0).value < bound.pos<DateVal>(1).value),
+    },
+    {
+      name: 'after',
+      schema: {
+        positionals: [
+          { name: 'date1', type: 'date' },
+          { name: 'date2', type: 'date' },
+        ],
+      },
+      call: (bound) => booleanVal(bound.pos<DateVal>(0).value > bound.pos<DateVal>(1).value),
+    },
   ]
 }

@@ -294,13 +294,13 @@ class ListFunctionsTest {
     // region sort - Error handling
 
     @Test
-    fun `sort with non-list argument throws error`() {
-        try {
-            execute("[sort(42)]")
-            fail("Expected ExecutionException")
-        } catch (e: ExecutionException) {
-            assertTrue(e.message?.contains("must be a list") == true)
-        }
+    fun `sort with scalar auto-promotes to single-item list`() {
+        // Scalar→list coercion: bare value is treated as a 1-item list.
+        val result = execute("[sort(42)]")
+        assertTrue(result is ListVal)
+        val items = (result as ListVal).items
+        assertEquals(1, items.size)
+        assertEquals(42.0, (items[0] as NumberVal).value, 0.0)
     }
 
     @Test
@@ -319,7 +319,7 @@ class ListFunctionsTest {
             execute("[sort(find(), order: 42)]", notes = testNotes)
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
-            assertTrue(e.message?.contains("must be 'ascending' or 'descending'") == true)
+            assertTrue(e.message ?: "null", e.message?.contains("named argument 'order' must be a string") == true)
         }
     }
 
@@ -329,7 +329,7 @@ class ListFunctionsTest {
             execute("[sort()]", notes = testNotes)
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
-            assertTrue(e.message?.contains("requires exactly 1 positional argument") == true)
+            assertTrue(e.message ?: "null", e.message?.contains("missing 'list'") == true)
         }
     }
 
@@ -339,7 +339,7 @@ class ListFunctionsTest {
             execute("[sort(find(), find())]", notes = testNotes)
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
-            assertTrue(e.message?.contains("requires exactly 1 positional argument") == true)
+            assertTrue(e.message ?: "null", e.message?.contains("takes 1 positional argument") == true)
         }
     }
 
@@ -384,13 +384,11 @@ class ListFunctionsTest {
     // region first - Error handling
 
     @Test
-    fun `first with non-list argument throws error`() {
-        try {
-            execute("[first(42)]")
-            fail("Expected ExecutionException")
-        } catch (e: ExecutionException) {
-            assertTrue(e.message?.contains("must be a list") == true)
-        }
+    fun `first with scalar auto-promotes and returns it`() {
+        // Scalar→list coercion: first(42) is first([42]) → 42.
+        val result = execute("[first(42)]")
+        assertTrue(result is NumberVal)
+        assertEquals(42.0, (result as NumberVal).value, 0.0)
     }
 
     @Test
@@ -399,7 +397,7 @@ class ListFunctionsTest {
             execute("[first()]")
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
-            assertTrue(e.message?.contains("requires exactly 1 argument") == true)
+            assertTrue(e.message ?: "null", e.message?.contains("missing 'list'") == true)
         }
     }
 

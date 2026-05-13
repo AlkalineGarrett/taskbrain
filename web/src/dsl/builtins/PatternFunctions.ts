@@ -1,13 +1,18 @@
+import type { PatternVal, StringVal } from '../runtime/DslValue'
 import { booleanVal } from '../runtime/DslValue'
 import type { BuiltinFunction } from '../runtime/BuiltinRegistry'
 
 export function getPatternFunctions(): BuiltinFunction[] {
   return [
-    { name: 'matches', call: (args) => {
-      args.requireExactCount(2, 'matches')
-      const str = args.requireString(0, 'matches', 'first argument')
-      const pat = args.requirePattern(1, 'matches', 'second argument')
-      return booleanVal(pat.compiledRegex.test(str.value))
-    }},
+    {
+      name: 'matches',
+      schema: {
+        positionals: [
+          { name: 'string', type: 'string' },
+          { name: 'pattern', type: 'pattern' },
+        ],
+      },
+      call: (bound) => booleanVal(bound.pos<PatternVal>(1).compiledRegex.test(bound.pos<StringVal>(0).value)),
+    },
   ]
 }

@@ -1,5 +1,5 @@
-import type { DslValue, LambdaVal } from '../runtime/DslValue'
-import { listVal, UNDEFINED } from '../runtime/DslValue'
+import type { DslValue, LambdaVal, ListVal, StringVal } from '../runtime/DslValue'
+import { listVal, stringVal, UNDEFINED } from '../runtime/DslValue'
 import type { BuiltinFunction } from '../runtime/BuiltinRegistry'
 import { ExecutionException } from '../runtime/ExecutionException'
 import type { Environment } from '../runtime/Environment'
@@ -11,43 +11,37 @@ export function getListFunctions(): BuiltinFunction[] {
 
 const listFunction: BuiltinFunction = {
   name: 'list',
-  call: (args) => listVal(args.positional),
+  schema: { rest: { name: 'items', type: 'any' } },
+  call: (bound) => listVal([...bound.rest]),
 }
 
 const sortFunction: BuiltinFunction = {
   name: 'sort',
-  call: (args, env) => {
-    args.assertNoUnknownNamed('sort', 'key', 'order')
-    if (args.size !== 1) throw new ExecutionException(`'sort' requires exactly 1 positional argument (list), got ${args.size}`)
-    const listArg = args.getPositional(0)
-    if (!listArg) throw new ExecutionException("'sort' requires a list argument")
-    if (listArg.kind !== 'ListVal') throw new ExecutionException(`'sort' first argument must be a list, got ${listArg.kind}`)
+  schema: {
+    positionals: [{ name: 'list', type: { list: 'any' } }],
+    named: [
+      { name: 'key', type: 'lambda', optional: true },
+      { name: 'order', type: 'string', default: stringVal(ASCENDING) },
+    ],
+  },
+  call: (bound, env) => {
+    const list = bound.pos<ListVal>(0)
+    const keyLambda = bound.nm<LambdaVal>('key')
+    const order = bound.nm<StringVal>('order')!.value.toLowerCase()
+    let isDescending: boolean
+    if (order === ASCENDING) isDescending = false
+    else if (order === DESCENDING) isDescending = true
+    else throw new ExecutionException(`'sort' order must be 'ascending' or 'descending', got '${order}'`)
 
-    const keyLambda = args.getLambda('key')
-    const orderArg = args.getNamed('order')
-    let isDescending = false
-    if (orderArg) {
-      if (orderArg.kind !== 'StringVal') throw new ExecutionException(`'sort' order must be 'ascending' or 'descending', got ${orderArg.kind}`)
-      const value = orderArg.value.toLowerCase()
-      if (value === ASCENDING) isDescending = false
-      else if (value === DESCENDING) isDescending = true
-      else throw new ExecutionException(`'sort' order must be 'ascending' or 'descending', got '${value}'`)
-    }
-
-    const sorted = sortList(listArg.items, keyLambda, env)
+    const sorted = sortList(list.items, keyLambda, env)
     return listVal(isDescending ? sorted.reverse() : sorted)
   },
 }
 
 const firstFunction: BuiltinFunction = {
   name: 'first',
-  call: (args) => {
-    if (args.size !== 1) throw new ExecutionException(`'first' requires exactly 1 argument (list), got ${args.size}`)
-    const listArg = args.getPositional(0)
-    if (!listArg) throw new ExecutionException("'first' requires a list argument")
-    if (listArg.kind !== 'ListVal') throw new ExecutionException(`'first' argument must be a list, got ${listArg.kind}`)
-    return listArg.items[0] ?? UNDEFINED
-  },
+  schema: { positionals: [{ name: 'list', type: { list: 'any' } }] },
+  call: (bound) => bound.pos<ListVal>(0).items[0] ?? UNDEFINED,
 }
 
 function sortList(items: DslValue[], keyLambda: LambdaVal | null, env: Environment): DslValue[] {

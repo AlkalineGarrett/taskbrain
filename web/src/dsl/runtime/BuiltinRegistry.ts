@@ -1,5 +1,5 @@
 import type { DslValue } from './DslValue'
-import type { Arguments } from './Arguments'
+import type { BoundArgs, ArgSchema } from './ArgSchema'
 import type { Environment } from './Environment'
 import { getDateFunctions } from '../builtins/DateFunctions'
 import { getCharacterConstants } from '../builtins/CharacterConstants'
@@ -15,7 +15,8 @@ import { getStringFunctions } from '../builtins/StringFunctions'
 export interface BuiltinFunction {
   name: string
   isDynamic?: boolean
-  call: (args: Arguments, env: Environment) => DslValue | Promise<DslValue>
+  schema: ArgSchema
+  call: (args: BoundArgs, env: Environment) => DslValue | Promise<DslValue>
 }
 
 const functions = new Map<string, BuiltinFunction>()

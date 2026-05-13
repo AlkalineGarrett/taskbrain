@@ -84,10 +84,13 @@ class ActionFunctionsTest {
 
     @Test
     fun `button missing label throws error`() {
+        // Calling button with a single arg fails arity check (missing 'action');
+        // calling with no args fails on 'label'. The schema's arity check fires
+        // before per-arg type checks, so the missing-name is the natural assertion.
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[button([5])]")
+            execute("[button()]")
         }
-        assertTrue(exception.message!!.contains("label"))
+        assertTrue(exception.message!!, exception.message!!.contains("missing 'label'"))
     }
 
     @Test

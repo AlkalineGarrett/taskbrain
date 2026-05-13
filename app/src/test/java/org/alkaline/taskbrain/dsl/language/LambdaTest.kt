@@ -87,7 +87,7 @@ class LambdaTest {
         val exception = assertThrows(ExecutionException::class.java) {
             execute("[parse_date]")
         }
-        assertTrue(exception.message!!.contains("requires 1 arguments"))
+        assertTrue(exception.message!!, exception.message!!.contains("missing 'string'"))
     }
 
     @Test
