@@ -226,18 +226,18 @@ class ExecutorTest {
         val result = execute("[once[date]]")
 
         assertTrue(result is DateVal)
-        assertEquals(LocalDate.now(), (result as DateVal).value)
+        assertEquals(LocalDate.now(), (result as DateVal).toLocalDate())
     }
 
     @Test
     fun `datetime returns current datetime`() {
-        val before = LocalDateTime.now()
+        val before = LocalDateTime.now().withNano(0)
         // Phase 0c: bare temporal values require once[...] wrapper
         val result = execute("[once[datetime]]")
-        val after = LocalDateTime.now()
+        val after = LocalDateTime.now().withNano(0)
 
         assertTrue(result is DateTimeVal)
-        val dt = (result as DateTimeVal).value
+        val dt = (result as DateTimeVal).toLocalDateTime()
         assertTrue(dt >= before && dt <= after)
     }
 
@@ -249,7 +249,7 @@ class ExecutorTest {
         val after = LocalTime.now()
 
         assertTrue(result is TimeVal)
-        val t = (result as TimeVal).value
+        val t = (result as TimeVal).toLocalTime()
         // Allow for second rollover
         assertTrue(t >= before.minusSeconds(1) && t <= after.plusSeconds(1))
     }
@@ -317,7 +317,7 @@ class ExecutorTest {
 
     @Test
     fun `serializes and deserializes DateVal`() {
-        val original = DateVal(LocalDate.of(2026, 1, 25))
+        val original = DateVal.of(LocalDate.of(2026, 1, 25))
         val serialized = original.serialize()
         val deserialized = DslValue.deserialize(serialized)
 
@@ -326,7 +326,7 @@ class ExecutorTest {
 
     @Test
     fun `serializes and deserializes TimeVal`() {
-        val original = TimeVal(LocalTime.of(14, 30, 0))
+        val original = TimeVal.of(LocalTime.of(14, 30, 0))
         val serialized = original.serialize()
         val deserialized = DslValue.deserialize(serialized)
 
@@ -335,7 +335,7 @@ class ExecutorTest {
 
     @Test
     fun `serializes and deserializes DateTimeVal`() {
-        val original = DateTimeVal(LocalDateTime.of(2026, 1, 25, 14, 30, 0))
+        val original = DateTimeVal.of(LocalDateTime.of(2026, 1, 25, 14, 30, 0))
         val serialized = original.serialize()
         val deserialized = DslValue.deserialize(serialized)
 
@@ -344,20 +344,20 @@ class ExecutorTest {
 
     @Test
     fun `DateVal displays as ISO date`() {
-        val date = DateVal(LocalDate.of(2026, 1, 25))
+        val date = DateVal.of(LocalDate.of(2026, 1, 25))
         assertEquals("2026-01-25", date.toDisplayString())
     }
 
     @Test
     fun `TimeVal displays as ISO time`() {
-        val time = TimeVal(LocalTime.of(14, 30, 0))
+        val time = TimeVal.of(LocalTime.of(14, 30, 0))
         assertEquals("14:30:00", time.toDisplayString())
     }
 
     @Test
-    fun `DateTimeVal displays with comma separator`() {
-        val datetime = DateTimeVal(LocalDateTime.of(2026, 1, 25, 14, 30, 0))
-        assertEquals("2026-01-25, 14:30:00", datetime.toDisplayString())
+    fun `DateTimeVal displays as ISO datetime`() {
+        val datetime = DateTimeVal.of(LocalDateTime.of(2026, 1, 25, 14, 30, 0))
+        assertEquals("2026-01-25T14:30:00", datetime.toDisplayString())
     }
 
     // endregion
@@ -367,10 +367,10 @@ class ExecutorTest {
     @Test
     fun `end-to-end datetime`() {
         // Parse and execute
-        val before = LocalDateTime.now()
+        val before = LocalDateTime.now().withNano(0)
         // Phase 0c: bare temporal values require once[...] wrapper
         val result = execute("[once[datetime]]")
-        val after = LocalDateTime.now()
+        val after = LocalDateTime.now().withNano(0)
 
         // Serialize
         val serialized = result.serialize()
@@ -380,7 +380,7 @@ class ExecutorTest {
 
         // Verify
         assertTrue(restored is DateTimeVal)
-        val dt = (restored as DateTimeVal).value
+        val dt = (restored as DateTimeVal).toLocalDateTime()
         assertTrue(dt >= before && dt <= after)
     }
 
@@ -647,7 +647,7 @@ class ExecutorTest {
         val result = execute("[once[date()]]")
 
         assertTrue(result is DateVal)
-        assertEquals(LocalDate.now(), (result as DateVal).value)
+        assertEquals(LocalDate.now(), (result as DateVal).toLocalDate())
     }
 
     // endregion

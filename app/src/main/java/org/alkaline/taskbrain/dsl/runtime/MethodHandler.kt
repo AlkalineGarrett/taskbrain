@@ -167,7 +167,7 @@ object MethodHandler {
                         "date.plus() 'days' must be a number",
                         position
                     )
-                DateVal(target.value.plusDays(daysNum))
+                DateVal.of(target.toLocalDate().plusDays(daysNum))
             }
             else -> throw ExecutionException(
                 "Unknown method '$methodName' on date",
@@ -188,7 +188,7 @@ object MethodHandler {
     ): DslValue {
         return when (methodName) {
             "plus" -> {
-                var result = target.value
+                var result = target.toLocalTime()
 
                 val hours = args["hours"]
                 if (hours != null) {
@@ -217,7 +217,7 @@ object MethodHandler {
                     )
                 }
 
-                TimeVal(result)
+                TimeVal.of(result)
             }
             else -> throw ExecutionException(
                 "Unknown method '$methodName' on time",
@@ -238,7 +238,7 @@ object MethodHandler {
     ): DslValue {
         return when (methodName) {
             "plus" -> {
-                var result = target.value
+                var result = target.toLocalDateTime()
 
                 val days = args["days"]
                 if (days != null) {
@@ -277,7 +277,7 @@ object MethodHandler {
                     )
                 }
 
-                DateTimeVal(result)
+                DateTimeVal.of(result)
             }
             else -> throw ExecutionException(
                 "Unknown method '$methodName' on datetime",

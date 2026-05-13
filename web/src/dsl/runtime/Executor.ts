@@ -7,6 +7,7 @@ import {
   lambdaVal,
   compilePattern,
   typeName,
+  UNDEFINED,
 } from './DslValue'
 import { Arguments } from './Arguments'
 import { Environment } from './Environment'
@@ -19,24 +20,21 @@ import { callNoteMethod } from './NoteMethodHandler'
 
 /**
  * Evaluates DSL expressions and produces runtime values.
+ *
+ * Evaluation is synchronous. Async note writes (NotePropertyHandler.setProperty,
+ * NoteMethodHandler.callNoteMethod, async builtins like `new`/`maybe_new`) are
+ * issued during evaluation but their Promises are routed through env.trackMutation —
+ * errors land in env.getMutationErrors() and callers that need to wait for writes
+ * to commit can `await env.awaitMutations()`.
  */
 export class Executor {
-  /**
-   * Execute a directive and return its result.
-   */
   execute(directive: Directive, env: Environment = Environment.create()): DslValue {
     const execEnv = this.createExecutionEnvironment(env)
     const result = this.evaluate(directive.expression, execEnv)
-
-    // Validate that temporal values are wrapped in once[...] or refresh[...]
     this.validateTemporalResult(result, directive.expression, directive.startPosition)
-
     return result
   }
 
-  /**
-   * Evaluate an expression to produce a value.
-   */
   evaluate(expr: Expression, env: Environment): DslValue {
     switch (expr.kind) {
       case 'NumberLiteral': return numberVal(expr.value)
@@ -56,9 +54,6 @@ export class Executor {
     }
   }
 
-  /**
-   * Invoke a lambda with the given arguments.
-   */
   invokeLambda(lambda: LambdaVal, args: DslValue[]): DslValue {
     const localEnv = (lambda.capturedEnv as Environment).child()
     lambda.params.forEach((param, i) => {
@@ -138,10 +133,7 @@ export class Executor {
     } else if (expr.target.kind === 'PropertyAccess') {
       const targetObj = this.evaluate(expr.target.target, env)
       if (targetObj.kind === 'NoteVal') {
-        // Note: In the web port, setProperty is async but we call it synchronously here
-        // for compatibility with the synchronous evaluation model.
-        // The async operations will be handled at a higher level.
-        NotePropertyHandler.setProperty(targetObj, expr.target.property, value, env)
+        env.trackMutation(NotePropertyHandler.setProperty(targetObj, expr.target.property, value, env))
       } else {
         throw new ExecutionException(`Cannot assign to property '${expr.target.property}' on ${typeName(targetObj)}`, expr.position)
       }
@@ -175,15 +167,17 @@ export class Executor {
     const args = new Arguments(positionalArgs, namedArgs)
 
     if (target.kind === 'NoteVal') {
-      // Note: callNoteMethod is async for append/setProperty, but we call it here.
-      // The async result is a Promise<DslValue> which would need to be awaited at a higher level.
-      return callNoteMethod(target, expr.methodName, args, env, expr.position) as unknown as DslValue
+      const result = callNoteMethod(target, expr.methodName, args, env, expr.position)
+      // callNoteMethod is async; the resolved DslValue isn't available synchronously.
+      // Track the Promise for error surfacing and write completion; return the
+      // pre-mutation NoteVal as the directive's sync result.
+      env.trackMutation(result)
+      return target
     }
     return callMethod(target, expr.methodName, args, expr.position)
   }
 
   private evaluateCall(expr: Expression & { kind: 'CallExpr' }, env: Environment): DslValue {
-    // Check if this is a variable
     const variableValue = env.get(expr.name)
     if (variableValue !== null) {
       if (variableValue.kind === 'LambdaVal') {
@@ -196,12 +190,10 @@ export class Executor {
         }
         return this.invokeLambda(variableValue, argValues)
       }
-      // Non-lambda variable
       if (expr.args.length === 0 && expr.namedArgs.length === 0) return variableValue
       throw new ExecutionException(`Cannot call ${typeName(variableValue)} as a function`, expr.position)
     }
 
-    // Look up builtin function
     const fn = BuiltinRegistry.get(expr.name)
     if (!fn) throw new ExecutionException(`Unknown function or variable '${expr.name}'`, expr.position)
 
@@ -209,12 +201,22 @@ export class Executor {
     const namedValues = new Map(expr.namedArgs.map((na) => [na.name, this.evaluate(na.value, env)]))
     const args = new Arguments(positionalValues, namedValues)
 
+    let result: DslValue | Promise<DslValue>
     try {
-      return fn.call(args, env) as DslValue
+      result = fn.call(args, env)
     } catch (e) {
       if (e instanceof ExecutionException) throw e
       throw new ExecutionException(`Error in '${expr.name}': ${(e as Error).message}`, expr.position)
     }
+    if (result instanceof Promise) {
+      // Async builtin (e.g., `new`, `maybe_new`). Track for error surfacing and
+      // write completion; return UNDEFINED as the sync placeholder.
+      env.trackMutation(result.catch((e) => {
+        if (e instanceof ExecutionException) throw e
+        throw new ExecutionException(`Error in '${expr.name}': ${(e as Error).message}`, expr.position)
+      }))
+      return UNDEFINED
+    }
+    return result
   }
 }
-

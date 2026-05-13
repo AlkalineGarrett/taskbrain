@@ -3,7 +3,7 @@ import { Lexer } from '../../../dsl/language/Lexer'
 import { Parser } from '../../../dsl/language/Parser'
 import { Executor } from '../../../dsl/runtime/Executor'
 import { Environment } from '../../../dsl/runtime/Environment'
-import type { DslValue, NumberVal, StringVal, NoteVal } from '../../../dsl/runtime/DslValue'
+import type { DslValue, NumberVal, StringVal } from '../../../dsl/runtime/DslValue'
 import type { NoteOperations } from '../../../dsl/runtime/NoteOperations'
 import type { Note } from '../../../data/Note'
 
@@ -13,16 +13,14 @@ function execute(source: string, env?: Environment): DslValue {
   return new Executor().execute(directive, env ?? Environment.create())
 }
 
-/**
- * Execute a directive that contains async operations (new, maybe_new, append, property set).
- * The executor returns a Promise wrapped as a DslValue for async builtins.
- */
+// Sync `execute()` returns a best-effort value (often UndefinedVal for async
+// builtins like `new`); the resolved value isn't available sync. Observe
+// side effects via the NoteOperations mock spy, not via `result.kind`.
 async function executeAsync(source: string, env: Environment): Promise<DslValue> {
   const result = execute(source, env)
-  // If the result is a Promise (from async builtin), await it
-  if (result && typeof (result as unknown as Promise<DslValue>).then === 'function') {
-    return (result as unknown as Promise<DslValue>)
-  }
+  await env.awaitMutations()
+  const errors = env.getMutationErrors()
+  if (errors.length > 0) throw errors[0]
   return result
 }
 
@@ -231,11 +229,13 @@ describe('NoteMutation', () => {
       const ops = createMockNoteOperations([existing])
       const env = Environment.withNoteOperations(ops)
 
-      const result = await executeAsync('[maybe_new(path: "test/existing")]', env)
+      await executeAsync('[maybe_new(path: "test/existing")]', env)
 
+      // The sync directive result is UndefinedVal under async tracking. The
+      // important assertion is the side effect: findByPath was called and
+      // createNote was *not* called (existing note found).
       expect(ops.findByPath).toHaveBeenCalledWith('test/existing')
-      expect(result.kind).toBe('NoteVal')
-      expect((result as NoteVal).note.id).toBe('n1')
+      expect(ops.createNote).not.toHaveBeenCalled()
     })
 
     it('should reject without path argument', async () => {

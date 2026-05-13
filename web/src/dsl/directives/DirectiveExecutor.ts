@@ -15,10 +15,21 @@ import { IdempotencyAnalyzer } from '../language'
 export interface DirectiveExecutionResult {
   result: DirectiveResult
   mutations: NoteMutation[]
+  /**
+   * Settles when async writes triggered by evaluation complete; resolves to
+   * the errors that occurred during those writes (empty if all succeeded).
+   * Null when evaluation never started (parse error, non-idempotent directive).
+   */
+  awaitMutations: (() => Promise<Error[]>) | null
 }
 
 /**
  * Execute a single directive and return its result along with any mutations.
+ *
+ * Synchronous: produces the directive's value immediately. Async note writes
+ * issued during evaluation (path/name assignment, `.append`, `new`, `maybe_new`)
+ * run in the background; await `awaitMutations` to wait for them to commit
+ * and surface any errors.
  */
 export function executeDirectiveWithMutations(
   sourceText: string,
@@ -37,12 +48,12 @@ export function executeDirectiveWithMutations(
 
     const idempotencyResult = IdempotencyAnalyzer.analyze(directive.expression)
     if (!idempotencyResult.isIdempotent) {
-      return { result: directiveResultFailure(idempotencyResult.nonIdempotentReason ?? 'Non-idempotent directive'), mutations: [] }
+      return { result: directiveResultFailure(idempotencyResult.nonIdempotentReason ?? 'Non-idempotent directive'), mutations: [], awaitMutations: null }
     }
 
     const mutationResult = IdempotencyAnalyzer.checkUnwrappedMutations(directive.expression)
     if (!mutationResult.isIdempotent) {
-      return { result: directiveResultFailure(mutationResult.nonIdempotentReason ?? 'Unwrapped mutation'), mutations: [] }
+      return { result: directiveResultFailure(mutationResult.nonIdempotentReason ?? 'Unwrapped mutation'), mutations: [], awaitMutations: null }
     }
 
     const env = Environment.create({
@@ -56,18 +67,22 @@ export function executeDirectiveWithMutations(
     const executor = new Executor()
     const result = executor.execute(directive, env)
     const mutations = env.getMutations()
+    const awaitMutations = async () => {
+      await env.awaitMutations()
+      return env.getMutationErrors()
+    }
 
     if (result.kind === 'LambdaVal') {
-      return { result: directiveResultWarning(DirectiveWarningType.NO_EFFECT_LAMBDA), mutations }
+      return { result: directiveResultWarning(DirectiveWarningType.NO_EFFECT_LAMBDA), mutations, awaitMutations }
     }
     if (result.kind === 'PatternVal') {
-      return { result: directiveResultWarning(DirectiveWarningType.NO_EFFECT_PATTERN), mutations }
+      return { result: directiveResultWarning(DirectiveWarningType.NO_EFFECT_PATTERN), mutations, awaitMutations }
     }
 
-    return { result: directiveResultSuccess(result), mutations }
+    return { result: directiveResultSuccess(result), mutations, awaitMutations }
   } catch (e) {
     const message = e instanceof ExecutionException ? e.message : (e instanceof Error ? e.message : String(e))
-    return { result: directiveResultFailure(message ?? 'Unknown error'), mutations: [] }
+    return { result: directiveResultFailure(message ?? 'Unknown error'), mutations: [], awaitMutations: null }
   }
 }
 

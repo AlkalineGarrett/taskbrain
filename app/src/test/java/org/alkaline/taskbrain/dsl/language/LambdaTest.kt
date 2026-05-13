@@ -51,18 +51,18 @@ class LambdaTest {
         val result = execute("[parse_date \"2026-01-15\"]")
 
         assertTrue(result is DateVal)
-        assertEquals(LocalDate.of(2026, 1, 15), (result as DateVal).value)
+        assertEquals(LocalDate.of(2026, 1, 15), (result as DateVal).toLocalDate())
     }
 
     @Test
     fun `parse_date parses various dates`() {
         assertEquals(
             LocalDate.of(2000, 12, 31),
-            (execute("[parse_date \"2000-12-31\"]") as DateVal).value
+            (execute("[parse_date \"2000-12-31\"]") as DateVal).toLocalDate()
         )
         assertEquals(
             LocalDate.of(1999, 1, 1),
-            (execute("[parse_date \"1999-01-01\"]") as DateVal).value
+            (execute("[parse_date \"1999-01-01\"]") as DateVal).toLocalDate()
         )
     }
 

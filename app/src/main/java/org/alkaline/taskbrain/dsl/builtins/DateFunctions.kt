@@ -39,7 +39,7 @@ object DateFunctions {
     ) { args, env ->
         args.requireNoArgs("date")
         val mockedTime = env.getMockedTime()
-        DateVal(mockedTime?.toLocalDate() ?: LocalDate.now())
+        DateVal.of(mockedTime?.toLocalDate() ?: LocalDate.now())
     }
 
     /**
@@ -55,7 +55,7 @@ object DateFunctions {
     ) { args, env ->
         args.requireNoArgs("datetime")
         val mockedTime = env.getMockedTime()
-        DateTimeVal(mockedTime ?: LocalDateTime.now())
+        DateTimeVal.of(mockedTime ?: LocalDateTime.now())
     }
 
     /**
@@ -71,7 +71,7 @@ object DateFunctions {
     ) { args, env ->
         args.requireNoArgs("time")
         val mockedTime = env.getMockedTime()
-        TimeVal(mockedTime?.toLocalTime() ?: LocalTime.now())
+        TimeVal.of(mockedTime?.toLocalTime() ?: LocalTime.now())
     }
 
     /**
@@ -87,7 +87,7 @@ object DateFunctions {
         val str = args[0] as? StringVal
             ?: throw ExecutionException("'parse_date' argument must be a string, got ${args[0]?.typeName}")
         try {
-            DateVal(LocalDate.parse(str.value))
+            DateVal.of(LocalDate.parse(str.value))
         } catch (e: DateTimeParseException) {
             throw ExecutionException("'parse_date' failed to parse date: '${str.value}'")
         }

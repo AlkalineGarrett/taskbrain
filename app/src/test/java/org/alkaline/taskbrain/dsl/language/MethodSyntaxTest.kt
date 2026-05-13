@@ -116,7 +116,7 @@ class MethodSyntaxTest {
     fun `comparison with date and string coercion`() {
         // Date compared with string
         val env = Environment()
-        env.define("d", DateVal(LocalDate.of(2026, 1, 15)))
+        env.define("d", DateVal.of(LocalDate.of(2026, 1, 15)))
 
         assertTrue((execute("[gt(d, \"2026-01-14\")]", env) as BooleanVal).value)
         assertFalse((execute("[gt(d, \"2026-01-16\")]", env) as BooleanVal).value)
@@ -126,7 +126,7 @@ class MethodSyntaxTest {
     @Test
     fun `comparison with time and string coercion`() {
         val env = Environment()
-        env.define("t", TimeVal(LocalTime.of(14, 30)))
+        env.define("t", TimeVal.of(LocalTime.of(14, 30)))
 
         assertTrue((execute("[gt(t, \"12:00\")]", env) as BooleanVal).value)
         assertFalse((execute("[gt(t, \"16:00\")]", env) as BooleanVal).value)
@@ -255,7 +255,7 @@ class MethodSyntaxTest {
     @Test
     fun `comparison methods on dates`() {
         val env = Environment()
-        env.define("d", DateVal(LocalDate.of(2026, 1, 15)))
+        env.define("d", DateVal.of(LocalDate.of(2026, 1, 15)))
 
         assertTrue((execute("[d.gt(\"2026-01-14\")]", env) as BooleanVal).value)
         assertTrue((execute("[d.lt(\"2026-01-16\")]", env) as BooleanVal).value)
@@ -265,7 +265,7 @@ class MethodSyntaxTest {
     @Test
     fun `comparison methods on times`() {
         val env = Environment()
-        env.define("t", TimeVal(LocalTime.of(14, 30)))
+        env.define("t", TimeVal.of(LocalTime.of(14, 30)))
 
         assertTrue((execute("[t.gt(\"12:00\")]", env) as BooleanVal).value)
         assertTrue((execute("[t.lt(\"16:00\")]", env) as BooleanVal).value)
@@ -386,97 +386,97 @@ class MethodSyntaxTest {
     @Test
     fun `date plus days`() {
         val env = Environment()
-        env.define("d", DateVal(LocalDate.of(2026, 1, 15)))
+        env.define("d", DateVal.of(LocalDate.of(2026, 1, 15)))
 
         val result = execute("[d.plus(days: 7)]", env)
         assertTrue(result is DateVal)
-        assertEquals(LocalDate.of(2026, 1, 22), (result as DateVal).value)
+        assertEquals(LocalDate.of(2026, 1, 22), (result as DateVal).toLocalDate())
     }
 
     @Test
     fun `date plus negative days`() {
         val env = Environment()
-        env.define("d", DateVal(LocalDate.of(2026, 1, 15)))
+        env.define("d", DateVal.of(LocalDate.of(2026, 1, 15)))
 
         val result = execute("[d.plus(days: neg(1))]", env)
         assertTrue(result is DateVal)
-        assertEquals(LocalDate.of(2026, 1, 14), (result as DateVal).value)
+        assertEquals(LocalDate.of(2026, 1, 14), (result as DateVal).toLocalDate())
     }
 
     @Test
     fun `time plus hours`() {
         val env = Environment()
-        env.define("t", TimeVal(LocalTime.of(14, 30)))
+        env.define("t", TimeVal.of(LocalTime.of(14, 30)))
 
         val result = execute("[t.plus(hours: 2)]", env)
         assertTrue(result is TimeVal)
-        assertEquals(LocalTime.of(16, 30), (result as TimeVal).value)
+        assertEquals(LocalTime.of(16, 30), (result as TimeVal).toLocalTime())
     }
 
     @Test
     fun `time plus minutes`() {
         val env = Environment()
-        env.define("t", TimeVal(LocalTime.of(14, 30)))
+        env.define("t", TimeVal.of(LocalTime.of(14, 30)))
 
         val result = execute("[t.plus(minutes: 45)]", env)
         assertTrue(result is TimeVal)
-        assertEquals(LocalTime.of(15, 15), (result as TimeVal).value)
+        assertEquals(LocalTime.of(15, 15), (result as TimeVal).toLocalTime())
     }
 
     @Test
     fun `time plus hours and minutes combined`() {
         val env = Environment()
-        env.define("t", TimeVal(LocalTime.of(14, 30)))
+        env.define("t", TimeVal.of(LocalTime.of(14, 30)))
 
         val result = execute("[t.plus(hours: 1, minutes: 15)]", env)
         assertTrue(result is TimeVal)
-        assertEquals(LocalTime.of(15, 45), (result as TimeVal).value)
+        assertEquals(LocalTime.of(15, 45), (result as TimeVal).toLocalTime())
     }
 
     @Test
     fun `datetime plus days`() {
         val env = Environment()
-        env.define("dt", DateTimeVal(LocalDateTime.of(2026, 1, 15, 14, 30)))
+        env.define("dt", DateTimeVal.of(LocalDateTime.of(2026, 1, 15, 14, 30)))
 
         val result = execute("[dt.plus(days: 1)]", env)
         assertTrue(result is DateTimeVal)
-        assertEquals(LocalDateTime.of(2026, 1, 16, 14, 30), (result as DateTimeVal).value)
+        assertEquals(LocalDateTime.of(2026, 1, 16, 14, 30), (result as DateTimeVal).toLocalDateTime())
     }
 
     @Test
     fun `datetime plus hours`() {
         val env = Environment()
-        env.define("dt", DateTimeVal(LocalDateTime.of(2026, 1, 15, 14, 30)))
+        env.define("dt", DateTimeVal.of(LocalDateTime.of(2026, 1, 15, 14, 30)))
 
         val result = execute("[dt.plus(hours: 3)]", env)
         assertTrue(result is DateTimeVal)
-        assertEquals(LocalDateTime.of(2026, 1, 15, 17, 30), (result as DateTimeVal).value)
+        assertEquals(LocalDateTime.of(2026, 1, 15, 17, 30), (result as DateTimeVal).toLocalDateTime())
     }
 
     @Test
     fun `datetime plus all components`() {
         val env = Environment()
-        env.define("dt", DateTimeVal(LocalDateTime.of(2026, 1, 15, 14, 30)))
+        env.define("dt", DateTimeVal.of(LocalDateTime.of(2026, 1, 15, 14, 30)))
 
         val result = execute("[dt.plus(days: 1, hours: 2, minutes: 15)]", env)
         assertTrue(result is DateTimeVal)
-        assertEquals(LocalDateTime.of(2026, 1, 16, 16, 45), (result as DateTimeVal).value)
+        assertEquals(LocalDateTime.of(2026, 1, 16, 16, 45), (result as DateTimeVal).toLocalDateTime())
     }
 
     @Test
     fun `time plus wraps correctly`() {
         val env = Environment()
-        env.define("t", TimeVal(LocalTime.of(23, 30)))
+        env.define("t", TimeVal.of(LocalTime.of(23, 30)))
 
         val result = execute("[t.plus(hours: 2)]", env)
         assertTrue(result is TimeVal)
-        assertEquals(LocalTime.of(1, 30), (result as TimeVal).value)
+        assertEquals(LocalTime.of(1, 30), (result as TimeVal).toLocalTime())
     }
 
     @Test
     fun `date plus requires days parameter`() {
         val env = Environment()
-        env.define("d", DateVal(LocalDate.of(2026, 1, 15)))
+        env.define("d", DateVal.of(LocalDate.of(2026, 1, 15)))
 
         val exception = assertThrows(ExecutionException::class.java) {
             execute("[d.plus(hours: 2)]", env)
@@ -487,7 +487,7 @@ class MethodSyntaxTest {
     @Test
     fun `time plus requires hours or minutes`() {
         val env = Environment()
-        env.define("t", TimeVal(LocalTime.of(14, 30)))
+        env.define("t", TimeVal.of(LocalTime.of(14, 30)))
 
         val exception = assertThrows(ExecutionException::class.java) {
             execute("[t.plus(days: 1)]", env)
@@ -513,7 +513,7 @@ class MethodSyntaxTest {
     fun `complex date comparison with method syntax`() {
         // d.gte("2026-01-01").and(d.lt("2026-02-01"))
         val env = Environment()
-        env.define("d", DateVal(LocalDate.of(2026, 1, 15)))
+        env.define("d", DateVal.of(LocalDate.of(2026, 1, 15)))
 
         val result = execute("[d.gte(\"2026-01-01\").and(d.lt(\"2026-02-01\"))]", env)
         assertTrue((result as BooleanVal).value)
@@ -523,7 +523,7 @@ class MethodSyntaxTest {
     fun `date arithmetic with comparison`() {
         // d.plus(days: 7).gt("2026-01-20")
         val env = Environment()
-        env.define("d", DateVal(LocalDate.of(2026, 1, 15)))
+        env.define("d", DateVal.of(LocalDate.of(2026, 1, 15)))
 
         val result = execute("[d.plus(days: 7).gt(\"2026-01-20\")]", env)
         assertTrue(result is BooleanVal)
@@ -549,7 +549,7 @@ class MethodSyntaxTest {
     fun `comparison with incompatible types throws error`() {
         val env = Environment()
         env.define("n", NumberVal(5.0))
-        env.define("d", DateVal(LocalDate.of(2026, 1, 15)))
+        env.define("d", DateVal.of(LocalDate.of(2026, 1, 15)))
 
         val exception = assertThrows(ExecutionException::class.java) {
             execute("[eq(n, d)]", env)

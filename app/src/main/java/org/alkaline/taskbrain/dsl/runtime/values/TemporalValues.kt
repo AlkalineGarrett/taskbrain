@@ -5,44 +5,65 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
-/**
- * A date value (year, month, day only).
- */
-data class DateVal(val value: LocalDate) : DslValue() {
-    override val typeName: String = "date"
+private val ISO_TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
+private val ISO_DATETIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
 
-    override fun toDisplayString(): String = value.format(DateTimeFormatter.ISO_LOCAL_DATE)
-
-    override fun serializeValue(): Any = value.format(DateTimeFormatter.ISO_LOCAL_DATE)
+private inline fun <T> requireParseable(value: String, typeName: String, format: String, parser: (String) -> T): T = try {
+    parser(value)
+} catch (e: Exception) {
+    throw IllegalArgumentException("$typeName must be ISO-8601 ($format), got '$value'", e)
 }
 
 /**
- * A time value (hour, minute, second only).
+ * A date value stored as an ISO-8601 string ("YYYY-MM-DD").
+ *
+ * Matches the web `DateVal`'s shape so directive output is identical across platforms.
+ * The constructor validates that the string is a parseable ISO local date.
  */
-data class TimeVal(val value: LocalTime) : DslValue() {
-    override val typeName: String = "time"
+data class DateVal(val value: String) : DslValue() {
+    private val parsed: LocalDate = requireParseable(value, "DateVal", "YYYY-MM-DD", LocalDate::parse)
 
-    override fun toDisplayString(): String = value.format(DISPLAY_TIME_FORMAT)
+    override val typeName: String = "date"
+    override fun toDisplayString(): String = value
+    override fun serializeValue(): Any = value
 
-    override fun serializeValue(): Any = value.format(DateTimeFormatter.ISO_LOCAL_TIME)
+    fun toLocalDate(): LocalDate = parsed
 
     companion object {
-        private val DISPLAY_TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss")
+        fun of(date: LocalDate): DateVal = DateVal(date.format(DateTimeFormatter.ISO_LOCAL_DATE))
     }
 }
 
 /**
- * A datetime value (date + time).
+ * A time value stored as an ISO-8601 string ("HH:mm:ss"). Always includes seconds.
  */
-data class DateTimeVal(val value: LocalDateTime) : DslValue() {
-    override val typeName: String = "datetime"
+data class TimeVal(val value: String) : DslValue() {
+    private val parsed: LocalTime = requireParseable(value, "TimeVal", "HH:mm:ss", LocalTime::parse)
 
-    override fun toDisplayString(): String = value.format(DISPLAY_DATETIME_FORMAT)
+    override val typeName: String = "time"
+    override fun toDisplayString(): String = value
+    override fun serializeValue(): Any = value
 
-    override fun serializeValue(): Any = value.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+    fun toLocalTime(): LocalTime = parsed
 
     companion object {
-        // Display as "2026-01-25, 14:30:00" instead of "2026-01-25T14:30:00"
-        private val DISPLAY_DATETIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd, HH:mm:ss")
+        fun of(time: LocalTime): TimeVal = TimeVal(time.format(ISO_TIME_FORMAT))
+    }
+}
+
+/**
+ * A datetime value stored as an ISO-8601 string ("yyyy-MM-dd'T'HH:mm:ss"). Always includes seconds.
+ */
+data class DateTimeVal(val value: String) : DslValue() {
+    private val parsed: LocalDateTime = requireParseable(value, "DateTimeVal", "yyyy-MM-dd'T'HH:mm:ss", LocalDateTime::parse)
+
+    override val typeName: String = "datetime"
+    override fun toDisplayString(): String = value
+    override fun serializeValue(): Any = value
+
+    fun toLocalDateTime(): LocalDateTime = parsed
+
+    companion object {
+        fun of(dateTime: LocalDateTime): DateTimeVal = DateTimeVal(dateTime.format(ISO_DATETIME_FORMAT))
     }
 }

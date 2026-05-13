@@ -247,4 +247,46 @@ export class Environment {
       this.mutations.length = 0
     }
   }
+
+  // ---- Async Write Tracking ----
+  //
+  // Note property assignment, `.append`, and async builtins like `new`/`maybe_new`
+  // are evaluated synchronously by the Executor but issue async Firestore writes.
+  // The returned Promises are routed through `trackMutation` so:
+  //   - Errors that would otherwise be silently swallowed surface in `getMutationErrors()`.
+  //   - Callers that need to wait for writes to commit (tests; save flows) can
+  //     `await env.awaitMutations()`.
+
+  private readonly pendingMutationPromises: Promise<unknown>[] = []
+  private readonly mutationErrors: Error[] = []
+
+  trackMutation<T>(promise: Promise<T>): void {
+    if (this.parent) {
+      this.parent.trackMutation(promise)
+      return
+    }
+    const tracked = promise.catch((e: unknown) => {
+      this.mutationErrors.push(e instanceof Error ? e : new Error(String(e)))
+    })
+    this.pendingMutationPromises.push(tracked)
+  }
+
+  async awaitMutations(): Promise<void> {
+    if (this.parent) return this.parent.awaitMutations()
+    await Promise.all(this.pendingMutationPromises)
+    this.pendingMutationPromises.length = 0
+  }
+
+  getMutationErrors(): Error[] {
+    if (this.parent) return this.parent.getMutationErrors()
+    return [...this.mutationErrors]
+  }
+
+  clearMutationErrors(): void {
+    if (this.parent) {
+      this.parent.clearMutationErrors()
+      return
+    }
+    this.mutationErrors.length = 0
+  }
 }

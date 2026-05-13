@@ -242,7 +242,7 @@ class NotePropertiesTest {
         assertTrue(result is DateTimeVal)
         val expectedDateTime = testNote.createdAt!!.toDate().toInstant()
             .atZone(ZoneId.systemDefault()).toLocalDateTime()
-        assertEquals(expectedDateTime, (result as DateTimeVal).value)
+        assertEquals(expectedDateTime, (result as DateTimeVal).toLocalDateTime())
     }
 
     @Test
@@ -252,7 +252,7 @@ class NotePropertiesTest {
         assertTrue(result is DateTimeVal)
         val expectedDateTime = testNote.updatedAt!!.toDate().toInstant()
             .atZone(ZoneId.systemDefault()).toLocalDateTime()
-        assertEquals(expectedDateTime, (result as DateTimeVal).value)
+        assertEquals(expectedDateTime, (result as DateTimeVal).toLocalDateTime())
     }
 
     @Test
@@ -346,10 +346,9 @@ class NotePropertiesTest {
     }
 
     @Test
-    fun `created property displays as datetime`() {
+    fun `created property displays as ISO datetime`() {
         val result = execute("[.created]", currentNote = testNote)
-        // The datetime should be displayed as "yyyy-MM-dd, HH:mm:ss"
-        assertTrue(result.toDisplayString().matches(Regex("\\d{4}-\\d{2}-\\d{2}, \\d{2}:\\d{2}:\\d{2}")))
+        assertTrue(result.toDisplayString().matches(Regex("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}")))
     }
 
     // endregion

@@ -223,9 +223,9 @@ class ListFunctionsTest {
 
     @Test
     fun `compareValues sorts dates chronologically`() {
-        val a = DateVal(LocalDate.of(2026, 1, 15))
-        val b = DateVal(LocalDate.of(2026, 1, 10))
-        val c = DateVal(LocalDate.of(2026, 1, 15))
+        val a = DateVal.of(LocalDate.of(2026, 1, 15))
+        val b = DateVal.of(LocalDate.of(2026, 1, 10))
+        val c = DateVal.of(LocalDate.of(2026, 1, 15))
 
         assertTrue(ListFunctions.compareValues(a, b) > 0)  // Jan 15 > Jan 10
         assertTrue(ListFunctions.compareValues(b, a) < 0)  // Jan 10 < Jan 15
@@ -234,9 +234,9 @@ class ListFunctionsTest {
 
     @Test
     fun `compareValues sorts times chronologically`() {
-        val a = TimeVal(LocalTime.of(14, 30))
-        val b = TimeVal(LocalTime.of(9, 0))
-        val c = TimeVal(LocalTime.of(14, 30))
+        val a = TimeVal.of(LocalTime.of(14, 30))
+        val b = TimeVal.of(LocalTime.of(9, 0))
+        val c = TimeVal.of(LocalTime.of(14, 30))
 
         assertTrue(ListFunctions.compareValues(a, b) > 0)  // 14:30 > 9:00
         assertTrue(ListFunctions.compareValues(b, a) < 0)  // 9:00 < 14:30
@@ -245,9 +245,9 @@ class ListFunctionsTest {
 
     @Test
     fun `compareValues sorts datetimes chronologically`() {
-        val a = DateTimeVal(LocalDateTime.of(2026, 1, 15, 14, 30))
-        val b = DateTimeVal(LocalDateTime.of(2026, 1, 15, 9, 0))
-        val c = DateTimeVal(LocalDateTime.of(2026, 1, 15, 14, 30))
+        val a = DateTimeVal.of(LocalDateTime.of(2026, 1, 15, 14, 30))
+        val b = DateTimeVal.of(LocalDateTime.of(2026, 1, 15, 9, 0))
+        val c = DateTimeVal.of(LocalDateTime.of(2026, 1, 15, 14, 30))
 
         assertTrue(ListFunctions.compareValues(a, b) > 0)
         assertTrue(ListFunctions.compareValues(b, a) < 0)

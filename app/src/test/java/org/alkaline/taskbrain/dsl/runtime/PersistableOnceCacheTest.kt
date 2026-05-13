@@ -42,7 +42,7 @@ class PersistableOnceCacheTest {
         assertTrue(cache.newEntries().isEmpty())
 
         // Add a new entry
-        val dateVal = DateVal(LocalDate.of(2026, 4, 9))
+        val dateVal = DateVal.of(LocalDate.of(2026, 4, 9))
         cache.put("new-key", dateVal)
 
         assertTrue(cache.hasNewEntries())
@@ -92,7 +92,7 @@ class PersistableOnceCacheTest {
 
         val valA = cache.get("noteA:CALL(date,)") as DateVal
         val valB = cache.get("noteB:CALL(date,)") as DateVal
-        assertEquals(LocalDate.of(2026, 4, 8), valA.value)
-        assertEquals(LocalDate.of(2026, 4, 9), valB.value)
+        assertEquals(LocalDate.of(2026, 4, 8), valA.toLocalDate())
+        assertEquals(LocalDate.of(2026, 4, 9), valB.toLocalDate())
     }
 }

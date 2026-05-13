@@ -36,10 +36,10 @@ object NotePropertyHandler {
             "path" -> StringVal(note.path)
             "name" -> StringVal(note.content.lines().firstOrNull() ?: "")
             "created" -> note.createdAt?.let {
-                DateTimeVal(it.toDate().toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime())
+                DateTimeVal.of(it.toDate().toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime())
             } ?: throw ExecutionException("Note has no created date")
             "modified" -> note.updatedAt?.let {
-                DateTimeVal(it.toDate().toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime())
+                DateTimeVal.of(it.toDate().toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime())
             } ?: throw ExecutionException("Note has no modified date")
             "up" -> getUp(note, 1, env)
             "root" -> getRoot(noteVal, env)

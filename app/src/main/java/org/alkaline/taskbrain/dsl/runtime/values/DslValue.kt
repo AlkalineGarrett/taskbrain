@@ -1,9 +1,5 @@
 package org.alkaline.taskbrain.dsl.runtime.values
 
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.LocalTime
-
 /**
  * Runtime values in Mindl.
  * Each subclass represents a different type of value that can result from evaluation.
@@ -48,9 +44,9 @@ sealed class DslValue {
                 "number" -> NumberVal((value as Number).toDouble())
                 "string" -> StringVal(value as String)
                 "boolean" -> BooleanVal(value as Boolean)
-                "date" -> DateVal(LocalDate.parse(value as String))
-                "time" -> TimeVal(LocalTime.parse(value as String))
-                "datetime" -> DateTimeVal(LocalDateTime.parse(value as String))
+                "date" -> DateVal(value as String)
+                "time" -> TimeVal(value as String)
+                "datetime" -> DateTimeVal(value as String)
                 "pattern" -> {
                     // Patterns are stored as regex string; reconstruct PatternVal
                     val regexString = value as String

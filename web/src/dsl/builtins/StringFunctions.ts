@@ -37,7 +37,6 @@ const runFunction: BuiltinFunction = {
       if (!executor) {
         throw new ExecutionException("'run' requires an executor context")
       }
-      // Provide UNDEFINED for any expected params (e.g., implicit 'i' param)
       const fillerArgs = val.params.map(() => UNDEFINED)
       return executor.invokeLambda(val, fillerArgs)
     }

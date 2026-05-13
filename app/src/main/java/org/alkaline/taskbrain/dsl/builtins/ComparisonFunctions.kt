@@ -205,7 +205,7 @@ object ComparisonFunctions {
 
     private fun parseAsDate(str: String): DateVal {
         return try {
-            DateVal(LocalDate.parse(str))
+            DateVal.of(LocalDate.parse(str))
         } catch (e: Exception) {
             throw ExecutionException("Cannot parse '$str' as a date")
         }
@@ -213,7 +213,7 @@ object ComparisonFunctions {
 
     private fun parseAsTime(str: String): TimeVal {
         return try {
-            TimeVal(LocalTime.parse(str))
+            TimeVal.of(LocalTime.parse(str))
         } catch (e: Exception) {
             throw ExecutionException("Cannot parse '$str' as a time")
         }
@@ -221,7 +221,7 @@ object ComparisonFunctions {
 
     private fun parseAsDateTime(str: String): DateTimeVal {
         return try {
-            DateTimeVal(LocalDateTime.parse(str))
+            DateTimeVal.of(LocalDateTime.parse(str))
         } catch (e: Exception) {
             throw ExecutionException("Cannot parse '$str' as a datetime")
         }

@@ -39,7 +39,7 @@ class DateFunctionsTest {
         val result = execute("[parse_date \"2026-01-15\"]")
 
         assertTrue(result is DateVal)
-        assertEquals(LocalDate.of(2026, 1, 15), (result as DateVal).value)
+        assertEquals(LocalDate.of(2026, 1, 15), (result as DateVal).toLocalDate())
     }
 
     @Test
@@ -47,17 +47,17 @@ class DateFunctionsTest {
         // January 1st
         assertEquals(
             LocalDate.of(2026, 1, 1),
-            (execute("[parse_date \"2026-01-01\"]") as DateVal).value
+            (execute("[parse_date \"2026-01-01\"]") as DateVal).toLocalDate()
         )
         // December 31st
         assertEquals(
             LocalDate.of(2026, 12, 31),
-            (execute("[parse_date \"2026-12-31\"]") as DateVal).value
+            (execute("[parse_date \"2026-12-31\"]") as DateVal).toLocalDate()
         )
         // Leap year date
         assertEquals(
             LocalDate.of(2024, 2, 29),
-            (execute("[parse_date \"2024-02-29\"]") as DateVal).value
+            (execute("[parse_date \"2024-02-29\"]") as DateVal).toLocalDate()
         )
     }
 
