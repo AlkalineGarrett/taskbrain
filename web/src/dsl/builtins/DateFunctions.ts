@@ -28,6 +28,19 @@ function parseIsoDate(value: string): Date {
   return new Date(parseInt(parts[0]!), parseInt(parts[1]!) - 1, parseInt(parts[2]!))
 }
 
+/**
+ * Convert an ISO date string to a UTC millisecond timestamp.
+ * Used by date-arithmetic builtins to avoid local-timezone DST drift:
+ * subtracting two local-midnight timestamps loses (or gains) an hour
+ * across spring-forward / fall-back, which can corrupt day-count math.
+ * UTC has no DST, so `(ms1 - ms2) / 86_400_000` is always exact.
+ */
+function parseIsoDateUtcMs(value: string): number {
+  const parts = value.split('-')
+  if (parts.length !== 3) throw new ExecutionException(`Invalid date format: '${value}'`)
+  return Date.UTC(parseInt(parts[0]!), parseInt(parts[1]!) - 1, parseInt(parts[2]!))
+}
+
 export function getDateFunctions(): BuiltinFunction[] {
   return [
     {
@@ -113,9 +126,9 @@ export function getDateFunctions(): BuiltinFunction[] {
         ],
       },
       call: (bound) => {
-        const t1 = parseIsoDate(bound.pos<DateVal>(0).value).getTime()
-        const t2 = parseIsoDate(bound.pos<DateVal>(1).value).getTime()
-        return numberVal(Math.round((t1 - t2) / (1000 * 60 * 60 * 24)))
+        const t1 = parseIsoDateUtcMs(bound.pos<DateVal>(0).value)
+        const t2 = parseIsoDateUtcMs(bound.pos<DateVal>(1).value)
+        return numberVal((t1 - t2) / 86_400_000)
       },
     },
     {

@@ -1,11 +1,9 @@
 package org.alkaline.taskbrain.dsl.builtins
 
-import org.alkaline.taskbrain.dsl.language.StringLiteral
 import org.alkaline.taskbrain.dsl.runtime.ArgSchema
 import org.alkaline.taskbrain.dsl.runtime.ArgType
 import org.alkaline.taskbrain.dsl.runtime.BuiltinFunction
 import org.alkaline.taskbrain.dsl.runtime.BuiltinRegistry
-import org.alkaline.taskbrain.dsl.runtime.Environment
 import org.alkaline.taskbrain.dsl.runtime.ExecutionException
 import org.alkaline.taskbrain.dsl.runtime.NamedSpec
 import org.alkaline.taskbrain.dsl.runtime.PositionalSpec
@@ -13,6 +11,7 @@ import org.alkaline.taskbrain.dsl.runtime.oneOf
 import org.alkaline.taskbrain.dsl.runtime.values.AlarmVal
 import org.alkaline.taskbrain.dsl.runtime.values.BooleanVal
 import org.alkaline.taskbrain.dsl.runtime.values.ButtonVal
+import org.alkaline.taskbrain.dsl.runtime.values.DateTimeVal
 import org.alkaline.taskbrain.dsl.runtime.values.LambdaVal
 import org.alkaline.taskbrain.dsl.runtime.values.ScheduleFrequency
 import org.alkaline.taskbrain.dsl.runtime.values.ScheduleVal
@@ -67,6 +66,17 @@ object ActionFunctions {
             ScheduleVal(frequency, action, atTime, precise)
         })
 
+        registry.register(BuiltinFunction(
+            name = "at",
+            schema = ArgSchema(positionals = listOf(PositionalSpec("datetime", ArgType.DATETIME))),
+        ) { b, _ ->
+            ScheduleVal(
+                frequency = ScheduleFrequency.ONCE,
+                action = LambdaVal.placeholder(),
+                atTime = b.pos<DateTimeVal>(0).value,
+            )
+        })
+
         ScheduleConstants.register(registry)
     }
 }
@@ -94,7 +104,7 @@ object ScheduleConstants {
             val timeStr = b.pos<StringVal>(0).value
             validateTimeFormat(timeStr, "daily_at")
             val precise = b.nmRequired<BooleanVal>("precise").value
-            ScheduleVal(ScheduleFrequency.DAILY, createPlaceholderLambda(), timeStr, precise)
+            ScheduleVal(ScheduleFrequency.DAILY, LambdaVal.placeholder(), timeStr, precise)
         })
 
         registry.register(BuiltinFunction(
@@ -107,7 +117,7 @@ object ScheduleConstants {
             val timeStr = b.pos<StringVal>(0).value
             validateTimeFormat(timeStr, "weekly_at")
             val precise = b.nmRequired<BooleanVal>("precise").value
-            ScheduleVal(ScheduleFrequency.WEEKLY, createPlaceholderLambda(), timeStr, precise)
+            ScheduleVal(ScheduleFrequency.WEEKLY, LambdaVal.placeholder(), timeStr, precise)
         })
     }
 
@@ -120,10 +130,4 @@ object ScheduleConstants {
             )
         }
     }
-
-    private fun createPlaceholderLambda(): LambdaVal = LambdaVal(
-        params = emptyList(),
-        body = StringLiteral("placeholder", 0),
-        capturedEnv = Environment(),
-    )
 }

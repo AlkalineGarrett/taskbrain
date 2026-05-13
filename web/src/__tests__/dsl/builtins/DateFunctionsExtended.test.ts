@@ -68,6 +68,29 @@ describe('DateFunctions - extended', () => {
     it('should throw for non-date args', () => {
       expect(() => execute('[diff_days("2024-01-15", "2024-01-20")]')).toThrow()
     })
+
+    it('returns exact whole-day count across spring-forward DST', () => {
+      // US/Pacific spring forward: 2024-03-10 at 2:00 AM PST → 3:00 AM PDT.
+      // A naive (local-midnight − local-midnight) / 86400000 division would
+      // yield 3.958… and rely on Math.round to recover 4; the UTC-based
+      // implementation gives exactly 4 with no rounding.
+      const result = execute('[diff_days(parse_date("2024-03-13"), parse_date("2024-03-09"))]')
+      expect(result).toHaveProperty('value', 4)
+    })
+
+    it('returns exact whole-day count across fall-back DST', () => {
+      // US/Pacific fall back: 2024-11-03 at 2:00 AM PDT → 1:00 AM PST.
+      const result = execute('[diff_days(parse_date("2024-11-05"), parse_date("2024-11-01")) ]')
+      expect(result).toHaveProperty('value', 4)
+    })
+
+    it('returns integer for any in-year span', () => {
+      // Whole-year span crosses both DST transitions in northern hemisphere TZs;
+      // UTC math gives exactly 366 (2024 is a leap year).
+      const result = execute('[diff_days(parse_date("2025-01-01"), parse_date("2024-01-01"))]')
+      expect(result).toHaveProperty('value', 366)
+      expect(Number.isInteger((result as { value: number }).value)).toBe(true)
+    })
   })
 
   describe('before', () => {

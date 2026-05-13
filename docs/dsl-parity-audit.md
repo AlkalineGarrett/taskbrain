@@ -23,6 +23,10 @@ Status: 2026-05-12. Three audit passes — builtins, runtime values, parser/lang
 - `NoteVal` methods (`.up(n?)`, `.append(text)`) and 7 read properties (`id`, `path`, `name`, `created`, `modified`, `up`, `root`) plus 2 write properties (`path`, `name`) identical. (Source: agent 2.)
 - Environment scoping, viewStack/onceCache propagation, name-resolution order: identical. (Source: agent 2.)
 
+**Caveats discovered during implementation (added 2026-05-13):**
+
+- **`string()` flat-arg parsing** was a parity gap missed by the audit. The web parser special-cases `string(...)` to allow space-separated positional args (`string("a" "b" 42)`); the Android parser only accepted commas. Fixed in step 4 by porting `parseFlatArgCall` to Android. The audit's "parsers identical" claim was wrong by one special-case.
+
 **Caveats — things the audit agents did not fully verify; do not assume identical without re-checking before step 5:**
 
 - **Web's Executor calls async APIs without awaiting.** `Executor.ts:141-143` and `:178-179` carry explicit comments that `setProperty` and `callNoteMethod` are `Promise<...>`-returning but are not awaited; "the async operations will be handled at a higher level." Android uses `runBlocking { }` for the same calls. This is an *executor-level* divergence even though the value system is identical. Behavior on the user-visible level appears the same in tests, but a Promise that throws on web could silently lose its rejection while Android surfaces it. (Source: my spot-check.)
@@ -37,8 +41,8 @@ Per the plan doc's instruction: default direction is "Android catches up to web,
 
 | Gap | Decision | Notes |
 |---|---|---|
-| 9 missing Android builtins | **Port to Android** (default direction) | Pending (step 4). Date functions implemented against `java.time`, not naive string math. |
-| `datetime(date, time)` 2-arg form | **Port to Android** | Pending (step 4). Done on web in step 2 as part of the binder migration. |
+| 9 missing Android builtins | **Port to Android** (default direction) | ✅ Done 2026-05-13 (step 4). Date functions implemented against `java.time` (`LocalDate.plusDays`, `ChronoUnit.DAYS.between`, `isBefore` / `isAfter`). |
+| `datetime(date, time)` 2-arg form | **Port to Android** | ✅ Done 2026-05-13 (step 4). Same `oneOf(date, undefined)` schema as web. |
 | `or` arg-name bug | **Fix Android in place** | ✅ Done 2026-05-13. Pure typo; landed before step 2. |
 | Temporal type representation | **Keep as-is on both** | ✅ Done 2026-05-13 (step 1 commit). Android `DateVal`/`TimeVal`/`DateTimeVal` now wrap ISO strings matching the web shape; conformance harness reconciles output shape. |
 | Scalar→list coercion | **Centralize in schema binder (steps 2 & 3)** | ✅ Done 2026-05-13. Active on web (`view`, `sort`, `first`) and Android (same three). Per `project_dsl_scalar_to_list_coercion` memory. |

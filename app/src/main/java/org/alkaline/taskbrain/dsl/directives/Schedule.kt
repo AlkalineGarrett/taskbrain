@@ -76,5 +76,8 @@ enum class ScheduleStatus {
     FAILED,
 
     /** Schedule has been cancelled (note deleted or user action). */
-    CANCELLED
+    CANCELLED,
+
+    /** One-shot schedule has fired successfully and will not fire again. */
+    COMPLETED
 }

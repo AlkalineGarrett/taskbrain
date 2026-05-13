@@ -10,6 +10,7 @@ import org.alkaline.taskbrain.dsl.builtins.ListFunctions
 import org.alkaline.taskbrain.dsl.builtins.NoteFunctions
 import org.alkaline.taskbrain.dsl.builtins.PatternFunctions
 import org.alkaline.taskbrain.dsl.builtins.SortConstants
+import org.alkaline.taskbrain.dsl.builtins.StringFunctions
 
 /**
  * A builtin function that can be called from Mindl.
@@ -51,6 +52,7 @@ object BuiltinRegistry {
         ListFunctions.register(this)
         SortConstants.register(this)
         ActionFunctions.register(this)
+        StringFunctions.register(this)
     }
 
     /**

@@ -223,6 +223,8 @@ class Parser(tokens: List<Token>, private val source: String) {
                 } else if (stream.match(TokenType.LPAREN)) {
                     if (name == "pattern") {
                         patternParser.parsePatternExpression(position)
+                    } else if (name == "string") {
+                        parseFlatArgCall(name, position)
                     } else {
                         parseParenthesizedCall(name, position)
                     }
@@ -326,6 +328,22 @@ class Parser(tokens: List<Token>, private val source: String) {
         stream.consume(TokenType.RPAREN, "Expected ')' after arguments")
 
         return CallExpr(name, positionalArgs, position, namedArgs)
+    }
+
+    /**
+     * Parse a call where args are flat (no right-to-left nesting from spaces).
+     * Each primary expression becomes a separate positional arg. Commas are optional separators.
+     * Used by `string()` so `string("a" "b" 42)` is a 3-arg call rather than nested.
+     */
+    private fun parseFlatArgCall(name: String, position: Int): CallExpr {
+        val args = mutableListOf<Expression>()
+        while (!stream.check(TokenType.RPAREN) && !stream.isAtEnd()) {
+            stream.match(TokenType.COMMA) // optional separator
+            if (stream.check(TokenType.RPAREN)) break
+            args.add(parsePostfix(parsePrimary()))
+        }
+        stream.consume(TokenType.RPAREN, "Expected ')' after arguments")
+        return CallExpr(name, args, position)
     }
 
     private sealed class ParsedArg

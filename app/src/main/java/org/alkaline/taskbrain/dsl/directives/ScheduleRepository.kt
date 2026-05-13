@@ -222,30 +222,43 @@ class ScheduleRepository(
             }
 
             val schedule = mapToSchedule(doc.id, doc.data ?: emptyMap())
+            val isOnce = schedule.frequency == ScheduleFrequency.ONCE
 
             val updates = if (success) {
-                mapOf(
-                    "lastExecution" to FieldValue.serverTimestamp(),
-                    "lastError" to null,
-                    "failureCount" to 0,
-                    "nextExecution" to calculateNextExecution(schedule.frequency, schedule.atTime),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            } else {
-                val newFailureCount = schedule.failureCount + 1
-                val newStatus = if (newFailureCount >= Schedule.MAX_FAILURES) {
-                    ScheduleStatus.FAILED.name
+                // ONCE schedules are done after a successful fire; recurring schedules advance.
+                if (isOnce) {
+                    mapOf(
+                        "lastExecution" to FieldValue.serverTimestamp(),
+                        "lastError" to null,
+                        "failureCount" to 0,
+                        "status" to ScheduleStatus.COMPLETED.name,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 } else {
-                    ScheduleStatus.ACTIVE.name
+                    mapOf(
+                        "lastExecution" to FieldValue.serverTimestamp(),
+                        "lastError" to null,
+                        "failureCount" to 0,
+                        "nextExecution" to calculateNextExecution(schedule.frequency, schedule.atTime),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 }
-                mapOf(
+            } else {
+                // ONCE schedules go straight to FAILED on any failure — there's no second chance.
+                val newFailureCount = schedule.failureCount + 1
+                val isTerminal = isOnce || newFailureCount >= Schedule.MAX_FAILURES
+                val newStatus = if (isTerminal) ScheduleStatus.FAILED.name else ScheduleStatus.ACTIVE.name
+                val base = mutableMapOf<String, Any?>(
                     "lastExecution" to FieldValue.serverTimestamp(),
                     "lastError" to error,
                     "failureCount" to newFailureCount,
                     "status" to newStatus,
-                    "nextExecution" to calculateNextExecution(schedule.frequency, schedule.atTime),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
+                if (!isOnce) {
+                    base["nextExecution"] = calculateNextExecution(schedule.frequency, schedule.atTime)
+                }
+                base
             }
 
             ref.update(updates).await()
@@ -474,6 +487,11 @@ class ScheduleRepository(
                 }
                 // Schedule for same day next week at the target time
                 now.plusWeeks(1).with(targetTime)
+            }
+            ScheduleFrequency.ONCE -> {
+                // One-shot schedule at a specific datetime. `atTime` carries the ISO datetime.
+                requireNotNull(atTime) { "ONCE schedule requires atTime" }
+                LocalDateTime.parse(atTime)
             }
         }
 

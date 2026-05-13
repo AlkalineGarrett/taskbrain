@@ -139,6 +139,12 @@ class ScheduleTest {
         assertFalse(schedule.isActive)
     }
 
+    @Test
+    fun `isActive returns false for COMPLETED status`() {
+        val schedule = Schedule(status = ScheduleStatus.COMPLETED)
+        assertFalse(schedule.isActive)
+    }
+
     // endregion
 
     // region shouldPause
@@ -168,11 +174,12 @@ class ScheduleTest {
     @Test
     fun `ScheduleStatus has expected values`() {
         val statuses = ScheduleStatus.entries
-        assertEquals(4, statuses.size)
+        assertEquals(5, statuses.size)
         assertTrue(statuses.contains(ScheduleStatus.ACTIVE))
         assertTrue(statuses.contains(ScheduleStatus.PAUSED))
         assertTrue(statuses.contains(ScheduleStatus.FAILED))
         assertTrue(statuses.contains(ScheduleStatus.CANCELLED))
+        assertTrue(statuses.contains(ScheduleStatus.COMPLETED))
     }
 
     // endregion
@@ -184,6 +191,7 @@ class ScheduleTest {
         assertEquals("daily", ScheduleFrequency.DAILY.identifier)
         assertEquals("hourly", ScheduleFrequency.HOURLY.identifier)
         assertEquals("weekly", ScheduleFrequency.WEEKLY.identifier)
+        assertEquals("once", ScheduleFrequency.ONCE.identifier)
     }
 
     @Test
@@ -191,6 +199,7 @@ class ScheduleTest {
         assertEquals(ScheduleFrequency.DAILY, ScheduleFrequency.fromIdentifier("daily"))
         assertEquals(ScheduleFrequency.HOURLY, ScheduleFrequency.fromIdentifier("hourly"))
         assertEquals(ScheduleFrequency.WEEKLY, ScheduleFrequency.fromIdentifier("weekly"))
+        assertEquals(ScheduleFrequency.ONCE, ScheduleFrequency.fromIdentifier("once"))
         assertNull(ScheduleFrequency.fromIdentifier("invalid"))
     }
 

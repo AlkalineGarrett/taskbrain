@@ -1,15 +1,13 @@
 package org.alkaline.taskbrain.dsl.runtime.values
 
-import org.alkaline.taskbrain.dsl.language.StringLiteral
-import org.alkaline.taskbrain.dsl.runtime.Environment
-
 /**
  * Schedule frequency for scheduled actions.
  */
 enum class ScheduleFrequency(val identifier: String) {
     DAILY("daily"),
     HOURLY("hourly"),
-    WEEKLY("weekly");
+    WEEKLY("weekly"),
+    ONCE("once");
 
     companion object {
         fun fromIdentifier(id: String): ScheduleFrequency? =
@@ -46,13 +44,7 @@ data class ButtonVal(
          */
         fun deserialize(map: Map<String, Any?>): ButtonVal {
             val label = map["label"] as? String ?: "Button"
-            // Create a placeholder lambda - the actual action must be re-executed from source
-            val placeholderLambda = LambdaVal(
-                params = emptyList(),
-                body = StringLiteral("Placeholder - re-execute from source", 0),
-                capturedEnv = Environment()
-            )
-            return ButtonVal(label, placeholderLambda)
+            return ButtonVal(label, LambdaVal.placeholder())
         }
     }
 }
@@ -62,7 +54,7 @@ data class ButtonVal(
  * Created by the schedule() function to execute an action on a schedule.
  *
  *
- * @param frequency The schedule frequency (daily, hourly, weekly)
+ * @param frequency The schedule frequency (daily, hourly, weekly, once)
  * @param action The lambda to execute on schedule
  * @param atTime Optional specific time for daily/weekly schedules (e.g., "09:00")
  * @param precise Whether to use exact timing (AlarmManager) vs approximate (WorkManager)
@@ -126,13 +118,7 @@ data class ScheduleVal(
             val frequency = ScheduleFrequency.fromIdentifier(frequencyId) ?: ScheduleFrequency.DAILY
             val atTime = map["atTime"] as? String
             val precise = map["precise"] as? Boolean ?: false
-            // Create a placeholder lambda - the actual action must be re-executed from source
-            val placeholderLambda = LambdaVal(
-                params = emptyList(),
-                body = StringLiteral("Placeholder - re-execute from source", 0),
-                capturedEnv = Environment()
-            )
-            return ScheduleVal(frequency, placeholderLambda, atTime, precise)
+            return ScheduleVal(frequency, LambdaVal.placeholder(), atTime, precise)
         }
     }
 }

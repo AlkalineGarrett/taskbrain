@@ -1,6 +1,7 @@
 package org.alkaline.taskbrain.dsl.runtime.values
 
 import org.alkaline.taskbrain.dsl.language.Expression
+import org.alkaline.taskbrain.dsl.language.StringLiteral
 import org.alkaline.taskbrain.dsl.runtime.Environment
 
 /**
@@ -20,5 +21,18 @@ data class LambdaVal(
 
     override fun serializeValue(): Any {
         throw UnsupportedOperationException("Lambdas cannot be serialized")
+    }
+
+    companion object {
+        /**
+         * A no-op lambda used as a placeholder action by schedule builtins (`daily_at`,
+         * `weekly_at`, `at`) and by deserialization paths that can't reconstruct the
+         * original action. The body is never executed in any meaningful way.
+         */
+        fun placeholder(): LambdaVal = LambdaVal(
+            params = emptyList(),
+            body = StringLiteral("placeholder", 0),
+            capturedEnv = Environment(),
+        )
     }
 }
