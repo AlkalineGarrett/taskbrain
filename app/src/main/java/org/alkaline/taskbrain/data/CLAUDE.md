@@ -8,6 +8,7 @@ Repositories (`NoteRepository`, `AlarmRepository`, etc.), the notes cache (`Note
 @docs/live-cross-platform-sync.md
 @docs/cross-platform-parity.md
 @docs/cross-platform-non-parity.md
+@docs/line-id-stability-catalog.md
 
 ## Android-specific notes
 

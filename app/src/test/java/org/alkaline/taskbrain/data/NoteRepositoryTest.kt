@@ -1163,6 +1163,31 @@ class NoteRepositoryTest {
         assertNotNull("expected revive write reparenting c1 to note_2", revive)
         assertEquals(null, revive!!["state"])
         assertEquals("moved", revive["content"])
+
+        // Phase 3 D4 verification: only one note should claim c1 in
+        // containedNotes. Source (note_1) drops c1 via 3-way merge (base had
+        // c1, local now doesn't, remote still does → result excludes c1).
+        // Destination (note_2) adds c1. Anything else would be the
+        // duplicate-id-in-containedNotes bug the catalog agent flagged.
+        val note1Write = captured.find { it["content"] == "note 1" }
+        val note2Write = captured.find { it["content"] == "note 2" }
+        assertNotNull("expected note_1 write", note1Write)
+        assertNotNull("expected note_2 write", note2Write)
+        @Suppress("UNCHECKED_CAST")
+        val note1Contained = note1Write!!["containedNotes"] as? List<String>
+        @Suppress("UNCHECKED_CAST")
+        val note2Contained = note2Write!!["containedNotes"] as? List<String>
+        if (note1Contained != null) {
+            assertFalse(
+                "note_1.containedNotes must drop c1; got $note1Contained",
+                note1Contained.contains("c1"),
+            )
+        }
+        assertNotNull("note_2 write must include containedNotes", note2Contained)
+        assertTrue(
+            "note_2.containedNotes must include c1; got $note2Contained",
+            note2Contained!!.contains("c1"),
+        )
     }
 
     // endregion

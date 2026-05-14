@@ -7,6 +7,7 @@ Editor state (`EditorState`), the controller (`EditorController`) that owns all 
 @docs/undo-redo-architecture.md
 @docs/editor-callback-intent-vs-notification.md
 @docs/live-cross-platform-sync.md
+@docs/line-id-stability-catalog.md
 
 ## Web-specific notes
 

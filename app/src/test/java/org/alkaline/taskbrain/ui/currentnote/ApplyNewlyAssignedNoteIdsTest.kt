@@ -5,9 +5,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * The post-save id-update must replace empty AND sentinel heads with
- * the freshly-allocated real id, and must not overwrite a head that's
- * already real.
+ * The post-save id-update must replace sentinel heads with the freshly-
+ * allocated real id, looked up by sentinel id (not by line index — see
+ * `docs/line-id-stability-catalog.md` Gap B / D6). Real ids are never
+ * overwritten because the map only contains sentinel keys.
  */
 class ApplyNewlyAssignedNoteIdsTest {
 
@@ -24,26 +25,33 @@ class ApplyNewlyAssignedNoteIdsTest {
         )
         val controller = EditorController(state)
 
-        controller.applyNewlyAssignedNoteIds(mapOf(1 to "REAL_CHILD_ID"))
+        controller.applyNewlyAssignedNoteIds(mapOf(sentinel to "REAL_CHILD_ID"))
 
         assertEquals(listOf("REAL_CHILD_ID"), state.lines[1].noteIds)
     }
 
     @Test
-    fun `replaces empty noteIds with real id`() {
+    fun `finds the sentinel even when its line has shifted index (Gap B regression)`() {
+        // Mid-save: a new line inserts above the line carrying the sentinel.
+        // Index-keyed apply would clobber the wrong line; sentinel-keyed
+        // finds the right one regardless of position.
         val state = EditorState()
+        val originalSentinel = NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)
+        val insertedSentinel = NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)
         state.initFromNoteLines(
             listOf(
                 "root" to listOf("REAL_ROOT"),
-                "• child" to emptyList(),
+                "" to listOf(insertedSentinel),
+                "child" to listOf(originalSentinel),
             ),
             preserveCursor = false,
         )
         val controller = EditorController(state)
 
-        controller.applyNewlyAssignedNoteIds(mapOf(1 to "REAL_CHILD_ID"))
+        controller.applyNewlyAssignedNoteIds(mapOf(originalSentinel to "REAL_CHILD_ID"))
 
-        assertEquals(listOf("REAL_CHILD_ID"), state.lines[1].noteIds)
+        assertEquals(listOf(insertedSentinel), state.lines[1].noteIds)
+        assertEquals(listOf("REAL_CHILD_ID"), state.lines[2].noteIds)
     }
 
     @Test
@@ -58,9 +66,9 @@ class ApplyNewlyAssignedNoteIdsTest {
         )
         val controller = EditorController(state)
 
-        // Defensive: the save planner shouldn't have a createdIds entry
-        // for a real-id line, but if one slips in, don't overwrite.
-        controller.applyNewlyAssignedNoteIds(mapOf(1 to "WOULD_BE_NEW"))
+        // The save planner won't put a real id in createdIds, so this map
+        // would never contain "ALREADY_REAL" as a key. Verify defensively.
+        controller.applyNewlyAssignedNoteIds(mapOf("@typed_some_sentinel" to "WOULD_BE_NEW"))
 
         assertEquals(listOf("ALREADY_REAL"), state.lines[1].noteIds)
     }

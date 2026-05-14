@@ -716,10 +716,20 @@ class NoteDirectiveManager(
         session.controller.sortCompletedToBottom()
         val trackedLines = session.getTrackedLines()
         val newContent = trackedLines.joinToString("\n") { it.content }
+        val deletionSources = session.controller.consumePendingSoftDeletes()
         launchInlineSave(
             noteId = session.noteId,
             newContent = newContent,
-            saveAction = { NoteStore.enqueueSave { repository.saveNoteWithFullContent(session.noteId, newContent) } },
+            // Phase 3 D1 fix: structural save via session.getTrackedLines() —
+            // no content-matching reconciliation.
+            saveAction = {
+                NoteStore.enqueueSave {
+                    repository.saveNoteWithChildren(
+                        session.noteId, trackedLines, extraOpsBuilder = null,
+                        localBases = session.getLocalBases(), deletionSources = deletionSources,
+                    ).map { Unit }
+                }
+            },
             onSuccess = onSuccess,
             onFailure = onFailure,
         )
@@ -738,6 +748,7 @@ class NoteDirectiveManager(
         session.controller.sortCompletedToBottom()
         val trackedLines = session.getTrackedLines()
         val newContent = trackedLines.joinToString("\n") { it.content }
+        val deletionSources = session.controller.consumePendingSoftDeletes()
 
         val existing = NoteStore.getNoteById(session.noteId)
         if (existing != null) {
@@ -752,6 +763,7 @@ class NoteDirectiveManager(
         val result = NoteStore.enqueueSave {
             repository.saveNoteWithChildren(
                 session.noteId, trackedLines, extraOpsBuilder, session.getLocalBases(),
+                deletionSources,
             )
         }
         result.onSuccess { saveResult ->
@@ -775,6 +787,7 @@ class NoteDirectiveManager(
         session.controller.sortCompletedToBottom()
         val trackedLines = session.getTrackedLines()
         val newContent = trackedLines.joinToString("\n") { it.content }
+        val deletionSources = session.controller.consumePendingSoftDeletes()
 
         // Optimistic NoteStore update
         val existing = NoteStore.getNoteById(session.noteId)
@@ -782,11 +795,16 @@ class NoteDirectiveManager(
             NoteStore.updateNote(session.noteId, existing.copy(content = newContent), persist = false)
         }
 
-        // Use saveNoteWithFullContent: the inline editor only has this note's
-        // direct lines, not nested sub-trees from view directives.
-        // saveNoteWithFullContent loads the existing tree structure and matches
-        // the editor content against it, preserving grandchild relationships.
-        NoteStore.enqueueSave { repository.saveNoteWithFullContent(session.noteId, newContent) }.getOrThrow()
+        // Phase 3 D1 fix: structural save via session.getTrackedLines() —
+        // previously this called saveNoteWithFullContent which content-matched
+        // editor content against the existing tree, losing identity on
+        // substantially-edited lines.
+        NoteStore.enqueueSave {
+            repository.saveNoteWithChildren(
+                session.noteId, trackedLines, extraOpsBuilder = null,
+                localBases = session.getLocalBases(), deletionSources = deletionSources,
+            ).map { Unit }
+        }.getOrThrow()
         MetadataHasher.invalidateCache()
     }
 

@@ -1,10 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 
-const { repoSaveSpy, multiSaveSpy, prepareInlineSpy, updateNoteSpy, updateContentIfChangedSpy, getNoteByIdSpy, trackSaveSpy, getNoteLinesByIdSpy, enqueueSaveSpy, markNoteFixedSpy } = vi.hoisted(() => ({
-  repoSaveSpy: vi.fn(),
+const { saveChildrenSpy, multiSaveSpy, updateNoteSpy, updateContentIfChangedSpy, getNoteByIdSpy, trackSaveSpy, getNoteLinesByIdSpy, enqueueSaveSpy, markNoteFixedSpy } = vi.hoisted(() => ({
+  saveChildrenSpy: vi.fn(),
   multiSaveSpy: vi.fn(),
-  prepareInlineSpy: vi.fn(),
   updateNoteSpy: vi.fn(),
   updateContentIfChangedSpy: vi.fn(),
   getNoteByIdSpy: vi.fn(),
@@ -21,9 +20,8 @@ vi.mock('@/firebase/config', () => ({
 
 vi.mock('@/data/NoteRepository', () => {
   class FakeRepo {
-    saveNoteWithFullContent = repoSaveSpy
+    saveNoteWithChildren = saveChildrenSpy
     saveMultipleNotes = multiSaveSpy
-    prepareInlineEditTrackedLines = prepareInlineSpy
   }
   return { NoteRepository: FakeRepo }
 })
@@ -85,11 +83,8 @@ function setup(opts: {
 describe('useSaveCoordinator', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    repoSaveSpy.mockResolvedValue(new Map<number, string>())
+    saveChildrenSpy.mockResolvedValue({ createdIds: new Map<number, string>(), postSaveContainedNotes: new Map() })
     multiSaveSpy.mockResolvedValue(new Map<string, Map<number, string>>())
-    prepareInlineSpy.mockImplementation(async (noteId: string, content: string) =>
-      content.split('\n').map((c, i) => ({ content: c, noteId: i === 0 ? noteId : null })),
-    )
     getNoteByIdSpy.mockReturnValue(note({ id: 'note-1', content: 'old' }))
     getNoteLinesByIdSpy.mockReturnValue(undefined)
   })
@@ -211,15 +206,16 @@ describe('useSaveCoordinator', () => {
         expect.objectContaining({ noteId: 'viewX' }),
       ]),
     )
-    expect(repoSaveSpy).not.toHaveBeenCalled()
+    expect(saveChildrenSpy).not.toHaveBeenCalled()
     expect(invalidate).toHaveBeenCalled()
   })
 
   // Regression: cross-session paste — a line cut from another inline
   // session and pasted in carries a real noteId from the source session.
-  // matchLinesToIds Phase 0 needs that id to recognize it as foreign and
-  // avoid allocating a fresh doc; saveAll used to drop it on the floor.
-  it('passes the editor per-line noteIds through to prepareInlineEditTrackedLines', async () => {
+  // The structural save path (post-D1) passes those ids through
+  // saveMultipleNotes' trackedLines verbatim — no Phase 0 detection needed
+  // because the structural path doesn't content-match in the first place.
+  it('passes the editor per-line noteIds through saveMultipleNotes (cross-session paste)', async () => {
     const sessionManager = new InlineSessionManager()
     await sessionManager.ensureSessions(
       [note({ id: 'sessB', content: 'b root\nb child' })],
@@ -237,15 +233,20 @@ describe('useSaveCoordinator', () => {
     const { result } = setup({ sessionManager })
     await act(async () => { await result.current.saveAll() })
 
-    expect(prepareInlineSpy).toHaveBeenCalledWith(
-      'sessB',
-      expect.any(String),
-      'saveAll',
-      expect.arrayContaining(['cut_from_sessA']),
+    // The foreign id must appear in the inline-session item's trackedLines.
+    expect(multiSaveSpy).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          noteId: 'sessB',
+          trackedLines: expect.arrayContaining([
+            expect.objectContaining({ noteId: 'cut_from_sessA' }),
+          ]),
+        }),
+      ]),
     )
   })
 
-  it('on unmount, dirty inline sessions are auto-saved', async () => {
+  it('on unmount, dirty inline sessions are auto-saved via saveNoteWithChildren', async () => {
     const sessionManager = new InlineSessionManager()
     await sessionManager.ensureSessions(
       [note({ id: 'viewU', content: 'orig' })],
@@ -256,6 +257,13 @@ describe('useSaveCoordinator', () => {
 
     const { unmount } = setup({ sessionManager })
     unmount()
-    await waitFor(() => expect(repoSaveSpy).toHaveBeenCalledWith('viewU', expect.any(String)))
+    await waitFor(() =>
+      expect(saveChildrenSpy).toHaveBeenCalledWith(
+        'viewU',
+        expect.arrayContaining([expect.objectContaining({ content: 'changed', noteId: 'viewU' })]),
+        null,
+        expect.any(Map),
+      ),
+    )
   })
 })

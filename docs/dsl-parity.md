@@ -95,5 +95,5 @@ The corpus runs as part of each platform's normal test suite (`npm --prefix web 
 
 - Each new Android builtin: unit tests matching its web counterpart's existing test set.
 - Schema infrastructure: unit tests for coercion (including scalar→list), type errors, default application.
-- Conformance: cross-platform shared corpus, runs on both web (vitest) and Android (junit). CI gate.
+- Conformance: cross-platform shared corpus, runs on both web (vitest) and Android (junit) as part of each platform's normal test suite.
 - Manual: spot-check the `mindl/index.html` examples against Android post-implementation to confirm the docs now hold for both platforms.

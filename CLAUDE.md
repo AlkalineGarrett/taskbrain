@@ -55,10 +55,17 @@ Scripts are idempotent.
 - No auto-appended trailing-empty UI line; no trailing-empty stripping on save.
 - New empty lines get a TYPED/SPLIT sentinel noteId at edit time so save can allocate fresh docs for them.
 
-**Line identity invariant (strict structural):**
-- `NoteLine.noteId` is non-nullable (`String` on Android, `string` on web). Every line carries either a real Firestore doc id or a sentinel ("new line, allocate fresh"). The type system enforces this — null arrival is impossible without an `as any` / unsafe cast. Identity is structural, never recovered by content match.
-- Editor sessions are initialized only from structurally-valid tracked lines. Inline-edit / view-directive sessions resolve real ids via `NoteRepository.loadNoteLinesAwait` (awaits the listener, falls back to a Firestore one-shot read on timeout). Synthesizing lines from a content string is forbidden.
-- Sentinels are never content-matched against existing siblings during save — they always allocate fresh docs. Aliasing a typed line to an existing line because their content matches would silently merge two distinct lines into one Firestore doc.
+**Line identity invariant (two layers — see `docs/line-id-stability-catalog.md` for the full audit):**
+
+*Data layer (`NoteLine.noteId`):* non-nullable single string (`String` / `string`). Either a real Firestore doc id or a sentinel (`@<origin>_<token>`, e.g. `@typed_xxx`). The type system enforces this — null arrival is impossible without an `as any` / unsafe cast. Sentinels are never content-matched against existing siblings during save; they always allocate fresh docs.
+
+*Editor layer (`LineState.noteIds`):* list-valued (`(string | null)[]` on web, `List<String>` on Android). `noteIds[0]` is the head — the line's primary identity. Trailing entries are merge-history (which docs this line *also* claims, retained for accurate re-split semantics). Mutates in place. Conversion to NoteLine at the save boundary always goes through `resolveNoteIds` (structural, longest-content-wins arbiter for collisions) — both the main editor and inline-edit sessions use this path. `matchLinesToIds` (content-matching) remains in `NoteRepository` for non-session callers (agent output, persist callbacks) that only have content + parentNoteId; new code should not reach for it from a session site.
+
+*Editor sessions* are initialized only from structurally-valid tracked lines. Inline-edit / view-directive sessions resolve real ids via `NoteRepository.loadNoteLinesAwait` (awaits the listener, falls back to a Firestore one-shot read on timeout). Synthesizing lines from a content string is forbidden.
+
+*Split-arbitration* (content-length-wins): when a line splits, the longer half retains the original id and the shorter half gets a sentinel. This is structural identity logic, not the prohibited content-matching — it decides which child of a 1→2 topology inherits the original id, using content length as the arbiter.
+
+*Runtime assertion:* `planSave` throws on three classes of violation — effective-id collision, save-vs-delete conflict, spurious deletion. If you see a `planSave invariant violation [...]` error, the catalog's "Runtime assertions landed" section explains what each class means.
 
 **Note structure in Firestore:**
 - First line = parent note content.
@@ -79,6 +86,7 @@ These triggers live here (not inside the docs) so the agent knows to load them. 
 - **Landing a non-trivial change on either platform** → `docs/cross-platform-parity.md` *before submission*. The two platforms mirror each other (with documented exceptions in `docs/cross-platform-non-parity.md`); a feature or fix on one almost always needs porting to the other in the same PR.
 - **Touching the snapshot listener, NoteStore, editor-reload, or directive-cache code** → `docs/live-cross-platform-sync.md`. Three layers with strict responsibilities — getting them wrong leads to either echo loops or stale views.
 - **Adding a method to `EditorController` / `EditorState`, or wiring an `onFocusChanged` / `onSelectionChanged` / `onScroll` callback** → `docs/editor-callback-intent-vs-notification.md`. There's a known IME-storm trap; the rule prevents it.
+- **Touching anything that creates, splits, merges, deletes, moves, or assigns ids to lines** → `docs/line-id-stability-catalog.md`. Two identity layers (`NoteLine.noteId` vs `LineState.noteIds`) with different contracts; the catalog enumerates every mutation path on both platforms, the `planSave` runtime assertion contract, the known buggy paths (inline-edit `matchLinesToIds`, web Gap B), and parity vs intentional non-parity.
 - **Adding or changing a mutation that has undo/redo semantics** → `docs/undo-redo-architecture.md`, plus `app/src/main/java/org/alkaline/taskbrain/ui/currentnote/requirements.md` for the full spec.
 - **Starting a refactor** → `docs/refactoring-workflow.md` (process), `docs/refactoring-checklist.md` (what to look for), `docs/refactoring-backlog.md` (tracked items).
 - **Working on alarms / a feature listed in a `requirements.md`** → that requirements file, plus the relevant `docs/*.md` (e.g., `alarm-requirements.md`, `paste-requirements.md`).

@@ -143,24 +143,58 @@ describe('InlineEditSession', () => {
   // up with both the sentinel and the new id stacked in `noteIds` after
   // a save — the bare sentinel survived alongside the real id and the
   // editor's gutter rendered both.
-  it('applyCreatedIds replaces the existing noteIds with the newly-allocated id', () => {
+  it('applyCreatedIds replaces the sentinel with the newly-allocated id', () => {
     const session = new InlineEditSession(
       'note1',
       linesFromContent('note1', 'root\nchild'),
     )
     // Simulate a freshly-typed child line carrying a sentinel pre-save.
     session.editorState.lines[1]!.noteIds = ['@typed_abc']
-    session.applyCreatedIds(new Map([[1, 'real_id_xyz']]))
+    const tracked = [
+      { content: 'root', noteId: 'note1' },
+      { content: 'child', noteId: '@typed_abc' },
+    ]
+    session.applyCreatedIds(tracked, new Map([[1, 'real_id_xyz']]))
     expect(session.editorState.lines[1]!.noteIds).toEqual(['real_id_xyz'])
   })
 
-  it('applyCreatedIds leaves untouched lines whose index has no mapping', () => {
+  it('applyCreatedIds leaves real-id lines untouched', () => {
     const session = new InlineEditSession(
       'note1',
       linesFromContent('note1', 'root\nchild'),
     )
     session.editorState.lines[1]!.noteIds = ['existing_real_id']
-    session.applyCreatedIds(new Map([[2, 'unused']]))
+    // The save planner wouldn't put 'existing_real_id' in createdIds (not a
+    // sentinel), so the sentinel→real map ends up empty.
+    const tracked = [
+      { content: 'root', noteId: 'note1' },
+      { content: 'child', noteId: 'existing_real_id' },
+    ]
+    session.applyCreatedIds(tracked, new Map([[2, 'unused']]))
     expect(session.editorState.lines[1]!.noteIds).toEqual(['existing_real_id'])
+  })
+
+  // Gap B regression: mid-save line insert shifts indices. Sentinel-keyed
+  // apply finds the right line regardless.
+  it('applyCreatedIds finds the right line after a mid-save insert', () => {
+    const session = new InlineEditSession(
+      'note1',
+      linesFromContent('note1', 'root\nchild'),
+    )
+    session.editorState.lines[1]!.noteIds = ['@typed_original']
+    // Prepare-time snapshot: only 2 lines.
+    const tracked = [
+      { content: 'root', noteId: 'note1' },
+      { content: 'child', noteId: '@typed_original' },
+    ]
+    // Mid-save: a new line inserts at index 1, pushing 'child' to index 2.
+    session.editorState.lines.splice(1, 0,
+      new (Object.getPrototypeOf(session.editorState.lines[0]!).constructor)(
+        '', undefined, ['@typed_inserted'],
+      ),
+    )
+    session.applyCreatedIds(tracked, new Map([[1, 'real_child']]))
+    expect(session.editorState.lines[1]!.noteIds).toEqual(['@typed_inserted'])
+    expect(session.editorState.lines[2]!.noteIds).toEqual(['real_child'])
   })
 })

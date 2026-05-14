@@ -159,6 +159,40 @@ function stringArraysEqual(a: string[], b: string[]): boolean {
 }
 
 /**
+ * Phase 3 line-id stability chokepoint. Throws on:
+ *   1. Two lines resolving to the same effective doc id (collision).
+ *   2. A real id present in both linesToSave and toDelete (would
+ *      simultaneously claim and soft-delete the same doc).
+ * See `docs/line-id-stability-catalog.md`. `feedback_surface_errors`:
+ * surface invariant violations rather than logging and continuing.
+ */
+function assertPlanInvariants(
+  noteId: string,
+  linesToSave: NoteLine[],
+  toDelete: Set<string>,
+  effectiveId: (index: number) => string,
+): void {
+  const seenEffective = new Set<string>()
+  for (let i = 0; i < linesToSave.length; i++) {
+    const eid = effectiveId(i)
+    if (seenEffective.has(eid)) {
+      throw new Error(
+        `planSave invariant violation [collision]: two lines in note ${noteId} ` +
+        `resolve to the same effective id '${eid}'.`,
+      )
+    }
+    seenEffective.add(eid)
+    const declared = linesToSave[i]!.noteId
+    if (declared != null && isRealNoteId(declared) && toDelete.has(declared)) {
+      throw new Error(
+        `planSave invariant violation [save-vs-delete]: line ${i} of note ${noteId} ` +
+        `has real id '${declared}' but the same id is in toDelete.`,
+      )
+    }
+  }
+}
+
+/**
  * IDs of every doc whose ancestor chain reaches a `containedNotes` entry
  * added by a concurrent client at any anchored parent in [bases] — i.e. an
  * item present in that parent's remote `containedNotes` but not in its
@@ -843,6 +877,8 @@ export class NoteRepository {
     for (let i = 1; i < linesToSave.length; i++) {
       postSaveContainedNotes.set(effectiveId(i), mergedContained[i]!)
     }
+
+    assertPlanInvariants(noteId, linesToSave, toDelete, effectiveId)
     return { noteId, ops, createdIds, survivingIds, postSaveContainedNotes }
   }
 

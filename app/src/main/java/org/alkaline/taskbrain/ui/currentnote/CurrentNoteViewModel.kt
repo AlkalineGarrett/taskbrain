@@ -32,6 +32,7 @@ import org.alkaline.taskbrain.service.RecurrenceTemplateManager
 import org.alkaline.taskbrain.ui.currentnote.components.RecurrenceConfig
 import org.alkaline.taskbrain.data.DeletionSource
 import org.alkaline.taskbrain.data.NoteLine
+import org.alkaline.taskbrain.data.NoteIdSentinel
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStatsRepository
 import org.alkaline.taskbrain.data.NoteState
@@ -76,8 +77,11 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     val saveCompleted: SharedFlow<Unit> = _saveCompleted.asSharedFlow()
 
     /** Emitted after save when new noteIds are assigned to lines that had none. Map: lineIndex → newNoteId */
-    private val _newlyAssignedNoteIds = MutableSharedFlow<Map<Int, String>>(extraBufferCapacity = 1)
-    val newlyAssignedNoteIds: SharedFlow<Map<Int, String>> = _newlyAssignedNoteIds.asSharedFlow()
+    // Sentinel-id → real-id map per save round-trip. Sentinel-keyed (not
+    // index-keyed) so a mid-save line insert/delete doesn't land the real
+    // id on the wrong line — see `docs/line-id-stability-catalog.md` D6.
+    private val _newlyAssignedNoteIds = MutableSharedFlow<Map<String, String>>(extraBufferCapacity = 1)
+    val newlyAssignedNoteIds: SharedFlow<Map<String, String>> = _newlyAssignedNoteIds.asSharedFlow()
 
     private val _loadStatus = MutableLiveData<LoadStatus>()
     val loadStatus: LiveData<LoadStatus> = _loadStatus
@@ -220,6 +224,39 @@ class CurrentNoteViewModel @JvmOverloads constructor(
      * On success, handles post-save bookkeeping: updating noteIds,
      * notifying the UI, and syncing alarm line content.
      */
+    /**
+     * Builds a sentinel→real id map from a save's `createdIds` (line-index
+     * keyed) against the prepare-time `trackedLines`. The map is keyed by
+     * sentinel id so a mid-save line insert/delete in `currentNoteLines` or
+     * `editorState.lines` doesn't land the real id on the wrong line — see
+     * `docs/line-id-stability-catalog.md` Gap B (D6).
+     */
+    private fun buildSentinelToReal(
+        trackedLines: List<NoteLine>,
+        createdIds: Map<Int, String>,
+    ): Map<String, String> {
+        if (createdIds.isEmpty()) return emptyMap()
+        val map = HashMap<String, String>(createdIds.size)
+        for ((index, realId) in createdIds) {
+            val tracked = trackedLines.getOrNull(index) ?: continue
+            if (NoteIdSentinel.isSentinel(tracked.noteId)) {
+                map[tracked.noteId] = realId
+            }
+        }
+        return map
+    }
+
+    private fun applySentinelReplacements(
+        currentLines: List<NoteLine>,
+        sentinelToReal: Map<String, String>,
+    ): List<NoteLine> {
+        if (sentinelToReal.isEmpty()) return currentLines
+        return currentLines.map { line ->
+            val realId = sentinelToReal[line.noteId]
+            if (realId != null) line.copy(noteId = realId) else line
+        }
+    }
+
     private suspend fun persistCurrentNote(
         noteId: String,
         trackedLines: List<NoteLine>,
@@ -235,16 +272,10 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 // would cross-pollinate. Saved ids are in Firestore; next load
                 // picks them up.
                 val stillCurrent = currentNoteId == noteId
-                val newIdsMap = saveResult.createdIds
-                if (stillCurrent && newIdsMap.isNotEmpty()) {
-                    val updated = currentNoteLines.toMutableList()
-                    for ((index, newId) in newIdsMap) {
-                        if (index < updated.size) {
-                            updated[index] = updated[index].copy(noteId = newId)
-                        }
-                    }
-                    currentNoteLines = updated
-                    _newlyAssignedNoteIds.tryEmit(newIdsMap)
+                val sentinelToReal = buildSentinelToReal(trackedLines, saveResult.createdIds)
+                if (stillCurrent && sentinelToReal.isNotEmpty()) {
+                    currentNoteLines = applySentinelReplacements(currentNoteLines, sentinelToReal)
+                    _newlyAssignedNoteIds.tryEmit(sentinelToReal)
                 }
                 alarmManager.syncAlarmLineContent(trackedLines)
                 if (stillCurrent) {
@@ -940,20 +971,13 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                     savedNoteId, trackedLines, currentLocalBases, deletionSources,
                 ))
 
-                // Pre-build each dirty inline session's tracked lines in
-                // parallel: a NoteStore miss falls through to loadNoteWithChildren
-                // (Firestore round trip), so serializing them would stack
-                // unrelated read latencies.
-                val inlinePairs = coroutineScope {
-                    dirtySessions.map { session ->
-                        async {
-                            // See matchLinesToIds Phase 0 for why we pass editorNoteIds.
-                            session to repository.prepareInlineEditTrackedLines(
-                                session.noteId, session.editorState.text, "saveAll",
-                                session.getEditorNoteIds(),
-                            )
-                        }
-                    }.awaitAll()
+                // Inline-session tracked lines come from session.getTrackedLines()
+                // — structural path via resolveNoteIds, mirroring the main editor.
+                // Phase 3 D1 fix: previously this used prepareInlineEditTrackedLines
+                // (content-matching), which lost identity on substantially-edited
+                // lines.
+                val inlinePairs = dirtySessions.map { session ->
+                    session to session.getTrackedLines()
                 }
                 for ((session, tracked) in inlinePairs) {
                     items.add(NoteRepository.SaveItem(
@@ -973,15 +997,10 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                     onSuccess = { resultsByNote ->
                         val mainResult = resultsByNote[savedNoteId]
                         val mainNewIds = mainResult?.createdIds ?: emptyMap()
-                        if (stillCurrent && mainNewIds.isNotEmpty()) {
-                            val updated = currentNoteLines.toMutableList()
-                            for ((index, newId) in mainNewIds) {
-                                if (index < updated.size) {
-                                    updated[index] = updated[index].copy(noteId = newId)
-                                }
-                            }
-                            currentNoteLines = updated
-                            _newlyAssignedNoteIds.tryEmit(mainNewIds)
+                        val sentinelToReal = buildSentinelToReal(trackedLines, mainNewIds)
+                        if (stillCurrent && sentinelToReal.isNotEmpty()) {
+                            currentNoteLines = applySentinelReplacements(currentNoteLines, sentinelToReal)
+                            _newlyAssignedNoteIds.tryEmit(sentinelToReal)
                         }
                         alarmManager.syncAlarmLineContent(trackedLines)
                         alarmManager.syncAlarmNoteIds(trackedLines)

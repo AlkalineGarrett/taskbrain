@@ -1,5 +1,6 @@
 import type { NoteLine } from '@/data/Note'
 import { noteStore } from '@/data/NoteStore'
+import { isSentinelNoteId } from '@/data/NoteIdSentinel'
 import { EditorState } from './EditorState'
 import { EditorController } from './EditorController'
 import { UndoManager } from './UndoManager'
@@ -125,18 +126,20 @@ export class InlineEditSession {
 
   /**
    * Replaces sentinel placeholders with the real Firestore ids the save
-   * just allocated, so subsequent saves see real-id lines and don't try
-   * to allocate a second doc. `createdIds.get(i)` is set iff line `i`
-   * arrived as a sentinel; for those lines we drop the sentinel and
-   * keep the new id alone (matches the main editor's applyResult shape).
-   * Lines without a createdId entry are left untouched.
+   * just allocated, looked up by sentinel id (not by line index) so a
+   * mid-save line insert/delete doesn't land the real id on the wrong
+   * line. See `docs/line-id-stability-catalog.md` Gap B (D6) and the main
+   * editor's `useEditor.applyResult` for the same pattern.
    */
-  applyCreatedIds(createdIds: Map<number, string>): void {
+  applyCreatedIds(trackedLines: NoteLine[], createdIds: Map<number, string>): void {
     if (createdIds.size === 0) return
-    const updatedNoteIds = this.editorState.lines.map((line, i) => {
-      const newId = createdIds.get(i)
-      return newId ? [newId] : line.noteIds
-    })
-    this.editorState.updateNoteIds(updatedNoteIds)
+    const sentinelToReal = new Map<string, string>()
+    for (const [lineIndex, realId] of createdIds) {
+      const tracked = trackedLines[lineIndex]
+      if (tracked && isSentinelNoteId(tracked.noteId)) {
+        sentinelToReal.set(tracked.noteId, realId)
+      }
+    }
+    this.editorState.replaceSentinelIds(sentinelToReal)
   }
 }

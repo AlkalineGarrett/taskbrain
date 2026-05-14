@@ -194,8 +194,19 @@ export class EditorController {
   }
 
   private restoreFromSnapshot(snapshot: UndoSnapshot): void {
+    // Phase 3 D3: snapshot corruption (lineContents and lineNoteIds disagreeing
+    // on length) silently turned missing noteIds into empty arrays, dropping
+    // line identity on undo. Per `feedback_surface_errors`, fail loud instead.
+    if (snapshot.lineContents.length !== snapshot.lineNoteIds.length) {
+      throw new Error(
+        `restoreFromSnapshot: undo snapshot is corrupt — ` +
+        `lineContents.length=${snapshot.lineContents.length} ` +
+        `!= lineNoteIds.length=${snapshot.lineNoteIds.length}. ` +
+        `Lines would lose their noteIds.`,
+      )
+    }
     this.state.lines = snapshot.lineContents.map((t, i) =>
-      new LineState(t, undefined, snapshot.lineNoteIds[i] ?? []),
+      new LineState(t, undefined, snapshot.lineNoteIds[i]!),
     )
     this.state.focusedLineIndex = Math.max(0, Math.min(snapshot.focusedLineIndex, this.state.lines.length - 1))
     const line = this.state.lines[this.state.focusedLineIndex]

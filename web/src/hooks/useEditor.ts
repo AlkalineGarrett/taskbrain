@@ -8,6 +8,7 @@ import { DeletionSource } from '@/data/DeletionSource'
 import { noteStatsRepo } from '@/data/NoteStatsRepository'
 import { noteStore } from '@/data/NoteStore'
 import { resolveNoteIds } from '@/editor/resolveNoteIds'
+import { isSentinelNoteId } from '@/data/NoteIdSentinel'
 import { getDb, auth } from '@/firebase/config'
 import { ERROR_LOAD, ERROR_SAVE, SAVE_ERROR_BANNER } from '@/strings'
 
@@ -329,9 +330,20 @@ export function useEditor(noteId: string | undefined) {
 
     const applyResult = (result: SaveResult) => {
       if (currentNoteIdRef.current !== targetNoteId) return
-      editorState.updateNoteIds(
-        newTracked.map((line, index) => [result.createdIds.get(index) ?? line.noteId]),
-      )
+      // Phase 3 D6 fix: match by sentinel id, not by line index. A line
+      // inserted between prepareMainSaveItem and applyResult shifts later
+      // indices, so the previous `editorState.updateNoteIds(...)` (index-
+      // keyed) wrote ids to the wrong lines. Build a Map<sentinel, real>
+      // from createdIds against the prepare-time snapshot, then walk the
+      // current editor and replace heads that match.
+      const sentinelToReal = new Map<string, string>()
+      for (const [lineIndex, realId] of result.createdIds) {
+        const trackedLine = newTracked[lineIndex]
+        if (trackedLine && isSentinelNoteId(trackedLine.noteId)) {
+          sentinelToReal.set(trackedLine.noteId, realId)
+        }
+      }
+      editorState.replaceSentinelIds(sentinelToReal)
       // See InlineEditSession.refreshLocalBase for why we use the save's
       // own post-write state instead of NoteStore.snapshotLocalBases.
       localBasesRef.current = result.postSaveContainedNotes

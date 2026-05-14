@@ -170,18 +170,19 @@ class EditorController(
      * Restores editor state from a snapshot.
      */
     private fun restoreFromSnapshot(snapshot: UndoSnapshot) {
-        if (snapshot.lineContents.size != snapshot.lineNoteIds.size) {
-            android.util.Log.e(
-                "EditorController",
-                "restoreFromSnapshot: lineContents.size=${snapshot.lineContents.size} " +
-                    "!= lineNoteIds.size=${snapshot.lineNoteIds.size} — " +
-                    "undo snapshot is corrupt; some lines will lose their noteIds",
-            )
+        // Phase 3 D3: snapshot corruption (lineContents and lineNoteIds
+        // disagreeing on length) silently turned missing noteIds into empty
+        // lists, dropping line identity on undo. Per `feedback_surface_errors`,
+        // fail loud instead.
+        check(snapshot.lineContents.size == snapshot.lineNoteIds.size) {
+            "restoreFromSnapshot: undo snapshot is corrupt — " +
+                "lineContents.size=${snapshot.lineContents.size} " +
+                "!= lineNoteIds.size=${snapshot.lineNoteIds.size}. " +
+                "Lines would lose their noteIds."
         }
         state.lines.clear()
         snapshot.lineContents.forEachIndexed { index, lineText ->
-            val noteIds = snapshot.lineNoteIds.getOrElse(index) { emptyList() }
-            state.lines.add(LineState(lineText, lineText.length, noteIds))
+            state.lines.add(LineState(lineText, lineText.length, snapshot.lineNoteIds[index]))
         }
         state.focusedLineIndex = snapshot.focusedLineIndex.coerceIn(0, state.lines.lastIndex.coerceAtLeast(0))
         state.lines.getOrNull(state.focusedLineIndex)?.let { line ->
@@ -1743,14 +1744,8 @@ class EditorController(
      * subsequent save allocates *another* fresh doc, orphaning the
      * previous one.
      */
-    fun applyNewlyAssignedNoteIds(newIds: Map<Int, String>) {
-        for ((index, newId) in newIds) {
-            val line = state.lines.getOrNull(index) ?: continue
-            val head = line.noteIds.firstOrNull()
-            if (head == null || NoteIdSentinel.isSentinel(head)) {
-                line.noteIds = listOf(newId)
-            }
-        }
+    fun applyNewlyAssignedNoteIds(sentinelToReal: Map<String, String>) {
+        state.replaceSentinelIds(sentinelToReal)
     }
 }
 

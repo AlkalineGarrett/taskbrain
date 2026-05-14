@@ -8,6 +8,7 @@ Repositories (`NoteRepository.ts`, etc.), the notes cache (`NoteStore.ts`, signa
 @docs/live-cross-platform-sync.md
 @docs/cross-platform-parity.md
 @docs/cross-platform-non-parity.md
+@docs/line-id-stability-catalog.md
 
 ## Web-specific notes
 

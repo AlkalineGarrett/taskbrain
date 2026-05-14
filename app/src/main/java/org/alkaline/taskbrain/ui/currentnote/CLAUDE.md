@@ -7,6 +7,7 @@ Editor lives here: state (`EditorState`), the controller (`EditorController`) th
 @docs/undo-redo-architecture.md
 @docs/editor-callback-intent-vs-notification.md
 @docs/live-cross-platform-sync.md
+@docs/line-id-stability-catalog.md
 
 ## Per-feature requirements
 

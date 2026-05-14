@@ -809,6 +809,9 @@ class NoteRepository(
                 put(effectiveId(i), mergedContained[i])
             }
         }
+
+        assertPlanInvariants(noteId, linesToSave, toDelete, ::effectiveId)
+
         return SavePlan(
             noteId = noteId,
             ops = ops,
@@ -816,6 +819,37 @@ class NoteRepository(
             survivingIds = survivingIds,
             postSaveContainedNotes = postSaveContainedNotes,
         )
+    }
+
+    /**
+     * Phase 3 line-id stability chokepoint. Throws on:
+     *   1. Two lines resolving to the same effective doc id (collision).
+     *   2. A real id present in both linesToSave and toDelete (would
+     *      simultaneously claim and soft-delete the same doc).
+     * See `docs/line-id-stability-catalog.md`. `feedback_surface_errors`:
+     * surface invariant violations rather than logging and continuing.
+     */
+    private fun assertPlanInvariants(
+        noteId: String,
+        linesToSave: List<NoteLine>,
+        toDelete: Set<String>,
+        effectiveId: (Int) -> String,
+    ) {
+        val seenEffective = HashSet<String>(linesToSave.size)
+        for (i in linesToSave.indices) {
+            val eid = effectiveId(i)
+            check(seenEffective.add(eid)) {
+                "planSave invariant violation [collision]: two lines in note $noteId " +
+                    "resolve to the same effective id '$eid'."
+            }
+            val declared = linesToSave[i].noteId
+            if (NoteIdSentinel.isRealNoteId(declared)) {
+                check(declared !in toDelete) {
+                    "planSave invariant violation [save-vs-delete]: line $i of note $noteId " +
+                        "has real id '$declared' but the same id is in toDelete."
+                }
+            }
+        }
     }
 
     /**
@@ -1073,7 +1107,8 @@ class NoteRepository(
      * worth surfacing because it almost always indicates either editor corruption or
      * a substantial content rewrite.
      */
-    private fun matchLinesToIds(
+    @androidx.annotation.VisibleForTesting
+    internal fun matchLinesToIds(
         parentNoteId: String,
         existingLines: List<NoteLine>,
         newLinesContent: List<String>,
@@ -1099,46 +1134,41 @@ class NoteRepository(
             }
         }
 
-        if (existingLines.isEmpty()) {
-            return newLinesContent.mapIndexed { index, content ->
-                NoteLine(
-                    content,
-                    foreignIds?.get(index)
-                        ?: if (index == 0) parentNoteId
-                        else NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED),
+        // Compute per-line id from foreign / reconciled / fresh sentinel,
+        // then post-loop force line 0 to parentNoteId. A foreign id on line 0
+        // of an inline-edited note would silently swap the note's own root
+        // content to a different doc — see catalog Section C "first-line
+        // forced override".
+        val withParent: List<List<String>> = if (existingLines.isEmpty()) {
+            emptyList()
+        } else {
+            val unmatched = mutableListOf<Pair<Int, String>>()
+            val reconciled = reconcileLineNoteIds(
+                oldContents = existingLines.map { it.content },
+                oldNoteIds = existingLines.map { listOfNotNull(it.noteId) },
+                newContents = newLinesContent,
+                onUnmatchedNonEmpty = { idx, content -> unmatched.add(idx to content) },
+            )
+            if (unmatched.isNotEmpty()) {
+                Log.w(
+                    TAG,
+                    "matchLinesToIds: ${unmatched.size} non-empty new line(s) lost noteIds " +
+                        "(no exact or similarity match). parentNoteId=$parentNoteId, " +
+                        "existing.size=${existingLines.size}, new.size=${newLinesContent.size}. " +
+                        "First: ${unmatched.take(3).joinToString { "[${it.first}] '${it.second.take(40)}'" }}"
                 )
             }
-        }
-
-        val oldContents = existingLines.map { it.content }
-        val oldNoteIds = existingLines.map { listOfNotNull(it.noteId) }
-
-        val unmatched = mutableListOf<Pair<Int, String>>()
-        val reconciled = reconcileLineNoteIds(
-            oldContents = oldContents,
-            oldNoteIds = oldNoteIds,
-            newContents = newLinesContent,
-            onUnmatchedNonEmpty = { idx, content -> unmatched.add(idx to content) },
-        )
-        val withParent = enforceParentNoteId(reconciled, parentNoteId)
-
-        if (unmatched.isNotEmpty()) {
-            Log.w(
-                TAG,
-                "matchLinesToIds: ${unmatched.size} non-empty new line(s) lost noteIds " +
-                    "(no exact or similarity match). parentNoteId=$parentNoteId, " +
-                    "existing.size=${existingLines.size}, new.size=${newLinesContent.size}. " +
-                    "First: ${unmatched.take(3).joinToString { "[${it.first}] '${it.second.take(40)}'" }}"
-            )
+            enforceParentNoteId(reconciled, parentNoteId)
         }
 
         return newLinesContent.mapIndexed { index, content ->
-            NoteLine(
-                content,
-                foreignIds?.get(index)
-                    ?: withParent[index].firstOrNull()
-                    ?: NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED),
-            )
+            val id = when {
+                index == 0 -> parentNoteId
+                foreignIds?.get(index) != null -> foreignIds[index]!!
+                else -> withParent.getOrNull(index)?.firstOrNull()
+                    ?: NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)
+            }
+            NoteLine(content, id)
         }
     }
 

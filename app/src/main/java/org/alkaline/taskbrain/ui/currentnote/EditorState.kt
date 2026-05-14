@@ -788,6 +788,22 @@ class EditorState {
     }
 
     /**
+     * Replaces sentinel head ids with their newly-allocated real ids, looked
+     * up by sentinel id rather than by line index. Robust to mid-save edits
+     * that insert / delete / reorder lines between save-prepare and apply.
+     * See `docs/line-id-stability-catalog.md` Gap B (D6) and the web twin
+     * `EditorState.replaceSentinelIds`.
+     */
+    internal fun replaceSentinelIds(sentinelToReal: Map<String, String>) {
+        if (sentinelToReal.isEmpty()) return
+        for (line in lines) {
+            val head = line.noteIds.firstOrNull() ?: continue
+            val realId = sentinelToReal[head] ?: continue
+            line.noteIds = listOf(realId)
+        }
+    }
+
+    /**
      * Removes the empty line at the cursor position if it exists.
      * This cleans up empty lines created by deletion without affecting
      * pre-existing empty lines elsewhere in the document.

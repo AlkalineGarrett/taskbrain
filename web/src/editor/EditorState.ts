@@ -401,12 +401,23 @@ export class EditorState {
     )
     if (!result) return null
 
-    // Reorder noteIds in parallel with text. If the reorder introduces a
-    // line without a prior noteId entry (shouldn't happen, but defensive),
-    // stamp a SURGICAL sentinel so save-time attribution catches it.
-    const reorderedNoteIds = result.newLineOrder.map(
-      (oldIdx) => oldNoteIds[oldIdx] ?? [newSentinelNoteId('surgical')],
-    )
+    // Reorder noteIds in parallel with text. Phase 3 D2: per the audit a
+    // missing oldNoteIds[oldIdx] entry is a permutation bug in calculateMove,
+    // not a legitimate state we should paper over by stamping a fresh
+    // sentinel — that would silently re-allocate a Firestore doc for a line
+    // that already has one. Fail loud (per `feedback_surface_errors`) so the
+    // upstream bug is surfaced.
+    const reorderedNoteIds = result.newLineOrder.map((oldIdx) => {
+      const ids = oldNoteIds[oldIdx]
+      if (ids === undefined) {
+        throw new Error(
+          `moveLinesInternal: calculateMove returned a permutation referencing ` +
+          `oldIdx=${oldIdx} but oldNoteIds has only ${oldNoteIds.length} entries. ` +
+          `newLineOrder=${JSON.stringify(result.newLineOrder)}`,
+        )
+      }
+      return ids
+    })
     this.lines = result.newLines.map((t, i) => new LineState(t, undefined, reorderedNoteIds[i]))
     this.focusedLineIndex = result.newFocusedLineIndex
     if (result.newSelection) {
@@ -516,6 +527,28 @@ export class EditorState {
   updateNoteIds(lineNoteIds: string[][]): void {
     for (let i = 0; i < this.lines.length && i < lineNoteIds.length; i++) {
       this.lines[i]!.noteIds = lineNoteIds[i]!
+    }
+  }
+
+  /**
+   * Replaces sentinel head ids with their newly-allocated real ids, looked up
+   * by sentinel id rather than by line index. Robust to mid-save edits that
+   * insert / delete / reorder lines between save-prepare and apply — index-
+   * keyed assignment (the old approach) would land the new ids on the wrong
+   * lines. See `docs/line-id-stability-catalog.md` Gap B (D6).
+   *
+   * A line whose head sentinel isn't in the map is left untouched — it was
+   * added between prepare and apply and will be picked up by the next save.
+   */
+  replaceSentinelIds(sentinelToReal: Map<string, string>): void {
+    if (sentinelToReal.size === 0) return
+    for (const line of this.lines) {
+      const head = line.noteIds[0]
+      if (head == null) continue
+      const realId = sentinelToReal.get(head)
+      if (realId !== undefined) {
+        line.noteIds = [realId]
+      }
     }
   }
 

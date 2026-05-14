@@ -1,5 +1,16 @@
 # Save System Robustness: Architectural Research
 
+> **HISTORICAL — superseded by the line-identity redesign.** This doc is the research that motivated that redesign; it does **not** describe the current model. As of 2026-05-13:
+>
+> - `NoteLine.noteId` is **non-nullable** — see CLAUDE.md "Line identity invariant (strict structural)". The "noteId loss (all become null)" failure mode this doc was written to address no longer exists at the `NoteLine` boundary.
+> - `NoteLineTracker` was removed from production. `matchLinesToIds` survives as a private/exported helper used only by `prepareInlineEditTrackedLines` on the **inline-edit save path** — the main editor save path uses sentinel-based structural identity, not content matching.
+> - The "editor-tracked noteIds" this doc references live on `LineState` (editor layer) as `noteIds: (string | null)[]` — a list to support split/merge identity tracking. This is distinct from `NoteLine.noteId`.
+> - The Phase-3 line-id stability audit (`docs/line-id-stability-audit.md`) will produce the current authoritative catalog of mutation paths and their guarantees. Until that lands, **CLAUDE.md's "Foundational invariants" section is the source of truth**, not the body of this doc.
+>
+> The analysis below is preserved as historical context for understanding *why* the current model exists.
+
+---
+
 **Date**: 2026-04-09
 **Context**: Recurring content drop guard triggers caused by noteId loss in editor state. Three independent architecture proposals were evaluated.
 

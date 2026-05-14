@@ -69,17 +69,21 @@ export function useSaveCoordinator({
     session.controller.sortCompletedToBottom()
     const content = session.getText()
     noteStore.updateContentIfChanged(session.noteId, content)
-    // saveNoteWithFullContent is a legacy unmount/beforeunload path that
-    // doesn't track the edit-session's localBases (`null` is passed into
-    // saveNoteWithChildren), so there's no localBase to refresh here. The
-    // next full session load will populate it from rawNotes (which by then
-    // will have caught up via the listener).
+    // Unmount/beforeunload path. Uses the structural save (NoteLine[] from
+    // the session's own LineStates) rather than the content-matching legacy
+    // `saveNoteWithFullContent` — Phase 3 D1 fix.
+    // `null` localBases means no 3-way merge anchor; acceptable on this path
+    // because the session's about to unmount and can't refresh the base.
+    const trackedLines = session.getTrackedLines()
+    const deletionSources = session.controller.consumePendingSoftDeletes()
     const savePromise = noteStore.enqueueSave(() =>
-      new NoteRepository(getDb(), auth).saveNoteWithFullContent(session.noteId, content),
+      new NoteRepository(getDb(), auth)
+        .saveNoteWithChildren(session.noteId, trackedLines, null, deletionSources)
+        .then((r) => r.createdIds),
     )
     noteStore.trackSave(session.noteId, savePromise)
     const createdIds = await savePromise
-    session.applyCreatedIds(createdIds)
+    session.applyCreatedIds(trackedLines, createdIds)
     session.markSaved(content)
     invalidateAndRecompute()
     return true
@@ -138,30 +142,27 @@ export function useSaveCoordinator({
         noteStore.updateContentIfChanged(noteId, main.text)
       }
 
-      // Resolve inline session tracked lines in parallel: a NoteStore miss
-      // falls through to loadNoteWithChildren (Firestore round trip), so
-      // serializing them would stack unrelated read latencies.
+      // Inline session tracked lines come from session.getTrackedLines() —
+      // structural path via resolveNoteIds, mirroring the main editor's
+      // prepareMainSaveItem. Phase 3 D1 fix: previously this used
+      // prepareInlineEditTrackedLines (content-matching), which lost identity
+      // on substantially-edited lines.
       const noteRepo = new NoteRepository(getDb(), auth)
-      const inlineSlots = await Promise.all(
-        dirtySessions.map(async (session): Promise<SaveSlot> => {
-          const content = session.getText()
-          // See matchLinesToIds Phase 0 for why we pass editorNoteIds.
-          const tracked = await noteRepo.prepareInlineEditTrackedLines(
-            session.noteId, content, 'saveAll', session.getEditorNoteIds(),
-          )
-          return {
-            noteId: session.noteId,
-            trackedLines: tracked,
-            localBases: session.getLocalBases(),
-            deletionSources: session.controller.consumePendingSoftDeletes(),
-            applyResult: (result) => {
-              session.applyCreatedIds(result.createdIds)
-              session.markSaved(content)
-              session.refreshLocalBase(result.postSaveContainedNotes)
-            },
-          }
-        }),
-      )
+      const inlineSlots = dirtySessions.map((session): SaveSlot => {
+        const content = session.getText()
+        const tracked = session.getTrackedLines()
+        return {
+          noteId: session.noteId,
+          trackedLines: tracked,
+          localBases: session.getLocalBases(),
+          deletionSources: session.controller.consumePendingSoftDeletes(),
+          applyResult: (result) => {
+            session.applyCreatedIds(tracked, result.createdIds)
+            session.markSaved(content)
+            session.refreshLocalBase(result.postSaveContainedNotes)
+          },
+        }
+      })
       for (let i = 0; i < dirtySessions.length; i++) {
         const session = dirtySessions[i]!
         slots.push(inlineSlots[i]!)

@@ -1044,6 +1044,24 @@ describe('NoteRepository', () => {
       const revive = c1Writes.find((c: any[]) => (c[1] as { state?: string | null }).state === null)
       expect(revive).toBeDefined()
       expect(revive![1].parentNoteId).toBe('note_2')
+
+      // Phase 3 D4 verification: only one note should claim c1 in containedNotes.
+      // Source (note_1) drops c1 via the 3-way merge (base had c1, local now
+      // doesn't, remote still does → result excludes c1). Destination (note_2)
+      // adds c1. Anything else would be the duplicate-id-in-containedNotes bug
+      // the Android catalog agent flagged.
+      const note1Writes = setSpy.mock.calls.filter((c: any[]) => (c[0] as { id: string }).id === 'note_1')
+      const note2Writes = setSpy.mock.calls.filter((c: any[]) => (c[0] as { id: string }).id === 'note_2')
+      for (const w of note1Writes) {
+        const contained = (w[1] as { containedNotes?: string[] }).containedNotes
+        if (contained !== undefined) expect(contained).not.toContain('c1')
+      }
+      // At least one note_2 write must include c1 in containedNotes.
+      const note2WithC1 = note2Writes.find((w: any[]) => {
+        const contained = (w[1] as { containedNotes?: string[] }).containedNotes
+        return Array.isArray(contained) && contained.includes('c1')
+      })
+      expect(note2WithC1).toBeDefined()
     })
 
     it('clears pendingCuts after commit', async () => {
