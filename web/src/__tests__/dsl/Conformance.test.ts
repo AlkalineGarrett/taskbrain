@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { Note } from '../../data/Note'
+import { note as makeNote } from '../factories'
 import { Lexer } from '../../dsl/language/Lexer'
 import { Parser } from '../../dsl/language/Parser'
 import { Executor } from '../../dsl/runtime/Executor'
@@ -26,6 +26,7 @@ interface NoteSpec {
 interface EnvSpec {
   mockedTime?: string
   currentNote?: NoteSpec
+  notes?: NoteSpec[]
 }
 
 interface Case {
@@ -55,24 +56,13 @@ function parseMockedTime(iso: string): Date {
   return new Date(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!)
 }
 
-function noteFromSpec(spec: NoteSpec): Note {
-  return {
+function noteFromSpec(spec: NoteSpec) {
+  return makeNote({
     id: spec.id,
     userId: 'conformance-user',
-    parentNoteId: null,
     path: spec.path ?? '',
     content: spec.content ?? '',
-    createdAt: null,
-    updatedAt: null,
-    tags: [],
-    containedNotes: [],
-    state: null,
-    rootNoteId: null,
-    showCompleted: true,
-    onceCache: {},
-    containedNotesBase: null,
-    deletionBatchId: null,
-  }
+  })
 }
 
 function buildEnv(spec: Case['env']): Environment {
@@ -83,6 +73,7 @@ function buildEnv(spec: Case['env']): Environment {
   const ctx: Parameters<typeof Environment.create>[0] = {}
   if (spec?.mockedTime) ctx.mockedTime = parseMockedTime(spec.mockedTime)
   if (spec?.currentNote) ctx.currentNote = noteFromSpec(spec.currentNote)
+  if (spec?.notes) ctx.notes = spec.notes.map(noteFromSpec)
   return Environment.create(ctx)
 }
 

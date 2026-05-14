@@ -1,5 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -48,6 +51,7 @@ import org.alkaline.taskbrain.ui.components.OfflineBanner
 import org.alkaline.taskbrain.ui.currentnote.components.AgentCommandSection
 import org.alkaline.taskbrain.ui.currentnote.components.AlarmDialogMode
 import org.alkaline.taskbrain.ui.currentnote.components.CommandBar
+import org.alkaline.taskbrain.ui.currentnote.components.NoteMenuActions
 import org.alkaline.taskbrain.ui.currentnote.components.StatusBar
 import org.alkaline.taskbrain.ui.currentnote.undo.UndoStatePersistence
 import org.alkaline.taskbrain.ui.currentnote.undo.UnifiedUndoManager
@@ -447,6 +451,23 @@ fun CurrentNoteScreen(
         val isOnline by ConnectivityMonitor.isOnline.collectAsState()
         var showOfflineIcon by remember { mutableStateOf(false) }
 
+        val clipboardManager = LocalClipboardManager.current
+        val statusBarContext = LocalContext.current
+        val copyFailedText = stringResource(R.string.action_copy_reference_failed)
+        val copyReferenceCallback: (() -> Unit)? = displayedNoteId?.let { id ->
+            {
+                try {
+                    clipboardManager.setText(AnnotatedString("note(id: \"$id\")"))
+                } catch (t: Throwable) {
+                    Toast.makeText(
+                        statusBarContext,
+                        "$copyFailedText: ${t.message ?: t::class.simpleName}",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+        }
+
         NoteStatusBar(
             saveStatus = saveStatus,
             noteNeedsFix = noteNeedsFix,
@@ -465,6 +486,7 @@ fun CurrentNoteScreen(
             onMarkUnsaved = { editorContent.markUnsaved() },
             showCompleted = editorContent.showCompleted,
             onShowCompletedToggle = { currentNoteViewModel.toggleShowCompleted() },
+            onCopyReference = copyReferenceCallback,
             showOfflineIcon = showOfflineIcon,
             onDeleteNote = {
                 currentNoteViewModel.deleteCurrentNote(onSuccess = {
@@ -1031,6 +1053,7 @@ private fun NoteStatusBar(
     showCompleted: Boolean,
     onShowCompletedToggle: () -> Unit,
     onDeleteNote: () -> Unit,
+    onCopyReference: (() -> Unit)?,
     showOfflineIcon: Boolean,
 ) {
     val activeContextId = coordinator.activeSession?.let { inlineContextId(it.noteId) } ?: MAIN_CONTEXT_ID
@@ -1103,13 +1126,14 @@ private fun NoteStatusBar(
                 }
             }
         },
-        isDeleted = isNoteDeleted,
-        onDeleteClick = onDeleteNote,
-        onUndeleteClick = {
-            currentNoteViewModel.undeleteCurrentNote(onSuccess = {})
-        },
-        showCompleted = showCompleted,
-        onShowCompletedToggle = onShowCompletedToggle,
+        menu = NoteMenuActions(
+            isDeleted = isNoteDeleted,
+            showCompleted = showCompleted,
+            onShowCompletedToggle = onShowCompletedToggle,
+            onCopyReferenceClick = onCopyReference,
+            onDeleteClick = onDeleteNote,
+            onUndeleteClick = { currentNoteViewModel.undeleteCurrentNote(onSuccess = {}) },
+        ),
         showOfflineIcon = showOfflineIcon
     )
 }

@@ -36,6 +36,20 @@ import org.alkaline.taskbrain.ui.components.ActionButtonBar
 import org.alkaline.taskbrain.ui.currentnote.UnifiedSaveStatus
 
 /**
+ * Callbacks + state for the StatusBar's overflow menu. Grouped so the
+ * StatusBar signature stays short and adding a menu item is a one-field
+ * change instead of three new parameters.
+ */
+data class NoteMenuActions(
+    val isDeleted: Boolean = false,
+    val showCompleted: Boolean = true,
+    val onShowCompletedToggle: () -> Unit = {},
+    val onCopyReferenceClick: (() -> Unit)? = null,
+    val onDeleteClick: () -> Unit = {},
+    val onUndeleteClick: () -> Unit = {},
+)
+
+/**
  * A status bar showing save status, save button, undo/redo buttons, and overflow menu.
  */
 @Composable
@@ -47,13 +61,15 @@ fun StatusBar(
     canRedo: Boolean = false,
     onUndoClick: () -> Unit = {},
     onRedoClick: () -> Unit = {},
-    isDeleted: Boolean = false,
-    onDeleteClick: () -> Unit = {},
-    onUndeleteClick: () -> Unit = {},
-    showCompleted: Boolean = true,
-    onShowCompletedToggle: () -> Unit = {},
+    menu: NoteMenuActions = NoteMenuActions(),
     showOfflineIcon: Boolean
 ) {
+    val isDeleted = menu.isDeleted
+    val onDeleteClick = menu.onDeleteClick
+    val onUndeleteClick = menu.onUndeleteClick
+    val showCompleted = menu.showCompleted
+    val onShowCompletedToggle = menu.onShowCompletedToggle
+    val onCopyReferenceClick = menu.onCopyReferenceClick
     val isSaveEnabled = saveStatus is UnifiedSaveStatus.Dirty ||
         (noteNeedsFix && saveStatus !is UnifiedSaveStatus.Saving)
     val saveButtonText = when {
@@ -205,6 +221,22 @@ fun StatusBar(
                         onShowCompletedToggle()
                     }
                 )
+                if (onCopyReferenceClick != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(id = R.string.action_copy_reference)) },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_copy),
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
+                        onClick = {
+                            showMenu = false
+                            onCopyReferenceClick()
+                        }
+                    )
+                }
                 if (isDeleted) {
                     DropdownMenuItem(
                         text = { Text(stringResource(id = R.string.action_restore_note)) },

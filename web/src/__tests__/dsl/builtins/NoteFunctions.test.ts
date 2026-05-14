@@ -12,8 +12,8 @@ import {
   serializeValue,
   deserializeValue,
 } from '../../../dsl/runtime/DslValue'
-import type { Note } from '../../../data/Note'
 import { Timestamp } from 'firebase/firestore'
+import { note as makeNote } from '../../factories'
 
 function execute(source: string, env?: Environment): DslValue {
   const tokens = new Lexer(source).tokenize()
@@ -23,26 +23,6 @@ function execute(source: string, env?: Environment): DslValue {
 
 function display(source: string, env?: Environment): string {
   return toDisplayString(execute(source, env))
-}
-
-function makeNote(overrides: Partial<Note> & { id: string }): Note {
-  return {
-    userId: 'user1',
-    parentNoteId: null,
-    content: overrides.content ?? '',
-    createdAt: overrides.createdAt ?? null,
-    updatedAt: overrides.updatedAt ?? null,
-    tags: [],
-    containedNotes: [],
-    state: null,
-    path: overrides.path ?? '',
-    rootNoteId: null,
-    showCompleted: true,
-    onceCache: {},
-    containedNotesBase: null,
-    deletionBatchId: null,
-    ...overrides,
-  }
 }
 
 describe('NoteFunctions', () => {
@@ -142,6 +122,57 @@ describe('NoteFunctions', () => {
       expect(result.kind).toBe('ListVal')
       expect(result.items).toHaveLength(1)
       expect((result.items[0] as NoteVal).note.id).toBe('n2')
+    })
+  })
+
+  describe('note(id:)', () => {
+    it('returns the note for a live id', () => {
+      const note = makeNote({ id: 'abc', path: 'inbox', content: 'Hello' })
+      const env = Environment.withNotes([note])
+      const result = execute('[note(id: "abc")]', env) as NoteVal
+      expect(result.kind).toBe('NoteVal')
+      expect(result.note.id).toBe('abc')
+      expect(result.note.content).toBe('Hello')
+    })
+
+    it('raises "Invalid note: <id>" for an unknown id', () => {
+      const env = Environment.withNotes([])
+      expect(() => execute('[note(id: "missing")]', env)).toThrow('Invalid note: missing')
+    })
+
+    it('raises "Invalid note: <id>" for a soft-deleted id', () => {
+      const note = makeNote({ id: 'abc', content: 'gone', state: 'deleted' })
+      const env = Environment.withNotes([note])
+      expect(() => execute('[note(id: "abc")]', env)).toThrow('Invalid note: abc')
+    })
+
+    it('returns the current note if its id matches (no current-note filter applies)', () => {
+      // Divergence from find/view, which both filter the current note out;
+      // note(id:) is a direct lookup and must round-trip its own id.
+      const cur = makeNote({ id: 'cur', path: 'cur', content: 'Self' })
+      const env = Environment.withNotesAndCurrentNote([cur], cur)
+      const result = execute('[note(id: "cur")]', env) as NoteVal
+      expect(result.kind).toBe('NoteVal')
+      expect(result.note.id).toBe('cur')
+    })
+
+    it('rejects missing id arg', () => {
+      expect(() => execute('[note()]')).toThrow("'note' missing required named argument 'id'")
+    })
+
+    it('rejects unknown named arg', () => {
+      const env = Environment.withNotes([makeNote({ id: 'abc' })])
+      expect(() => execute('[note(id: "abc", bogus: 1)]', env))
+        .toThrow("'note' does not accept named argument 'bogus'")
+    })
+
+    it('feeds into view() via scalar→list coercion', () => {
+      const note = makeNote({ id: 'abc', path: 'inbox', content: 'Visible' })
+      const env = Environment.withNotes([note])
+      const result = execute('[view(note(id: "abc"))]', env) as ViewVal
+      expect(result.kind).toBe('ViewVal')
+      expect(result.notes).toHaveLength(1)
+      expect(result.notes[0]!.id).toBe('abc')
     })
   })
 

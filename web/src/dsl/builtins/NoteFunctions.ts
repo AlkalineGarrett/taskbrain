@@ -9,7 +9,18 @@ import { ExecutionException } from '../runtime/ExecutionException'
 import { findDirectives } from '../directives/DirectiveFinder'
 
 export function getNoteFunctions(): BuiltinFunction[] {
-  return [findFunction, newFunction, maybeNewFunction, viewFunction]
+  return [findFunction, noteByIdFunction, newFunction, maybeNewFunction, viewFunction]
+}
+
+const noteByIdFunction: BuiltinFunction = {
+  name: 'note',
+  schema: { named: [{ name: 'id', type: 'string' }] },
+  call: (bound, env) => {
+    const id = bound.nm<StringVal>('id')!.value
+    const note = env.getNoteById(id)
+    if (!note || !isLive(note.state)) throw new ExecutionException(`Invalid note: ${id}`)
+    return noteVal(note)
+  },
 }
 
 const findFunction: BuiltinFunction = {

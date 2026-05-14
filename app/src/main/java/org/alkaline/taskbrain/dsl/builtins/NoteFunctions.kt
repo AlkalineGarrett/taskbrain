@@ -27,9 +27,24 @@ object NoteFunctions {
 
     fun register(registry: BuiltinRegistry) {
         registry.register(findFunction)
+        registry.register(noteByIdFunction)
         registry.register(newFunction)
         registry.register(maybeNewFunction)
         registry.register(viewFunction)
+    }
+
+    private val noteByIdFunction = BuiltinFunction(
+        name = "note",
+        schema = ArgSchema(named = listOf(
+            NamedSpec("id", ArgType.STRING),
+        )),
+    ) { bound, env ->
+        val id = bound.nmRequired<StringVal>("id").value
+        val note = env.getNoteById(id)
+        if (note == null || !isLive(note.state)) {
+            throw ExecutionException("Invalid note: $id")
+        }
+        NoteVal(note)
     }
 
     private val findFunction = BuiltinFunction(

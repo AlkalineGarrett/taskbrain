@@ -32,7 +32,7 @@ No new "hopper type" at the storage layer. No special screens. No bespoke UI. Ev
 | 1 | Recycle primitive | `recycle-primitive.md` | Defer an item without checking it — useful in any note |
 | 2 | DSL parity catch-up | `dsl-parity.md` | Web/Android DSL identical; schema-driven arg binding; scalar→list coercion; conformance tests |
 | 3 | Line-id stability audit | `line-id-stability-audit.md` (plan), `line-id-stability-catalog.md` (audit output) | **Audit complete 2026-05-13.** 84 torture tests (42 web + 42 Android), `planSave` runtime assertion landed on both platforms, 4 bugs fixed; 2 known bugs (inline-edit `matchLinesToIds`, web Gap B) documented with reproduction tests and queued for follow-up. |
-| 4 | id-as-reference DSL | `id-as-reference.md` | First-class id-based note addressing in directives; copy-reference UI |
+| 4 | id-as-reference DSL | `id-as-reference.md` | **Complete 2026-05-13.** `note(id: "…")` builtin on both platforms; "Copy reference" action in the note menu writes `note(id: "<id>")` to the clipboard; conformance corpus extended to support a `notes` env fixture; mindl docs updated. |
 | 5 | Deep-link navigation + link directive | `deep-link-navigation.md` | Navigate to child notes from anywhere; `[link(...)]` for non-embedding references |
 | 6 | Hierarchical storage | `hierarchical-storage.md` | Outline-shaped data; structural indent; tabs out of text; depth-aware paste |
 | 7 | Hopper directive | `hopper.md` | The headline feature |

@@ -458,6 +458,75 @@ class NoteFunctionsTest {
 
     // endregion
 
+    // region note(id:) — id-based lookup
+
+    @Test
+    fun `note(id) returns the note for a live id`() {
+        val result = execute("[note(id: \"note1\")]", notes = testNotes)
+        assertTrue(result is NoteVal)
+        assertEquals("note1", (result as NoteVal).note.id)
+        assertEquals("2026-01-15", result.note.path)
+    }
+
+    @Test
+    fun `note(id) raises Invalid note for unknown id`() {
+        try {
+            execute("[note(id: \"missing\")]", notes = testNotes)
+            fail("Expected ExecutionException")
+        } catch (e: ExecutionException) {
+            assertEquals("Invalid note: missing", e.message)
+        }
+    }
+
+    @Test
+    fun `note(id) raises Invalid note for soft-deleted id`() {
+        val notes = listOf(
+            Note(id = "abc", userId = "user1", path = "p", content = "gone", state = "deleted", createdAt = Timestamp(Date()))
+        )
+        try {
+            execute("[note(id: \"abc\")]", notes = notes)
+            fail("Expected ExecutionException")
+        } catch (e: ExecutionException) {
+            assertEquals("Invalid note: abc", e.message)
+        }
+    }
+
+    @Test
+    fun `note(id) rejects missing id arg`() {
+        try {
+            execute("[note()]", notes = testNotes)
+            fail("Expected ExecutionException")
+        } catch (e: ExecutionException) {
+            assertTrue(e.message ?: "null", e.message?.contains("missing required named argument 'id'") == true)
+        }
+    }
+
+    @Test
+    fun `note(id) rejects unknown named arg`() {
+        try {
+            execute("[note(id: \"note1\", bogus: 1)]", notes = testNotes)
+            fail("Expected ExecutionException")
+        } catch (e: ExecutionException) {
+            assertTrue(e.message ?: "null", e.message?.contains("does not accept named argument 'bogus'") == true)
+        }
+    }
+
+    @Test
+    fun `view of a single note via note(id) uses scalar-to-list coercion`() {
+        val result = execute("[view(note(id: \"note1\"))]", notes = testNotes)
+        assertTrue(result is ViewVal)
+        val view = result as ViewVal
+        assertEquals(1, view.size)
+        assertEquals("note1", view.notes.first().id)
+    }
+
+    @Test
+    fun `note(id) is classified as static`() {
+        assertFalse(org.alkaline.taskbrain.dsl.runtime.BuiltinRegistry.isDynamic("note"))
+    }
+
+    // endregion
+
     // region view - Basic functionality (Milestone 10)
 
     @Test

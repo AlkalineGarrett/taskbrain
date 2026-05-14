@@ -1,14 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { DeletionSource } from '../../data/DeletionSource'
 import { matchLinesToIds } from '../../data/NoteRepository'
-import { isSentinelNoteId, originOfSentinel, isRealNoteId } from '../../data/NoteIdSentinel'
+import { isSentinelNoteId, originOfSentinel } from '../../data/NoteIdSentinel'
 import { resolveNoteIds } from '../../editor/resolveNoteIds'
 import type { NoteLine } from '../../data/Note'
 import {
   controllerWith,
   snapshotIds,
   expectStrictlyPreserved,
-  realIdsRemoved,
 } from './idStabilityHelpers'
 
 /**
@@ -48,10 +47,9 @@ describe('id stability — backspace-merge', () => {
     expect(c.state.lines[1]!.noteIds[0]).toBe('first_id')
 
     // second_id is no longer in any line's head, but should be tracked for
-    // soft-delete and not silently lost.
-    const removedReals = realIdsRemoved(before, after)
-    // It might be in the survivor's trailing noteIds (merge-history) OR in
-    // pendingSoftDeletes. Either way, it's accounted for.
+    // soft-delete and not silently lost. It might be in the survivor's
+    // trailing noteIds (merge-history) OR in pendingSoftDeletes. Either way,
+    // it's accounted for.
     const survivorTrailing = c.state.lines[1]!.noteIds.slice(1)
     const inHistory = survivorTrailing.includes('second_id')
     const inPending = [...c.consumePendingSoftDeletes().keys()].includes('second_id')

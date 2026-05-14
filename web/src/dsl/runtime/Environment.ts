@@ -110,7 +110,8 @@ export class Environment {
   }
 
   getNoteById(noteId: string): Note | undefined {
-    return this.getNotes()?.find((n) => n.id === noteId)
+    const notes = this.getNotes()
+    return notes ? indexNotesById(notes).get(noteId) : undefined
   }
 
   getParentNote(note: Note): Note | undefined {
@@ -289,4 +290,18 @@ export class Environment {
     }
     this.mutationErrors.length = 0
   }
+}
+
+// Cache id→note maps keyed on the notes array. NoteStore returns the same
+// array reference until it rebuilds, so a WeakMap covers the common case
+// where a single page of directives all share one notes snapshot.
+const notesByIdCache = new WeakMap<readonly Note[], Map<string, Note>>()
+
+function indexNotesById(notes: readonly Note[]): Map<string, Note> {
+  let map = notesByIdCache.get(notes)
+  if (map) return map
+  map = new Map()
+  for (const n of notes) map.set(n.id, n)
+  notesByIdCache.set(notes, map)
+  return map
 }

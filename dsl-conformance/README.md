@@ -39,6 +39,7 @@ Both runners read `corpus.json` via `../dsl-conformance/corpus.json` (relative t
 
 - `env.mockedTime` — ISO datetime string (`YYYY-MM-DDTHH:mm:ss`). Both runners parse it as local-time and inject via `withMockedTime`/`NoteContext.mockedTime`. Affects `date`/`time`/`datetime` dynamic builtins.
 - `env.currentNote` — `{ id, path?, content? }`. Both runners build a `Note` with these fields (other fields default) and inject as the environment's current note. Required for `[.]`, `[.id]`, `[.name]`, `[.path]`, etc.
+- `env.notes` — `[{ id, path?, content? }, ...]`. Both runners build `Note` objects with these fields (other fields default) and inject as the environment's note list. Required for `note(id: ...)`, `find(...)`, `view(...)`, and anything else that walks the note set. Notes have `userId = "conformance-user"` and `createdAt = updatedAt = null` — match that in the expected serialized form.
 
 ### Number normalization
 
@@ -61,7 +62,6 @@ When a divergence is closed, move the case from `knownDivergent` to `cases`.
 
 ## What this corpus does NOT cover
 
-- **NoteVal / ViewVal cases** — requires shared test fixtures for `Note` objects. Out of scope for the initial scaffold; add when fixture support lands.
 - **Time-driven `refresh[]` re-evaluation** — web has no scheduler (see non-parity doc). Listed under `knownDivergent`.
 - **Async behavior** (`new(...)`, `set property`) — both platforms ultimately return the same value, but timing differs (web uses `env.trackMutation`, Android `runBlocking`). The corpus only asserts return-value equality, not timing.
 - **Mutation side effects** — the corpus runs purely against the evaluator; no Firestore, no actual mutations. The directive must be self-contained.

@@ -6,7 +6,7 @@ import {
   COMMAND_TOGGLE_BULLET, COMMAND_TOGGLE_CHECKBOX,
   COMMAND_INDENT, COMMAND_UNINDENT,
   COMMAND_MOVE_UP, COMMAND_MOVE_DOWN, COMMAND_RECYCLE,
-  DELETE_NOTE, RESTORE_NOTE, NOTE_MENU,
+  DELETE_NOTE, RESTORE_NOTE, NOTE_MENU, COPY_REFERENCE,
   SHOW_COMPLETED, PASTE,
 } from '@/strings'
 import styles from './CommandBar.module.css'
@@ -28,6 +28,15 @@ const IC_WARNING = "M1,21h22L12,2 1,21zM13,18h-2v-2h2v2zM13,14h-2v-4h2v4z"
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'partial-error'
 
+export interface NoteMenuActions {
+  isDeleted?: boolean
+  showCompleted: boolean
+  onToggleShowCompleted: () => void
+  onCopyReference?: () => void
+  onDelete?: () => void
+  onRestore?: () => void
+}
+
 interface CommandBarProps {
   controller: EditorController
   onSave: () => void
@@ -35,20 +44,16 @@ interface CommandBarProps {
   onRedo?: () => void
   canUndo?: boolean
   canRedo?: boolean
-  onDelete?: () => void
-  onRestore?: () => void
-  isDeleted?: boolean
   anyDirty: boolean
   saveStatus: SaveStatus
   needsFix?: boolean
-  showCompleted: boolean
-  onToggleShowCompleted: () => void
+  menu: NoteMenuActions
 }
 
 export function CommandBar({
-  controller, onSave, onUndo, onRedo, canUndo, canRedo, onDelete, onRestore, isDeleted, anyDirty, saveStatus,
-  needsFix, showCompleted, onToggleShowCompleted,
+  controller, onSave, onUndo, onRedo, canUndo, canRedo, anyDirty, saveStatus, needsFix, menu: menuActions,
 }: CommandBarProps) {
+  const { isDeleted, showCompleted, onToggleShowCompleted, onCopyReference, onDelete, onRestore } = menuActions
   const menu = useDropdown()
 
   const isSaved = !needsFix && !anyDirty &&
@@ -192,6 +197,13 @@ export function CommandBar({
               label={SHOW_COMPLETED}
               onClick={() => { menu.close(); onToggleShowCompleted() }}
             />
+            {onCopyReference && (
+              <MenuItem
+                icon={'\u{1F517}'}
+                label={COPY_REFERENCE}
+                onClick={() => { menu.close(); onCopyReference() }}
+              />
+            )}
             {isDeleted
               ? onRestore && (
                   <MenuItem

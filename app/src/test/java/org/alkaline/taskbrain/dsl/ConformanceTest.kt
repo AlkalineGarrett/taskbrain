@@ -65,20 +65,23 @@ class ConformanceTest {
         // Construct from NoteContext so mockedTime + currentNote can both be
         // set in a single root env (Environment has no instance .withCurrentNote).
         val mockedTime = spec?.optString("mockedTime")?.takeIf { it.isNotEmpty() }
-        val noteSpec = spec?.optJSONObject("currentNote")
-        val currentNote = noteSpec?.let {
-            Note(
-                id = it.getString("id"),
-                userId = "conformance-user",
-                path = it.optString("path", ""),
-                content = it.optString("content", "")
-            )
+        val currentNote = spec?.optJSONObject("currentNote")?.let(::noteFromSpec)
+        val notes = spec?.optJSONArray("notes")?.let { arr ->
+            (0 until arr.length()).map { noteFromSpec(arr.getJSONObject(it)) }
         }
         return Environment(NoteContext(
             currentNote = currentNote,
+            notes = notes,
             mockedTime = mockedTime?.let { LocalDateTime.parse(it) }
         ))
     }
+
+    private fun noteFromSpec(spec: JSONObject): Note = Note(
+        id = spec.getString("id"),
+        userId = "conformance-user",
+        path = spec.optString("path", ""),
+        content = spec.optString("content", "")
+    )
 
     /**
      * Coerce integer-valued doubles to Long so `5` (web/JSON) compares equal

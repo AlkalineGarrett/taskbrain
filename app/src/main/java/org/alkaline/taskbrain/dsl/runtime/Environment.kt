@@ -257,7 +257,8 @@ class Environment private constructor(
      * Used for hierarchy navigation (.up, .root).
      */
     fun getNoteById(noteId: String): Note? {
-        return getNotes()?.find { it.id == noteId }
+        val notes = getNotes() ?: return null
+        return indexNotesById(notes)[noteId]
     }
 
     /**
@@ -337,4 +338,14 @@ class Environment private constructor(
             noteOperations: NoteOperations
         ): Environment = Environment(NoteContext(notes = notes, currentNote = currentNote, noteOperations = noteOperations))
     }
+}
+
+// Cache id→note maps keyed on the notes list. NoteStore returns the same
+// list reference until it rebuilds, so a WeakHashMap covers the common case
+// where a single page of directives all share one notes snapshot.
+private val notesByIdCache = java.util.WeakHashMap<List<Note>, Map<String, Note>>()
+
+@Synchronized
+private fun indexNotesById(notes: List<Note>): Map<String, Note> {
+    return notesByIdCache.getOrPut(notes) { notes.associateBy { it.id } }
 }

@@ -335,7 +335,12 @@
     { "name": "current note .path property",
       "directive": "[.path]",
       "env": { "currentNote": { "id": "note-abc", "path": "projects/2026", "content": "x" } },
-      "expected": { "type": "string", "value": "projects/2026" } }
+      "expected": { "type": "string", "value": "projects/2026" } },
+
+    { "name": "note(id:) resolves a live id to a NoteVal",
+      "directive": "[note(id: \"n1\")]",
+      "env": { "notes": [{ "id": "n1", "path": "inbox", "content": "Hello" }] },
+      "expected": { "type": "note", "value": { "id": "n1", "userId": "conformance-user", "path": "inbox", "content": "Hello", "createdAt": null, "updatedAt": null } } }
 
   ],
   "knownDivergent": [

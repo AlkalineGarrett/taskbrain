@@ -439,6 +439,7 @@
         <pre><code><span class="function">find</span>(path: <span class="string">"inbox"</span>)                       <span class="comment"># Find by exact path</span>
 <span class="function">find</span>(name: <span class="string">"Today"</span>)                       <span class="comment"># Find by exact name (first line)</span>
 <span class="function">find</span>(where: [<span class="function">after</span>(i.modified, <span class="function">date</span>)])  <span class="comment"># Custom lambda filter</span>
+<span class="function">note</span>(id: <span class="string">"abc123"</span>)                        <span class="comment"># Resolve a single note by its stable id</span>
 <span class="function">new</span>(path: <span class="string">"journal/today"</span>, content: <span class="string">""</span>)   <span class="comment"># Create a note (errors if path exists)</span>
 <span class="function">maybe_new</span>(path: <span class="function">date</span>, maybe_content: <span class="string">""</span>)  <span class="comment"># Get-or-create at path</span>
 <span class="function">view</span>(noteList)                              <span class="comment"># Inline a list of notes' rendered content</span></code></pre>
@@ -488,6 +489,19 @@
 [<span class="function">find</span>(where: [<span class="function">after</span>(i.modified, <span class="function">add_days</span>(<span class="function">date</span>, -<span class="number">7</span>))])]</code></pre>
 
         <p><code>find</code> returns a <code>List</code> of notes; the <code>where</code> lambda must return a boolean.</p>
+
+        <h3>Addressing a single note by id</h3>
+        <p><code>note(id: <i>string</i>)</code> resolves a single note by its stable id and returns a <code>Note</code> (not a list). Ids are stable across renames and structural changes &mdash; they're the right way to reference a specific note for embedding in a directive.</p>
+
+        <pre><code><span class="comment"># Embed another note's rendered content. view() takes a list of notes,</span>
+<span class="comment"># but accepts a single note via scalar-to-list coercion.</span>
+[<span class="function">view</span>(<span class="function">note</span>(id: <span class="string">"a3f9c821"</span>))]
+
+<span class="comment"># Raises "Invalid note: a3f9c821" if the id is unknown or soft-deleted.</span></code></pre>
+
+        <div class="tip">
+            <strong>Tip:</strong> Use the host app's "Copy reference" action (in the note menu) to put the canonical <code>note(id: "&hellip;")</code> form on your clipboard, ready to paste into another note's directive.
+        </div>
 
         <h2>Scheduling</h2>
         <p>The <code>schedule</code> function takes a frequency and a deferred action lambda. The frequency can be a bare identifier (<code>daily</code>, <code>hourly</code>, <code>weekly</code>) or one of the time-specific constructors below.</p>

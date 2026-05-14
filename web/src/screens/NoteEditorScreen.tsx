@@ -250,6 +250,16 @@ export function NoteEditorScreen() {
 
   const { handleDeleteNote, handleRestoreNote } = useNoteDeletion(noteId)
 
+  const handleCopyReference = loadedNoteId
+    ? async () => {
+        try {
+          await navigator.clipboard.writeText(`note(id: "${loadedNoteId}")`)
+        } catch (e) {
+          window.alert(`Copy failed: ${e instanceof Error ? e.message : String(e)}`)
+        }
+      }
+    : undefined
+
   const { displayItems, fadedIndices } = useCompletedLineDisplay(editorState, controller, showCompleted)
 
   const handleDirectiveEdit = (oldSourceText: string, newSourceText: string) => {
@@ -297,14 +307,17 @@ export function NoteEditorScreen() {
         onRedo={handleRedo}
         canUndo={unifiedUndoManager.canUndo}
         canRedo={unifiedUndoManager.canRedo}
-        onDelete={() => setShowDeleteConfirm(true)}
-        onRestore={() => void handleRestoreNote()}
-        isDeleted={currentNote?.state === NoteState.DELETED}
         anyDirty={anyDirty}
         saveStatus={saveStatus}
         needsFix={needsFix}
-        showCompleted={showCompleted}
-        onToggleShowCompleted={toggleShowCompleted}
+        menu={{
+          isDeleted: currentNote?.state === NoteState.DELETED,
+          showCompleted,
+          onToggleShowCompleted: toggleShowCompleted,
+          onCopyReference: handleCopyReference,
+          onDelete: () => setShowDeleteConfirm(true),
+          onRestore: () => void handleRestoreNote(),
+        }}
       />
 
       <ConfirmDialog
