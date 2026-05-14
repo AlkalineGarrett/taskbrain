@@ -3,7 +3,7 @@ import { Lexer } from '../../../dsl/language/Lexer'
 import { Parser } from '../../../dsl/language/Parser'
 import { Executor } from '../../../dsl/runtime/Executor'
 import { Environment } from '../../../dsl/runtime/Environment'
-import type { DslValue, ListVal, ViewVal, NoteVal } from '../../../dsl/runtime/DslValue'
+import type { DslValue, LinkVal, ListVal, ViewVal, NoteVal } from '../../../dsl/runtime/DslValue'
 import {
   toDisplayString,
   noteVal,
@@ -173,6 +173,59 @@ describe('NoteFunctions', () => {
       expect(result.kind).toBe('ViewVal')
       expect(result.notes).toHaveLength(1)
       expect(result.notes[0]!.id).toBe('abc')
+    })
+  })
+
+  describe('link()', () => {
+    it('returns a LinkVal with the note id and first-line label', () => {
+      const note = makeNote({ id: 'abc', content: 'Hello world\nmore' })
+      const env = Environment.withNotes([note])
+      const result = execute('[link(note(id: "abc"))]', env) as LinkVal
+      expect(result.kind).toBe('LinkVal')
+      expect(result.noteId).toBe('abc')
+      expect(result.label).toBe('Hello world')
+    })
+
+    it('falls back to empty label when the note has no first-line content', () => {
+      const note = makeNote({ id: 'empty', content: '' })
+      const env = Environment.withNotes([note])
+      const result = execute('[link(note(id: "empty"))]', env) as LinkVal
+      expect(result.label).toBe('')
+    })
+
+    it('display string uses the label when present', () => {
+      const note = makeNote({ id: 'abc', content: 'Quick brown fox' })
+      const env = Environment.withNotes([note])
+      expect(display('[link(note(id: "abc"))]', env)).toBe('Quick brown fox')
+    })
+
+    it('display string falls back to the id when label is empty', () => {
+      const note = makeNote({ id: 'anon', content: '' })
+      const env = Environment.withNotes([note])
+      expect(display('[link(note(id: "anon"))]', env)).toBe('anon')
+    })
+
+    it('roundtrips through serializeValue / deserializeValue', () => {
+      const note = makeNote({ id: 'abc', content: 'Persisted label' })
+      const env = Environment.withNotes([note])
+      const result = execute('[link(note(id: "abc"))]', env) as LinkVal
+      const serialized = serializeValue(result)
+      const restored = deserializeValue(serialized) as LinkVal
+      expect(restored.kind).toBe('LinkVal')
+      expect(restored.noteId).toBe('abc')
+      expect(restored.label).toBe('Persisted label')
+    })
+
+    it('raises "Invalid note: <id>" when its argument is unknown', () => {
+      const env = Environment.withNotes([])
+      expect(() => execute('[link(note(id: "missing"))]', env)).toThrow('Invalid note: missing')
+    })
+
+    it('rejects a list argument (no list→scalar coercion)', () => {
+      const note = makeNote({ id: 'abc', content: 'X' })
+      const env = Environment.withNotes([note])
+      // find() returns a list; link expects a single NoteVal positional.
+      expect(() => execute('[link(find(name: "X"))]', env)).toThrow(/must be a note, got list/)
     })
   })
 

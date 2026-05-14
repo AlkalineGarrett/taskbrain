@@ -9,6 +9,7 @@ interface DirectiveChipProps {
   result: DirectiveResult | null
   onClick?: () => void
   onButtonClick?: () => void
+  onLinkClick?: (noteId: string) => void
 }
 
 export function DirectiveChip({
@@ -16,12 +17,14 @@ export function DirectiveChip({
   result,
   onClick,
   onButtonClick,
+  onLinkClick,
 }: DirectiveChipProps) {
   const [buttonState, setButtonState] = useState<'idle' | 'loading' | 'success' | 'error'>('idle')
 
   const value = result ? directiveResultToValue(result) : null
   const isButton = value?.kind === 'ButtonVal'
   const isView = value?.kind === 'ViewVal'
+  const isLink = value?.kind === 'LinkVal'
 
   // View directives render their resolved notes as flat sibling rows
   // BELOW the directive line, so the chip itself shouldn't duplicate
@@ -41,11 +44,16 @@ export function DirectiveChip({
     if (result?.error) return `${styles.chip} ${styles.error}`
     if (result?.warning) return `${styles.chip} ${styles.warning}`
     if (isView) return `${styles.chip} ${styles.view}`
+    if (isLink) return `${styles.chip} ${styles.link}`
     if (result && isComputed(result)) return `${styles.chip} ${styles.computed}`
     return `${styles.chip} ${styles.pending}`
   })()
 
   const handleClick = useCallback(() => {
+    if (isLink && value?.kind === 'LinkVal' && onLinkClick) {
+      onLinkClick(value.noteId)
+      return
+    }
     if (isButton && onButtonClick) {
       setButtonState('loading')
       try {
@@ -59,7 +67,7 @@ export function DirectiveChip({
     } else if (onClick) {
       onClick()
     }
-  }, [isButton, onButtonClick, onClick])
+  }, [isButton, isLink, onButtonClick, onClick, onLinkClick, value])
 
   if (value?.kind === 'AlarmVal') {
     return <span>⏰</span>
@@ -79,6 +87,26 @@ export function DirectiveChip({
       )
     }
     return null
+  }
+
+  if (isLink && value?.kind === 'LinkVal') {
+    const labelText = value.label.length > 0 ? value.label : value.noteId
+    return (
+      <span className={styles.linkGroup}>
+        <span className={chipClass} onClick={handleClick} title={sourceText}>
+          {labelText}
+        </span>
+        <button
+          type="button"
+          className={styles.linkEditGear}
+          onClick={(e) => { e.stopPropagation(); onClick?.() }}
+          title="Edit link"
+          aria-label="Edit link"
+        >
+          ⚙
+        </button>
+      </span>
+    )
   }
 
   return (

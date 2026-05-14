@@ -40,12 +40,17 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.runtime.snapshotFlow
 import org.alkaline.taskbrain.BuildConfig
 import org.alkaline.taskbrain.R
 import org.alkaline.taskbrain.data.CloseTabResult
 import org.alkaline.taskbrain.data.ConnectivityMonitor
+import org.alkaline.taskbrain.data.InvalidNavigationTargetException
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.data.TabState
+import org.alkaline.taskbrain.data.resolveNavigationTarget
 import org.alkaline.taskbrain.dsl.runtime.MutationType
 import org.alkaline.taskbrain.ui.components.OfflineBanner
 import org.alkaline.taskbrain.ui.currentnote.components.AgentCommandSection
@@ -110,6 +115,8 @@ fun CurrentNoteScreen(
         currentNoteId = currentNoteId,
     )
     var displayedNoteId by displayedNoteIdState
+
+    var pendingScrollTargetLineId by remember { mutableStateOf<String?>(null) }
 
     // When a save completes, clear the dirty cache for the just-saved note so
     // future tab returns read from NoteStore (which has the fresh content after
@@ -408,33 +415,36 @@ fun CurrentNoteScreen(
         val currentTabForBar = displayedNoteId?.let { id ->
             TabState.CurrentTab(noteId = id, displayText = TabState.extractDisplayText(editorContent.userContent))
         }
+        // Save the displayed note's dirty edits before switching to a
+        // different tab/note. The cacheNoteContent call lets a quick
+        // round-trip back to this tab restore the edit (loadContent Path 1)
+        // before the Firestore echo arrives — otherwise the user would see
+        // stale rawNotes content.
+        fun persistDirtyEditorBeforeSwitch() {
+            if (editorContent.isSaved || editorContent.userContent.isEmpty()) return
+            val dirtySessions = inlineEditState.getAllDirtySessions()
+            val noteLines = editorState.toNoteLines()
+            displayedNoteId?.let { currentTabId ->
+                recentTabsViewModel.cacheNoteContent(
+                    currentTabId,
+                    noteLines,
+                    isDeleted = editorContent.isNoteDeleted,
+                    isDirty = true,
+                )
+            }
+            currentNoteViewModel.saveAll(
+                noteLines,
+                dirtySessions,
+                controller.consumePendingSoftDeletes(),
+            )
+        }
+
         RecentTabsBar(
             tabs = TabState.computeDisplayTabs(currentTabForBar, recentTabs),
             currentNoteId = displayedNoteId ?: "",
             notesNeedingFix = notesNeedingFix,
             onTabClick = { targetNoteId ->
-                if (!editorContent.isSaved && editorContent.userContent.isNotEmpty()) {
-                    val dirtySessions = inlineEditState.getAllDirtySessions()
-                    val noteLines = editorState.toNoteLines()
-                    val currentTabId = displayedNoteId
-                    // Cache dirty tracked lines before firing the async save:
-                    // if the user returns to this tab before the Firestore echo
-                    // arrives, loadContent's Path 1 restores the edit instead of
-                    // reading stale rawNotes. Cleared on save success below.
-                    if (currentTabId != null) {
-                        recentTabsViewModel.cacheNoteContent(
-                            currentTabId,
-                            noteLines,
-                            isDeleted = editorContent.isNoteDeleted,
-                            isDirty = true,
-                        )
-                    }
-                    currentNoteViewModel.saveAll(
-                        noteLines,
-                        dirtySessions,
-                        controller.consumePendingSoftDeletes(),
-                    )
-                }
+                persistDirtyEditorBeforeSwitch()
                 displayedNoteId = targetNoteId
             },
             onTabClose = { targetNoteId ->
@@ -525,6 +535,50 @@ fun CurrentNoteScreen(
             }
         }
 
+        val brokenLinkText = stringResource(R.string.action_navigate_broken_link)
+        val handleNavigateToNote: (String) -> Unit = { targetNoteId ->
+            try {
+                val target = resolveNavigationTarget(targetNoteId) {
+                    NoteStore.getRawNoteById(it)
+                }
+                pendingScrollTargetLineId =
+                    if (target.rootId == target.targetId) null else target.targetId
+                if (target.rootId != displayedNoteId) {
+                    persistDirtyEditorBeforeSwitch()
+                    displayedNoteId = target.rootId
+                }
+            } catch (e: InvalidNavigationTargetException) {
+                Toast.makeText(
+                    statusBarContext,
+                    "$brokenLinkText: ${e.message}",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+
+        // Wait for the requested line to appear in editorState, then focus +
+        // scroll. snapshotFlow observes editorState.lines without cancelling
+        // the effect on every state bump, so concurrent typing can't keep
+        // restarting the search. delay(50) afterwards lets HangingIndentEditor
+        // populate per-line yOffsets before scrollIntoViewVersion is read.
+        LaunchedEffect(pendingScrollTargetLineId, displayedNoteId, loadStatus) {
+            val targetId = pendingScrollTargetLineId ?: return@LaunchedEffect
+            val status = loadStatus
+            if (status !is LoadStatus.Success || status.noteId != displayedNoteId) return@LaunchedEffect
+            val idx = withTimeoutOrNull(2000) {
+                snapshotFlow { editorState.lines.indexOfFirst { it.noteIds.contains(targetId) } }
+                    .first { it >= 0 }
+            }
+            if (idx == null) {
+                pendingScrollTargetLineId = null
+                return@LaunchedEffect
+            }
+            delay(50)
+            controller.focusLine(idx)
+            editorState.requestScrollIntoView()
+            pendingScrollTargetLineId = null
+        }
+
         // Editor
         if (!isInitialLoad) {
             NoteEditorBody(
@@ -552,6 +606,7 @@ fun CurrentNoteScreen(
                     }
                 },
                 onTextFieldValueChange = updateTextFieldValue,
+                onNavigateToNote = handleNavigateToNote,
                 modifier = Modifier.weight(1f),
             )
         }

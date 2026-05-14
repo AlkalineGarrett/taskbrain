@@ -10,6 +10,7 @@ import { getDb, auth } from '@/firebase/config'
 import { InlineEditSession } from '@/editor/InlineEditSession'
 import { useActiveEditor } from '@/editor/ActiveEditorContext'
 import { useEditorInteractions } from '@/editor/useEditorInteractions'
+import { useNavigateToNote } from '@/hooks/useNavigateToNote'
 import { ParentShowCompletedContext } from '@/editor/ParentShowCompletedContext'
 import { computeDisplayItemsFromHidden } from '@/editor/CompletedLineUtils'
 import { EditorLine } from './EditorLine'
@@ -41,6 +42,7 @@ interface ViewDirectiveRendererProps {
 export function ViewDirectiveRenderer({ viewVal, onEditDirective, parentNoteIdText }: ViewDirectiveRendererProps) {
   const { notes } = viewVal
   const { sessionManager } = useActiveEditor()
+  const navigateToNote = useNavigateToNote()
 
   // Eagerly create sessions for all notes in this view directive. The
   // setter triggers a re-render once sessions are populated; the value
@@ -105,6 +107,7 @@ export function ViewDirectiveRenderer({ viewVal, onEditDirective, parentNoteIdTe
             session={session}
             directiveResults={viewedNoteDirectiveResults.get(note.id)}
             onEditDirective={idx === 0 ? onEditDirective : undefined}
+            onOpenNote={() => navigateToNote(note.id)}
             parentNoteIdText={idx === 0 ? parentNoteIdText : undefined}
           />
         )
@@ -120,6 +123,9 @@ interface ViewNoteSectionProps {
   /** When provided, this section renders the gear icon (set on only
    *  one section per ViewDirectiveRenderer — typically the first). */
   onEditDirective?: () => void
+  /** Opens the embedded note in the main editor, with the editor
+   *  scrolled to this note's first line. One per section. */
+  onOpenNote: () => void
   /** When provided, this section renders the parent directive line's
    *  noteId as a small marker floated to the left of the section.
    *  Used when the directive line itself isn't rendered. */
@@ -133,6 +139,7 @@ function ViewNoteSection({
   session: preCreatedSession,
   directiveResults: viewDirectiveResults,
   onEditDirective,
+  onOpenNote,
   parentNoteIdText,
 }: ViewNoteSectionProps) {
   const { activateSession, deactivateSession, activeSession, notifyActiveChange, sessionManager, unifiedUndoManager } = useActiveEditor()
@@ -147,6 +154,7 @@ function ViewNoteSection({
   isActiveHereRef.current = isActiveHere
 
   const parentShowCompletedArg = parentShowCompleted ?? undefined
+  const navigateToNote = useNavigateToNote()
 
   useEffect(() => {
     preCreatedSession.editorState.onTextChange = () => {
@@ -256,6 +264,15 @@ function ViewNoteSection({
           ⚙
         </button>
       )}
+      <button
+        type="button"
+        className={`${styles.openNoteButton} ${onEditDirective ? styles.openNoteButtonWithGear : ''}`}
+        onClick={(e) => { e.stopPropagation(); onOpenNote() }}
+        title="Open note"
+        aria-label="Open note"
+      >
+        ↗
+      </button>
       {saveError && (
         <div className={styles.inlineSaveError}>
           <span>{SAVE_ERROR_BANNER}</span>
@@ -295,6 +312,7 @@ function ViewNoteSection({
               controller={displayController}
               editorState={displayState}
               directiveResults={viewDirectiveResults}
+              onLinkClick={navigateToNote}
               onDragStart={handleDragStart}
               onGutterDragStart={handleGutterDragStart}
               onGutterDragUpdate={handleGutterDragUpdate}

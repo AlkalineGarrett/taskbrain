@@ -3,6 +3,7 @@ package org.alkaline.taskbrain.dsl.directives
 import org.alkaline.taskbrain.data.AlarmMarkers
 import org.alkaline.taskbrain.dsl.runtime.values.AlarmVal
 import org.alkaline.taskbrain.dsl.runtime.values.ButtonVal
+import org.alkaline.taskbrain.dsl.runtime.values.LinkVal
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 
 /**
@@ -222,6 +223,8 @@ object DirectiveSegmenter {
                     val isViewResult = resultValue is ViewVal
                     val isButtonResult = resultValue is ButtonVal
                     val isAlarmResult = resultValue is AlarmVal
+                    val isLinkResult = resultValue is LinkVal
+                    val linkNoteId = (resultValue as? LinkVal)?.noteId
                     // Extract alarm IDs directly from source text — immune to
                     // result cache key mismatches caused by stale noteIds.
                     val alarmId = DirectiveSegment.Directive.alarmIdFromSource(segment.sourceText)
@@ -240,6 +243,8 @@ object DirectiveSegmenter {
                             isView = isViewResult,
                             isButton = isButtonResult,
                             isAlarm = isAlarmResult,
+                            isLink = isLinkResult,
+                            linkNoteId = linkNoteId,
                             alarmId = alarmId,
                             recurringAlarmId = recurringAlarmId
                         )
@@ -336,6 +341,8 @@ data class DirectiveDisplayRange(
     val isView: Boolean = false,   // True if result is a ViewVal
     val isButton: Boolean = false, // True if result is a ButtonVal
     val isAlarm: Boolean = false,  // True if result is an AlarmVal
+    val isLink: Boolean = false,   // True if result is a LinkVal
+    val linkNoteId: String? = null, // Target note id (when isLink is true)
     val alarmId: String? = null,   // Alarm document ID (when isAlarm is true)
     val recurringAlarmId: String? = null // Recurring alarm ID (when directive is [recurringAlarm(...)])
 )

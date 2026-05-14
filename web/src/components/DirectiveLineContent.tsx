@@ -14,6 +14,7 @@ interface DirectiveLineContentProps {
   onDirectiveEdit?: (oldSourceText: string, newSourceText: string) => void
   onDirectiveRefresh?: (key: string, sourceText: string) => void
   onButtonClick?: (key: string) => void
+  onLinkClick?: (noteId: string) => void
 }
 
 /**
@@ -28,6 +29,7 @@ export function DirectiveLineContent({
   onDirectiveEdit,
   onDirectiveRefresh,
   onButtonClick,
+  onLinkClick,
 }: DirectiveLineContentProps) {
   const { editingKey, setEditingKey } = useDirectiveEditing()
 
@@ -91,6 +93,7 @@ export function DirectiveLineContent({
               result={segment.result}
               onClick={() => handleChipClick(segment.key)}
               onButtonClick={onButtonClick ? () => onButtonClick(segment.key) : undefined}
+              onLinkClick={onLinkClick}
             />
           )
         })}

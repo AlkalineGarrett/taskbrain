@@ -57,6 +57,47 @@
   cursor: pointer;
 }
 
+/* Link directives are inline navigation. Solid (not dashed) border + the
+ * primary color cue distinguishes them from view's transparent dashed
+ * outline, but keeps them visually a "directive chip" — not a free-floating
+ * underline that would compete with editor cursor placement. */
+.link {
+  background-color: transparent;
+  border-style: solid;
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.link:hover {
+  background-color: var(--color-primary-light);
+}
+
+/* Link directives are rendered as a label chip + a small gear button.
+ * The group is `inline-flex` so the gear hugs the chip's right edge
+ * without breaking onto its own line, even when the chip wraps. */
+.linkGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.linkEditGear {
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 0 2px;
+  color: var(--color-primary);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  opacity: 0.6;
+  transition: opacity 0.15s;
+}
+
+.linkEditGear:hover {
+  opacity: 1;
+}
+
 .button:hover {
   background-color: var(--color-primary-light-hover);
 }

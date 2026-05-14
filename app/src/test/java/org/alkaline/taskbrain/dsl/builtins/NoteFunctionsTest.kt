@@ -8,6 +8,7 @@ import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.Environment
 import org.alkaline.taskbrain.dsl.runtime.ExecutionException
 import org.alkaline.taskbrain.dsl.runtime.Executor
+import org.alkaline.taskbrain.dsl.runtime.values.LinkVal
 import org.alkaline.taskbrain.dsl.runtime.values.ListVal
 import org.alkaline.taskbrain.dsl.runtime.values.NoteVal
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
@@ -815,6 +816,69 @@ class NoteFunctionsTest {
 
         // Rendered content should have directive evaluated
         assertEquals("Value: 42", view.toDisplayString())
+    }
+
+    // endregion
+
+    // region link()
+
+    @Test
+    fun `link returns LinkVal with note id and first-line label`() {
+        val note = Note(id = "abc", content = "Hello world\nmore")
+        val result = execute("[link(note(id: \"abc\"))]", listOf(note)) as LinkVal
+        assertEquals("abc", result.noteId)
+        assertEquals("Hello world", result.label)
+    }
+
+    @Test
+    fun `link falls back to empty label when note has no first line`() {
+        val note = Note(id = "empty", content = "")
+        val result = execute("[link(note(id: \"empty\"))]", listOf(note)) as LinkVal
+        assertEquals("", result.label)
+    }
+
+    @Test
+    fun `link display string uses label when present`() {
+        val note = Note(id = "abc", content = "Quick brown fox")
+        val result = execute("[link(note(id: \"abc\"))]", listOf(note))
+        assertEquals("Quick brown fox", result.toDisplayString())
+    }
+
+    @Test
+    fun `link display string falls back to id when label is empty`() {
+        val note = Note(id = "anon", content = "")
+        val result = execute("[link(note(id: \"anon\"))]", listOf(note))
+        assertEquals("anon", result.toDisplayString())
+    }
+
+    @Test
+    fun `link roundtrips through serialize and deserialize`() {
+        val note = Note(id = "abc", content = "Persisted label")
+        val result = execute("[link(note(id: \"abc\"))]", listOf(note)) as LinkVal
+        val serialized = result.serialize()
+        val restored = DslValue.deserialize(serialized) as LinkVal
+        assertEquals("abc", restored.noteId)
+        assertEquals("Persisted label", restored.label)
+    }
+
+    @Test
+    fun `link raises Invalid note for unknown id`() {
+        val ex = assertThrows(ExecutionException::class.java) {
+            execute("[link(note(id: \"missing\"))]", listOf())
+        }
+        assertEquals("Invalid note: missing", ex.message)
+    }
+
+    @Test
+    fun `link rejects a list argument`() {
+        val note = Note(id = "abc", content = "X")
+        val ex = assertThrows(ExecutionException::class.java) {
+            execute("[link(find(name: \"X\"))]", listOf(note))
+        }
+        assertTrue(
+            "expected list-not-note message but got: ${ex.message}",
+            ex.message!!.contains("must be a note, got list"),
+        )
     }
 
     // endregion

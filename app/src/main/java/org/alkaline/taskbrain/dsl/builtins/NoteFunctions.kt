@@ -1,6 +1,7 @@
 package org.alkaline.taskbrain.dsl.builtins
 
 import kotlinx.coroutines.runBlocking
+import org.alkaline.taskbrain.data.firstLine
 import org.alkaline.taskbrain.data.isLive
 import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
 import org.alkaline.taskbrain.dsl.runtime.ArgSchema
@@ -17,6 +18,7 @@ import org.alkaline.taskbrain.dsl.runtime.oneOf
 import org.alkaline.taskbrain.dsl.runtime.values.BooleanVal
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.values.LambdaVal
+import org.alkaline.taskbrain.dsl.runtime.values.LinkVal
 import org.alkaline.taskbrain.dsl.runtime.values.ListVal
 import org.alkaline.taskbrain.dsl.runtime.values.NoteVal
 import org.alkaline.taskbrain.dsl.runtime.values.PatternVal
@@ -31,6 +33,17 @@ object NoteFunctions {
         registry.register(newFunction)
         registry.register(maybeNewFunction)
         registry.register(viewFunction)
+        registry.register(linkFunction)
+    }
+
+    private val linkFunction = BuiltinFunction(
+        name = "link",
+        schema = ArgSchema(positionals = listOf(
+            PositionalSpec("note", ArgType.NOTE),
+        )),
+    ) { bound, _ ->
+        val note = bound.pos<NoteVal>(0).note
+        LinkVal(noteId = note.id, label = note.firstLine())
     }
 
     private val noteByIdFunction = BuiltinFunction(

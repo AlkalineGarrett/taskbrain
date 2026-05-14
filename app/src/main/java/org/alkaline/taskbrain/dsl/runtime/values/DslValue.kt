@@ -67,6 +67,11 @@ sealed class DslValue {
                     val viewMap = value as Map<String, Any?>
                     ViewVal.deserialize(viewMap)
                 }
+                "link" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val linkMap = value as Map<String, Any?>
+                    LinkVal.deserialize(linkMap)
+                }
                 "button" -> {
                     @Suppress("UNCHECKED_CAST")
                     val buttonMap = value as Map<String, Any?>

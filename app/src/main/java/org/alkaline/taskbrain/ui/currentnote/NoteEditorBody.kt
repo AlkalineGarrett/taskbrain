@@ -41,6 +41,7 @@ fun ColumnScope.NoteEditorBody(
     recentTabsViewModel: RecentTabsViewModel,
     onAlarmSymbolTap: (SymbolTapInfo) -> Unit,
     onTextFieldValueChange: (androidx.compose.ui.text.input.TextFieldValue) -> Unit,
+    onNavigateToNote: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val directiveCallbacks = rememberDirectiveCallbacks(
@@ -52,6 +53,7 @@ fun ColumnScope.NoteEditorBody(
         userContent = editorContent.userContent,
         onContentChanged = { editorContent.updateContent(it) },
         onMarkUnsaved = { editorContent.markUnsaved() },
+        onNavigateToNote = onNavigateToNote,
     )
     val buttonCallbacks = rememberButtonCallbacks(
         currentNoteViewModel = currentNoteViewModel,

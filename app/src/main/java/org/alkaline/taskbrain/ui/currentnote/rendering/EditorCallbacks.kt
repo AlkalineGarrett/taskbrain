@@ -14,6 +14,9 @@ data class DirectiveCallbacks(
     val onViewDirectiveRefresh: ((lineIndex: Int, directiveKey: String, sourceText: String, newText: String) -> Unit)? = null,
     val onViewDirectiveConfirm: ((lineIndex: Int, directiveKey: String, sourceText: String, newText: String) -> Unit)? = null,
     val onViewDirectiveCancel: ((lineIndex: Int, directiveKey: String, sourceText: String) -> Unit)? = null,
+    /** Invoked when a link/view label is clicked. Opens the referenced
+     *  note's top-level ancestor and scrolls to the referenced line. */
+    val onNavigateToNote: ((noteId: String) -> Unit)? = null,
 )
 
 /**

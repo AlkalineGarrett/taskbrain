@@ -87,6 +87,7 @@ internal fun DirectiveAwareLineInput(
     val onViewDirectiveRefresh = directiveCallbacks.onViewDirectiveRefresh
     val onViewDirectiveConfirm = directiveCallbacks.onViewDirectiveConfirm
     val onViewDirectiveCancel = directiveCallbacks.onViewDirectiveCancel
+    val onNavigateToNote = directiveCallbacks.onNavigateToNote
     val onButtonClick = buttonCallbacks.onClick
     val buttonExecutionStates = buttonCallbacks.executionStates
     val buttonErrors = buttonCallbacks.errors
@@ -257,6 +258,7 @@ internal fun DirectiveAwareLineInput(
                     onViewEditDirective?.invoke(viewDirectiveRange.key, viewDirectiveRange.sourceText)
                         ?: onDirectiveTap?.invoke(viewDirectiveRange.key, viewDirectiveRange.sourceText)
                 },
+                onOpenNote = onNavigateToNote,
                 onDirectiveRefresh = { newText ->
                     onViewDirectiveRefresh?.invoke(lineIndex, viewDirectiveRange.key, viewDirectiveRange.sourceText, newText)
                 },
@@ -293,6 +295,7 @@ internal fun DirectiveAwareLineInput(
                 cursorInDirective = cursorInDirective,
                 cursorAlpha = cursorAlpha,
                 onDirectiveTap = onDirectiveTap,
+                onLinkTap = onNavigateToNote,
                 onTextLayout = { layoutResult ->
                     textLayoutResultState = layoutResult
                     onTextLayoutResult(layoutResult)

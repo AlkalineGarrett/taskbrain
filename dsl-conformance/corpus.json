@@ -340,7 +340,12 @@
     { "name": "note(id:) resolves a live id to a NoteVal",
       "directive": "[note(id: \"n1\")]",
       "env": { "notes": [{ "id": "n1", "path": "inbox", "content": "Hello" }] },
-      "expected": { "type": "note", "value": { "id": "n1", "userId": "conformance-user", "path": "inbox", "content": "Hello", "createdAt": null, "updatedAt": null } } }
+      "expected": { "type": "note", "value": { "id": "n1", "userId": "conformance-user", "path": "inbox", "content": "Hello", "createdAt": null, "updatedAt": null } } },
+
+    { "name": "link() returns a LinkVal with the note's first line as label",
+      "directive": "[link(note(id: \"n1\"))]",
+      "env": { "notes": [{ "id": "n1", "path": "inbox", "content": "Top line\nbody" }] },
+      "expected": { "type": "link", "value": { "noteId": "n1", "label": "Top line" } } }
 
   ],
   "knownDivergent": [

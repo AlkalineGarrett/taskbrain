@@ -442,7 +442,8 @@
 <span class="function">note</span>(id: <span class="string">"abc123"</span>)                        <span class="comment"># Resolve a single note by its stable id</span>
 <span class="function">new</span>(path: <span class="string">"journal/today"</span>, content: <span class="string">""</span>)   <span class="comment"># Create a note (errors if path exists)</span>
 <span class="function">maybe_new</span>(path: <span class="function">date</span>, maybe_content: <span class="string">""</span>)  <span class="comment"># Get-or-create at path</span>
-<span class="function">view</span>(noteList)                              <span class="comment"># Inline a list of notes' rendered content</span></code></pre>
+<span class="function">view</span>(noteList)                              <span class="comment"># Inline a list of notes' rendered content</span>
+<span class="function">link</span>(<span class="function">note</span>(id: <span class="string">"abc"</span>))                     <span class="comment"># Clickable label — opens the referenced note</span></code></pre>
 
         <h3>Conditionals</h3>
         <pre><code><span class="function">if</span>(condition, then_value, else_value)</code></pre>
@@ -502,6 +503,16 @@
         <div class="tip">
             <strong>Tip:</strong> Use the host app's "Copy reference" action (in the note menu) to put the canonical <code>note(id: "&hellip;")</code> form on your clipboard, ready to paste into another note's directive.
         </div>
+
+        <h3>Navigating to another note</h3>
+        <p><code>link(<i>note</i>)</code> produces a clickable label rendered as the target's first line. Clicking it opens that note &mdash; if the target is a descendant within a larger top-level note, the host scrolls to the matching line. Use it for cross-note references that should be a tap away without embedding the target's content.</p>
+
+        <pre><code><span class="comment"># Clickable inline reference; renders as the target's first-line text.</span>
+[<span class="function">link</span>(<span class="function">note</span>(id: <span class="string">"a3f9c821"</span>))]
+
+<span class="comment"># Raises "Invalid note: &lt;id&gt;" if the target or its root is missing or soft-deleted.</span></code></pre>
+
+        <p>The host app also exposes a navigation affordance on each embedded <code>view</code> section: a small &ldquo;open&rdquo; icon at the top-right opens the referenced note in the main editor, again scrolled to the target.</p>
 
         <h2>Scheduling</h2>
         <p>The <code>schedule</code> function takes a frequency and a deferred action lambda. The frequency can be a bare identifier (<code>daily</code>, <code>hourly</code>, <code>weekly</code>) or one of the time-specific constructors below.</p>

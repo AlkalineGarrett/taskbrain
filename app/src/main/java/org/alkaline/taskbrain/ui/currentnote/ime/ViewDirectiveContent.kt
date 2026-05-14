@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,6 +62,7 @@ internal fun ViewDirectiveInlineContent(
     directiveWarning: String?,
     onNoteTap: (noteId: String, noteContent: String) -> Unit,
     onEditDirective: () -> Unit,
+    onOpenNote: ((noteId: String) -> Unit)? = null,
     onDirectiveRefresh: ((newText: String) -> Unit)?,
     onDirectiveConfirm: ((newText: String) -> Unit)?,
     onDirectiveCancel: (() -> Unit)?
@@ -109,7 +111,8 @@ internal fun ViewDirectiveInlineContent(
                             onSave = { newContent -> onNoteTap(note.id, newContent) },
                             onCancel = {
                                 if (editingNoteIndex == index) editingNoteIndex = null
-                            }
+                            },
+                            onOpenNote = onOpenNote?.let { open -> { open(note.id) } },
                         )
                     }
                 }
@@ -154,6 +157,7 @@ private fun EditableViewNoteSection(
     onStartEditing: () -> Unit,
     onSave: (newContent: String) -> Unit,
     onCancel: () -> Unit,
+    onOpenNote: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val inlineEditState = LocalInlineEditState.current
@@ -213,6 +217,21 @@ private fun EditableViewNoteSection(
     }
 
     Box(modifier = modifier.fillMaxWidth()) {
+        if (onOpenNote != null) {
+            IconButton(
+                onClick = onOpenNote,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(ViewEditButtonSize)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = "Open note",
+                    tint = ViewIndicatorColor,
+                    modifier = Modifier.size(ViewEditIconSize)
+                )
+            }
+        }
         InlineNoteEditor(
             session = session,
             autoFocus = isEditing && isActiveSession,

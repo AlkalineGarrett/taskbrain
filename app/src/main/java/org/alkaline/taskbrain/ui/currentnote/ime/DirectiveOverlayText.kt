@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +39,7 @@ import org.alkaline.taskbrain.ui.currentnote.util.hasVisibleBadges
 private val DirectiveErrorColor = Color(0xFFF44336)
 private val DirectiveWarningColor = Color(0xFFFF9800)
 private val DirectiveSuccessColor = Color(0xFF4CAF50)
+private val DirectiveLinkColor = Color(0xFF1976D2)
 
 private object DirectiveBoxStyle {
     val strokeWidth = 1.dp
@@ -48,6 +50,7 @@ private object DirectiveBoxStyle {
 }
 
 private val EmptyDirectiveTapWidth = 16.dp
+private val DirectiveLinkGearWidth = 20.dp
 
 /**
  * Pre-computed geometry for a single directive's overlay box. Built once per
@@ -98,6 +101,7 @@ private fun computeDirectiveBoxes(
 private fun DirectiveDisplayRange.boxColor(): Color = when {
     hasError -> DirectiveErrorColor
     hasWarning -> DirectiveWarningColor
+    isLink -> DirectiveLinkColor
     else -> DirectiveSuccessColor
 }
 
@@ -117,6 +121,7 @@ internal fun DirectiveOverlayText(
     cursorInDirective: Boolean,
     cursorAlpha: Float,
     onDirectiveTap: ((directiveKey: String, sourceText: String) -> Unit)?,
+    onLinkTap: ((noteId: String) -> Unit)? = null,
     onTextLayout: (TextLayoutResult) -> Unit,
     onTapAtSourcePosition: (sourcePosition: Int, tapOffset: Offset) -> Unit,
     onSymbolTap: ((lineIndex: Int, charOffsetInLine: Int) -> Unit)? = null,
@@ -271,6 +276,14 @@ internal fun DirectiveOverlayText(
                 when (box) {
                     is DirectiveBoxGeometry.NonEmpty -> {
                         val b = box.bounds
+                        val isLinkBox = box.range.isLink && box.range.linkNoteId != null && onLinkTap != null
+                        val tapHandler: () -> Unit = {
+                            if (isLinkBox) {
+                                onLinkTap!!.invoke(box.range.linkNoteId!!)
+                            } else {
+                                onDirectiveTap?.invoke(box.range.key, box.range.sourceText)
+                            }
+                        }
                         Box(
                             modifier = Modifier
                                 .offset(
@@ -281,10 +294,36 @@ internal fun DirectiveOverlayText(
                                     width = with(density) { (b.width + padding.toPx() * 2).toDp() },
                                     height = with(density) { (b.height + padding.toPx() * 2).toDp() }
                                 )
-                                .clickable {
-                                    onDirectiveTap?.invoke(box.range.key, box.range.sourceText)
-                                }
+                                .clickable(onClick = tapHandler)
                         )
+                        // For link directives, render a small gear icon
+                        // immediately to the right of the bounding box. Tap
+                        // opens the directive's source for editing — the
+                        // primary click on the chip itself navigates.
+                        if (isLinkBox) {
+                            Box(
+                                modifier = Modifier
+                                    .offset(
+                                        x = with(density) { (b.right + padding.toPx()).toDp() },
+                                        y = with(density) { (b.top - padding.toPx()).toDp() }
+                                    )
+                                    .size(
+                                        width = DirectiveLinkGearWidth,
+                                        height = with(density) {
+                                            (b.height + padding.toPx() * 2).toDp()
+                                        }
+                                    )
+                                    .clickable {
+                                        onDirectiveTap?.invoke(box.range.key, box.range.sourceText)
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                BasicText(
+                                    text = "⚙",
+                                    style = textStyle.copy(color = DirectiveLinkColor),
+                                )
+                            }
+                        }
                     }
                     is DirectiveBoxGeometry.EmptyPlaceholder -> {
                         val r = box.cursorRect

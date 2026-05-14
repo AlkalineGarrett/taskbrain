@@ -20,6 +20,7 @@ interface EditorLineProps {
   onDirectiveEdit?: (key: string, newSourceText: string) => void
   onDirectiveRefresh?: (key: string, sourceText: string) => void
   onButtonClick?: (key: string) => void
+  onLinkClick?: (noteId: string) => void
   onDragStart?: (anchorGlobalOffset: number) => void
   onGutterDragStart?: (lineIndex: number, clientY?: number) => void
   onGutterDragUpdate?: (lineIndex: number, clientY?: number) => void
@@ -41,6 +42,7 @@ export function EditorLine({
   onDirectiveEdit,
   onDirectiveRefresh,
   onButtonClick,
+  onLinkClick,
   onDragStart,
   onGutterDragStart,
   onGutterDragUpdate,
@@ -196,6 +198,7 @@ export function EditorLine({
             onDirectiveEdit={onDirectiveEdit}
             onDirectiveRefresh={onDirectiveRefresh}
             onButtonClick={onButtonClick}
+            onLinkClick={onLinkClick}
           />
         </div>
       ) : (

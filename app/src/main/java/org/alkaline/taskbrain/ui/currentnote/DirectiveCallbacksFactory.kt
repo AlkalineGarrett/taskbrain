@@ -21,7 +21,8 @@ fun rememberDirectiveCallbacks(
     userContent: String,
     onContentChanged: (String) -> Unit,
     onMarkUnsaved: () -> Unit,
-): DirectiveCallbacks = remember(editorState, controller, currentNoteViewModel) {
+    onNavigateToNote: (String) -> Unit,
+): DirectiveCallbacks = remember(editorState, controller, currentNoteViewModel, onNavigateToNote) {
     DirectiveCallbacks(
         onDirectiveTap = { _, sourceText ->
             currentNoteViewModel.directiveManager.toggleDirectiveCollapsed(sourceText)
@@ -67,6 +68,7 @@ fun rememberDirectiveCallbacks(
         onViewEditDirective = { _, sourceText ->
             currentNoteViewModel.directiveManager.toggleDirectiveCollapsed(sourceText)
         },
+        onNavigateToNote = onNavigateToNote,
     )
 }
 

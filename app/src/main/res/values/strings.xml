@@ -42,6 +42,7 @@
     <string name="action_restore_note">Restore note</string>
     <string name="action_copy_reference">Copy reference</string>
     <string name="action_copy_reference_failed">Copy failed</string>
+    <string name="action_navigate_broken_link">Broken link</string>
     <string name="action_delete_note_confirm_title">Delete note?</string>
     <string name="action_delete_note_confirm_message">This note will be moved to the deleted notes section.</string>
 

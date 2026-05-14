@@ -1,7 +1,8 @@
 import type { Note } from '@/data/Note'
+import { firstLineOf } from '@/data/Note'
 import { isLive } from '@/data/NoteState'
 import type { DslValue, LambdaVal, ListVal, NoteVal, StringVal } from '../runtime/DslValue'
-import { listVal, noteVal, stringVal, viewVal } from '../runtime/DslValue'
+import { linkVal, listVal, noteVal, stringVal, viewVal } from '../runtime/DslValue'
 import { typeName } from '../runtime/DslValue'
 import type { BuiltinFunction } from '../runtime/BuiltinRegistry'
 import type { Environment } from '../runtime/Environment'
@@ -9,7 +10,16 @@ import { ExecutionException } from '../runtime/ExecutionException'
 import { findDirectives } from '../directives/DirectiveFinder'
 
 export function getNoteFunctions(): BuiltinFunction[] {
-  return [findFunction, noteByIdFunction, newFunction, maybeNewFunction, viewFunction]
+  return [findFunction, noteByIdFunction, newFunction, maybeNewFunction, viewFunction, linkFunction]
+}
+
+const linkFunction: BuiltinFunction = {
+  name: 'link',
+  schema: { positionals: [{ name: 'note', type: 'note' }] },
+  call: (bound) => {
+    const note = bound.pos<NoteVal>(0).note
+    return linkVal(note.id, firstLineOf(note.content))
+  },
 }
 
 const noteByIdFunction: BuiltinFunction = {

@@ -22,6 +22,7 @@ export type DslValue =
   | NoteVal
   | ListVal
   | ViewVal
+  | LinkVal
   | LambdaVal
   | ButtonVal
   | ScheduleVal
@@ -143,6 +144,20 @@ export function viewVal(notes: Note[], renderedContents: string[] | null = null)
   return { kind: 'ViewVal', notes, renderedContents }
 }
 
+export interface LinkVal {
+  readonly kind: 'LinkVal'
+  /** Target note id, possibly a descendant. The renderer resolves the
+   *  top-level ancestor and scroll target at click time. */
+  readonly noteId: string
+  /** First line of the target note. Empty when the target has no
+   *  first-line content; renderers fall back to displaying the id. */
+  readonly label: string
+}
+
+export function linkVal(noteId: string, label: string): LinkVal {
+  return { kind: 'LinkVal', noteId, label }
+}
+
 export interface LambdaVal {
   readonly kind: 'LambdaVal'
   readonly params: string[]
@@ -243,6 +258,8 @@ export function toDisplayString(val: DslValue): string {
       if (contents.length === 1) return contents[0]!
       return contents.join('\n---\n')
     }
+    case 'LinkVal':
+      return val.label.length > 0 ? val.label : val.noteId
     case 'LambdaVal':
       return `<lambda(${val.params.join()})>`
     case 'ButtonVal':
@@ -272,6 +289,7 @@ export function typeName(val: DslValue): string {
     case 'NoteVal': return 'note'
     case 'ListVal': return 'list'
     case 'ViewVal': return 'view'
+    case 'LinkVal': return 'link'
     case 'LambdaVal': return 'lambda'
     case 'ButtonVal': return 'button'
     case 'ScheduleVal': return 'schedule'
@@ -315,6 +333,7 @@ function serializeInner(val: DslValue): unknown {
       })),
       renderedContents: val.renderedContents,
     }
+    case 'LinkVal': return { noteId: val.noteId, label: val.label }
     case 'LambdaVal':
       throw new Error('Lambdas cannot be serialized')
     case 'ButtonVal': return { label: val.label }
@@ -344,6 +363,10 @@ export function deserializeValue(map: Record<string, unknown>): DslValue {
     case 'note': return deserializeNoteVal(value as Record<string, unknown>)
     case 'list': return listVal((value as Record<string, unknown>[]).map(deserializeValue))
     case 'view': return deserializeViewVal(value as Record<string, unknown>)
+    case 'link': return linkVal(
+      (value as Record<string, unknown>).noteId as string ?? '',
+      (value as Record<string, unknown>).label as string ?? '',
+    )
     case 'button': return deserializeButtonVal(value as Record<string, unknown>)
     case 'schedule': return deserializeScheduleVal(value as Record<string, unknown>)
     case 'alarm': return alarmVal((value as Record<string, unknown>).alarmId as string)

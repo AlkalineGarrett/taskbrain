@@ -59,19 +59,14 @@
   pointer-events: none;
 }
 
-/* Gear icon at the top-right of the embedded section's [content]
- * column. Rendered only on the first ViewNoteSection of a directive's
- * matched notes. Click focuses the parent line so the directive
- * source is editable. */
-.editButton {
+/* Shared base for icon affordances at the top-right of an embedded note
+ * section (gear, open-in-new). Anchored via `left:` because the variable
+ * `[right-margin]` column makes `right:`-based positioning awkward;
+ * `[content]`'s right edge is at noteId+gutter+content from the section's
+ * left, then back off by the button slot width. */
+.noteSectionAffordance {
   position: absolute;
   top: 4px;
-  /* Anchor at the right edge of [content], minus button width and a
-   * small inset. `.noteSection`'s left is at the editor's [note-id]
-   * start, so [content]'s right is at noteId+gutter+content from that
-   * left edge. The variable [right-margin] column makes a `right:`-
-   * based positioning awkward — using `left:` keeps the math in
-   * known fixed-width column vars. */
   left: calc(var(--note-id-col) + var(--gutter-col) + var(--content-col) - 28px);
   width: 24px;
   height: 24px;
@@ -87,8 +82,24 @@
   z-index: 1;
 }
 
-.editButton:hover {
+.noteSectionAffordance:hover {
   opacity: 1;
+}
+
+/* Gear: rendered only on the first ViewNoteSection of a directive's
+ * matched notes. */
+.editButton {
+  composes: noteSectionAffordance;
+}
+
+/* Open-in-new: rendered on every section. Shifts left when the gear is
+ * also present so the two sit side-by-side instead of stacked. */
+.openNoteButton {
+  composes: noteSectionAffordance;
+}
+
+.openNoteButtonWithGear {
+  left: calc(var(--note-id-col) + var(--gutter-col) + var(--content-col) - 56px);
 }
 
 /* Marker for the parent directive line's noteId, shown only when the

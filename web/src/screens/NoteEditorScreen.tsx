@@ -1,4 +1,4 @@
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { Fragment, useEffect, useState, useMemo } from 'react'
 import type { EditorState } from '@/editor/EditorState'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
@@ -17,6 +17,7 @@ import { useSaveCoordinator } from '@/hooks/useSaveCoordinator'
 import { useGlobalKeyboardShortcuts } from '@/hooks/useGlobalKeyboardShortcuts'
 import { useGutterRouting } from '@/hooks/useGutterRouting'
 import { useNoteDeletion } from '@/hooks/useNoteDeletion'
+import { useNavigateToNote } from '@/hooks/useNavigateToNote'
 import { CommandBar } from '@/components/CommandBar'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EditorLine } from '@/components/EditorLine'
@@ -95,6 +96,8 @@ function lineViewState(
 
 export function NoteEditorScreen() {
   const { noteId: urlNoteId } = useParams<{ noteId: string }>()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const targetLineId = searchParams.get('target')
   const { controller, editorState, loading, loadedNoteId, showLoading, error, saveError, clearSaveError, setSaveError, dirty, prepareMainSaveItem, showCompleted, toggleShowCompleted, needsFix, notesNeedingFix } = useEditor(urlNoteId)
   // Use loadedNoteId for all rendering — keeps showing the old note until
   // the new one is fully loaded, preventing transition flashes.
@@ -221,7 +224,12 @@ export function NoteEditorScreen() {
   // than per-frame polling. Stop on first wheel/touch/keydown so the
   // user can scroll freely once async rendering has settled. The cap
   // bounds the worst case if a user neither scrolls nor types.
+  //
+  // Disabled when the URL carries a `?target=<id>` scroll target — the
+  // target-scroll effect below handles that case by landing on the
+  // requested line instead of the top.
   useEffect(() => {
+    if (targetLineId) return
     const el = editorRef.current
     if (!el) return
     el.scrollTop = 0
@@ -246,9 +254,29 @@ export function NoteEditorScreen() {
       el.removeEventListener('touchstart', release)
       el.removeEventListener('keydown', release)
     }
-  }, [loadedNoteId, editorRef])
+  }, [loadedNoteId, editorRef, targetLineId])
+
+  // Consume `?target=<id>` once the URL note has loaded: locate the line
+  // carrying that id in editorState, focus it, request a scroll-into-view
+  // (the focused EditorLine's effect handles the actual scroll), and
+  // clear the param. Same primitives as Android.
+  useEffect(() => {
+    if (!targetLineId) return
+    if (loading || loadedNoteId !== urlNoteId) return
+    const idx = editorState.lines.findIndex((l) => l.noteIds.includes(targetLineId))
+    if (idx < 0) {
+      // Lines not yet reconstructed at this loadedNoteId transition, or
+      // the target isn't in this tree. Clear so the param doesn't linger.
+      setSearchParams({}, { replace: true })
+      return
+    }
+    controller.focusLine(idx)
+    editorState.requestScrollIntoView()
+    setSearchParams({}, { replace: true })
+  }, [targetLineId, loading, loadedNoteId, urlNoteId, controller, editorState, setSearchParams])
 
   const { handleDeleteNote, handleRestoreNote } = useNoteDeletion(noteId)
+  const navigateToNote = useNavigateToNote()
 
   const handleCopyReference = loadedNoteId
     ? async () => {
@@ -400,6 +428,7 @@ export function NoteEditorScreen() {
                       directiveResults={directiveResults}
                       onDirectiveEdit={handleDirectiveEdit}
                       onDirectiveRefresh={refreshDirective}
+                      onLinkClick={navigateToNote}
                       onDragStart={handleDragStart}
                       onGutterDragStart={handleGutterDragStart}
                       onGutterDragUpdate={handleGutterDragUpdate}
