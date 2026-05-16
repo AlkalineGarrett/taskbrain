@@ -162,17 +162,22 @@ dependencies {
 // can't — and depending on Firebase config could silently hit
 // production Firestore instead and mutate real user data.
 //
-// This task pre-flights `connectedDebugAndroidTest`: it queries every
-// connected device via `adb` and fails fast if any of them is a real
-// device, so the test launcher never even installs the APK on it.
+// This task pre-flights `connectedDebugAndroidTest`. It queries every
+// connected device via `adb` and:
+//   - fails if no AVD is connected;
+//   - if an AVD *and* a physical device are connected, pins AGP to the
+//     AVD by setting ANDROID_SERIAL in the daemon's env so the physical
+//     device is never even installed onto;
+//   - if only physical devices are connected, fails with a clear message.
 val useFirebaseEmulatorFlag = (project.findProperty("useFirebaseEmulator") as String?)
     ?.toBoolean() ?: false
 
 val checkAllDevicesAreEmulators = tasks.register("checkAllDevicesAreEmulators") {
     group = "verification"
     description =
-        "Fails if any connected adb device is a physical device. Required when " +
-            "running connectedDebugAndroidTest with -PuseFirebaseEmulator=true."
+        "Ensures an AVD is connected and pins ANDROID_SERIAL to it when a " +
+            "physical device is also attached. Required for connectedDebugAndroidTest " +
+            "with -PuseFirebaseEmulator=true."
     doLast {
         val androidHome = System.getenv("ANDROID_HOME")
             ?: System.getenv("ANDROID_SDK_ROOT")
@@ -194,21 +199,111 @@ val checkAllDevicesAreEmulators = tasks.register("checkAllDevicesAreEmulators") 
             "No connected adb devices. Start an AVD: scripts/test-env-up.sh --with-avd"
         }
 
+        val emulators = mutableListOf<String>()
         val realDevices = mutableListOf<Pair<String, String>>()
         for (serial in serials) {
             val hwOutput = providers.exec {
                 commandLine(adb.absolutePath, "-s", serial, "shell", "getprop", "ro.hardware")
             }.standardOutput.asText.get().trim().lowercase()
             val isEmulator = hwOutput.contains("ranchu") || hwOutput.contains("goldfish")
-            if (!isEmulator) realDevices += serial to hwOutput
+            if (isEmulator) emulators += serial else realDevices += serial to hwOutput
         }
 
-        check(realDevices.isEmpty()) {
-            "Refusing to run emulator-bound tests on a physical device. " +
-                "Disconnect or 'adb -s <serial> tcpip 0' the following: " +
+        check(emulators.isNotEmpty()) {
+            "No AVD connected — only physical device(s): " +
                 realDevices.joinToString { "${it.first}(ro.hardware=${it.second})" } +
-                "\nUse only an AVD: scripts/test-env-up.sh --with-avd"
+                ". Start an AVD: scripts/test-env-up.sh --with-avd"
         }
+
+        if (realDevices.isNotEmpty()) {
+            // AVD + phone both plugged in: pin AGP to the AVD via
+            // ANDROID_SERIAL. AGP's ConnectedDeviceProvider reads the env
+            // at task-execution time; mutating it requires reflection
+            // (see setEnvHack KDoc).
+            val targetEmulator = emulators.first()
+            val reflectionFailure = setEnvHack("ANDROID_SERIAL", targetEmulator, logger)
+            if (reflectionFailure == null) {
+                logger.warn(
+                    "checkAllDevicesAreEmulators: physical device(s) detected " +
+                        "(${realDevices.joinToString { it.first }}); pinned " +
+                        "ANDROID_SERIAL=$targetEmulator so only the AVD is used."
+                )
+            } else {
+                error(
+                    "Physical device(s) detected: " +
+                        realDevices.joinToString { "${it.first}(ro.hardware=${it.second})" } +
+                        ". Couldn't auto-pin ANDROID_SERIAL: $reflectionFailure. " +
+                        "Either rerun with ANDROID_SERIAL=$targetEmulator ./gradlew ... " +
+                        "or 'adb -s <serial> tcpip 0' the physical device(s)."
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Sets an env var in the running JVM by reflecting into
+ * java.lang.ProcessEnvironment's internal maps. Returns null on success,
+ * or a short description of the failure (also logged at INFO).
+ *
+ * The standard library deliberately exposes no public setter, so this is
+ * the documented (and only) cross-JDK workaround. Two map shapes are in
+ * play:
+ *   - POSIX JDKs (Linux/macOS): `Map<ProcessEnvironment$Variable, $Value>`,
+ *     so String keys/values have to be wrapped via the static `valueOf`
+ *     factories on those nested classes.
+ *   - Windows JDKs: `Map<String, String>` directly, plus a second
+ *     case-insensitive map `theCaseInsensitiveEnvironment`.
+ *
+ * Requires `--add-opens java.base/java.lang=ALL-UNNAMED` on the daemon
+ * (see gradle.properties).
+ */
+@Suppress("UNCHECKED_CAST")
+fun setEnvHack(name: String, value: String, logger: org.gradle.api.logging.Logger? = null): String? = try {
+    val pe = Class.forName("java.lang.ProcessEnvironment")
+    val theEnvField = pe.getDeclaredField("theEnvironment").apply { isAccessible = true }
+    val theEnv = theEnvField.get(null) as MutableMap<Any, Any>
+
+    val variableClass = runCatching { Class.forName("java.lang.ProcessEnvironment\$Variable") }.getOrNull()
+    if (variableClass != null) {
+        val valueClass = Class.forName("java.lang.ProcessEnvironment\$Value")
+        fun valueOf(cls: Class<*>, s: String): Any =
+            cls.getDeclaredMethod("valueOf", String::class.java)
+                .apply { isAccessible = true }
+                .invoke(null, s)!!
+        theEnv[valueOf(variableClass, name)] = valueOf(valueClass, value)
+    } else {
+        (theEnv as MutableMap<String, String>)[name] = value
+        runCatching {
+            val ci = pe.getDeclaredField("theCaseInsensitiveEnvironment").apply { isAccessible = true }
+            (ci.get(null) as MutableMap<String, String>)[name] = value
+        }
+    }
+    null
+} catch (t: Throwable) {
+    val msg = "${t.javaClass.simpleName}: ${t.message}"
+    logger?.info("setEnvHack failed: $msg", t)
+    msg
+}
+
+// Diagnostic task: verifies the setEnvHack reflection works in the current
+// JDK/daemon config (i.e. the --add-opens is wired through gradle.properties).
+// Useful to run after a JDK upgrade — if this fails, the device-tolerant path
+// in checkAllDevicesAreEmulators will also fail.
+tasks.register("verifyEmulatorGuardReflection") {
+    group = "verification"
+    description = "Smoke-tests the env-var reflection used by checkAllDevicesAreEmulators."
+    doLast {
+        val probe = "TASKBRAIN_GUARD_PROBE_${System.currentTimeMillis()}"
+        val failure = setEnvHack(probe, "ok", logger)
+        val readBack = System.getenv(probe)
+        check(failure == null && readBack == "ok") {
+            "setEnvHack failed: failure=$failure, System.getenv($probe)=$readBack. " +
+                "Check that gradle.properties has " +
+                "'--add-opens=java.base/java.lang=ALL-UNNAMED' on org.gradle.jvmargs " +
+                "and the daemon has restarted."
+        }
+        logger.lifecycle("setEnvHack OK on JDK ${System.getProperty("java.version")}")
     }
 }
 

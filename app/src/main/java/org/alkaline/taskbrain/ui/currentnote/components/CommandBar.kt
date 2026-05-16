@@ -53,8 +53,10 @@ fun CommandBar(
         modifier = modifier
             .fillMaxWidth()
             .background(Color(0xFFF5F5F5))
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(vertical = 4.dp),
+        // SpaceEvenly so adding/removing buttons re-balances the bar without
+        // hand-tuning spacing and without the last button getting clipped.
+        horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         // Bullet toggle button
         IconButton(
