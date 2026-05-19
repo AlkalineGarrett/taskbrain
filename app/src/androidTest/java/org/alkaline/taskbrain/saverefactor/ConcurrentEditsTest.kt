@@ -39,13 +39,7 @@ class ConcurrentEditsTest {
     }
 
     @Before
-    fun resetStore() {
-        NoteStore.clear()
-        NoteStore.start(
-            FirebaseFirestore.getInstance(),
-            FirebaseAuth.getInstance().currentUser!!.uid,
-        )
-    }
+    fun resetStore() = runBlocking { SaveRefactorTestSupport.resetNoteStoreAndAwaitLoaded() }
 
     /**
      * IT-C1 — Client A edits line a1's content, Client B edits a2's content.

@@ -34,15 +34,7 @@ class LoadNoteLinesAwaitTest {
     }
 
     @Before
-    fun resetStore() {
-        // Tests need a fresh listener attach so the previous test's
-        // pendingSaves and rawNotes don't leak across.
-        NoteStore.clear()
-        NoteStore.start(
-            FirebaseFirestore.getInstance(),
-            FirebaseAuth.getInstance().currentUser!!.uid,
-        )
-    }
+    fun resetStore() = runBlocking { SaveRefactorTestSupport.resetNoteStoreAndAwaitLoaded() }
 
     /**
      * IT-Aa — listener fast path: a note created via the repo resolves

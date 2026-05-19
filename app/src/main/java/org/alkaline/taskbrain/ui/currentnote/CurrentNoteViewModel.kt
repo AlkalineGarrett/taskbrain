@@ -730,6 +730,9 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         }
     }
 
+    /** Mints a fresh note doc ID client-side, no Firestore write. */
+    fun allocateNewNoteId(): String = repository.allocateNewNoteId()
+
     /** Mints a fresh alarm doc ID client-side, no Firestore write. */
     fun newAlarmId(): String = alarmRepository.newAlarmId()
 

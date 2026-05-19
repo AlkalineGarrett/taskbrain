@@ -42,14 +42,7 @@ class ViewDirectiveCutPasteTest {
     }
 
     @Before
-    fun resetStore() {
-        NoteStore.clear()
-        NoteStore.clearPendingCutsForTest()
-        NoteStore.start(
-            FirebaseFirestore.getInstance(),
-            FirebaseAuth.getInstance().currentUser!!.uid,
-        )
-    }
+    fun resetStore() = runBlocking { SaveRefactorTestSupport.resetNoteStoreAndAwaitLoaded() }
 
     @Test
     fun cutFromBottomOfOneEmbeddedNote_pasteAtTopOfAnother_saveAll() = runBlocking {

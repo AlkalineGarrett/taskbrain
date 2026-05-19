@@ -4,6 +4,8 @@ import type { EditorState } from '@/editor/EditorState'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
 import { noteStore } from '@/data/NoteStore'
 import { isLive, NoteState } from '@/data/NoteState'
+import { NoteRepository } from '@/data/NoteRepository'
+import { isSentinelNoteId } from '@/data/NoteIdSentinel'
 import { useAllNotes, useNoteStoreError } from '@/hooks/useNoteStore'
 import { NoteRepositoryOperations } from '@/dsl/runtime/NoteRepositoryOperations'
 import { useEditor } from '@/hooks/useEditor'
@@ -288,6 +290,25 @@ export function NoteEditorScreen() {
       }
     : undefined
 
+  // Per-focused-line copy-reference. Resolves a sentinel head id to a real
+  // Firestore doc id synchronously (allocateNewNoteId mints client-side,
+  // no round-trip) so the clipboard never holds a sentinel that would
+  // dangle if the user pastes before the originating line saves.
+  const handleCopyReferenceLine = () => {
+    const state = activeController.state
+    const line = state.lines[state.focusedLineIndex]
+    const headId = line?.noteIds[0]
+    if (!headId) return
+    let realId = headId
+    if (isSentinelNoteId(headId)) {
+      realId = new NoteRepository(getDb(), auth).allocateNewNoteId()
+      state.replaceSentinelIds(new Map([[headId, realId]]))
+    }
+    navigator.clipboard.writeText(`note(id: "${realId}")`).catch((e) => {
+      window.alert(`Copy failed: ${e instanceof Error ? e.message : String(e)}`)
+    })
+  }
+
   const { displayItems, fadedIndices } = useCompletedLineDisplay(editorState, controller, showCompleted)
 
   const handleDirectiveEdit = (oldSourceText: string, newSourceText: string) => {
@@ -346,6 +367,7 @@ export function NoteEditorScreen() {
           onDelete: () => setShowDeleteConfirm(true),
           onRestore: () => void handleRestoreNote(),
         }}
+        onCopyReferenceLine={handleCopyReferenceLine}
       />
 
       <ConfirmDialog

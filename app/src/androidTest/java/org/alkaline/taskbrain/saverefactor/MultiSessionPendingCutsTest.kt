@@ -42,14 +42,7 @@ class MultiSessionPendingCutsTest {
     }
 
     @Before
-    fun resetStore() {
-        NoteStore.clear()
-        NoteStore.clearPendingCutsForTest()
-        NoteStore.start(
-            FirebaseFirestore.getInstance(),
-            FirebaseAuth.getInstance().currentUser!!.uid,
-        )
-    }
+    fun resetStore() = runBlocking { SaveRefactorTestSupport.resetNoteStoreAndAwaitLoaded() }
 
     /**
      * Two inline sessions. User cuts a line in session A, pastes in

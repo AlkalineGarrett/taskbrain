@@ -31,13 +31,7 @@ class SoftDeleteUndeleteTest {
     }
 
     @Before
-    fun resetStore() {
-        NoteStore.clear()
-        NoteStore.start(
-            FirebaseFirestore.getInstance(),
-            FirebaseAuth.getInstance().currentUser!!.uid,
-        )
-    }
+    fun resetStore() = runBlocking { SaveRefactorTestSupport.resetNoteStoreAndAwaitLoaded() }
 
     @Test
     fun softDeleteThenUndelete_treeFullyRestored() = runBlocking {

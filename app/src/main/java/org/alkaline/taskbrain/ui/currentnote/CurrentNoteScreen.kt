@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import org.alkaline.taskbrain.data.NoteIdSentinel
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -615,6 +616,31 @@ fun CurrentNoteScreen(
             coordinator.withFocusGuard { action() }
         }
 
+        // Copy-reference for the focused line. Resolves a sentinel head id to a
+        // real Firestore doc id synchronously (allocateNewNoteId mints client-side,
+        // no round-trip) so the clipboard never holds a sentinel that would dangle
+        // if the user pastes before the originating line saves.
+        val copyLineReference: () -> Unit = handler@{
+            val activeState = coordinator.activeState
+            val headId = activeState.currentLine?.noteIds?.firstOrNull() ?: return@handler
+            val realId = if (NoteIdSentinel.isSentinel(headId)) {
+                val newId = currentNoteViewModel.allocateNewNoteId()
+                activeController.applyNewlyAssignedNoteIds(mapOf(headId to newId))
+                newId
+            } else {
+                headId
+            }
+            try {
+                clipboardManager.setText(AnnotatedString("note(id: \"$realId\")"))
+            } catch (t: Throwable) {
+                Toast.makeText(
+                    statusBarContext,
+                    "$copyFailedText: ${t.message ?: t::class.simpleName}",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+
         CommandBar(
             onToggleBullet = { guarded { activeController.toggleBullet() } },
             onToggleCheckbox = { guarded { activeController.toggleCheckbox() } },
@@ -667,6 +693,7 @@ fun CurrentNoteScreen(
             },
             isAlarmEnabled = (editorContent.isMainContentFocused || inlineEditState.isActive) &&
                 !coordinator.activeState.hasSelection,
+            onCopyReference = copyLineReference,
         )
 
         if (agentCommandEnabled) {

@@ -7,6 +7,7 @@ import {
   COMMAND_INDENT, COMMAND_UNINDENT,
   COMMAND_MOVE_UP, COMMAND_MOVE_DOWN, COMMAND_RECYCLE,
   DELETE_NOTE, RESTORE_NOTE, NOTE_MENU, COPY_REFERENCE,
+  COPY_LINE_REFERENCE, MORE_ACTIONS,
   SHOW_COMPLETED, PASTE,
 } from '@/strings'
 import styles from './CommandBar.module.css'
@@ -23,6 +24,9 @@ const IC_RECYCLE = "M12,6v3l4,-4l-4,-4v3c-4.42,0 -8,3.58 -8,8c0,1.57 0.46,3.03 1
 const IC_UNDO = "M12.5,8c-2.65,0 -5.05,0.99 -6.9,2.6L2,7v9h9l-3.62,-3.62c1.39,-1.16 3.16,-1.88 5.12,-1.88 3.54,0 6.55,2.31 7.6,5.5l2.37,-0.78C21.08,11.03 17.15,8 12.5,8z"
 const IC_REDO = "M18.4,10.6C16.55,8.99 14.15,8 11.5,8c-4.65,0 -8.58,3.03 -9.96,7.22L3.9,16c1.05,-3.19 4.05,-5.5 7.6,-5.5 1.95,0 3.73,0.72 5.12,1.88L13,16h9V7l-3.6,3.6z"
 const IC_PASTE = "M19,2h-4.18C14.4,0.84 13.3,0 12,0c-1.3,0 -2.4,0.84 -2.82,2L5,2c-1.1,0 -2,0.9 -2,2v16c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2L21,4c0,-1.1 -0.9,-2 -2,-2zM12,2c0.55,0 1,0.45 1,1s-0.45,1 -1,1 -1,-0.45 -1,-1 0.45,-1 1,-1zM19,20L5,20L5,4h2v3h10L17,4h2v16z"
+const IC_EXPAND_MORE = "M16.59,8.59L12,13.17 7.41,8.59 6,10l6,6 6,-6z"
+const IC_EXPAND_LESS = "M12,8l-6,6 1.41,1.41L12,10.83l4.59,4.58L18,14z"
+const IC_ALTERNATE_EMAIL = "M12,1C5.93,1 1,5.93 1,12s4.93,11 11,11h5v-2h-5c-4.91,0 -9,-4.09 -9,-9s4.09,-9 9,-9 9,4.09 9,9v1.43c0,0.79 -0.71,1.57 -1.5,1.57S17,13.22 17,12.43V12c0,-2.76 -2.24,-5 -5,-5s-5,2.24 -5,5 2.24,5 5,5c1.38,0 2.64,-0.56 3.54,-1.47 0.65,0.89 1.77,1.47 2.96,1.47 1.97,0 3.5,-1.6 3.5,-3.57V12c0,-6.07 -4.93,-11 -11,-11zM12,15c-1.66,0 -3,-1.34 -3,-3s1.34,-3 3,-3 3,1.34 3,3 -1.34,3 -3,3z"
 const IC_CHECK_CIRCLE = "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM10,17l-5,-5 1.41,-1.41L10,14.17l7.59,-7.59L19,8l-9,9z"
 const IC_WARNING = "M1,21h22L12,2 1,21zM13,18h-2v-2h2v2zM13,14h-2v-4h2v4z"
 
@@ -48,13 +52,19 @@ interface CommandBarProps {
   saveStatus: SaveStatus
   needsFix?: boolean
   menu: NoteMenuActions
+  /** Copy a reference to the currently focused line. Resolves a sentinel
+   *  head id to a real Firestore doc id synchronously before copying so
+   *  the clipboard never holds a sentinel. Distinct from the root-note
+   *  `menu.onCopyReference` (which copies the viewed note's id). */
+  onCopyReferenceLine: () => void
 }
 
 export function CommandBar({
-  controller, onSave, onUndo, onRedo, canUndo, canRedo, anyDirty, saveStatus, needsFix, menu: menuActions,
+  controller, onSave, onUndo, onRedo, canUndo, canRedo, anyDirty, saveStatus, needsFix, menu: menuActions, onCopyReferenceLine,
 }: CommandBarProps) {
   const { isDeleted, showCompleted, onToggleShowCompleted, onCopyReference, onDelete, onRestore } = menuActions
   const menu = useDropdown()
+  const moreActions = useDropdown()
 
   const isSaved = !needsFix && !anyDirty &&
     (saveStatus === 'idle' || saveStatus === 'saved')
@@ -159,6 +169,28 @@ export function CommandBar({
         >
           <MdIcon path={IC_PASTE} />
         </button>
+        <DropdownMenuContainer innerRef={moreActions.ref}>
+          <button
+            className={styles.button}
+            onClick={moreActions.toggle}
+            title={MORE_ACTIONS}
+          >
+            {/* Closed → chevron points toward where the popup will open
+              * (down). Open → flips to up as a "tap me to close" cue. */}
+            <MdIcon path={moreActions.open ? IC_EXPAND_LESS : IC_EXPAND_MORE} />
+          </button>
+          {moreActions.open && (
+            <div className={styles.popupVertical}>
+              <button
+                className={styles.button}
+                onClick={() => { moreActions.close(); onCopyReferenceLine() }}
+                title={COPY_LINE_REFERENCE}
+              >
+                <MdIcon path={IC_ALTERNATE_EMAIL} />
+              </button>
+            </div>
+          )}
+        </DropdownMenuContainer>
       </div>
 
       <div className={styles.group}>

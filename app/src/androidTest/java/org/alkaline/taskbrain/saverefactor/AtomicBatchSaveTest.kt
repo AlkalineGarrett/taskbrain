@@ -31,13 +31,7 @@ class AtomicBatchSaveTest {
     }
 
     @Before
-    fun resetStore() {
-        NoteStore.clear()
-        NoteStore.start(
-            FirebaseFirestore.getInstance(),
-            FirebaseAuth.getInstance().currentUser!!.uid,
-        )
-    }
+    fun resetStore() = runBlocking { SaveRefactorTestSupport.resetNoteStoreAndAwaitLoaded() }
 
     /**
      * IT-2a — two notes saved together commit through one batch and all

@@ -23,6 +23,31 @@ internal object SaveRefactorTestSupport {
         NoteRepository(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance())
 
     /**
+     * Reset NoteStore for a fresh emulator-backed test: clear the in-memory
+     * mirror and pending-cuts, re-attach the listener, then wait for the
+     * first pull to mark the store loaded.
+     *
+     * Saves that run before the listener's first snapshot trip
+     * [NoteStore.NoteStoreNotLoadedException]. The race is invisible in
+     * isolation (start()'s attach-pull completes before the test reads),
+     * but flakes when the test runs in the full suite because the ordering
+     * shifts exactly when the new pull lands. Call from each @Before:
+     *
+     *     @Before fun resetStore() = runBlocking {
+     *         SaveRefactorTestSupport.resetNoteStoreAndAwaitLoaded()
+     *     }
+     */
+    suspend fun resetNoteStoreAndAwaitLoaded() {
+        NoteStore.clear()
+        NoteStore.clearPendingCutsForTest()
+        NoteStore.start(
+            firestore(),
+            FirebaseAuth.getInstance().currentUser!!.uid,
+        )
+        withTimeout(10_000) { NoteStore.ensureLoaded() }
+    }
+
+    /**
      * Read a note doc directly from Firestore, bypassing NoteStore. Used
      * for "what's actually on the wire" assertions where local mirrors
      * may not yet reflect the listener echo.

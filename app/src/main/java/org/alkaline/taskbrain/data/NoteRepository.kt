@@ -47,6 +47,14 @@ class NoteRepository(
     private fun newNoteRef(): DocumentReference = notesCollection.document()
 
     /**
+     * Mints a fresh note doc id client-side, no Firestore write. Used by the
+     * copy-line-reference UI to resolve a sentinel head id to a real id at
+     * copy time, so the clipboard never contains a sentinel that would
+     * dangle if the user pastes before the originating line saves.
+     */
+    fun allocateNewNoteId(): String = newNoteRef().id
+
+    /**
      * Hard guard for ops that read descendants from NoteStore. Throws a
      * [NoteStore.NoteStoreNotLoadedException] (Throwable auto-captures the
      * stack) when violated; [ioLogged] then logs the failure with `Log.e` and

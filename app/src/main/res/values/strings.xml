@@ -111,6 +111,8 @@
     <string name="command_move_down">Move lines down</string>
     <string name="command_recycle">Recycle: defer past same-state siblings</string>
     <string name="command_add_alarm">Add alarm</string>
+    <string name="command_more_actions">More actions</string>
+    <string name="command_copy_line_reference">Copy line reference</string>
 
     <!-- Show Completed Strings -->
     <string name="action_show_completed">Show completed</string>

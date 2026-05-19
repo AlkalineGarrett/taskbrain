@@ -34,14 +34,7 @@ class InlineSessionPastePipelineTest {
     }
 
     @Before
-    fun resetStore() {
-        NoteStore.clear()
-        NoteStore.clearPendingCutsForTest()
-        NoteStore.start(
-            FirebaseFirestore.getInstance(),
-            FirebaseAuth.getInstance().currentUser!!.uid,
-        )
-    }
+    fun resetStore() = runBlocking { SaveRefactorTestSupport.resetNoteStoreAndAwaitLoaded() }
 
     @Test
     fun saveAllPipeline_reparentsCutLine_doesNotParkItAsCutDelete() = runBlocking {

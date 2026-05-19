@@ -102,3 +102,20 @@
   opacity: 1;
 }
 
+/* Vertical icon-only popup anchored below the more-actions chevron, styled
+ * to match the CommandBar's flat gray chrome so the popup reads as an
+ * extension of the bar rather than a separate menu surface. */
+.popupVertical {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin-top: 0.25rem;
+  background: #f5f5f5;
+  padding: 0.25rem 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 100;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+

@@ -282,6 +282,16 @@ export class NoteRepository {
     return doc(this.notesRef, noteId)
   }
 
+  /**
+   * Mints a fresh note doc id client-side, no Firestore write. Used by the
+   * copy-line-reference UI to resolve a sentinel head id to a real id at
+   * copy time, so the clipboard never holds a sentinel that would dangle
+   * if the user pastes before the originating line saves.
+   */
+  allocateNewNoteId(): string {
+    return doc(this.notesRef).id
+  }
+
   private baseNoteData(userId: string, content: string) {
     return {
       userId,
