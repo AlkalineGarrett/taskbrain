@@ -464,27 +464,27 @@ export class NoteStore {
     return this.pullEngine.isLoaded()
   }
 
-  /** Returns per-line NoteLines for a note, using the same parentNoteId walk as the reconstructed snapshot. */
+  /**
+   * Flattened note lines, reconstructed from the in-memory tree.
+   * Returns undefined when the note is missing OR when reconstruction had
+   * to heal (orphan drop, empty-string entry, stray append, cycle); in the
+   * heal case `notesNeedingFix` is also flipped. See
+   * `docs/main-vs-inline-editor.md` ("Partial-tree defense") for the
+   * caller contract.
+   */
   getNoteLinesById(noteId: string): NoteLine[] | undefined {
     const note = this.rawNotes.get(noteId)
     if (!note) return undefined
-    // When the note itself is deleted, the strays loop in reconstruction
-    // needs DELETED children whose deletionBatchId matches the parent's —
-    // they were part of the same delete.
     const includeBatch = !isLive(note.state) ? note.deletionBatchId : null
     const childrenByParent = indexChildrenByParent(this.rawNotes, includeBatch)
     const [lines, fixed] = reconstructNoteLines(note, this.rawNotes, childrenByParent)
-    // Keep the editor view in sync with rebuildAffected: if the shared walk
-    // dropped a declared child (missing from rawNotes — typically a fresh
-    // save whose descendant echo hasn't arrived) mark the note as needing a
-    // fix so the save button flips to the warning state.
     if (fixed && !this._notesNeedingFix.has(noteId)) {
       const next = new Set(this._notesNeedingFix)
       next.add(noteId)
       this._notesNeedingFix = next
       this.emitNeedsFixChange()
     }
-    return lines
+    return fixed ? undefined : lines
   }
 
   /** Track an in-flight save so loaders can await it before reading from Firestore. */

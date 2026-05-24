@@ -194,10 +194,11 @@ export function useEditor(noteId: string | undefined) {
         const storeLines = noteStore.getNoteLinesById(noteId)
         if (!storeLines) {
           // We have cached unsaved edits for this note, so we expected
-          // NoteStore to know about it. Anomalous; log so a future bug
-          // surface can be traced. Not user-facing — the next save's
-          // reconcile path recovers IDs regardless.
-          if (noteStore.isLoaded()) {
+          // NoteStore to know about it. Warn only when the rawNote is
+          // also absent — a missing-from-rawNotes case is anomalous,
+          // whereas getNoteLinesById returning undefined for a present-
+          // but-healed tree is the documented null-on-partial contract.
+          if (noteStore.isLoaded() && !noteStore.getRawNoteById(noteId)) {
             console.warn(
               `[useEditor] cached-dirty refresh: note ${noteId} missing from ` +
               `loaded NoteStore. Editor line IDs will be stale until next save.\n` +
@@ -280,6 +281,10 @@ export function useEditor(noteId: string | undefined) {
 
       // External change detected — use NoteStore's in-memory tree for noteId mappings
       const storeLines = noteStore.getNoteLinesById(noteId)
+      // Null = note missing OR reconstruction had to heal. Skip the reload
+      // either way; falling through to a repo load on every echo would burn
+      // a `DOC_GET` per echo for orphan-bearing notes. Stale view is the
+      // accepted trade-off — `notesNeedingFix` banner is the user-facing cue.
       if (!storeLines) return
 
       // External reload supersedes any local removals: their noteIds are

@@ -91,6 +91,10 @@ beforeEach(() => {
   // override this.
   vi.spyOn(noteStore, 'isLoaded').mockReturnValue(true)
 
+  // Mirror isLoaded → true: real impl waits a 1.5s SharedFlow timeout tests
+  // can't drive. Tests exercising the Firestore-bypass path override to false.
+  vi.spyOn(noteStore, 'awaitNoteLoaded').mockResolvedValue(true)
+
   // Default batch mock for save paths; tests that need to inspect writes
   // call setupSaveBatch() to grab spies.
   setupSaveBatch()
@@ -1314,6 +1318,90 @@ describe('NoteRepository', () => {
       return repository.loadNoteWithChildren('root').then(({ lines }) => {
         expect(lines.map(l => l.content)).toEqual(['Root', 'Declared', 'Stray'])
       })
+    })
+  })
+
+  describe('loadNoteFullyAwait — partial-children Firestore bypass', () => {
+    function seedFirestoreTree() {
+      vi.mocked(mockDoc).mockImplementation((...args: any[]) => {
+        const id = args.length > 1 ? args[args.length - 1] : 'auto'
+        return { id } as DocumentReference
+      })
+      vi.mocked(mockGetDoc).mockResolvedValue({
+        exists: () => true,
+        data: () => ({ content: 'Root', containedNotes: ['c1', 'c2'] }),
+        id: 'root',
+      } as any)
+      vi.mocked(mockGetDocs).mockResolvedValue({
+        docs: [
+          { id: 'c1', data: () => ({ content: 'Child 1', containedNotes: [], parentNoteId: 'root', rootNoteId: 'root' }) },
+          { id: 'c2', data: () => ({ content: 'Child 2', containedNotes: [], parentNoteId: 'root', rootNoteId: 'root' }) },
+        ],
+        empty: false,
+      } as any)
+    }
+
+    function seedPartialNoteStore() {
+      vi.spyOn(noteStore, 'awaitNoteLoaded').mockResolvedValue(false)
+      vi.spyOn(noteStore, 'getRawNoteById').mockReturnValue({
+        id: 'root',
+        content: 'Root',
+        containedNotes: ['c1', 'c2'],
+      } as any)
+      vi.spyOn(noteStore, 'getNoteLinesById').mockReturnValue([
+        { content: 'Root', noteId: 'root' },
+        { content: 'Child 1', noteId: 'c1' },
+      ])
+    }
+
+    it('loadNoteWithChildren bypasses NoteStore and reads Firestore when awaitNoteLoaded reports incomplete', async () => {
+      seedPartialNoteStore()
+      seedFirestoreTree()
+
+      const { lines } = await repository.loadNoteWithChildren('root')
+
+      expect(lines).toEqual([
+        { content: 'Root', noteId: 'root' },
+        { content: 'Child 1', noteId: 'c1' },
+        { content: 'Child 2', noteId: 'c2' },
+      ])
+    })
+
+    it('loadNoteLinesAwait routes through the same shared loader', async () => {
+      seedPartialNoteStore()
+      seedFirestoreTree()
+
+      const lines = await repository.loadNoteLinesAwait('root')
+
+      expect(lines).toEqual([
+        { content: 'Root', noteId: 'root' },
+        { content: 'Child 1', noteId: 'c1' },
+        { content: 'Child 2', noteId: 'c2' },
+      ])
+    })
+
+    it('uses NoteStore fast path when awaitNoteLoaded confirms full tree', async () => {
+      vi.spyOn(noteStore, 'getRawNoteById').mockReturnValue({
+        id: 'root',
+        content: 'Root',
+        containedNotes: ['c1'],
+        state: null,
+        showCompleted: false,
+      } as any)
+      vi.spyOn(noteStore, 'getNoteLinesById').mockReturnValue([
+        { content: 'Root', noteId: 'root' },
+        { content: 'Child 1', noteId: 'c1' },
+      ])
+
+      const result = await repository.loadNoteWithChildren('root')
+
+      expect(result.lines).toEqual([
+        { content: 'Root', noteId: 'root' },
+        { content: 'Child 1', noteId: 'c1' },
+      ])
+      expect(result.isDeleted).toBe(false)
+      expect(result.showCompleted).toBe(false)
+      expect(mockGetDoc).not.toHaveBeenCalled()
     })
   })
 

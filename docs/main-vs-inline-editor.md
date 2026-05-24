@@ -22,6 +22,14 @@ When you add or remove an entry, also update the link from any nested doc that p
 - **Why**: the inline view is by definition *embedded* — it has a parent editor surface already carrying the rail. Two adjacent gutters (parent's + the embedded note's own) would look broken and would compete for hit-testing at the same screen x-coordinate.
 - **How to apply**: don't add a gutter to `InlineNoteEditor`. If you need a gutter operation on an embedded note's line, route it through the parent's rail.
 
+### Partial-tree defense: `getNoteLinesById` returns null on incomplete reconstruction; `loadNoteFullyAwait` is the shared recovery path
+
+- **`NoteStore.getNoteLinesById`** returns null/undefined on the missing-note case AND on any heal (orphan drop, empty-string entry, stray-by-parentNoteId, cycle). The contract is encoded at the source — see the kdoc/jsdoc.
+- **Both repository entry points** (`loadNoteLinesAwait`, `loadNoteWithChildren`) route through `loadNoteFullyAwait`: prime via `NoteStore.ensureLoaded`, then `awaitNoteLoaded` (full-tree walk), then on miss/timeout a one-shot Firestore read that bypasses NoteStore.
+- **Why**: pre-fix, NoteStore returned partial lines silently while flipping `notesNeedingFix` — editor and save would proceed with the partial view, allocate fresh docs for typed-over children, and the content-drop guard would fire (see `logs/content-drop-guard-1.log`). Returning null forces *initial load* callers through the authoritative repository path.
+- **Cost**: orphan-bearing notes pay one extra Firestore `DOC_GET` per *load* — session-init, tab switch, inline-edit start. The external-change handlers (`useEditor.ts` `subscribeChangedNoteIds`, `CurrentNoteViewModel.kt` `changedNoteIds.collect`, inline reload effects) short-circuit on null instead of re-loading, so echoes are free — at the price of a stale view for an orphan-bearing note whose content actually changes externally. The `notesNeedingFix` banner is the user-facing cue; healing happens on the next save (`planSave` rewrites `containedNotes`). Visibility tag: `loadNoteFullyAwait.firestoreOneShot`. Open follow-up: patch `softDeleteNote` / `undeleteNote` for non-root targets so new orphans can't be created.
+- **How to apply**: don't add a separate cache or fast-path in callers — go through `loadNoteLinesAwait` / `loadNoteWithChildren`. If a new path reads NoteStore directly, treat null as "fall through to the repository" — never synthesize a default tree.
+
 ## Open follow-ups (parity intended, not implemented)
 
 ### Symbol tap (alarm chip) doesn't open the dialog in inline

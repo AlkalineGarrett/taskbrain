@@ -357,29 +357,24 @@ object NoteStore {
         notes.value.ifEmpty { repository.loadAllUserNotes().getOrNull() ?: emptyList() }
 
     /**
-     * Returns flattened note lines with proper noteId mappings from the in-memory tree.
-     * Uses containedNotes arrays and rawNotes to reconstruct the same output as
-     * NoteRepository.loadNoteWithChildren, but without a Firestore round-trip.
-     * Returns null if the note or its descendants aren't loaded yet.
+     * Flattened note lines, reconstructed from the in-memory tree.
+     * Returns null when the note is missing OR when reconstruction had to
+     * heal (orphan drop, empty-string entry, stray append, cycle); in the
+     * heal case [notesNeedingFix] is also flipped. See
+     * `docs/main-vs-inline-editor.md` ("Partial-tree defense") for the
+     * caller contract.
      */
     fun getNoteLinesById(noteId: String): List<NoteLine>? {
         val (lines, fixed) = rawNotesLock.read {
             val rootNote = rawNotes[noteId] ?: return null
-            // When the note itself is deleted, the strays loop in
-            // reconstruction needs DELETED children whose deletionBatchId
-            // matches the parent's — they were part of the same delete.
             val includeBatch = if (!isLive(rootNote.state)) rootNote.deletionBatchId else null
             val childrenByParent = indexChildrenByParent(rawNotes, includeBatch)
             reconstructNoteLines(rootNote, rawNotes, childrenByParent)
         }
-        // Keep the editor view in sync with rebuildAffected: if the shared walk
-        // dropped a declared child (missing from rawNotes — typically a fresh
-        // save whose descendant echo hasn't arrived) mark the note as needing a
-        // fix so the save button flips to the warning state.
         if (fixed && noteId !in _notesNeedingFix.value) {
             _notesNeedingFix.value = _notesNeedingFix.value + noteId
         }
-        return lines
+        return if (fixed) null else lines
     }
 
     /** Track an in-flight save so loaders can await it before reading from Firestore. */

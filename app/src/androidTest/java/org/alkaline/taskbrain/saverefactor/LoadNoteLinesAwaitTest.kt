@@ -101,4 +101,43 @@ class LoadNoteLinesAwaitTest {
             lines != null && lines.size == 2 && !NoteIdSentinel.isSentinel(lines[1].noteId)
         }
     }
+
+    /**
+     * Mid-pull NoteStore (some `containedNotes` ids missing from rawNotes)
+     * must bypass and read Firestore — covers both entry points.
+     */
+    @Test
+    fun loadFullyAwait_partialChildren_bypassesNoteStoreAndReadsFirestore() = runBlocking {
+        val rootId = repo().createMultiLineNote("parent\n\tc1\n\tc2").getOrThrow()
+        waitForListener(rootId)
+        val initial = NoteStore.getNoteLinesById(rootId)!!
+        assertEquals(3, initial.size)
+        val c1Id = initial[1].noteId
+        val c2Id = initial[2].noteId
+
+        val rootNote = NoteStore.getRawNoteById(rootId)!!
+        val c1Note = NoteStore.getRawNoteById(c1Id)!!
+        forgetListenerSnapshot()
+        NoteStore.applyDeltaForTest(listOf(rootNote, c1Note))
+
+        val raw = NoteStore.getRawNoteById(rootId)!!
+        assertTrue(raw.containedNotes.contains(c2Id))
+        assertEquals(null, NoteStore.getRawNoteById(c2Id))
+
+        val linesA = repo().loadNoteLinesAwait(rootId).getOrThrow()
+        assertEquals(3, linesA.size)
+        assertEquals(rootId, linesA[0].noteId)
+        assertEquals(c1Id, linesA[1].noteId)
+        assertEquals(c2Id, linesA[2].noteId)
+
+        // Reset NoteStore; previous call may have repopulated via listener activity.
+        forgetListenerSnapshot()
+        NoteStore.applyDeltaForTest(listOf(rootNote, c1Note))
+
+        val resultB = repo().loadNoteWithChildren(rootId).getOrThrow()
+        assertEquals(3, resultB.lines.size)
+        assertEquals(rootId, resultB.lines[0].noteId)
+        assertEquals(c1Id, resultB.lines[1].noteId)
+        assertEquals(c2Id, resultB.lines[2].noteId)
+    }
 }

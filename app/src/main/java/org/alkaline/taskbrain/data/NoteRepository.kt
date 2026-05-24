@@ -125,83 +125,41 @@ class NoteRepository(
     )
 
     /**
-     * Loads a note and its descendants, returning lines plus note metadata.
+     * Shared load path for [loadNoteLinesAwait] and [loadNoteWithChildren].
+     * Awaits [NoteStore.awaitNoteLoaded] (which walks the full
+     * `containedNotes` tree); on miss or timeout, falls through to a
+     * one-shot Firestore read that bypasses NoteStore so an in-flight
+     * partial tree can't poison the load.
      *
-     * Prefers the in-memory NoteStore when loaded — the live listener already
-     * holds every note for the user, so the parent + descendant Firestore
-     * reads are redundant. Falls back to Firestore only when the listener
-     * hasn't synced yet or doesn't contain this note (e.g., immediately after
-     * createNote or a deep-link to a brand-new doc).
+     * Orphan-bearing notes pay one extra `DOC_GET` per session-init
+     * until the next save heals `containedNotes`. Tag:
+     * `FirestoreUsage.recordRead("loadNoteFullyAwait.firestoreOneShot")`.
      */
-    /**
-     * Editor session-init entry point. Awaits the listener for [noteId]; on
-     * timeout, falls back to a one-shot Firestore read that **bypasses
-     * NoteStore**. Throws on hard failure. Replaces the deleted synth-on-miss
-     * path so sessions only ever start from structurally-valid lines.
-     *
-     * The Firestore-bypass on timeout matters: if `awaitNoteLoaded` timed out,
-     * NoteStore's view of this note is partial (parent loaded but at least
-     * one declared child missing). Routing through [loadNoteWithChildren]
-     * would short-circuit back to that same partial NoteStore and return
-     * the bad view. The fallback here reads parent + descendants directly
-     * from Firestore so the session initializes from authoritative data.
-     */
-    suspend fun loadNoteLinesAwait(noteId: String): Result<List<NoteLine>> = ioLogged("loadNoteLinesAwait") {
-        if (NoteStore.awaitNoteLoaded(noteId)) {
-            NoteStore.getNoteLinesById(noteId)
-                ?: error("NoteStore awaitNoteLoaded($noteId) returned true but getNoteLinesById was null")
-        } else {
-            Log.w(TAG, "awaitNoteLoaded($noteId) timed out — falling back to Firestore one-shot (bypassing NoteStore)")
-            loadNoteLinesFromFirestoreOneShot(noteId)
-        }
-    }
-
-    /**
-     * Firestore-only sibling of [loadNoteLinesAwait]'s NoteStore fast path.
-     * Reads the parent doc + descendants directly from Firestore so callers
-     * can recover a complete tree when NoteStore is mid-pull (partial
-     * children). Returns a single empty NoteLine for a missing parent —
-     * mirrors [loadNoteWithChildren]'s emptyResult shape so callers don't
-     * have to branch on existence.
-     */
-    private suspend fun loadNoteLinesFromFirestoreOneShot(noteId: String): List<NoteLine> {
+    private suspend fun loadNoteFullyAwait(noteId: String): NoteLoadResult {
         requireUserId()
-        val document = noteRef(noteId).get().await()
-        FirestoreUsage.recordRead("loadNoteLinesAwait.firestoreOneShot", FirestoreUsage.ReadType.DOC_GET)
-        val note = if (document.exists()) document.toObject(Note::class.java)?.copy(id = noteId) else null
-        return if (note == null) listOf(NoteLine("", noteId)) else loadNoteLines(note)
-    }
 
-    suspend fun loadNoteWithChildren(noteId: String): Result<NoteLoadResult> = ioLogged("loadNoteWithChildren") {
-        requireUserId()
-        val emptyResult = NoteLoadResult(listOf(NoteLine("", noteId)), isDeleted = false, showCompleted = true)
-
-        // Cold start: the snapshot listener is started in the VM init but the
-        // first cached snapshot hasn't landed yet. Wait briefly so the in-memory
-        // path can serve this load instead of issuing a parallel Firestore fetch
-        // for data the listener is about to deliver.
         if (!NoteStore.isLoaded()) {
             withTimeoutOrNull(NOTE_STORE_AWAIT_MS) { NoteStore.ensureLoaded() }
         }
 
-        if (NoteStore.isLoaded()) {
+        // Skip awaitNoteLoaded when the prime didn't surface a loaded store —
+        // its `changedNoteIds` wait would just burn another NOTE_STORE_AWAIT_MS
+        // waiting on a signal the delta-pull is no longer going to emit.
+        if (NoteStore.isLoaded() && NoteStore.awaitNoteLoaded(noteId)) {
             val rawNote = NoteStore.getRawNoteById(noteId)
             val storeLines = if (rawNote != null) NoteStore.getNoteLinesById(noteId) else null
             if (rawNote != null && storeLines != null) {
-                return@ioLogged NoteLoadResult(
+                return NoteLoadResult(
                     lines = storeLines,
                     isDeleted = rawNote.state == NoteState.DELETED,
                     showCompleted = rawNote.showCompleted,
                 )
             }
-            // Invariant: getRawNoteById and getNoteLinesById should agree on
-            // existence — both look at rawNotes. A mismatch points at a race
-            // (note removed mid-call) or a reconstruction bug.
             if (rawNote != null && storeLines == null) {
-                val stack = Throwable("loadNoteWithChildren NoteStore mismatch").stackTraceToString()
+                val stack = Throwable("loadNoteFullyAwait NoteStore mismatch").stackTraceToString()
                 Log.w(
                     TAG,
-                    "[NoteStore inconsistency] loadNoteWithChildren(noteId=$noteId): " +
+                    "[NoteStore inconsistency] loadNoteFullyAwait(noteId=$noteId): " +
                         "getRawNoteById returned a note but getNoteLinesById returned null. " +
                         "Falling back to Firestore. State: parentNoteId=${rawNote.parentNoteId}, " +
                         "rootNoteId=${rawNote.rootNoteId}, state=${rawNote.state}, " +
@@ -211,10 +169,10 @@ class NoteRepository(
         }
 
         val document = noteRef(noteId).get().await()
-        FirestoreUsage.recordRead("loadNoteWithChildren", FirestoreUsage.ReadType.DOC_GET)
+        FirestoreUsage.recordRead("loadNoteFullyAwait.firestoreOneShot", FirestoreUsage.ReadType.DOC_GET)
         val note = if (document.exists()) document.toObject(Note::class.java)?.copy(id = noteId) else null
-        if (note == null) {
-            emptyResult
+        return if (note == null) {
+            NoteLoadResult(listOf(NoteLine("", noteId)), isDeleted = false, showCompleted = true)
         } else {
             NoteLoadResult(
                 lines = loadNoteLines(note),
@@ -222,6 +180,24 @@ class NoteRepository(
                 showCompleted = note.showCompleted,
             )
         }
+    }
+
+    /**
+     * Editor session-init entry point. Returns the lines portion of
+     * [loadNoteFullyAwait] — see that function for the wait + Firestore-
+     * bypass semantics.
+     */
+    suspend fun loadNoteLinesAwait(noteId: String): Result<List<NoteLine>> = ioLogged("loadNoteLinesAwait") {
+        loadNoteFullyAwait(noteId).lines
+    }
+
+    /**
+     * Main editor load entry point. Returns the full [NoteLoadResult]
+     * (lines + isDeleted + showCompleted) — see [loadNoteFullyAwait] for
+     * the wait + Firestore-bypass semantics.
+     */
+    suspend fun loadNoteWithChildren(noteId: String): Result<NoteLoadResult> = ioLogged("loadNoteWithChildren") {
+        loadNoteFullyAwait(noteId)
     }
 
     /**

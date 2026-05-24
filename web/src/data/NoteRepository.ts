@@ -313,101 +313,84 @@ export class NoteRepository {
   // ── Load operations ─────────────────────────────────────────────────
 
   /**
-   * Loads a note and its descendants, returning lines plus note metadata.
+   * Shared load path for [loadNoteLinesAwait] and [loadNoteWithChildren].
+   * Awaits [noteStore.awaitNoteLoaded] (which walks the full
+   * `containedNotes` tree); on miss or timeout, falls through to a
+   * one-shot Firestore read that bypasses NoteStore so an in-flight
+   * partial tree can't poison the load.
    *
-   * On cold start the snapshot listener may not have delivered its first
-   * cached snapshot yet. Wait briefly so the in-memory path can serve this
-   * load instead of issuing a parallel server fetch for data the listener
-   * is about to deliver from the IndexedDB persistent cache.
+   * Orphan-bearing notes pay one extra `DOC_GET` per session-init
+   * until the next save heals `containedNotes`. Tag:
+   * `firestoreUsage.recordRead('loadNoteFullyAwait.firestoreOneShot')`.
    */
+  private async loadNoteFullyAwait(noteId: string): Promise<NoteLoadResult> {
+    this.requireUserId()
+
+    if (!noteStore.isLoaded()) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([
+        noteStore.ensureLoaded().finally(() => clearTimeout(timer)),
+        new Promise<void>((resolve) => { timer = setTimeout(resolve, NOTE_STORE_AWAIT_MS) }),
+      ])
+    }
+
+    // Skip awaitNoteLoaded when the prime didn't surface a loaded store —
+    // its `changedNoteIds` wait would just burn another NOTE_STORE_AWAIT_MS
+    // waiting on a signal the delta-pull is no longer going to emit.
+    if (noteStore.isLoaded() && await noteStore.awaitNoteLoaded(noteId)) {
+      const rawNote = noteStore.getRawNoteById(noteId)
+      const storeLines = rawNote ? noteStore.getNoteLinesById(noteId) : undefined
+      if (rawNote && storeLines) {
+        return {
+          lines: storeLines,
+          isDeleted: rawNote.state === NoteState.DELETED,
+          showCompleted: rawNote.showCompleted ?? true,
+        }
+      }
+      if (rawNote && !storeLines) {
+        console.warn(
+          `[NoteStore inconsistency] loadNoteFullyAwait(noteId=${noteId}): ` +
+            `getRawNoteById returned a note but getNoteLinesById returned undefined. ` +
+            `Falling back to Firestore. State: parentNoteId=${rawNote.parentNoteId}, ` +
+            `rootNoteId=${rawNote.rootNoteId}, state=${rawNote.state}, ` +
+            `containedNotes=${rawNote.containedNotes.length}.`,
+        )
+      }
+    }
+
+    const docSnap = await getDoc(this.noteRef(noteId))
+    firestoreUsage.recordRead('loadNoteFullyAwait.firestoreOneShot', 'DOC_GET')
+    if (!docSnap.exists()) {
+      return { lines: [{ content: '', noteId }], isDeleted: false, showCompleted: true }
+    }
+
+    const note = noteFromFirestore(docSnap.id, docSnap.data())
+    return {
+      lines: await this.loadNoteLines(note),
+      isDeleted: note.state === NoteState.DELETED,
+      showCompleted: note.showCompleted ?? true,
+    }
+  }
+
   /**
-   * Editor session-init entry point. Awaits the listener for [noteId]; on
-   * timeout, falls back to a one-shot Firestore read that **bypasses
-   * NoteStore**. Throws on hard failure. Replaces the deleted synth-on-miss
-   * path so sessions only ever start from structurally-valid lines.
-   *
-   * The Firestore-bypass on timeout matters: if `awaitNoteLoaded` timed out,
-   * NoteStore's view of this note is partial (parent loaded but at least
-   * one declared child missing). Routing through `loadNoteWithChildren`
-   * would short-circuit back to that same partial NoteStore and return
-   * the bad view. The fallback here reads parent + descendants directly
-   * from Firestore so the session initializes from authoritative data.
+   * Editor session-init entry point. Returns the lines portion of
+   * [loadNoteFullyAwait] — see that function for the wait + Firestore-
+   * bypass semantics.
    */
   async loadNoteLinesAwait(noteId: string): Promise<NoteLine[]> {
     return this.logged('loadNoteLinesAwait', async () => {
-      if (await noteStore.awaitNoteLoaded(noteId)) {
-        const lines = noteStore.getNoteLinesById(noteId)
-        if (!lines) {
-          throw new Error(
-            `NoteStore awaitNoteLoaded(${noteId}) returned true but getNoteLinesById was null`,
-          )
-        }
-        return lines
-      }
-      console.warn(
-        `awaitNoteLoaded(${noteId}) timed out — falling back to Firestore one-shot (bypassing NoteStore)`,
-      )
-      return this.loadNoteLinesFromFirestoreOneShot(noteId)
+      return (await this.loadNoteFullyAwait(noteId)).lines
     })
   }
 
   /**
-   * Firestore-only sibling of [loadNoteLinesAwait]'s NoteStore fast path.
-   * Reads the parent doc + descendants directly from Firestore so callers
-   * can recover a complete tree when NoteStore is mid-pull (partial
-   * children). Returns a single empty NoteLine for a missing parent —
-   * mirrors [loadNoteWithChildren]'s missing-parent shape so callers don't
-   * have to branch on existence.
+   * Main editor load entry point. Returns the full [NoteLoadResult]
+   * (lines + isDeleted + showCompleted) — see [loadNoteFullyAwait] for
+   * the wait + Firestore-bypass semantics.
    */
-  private async loadNoteLinesFromFirestoreOneShot(noteId: string): Promise<NoteLine[]> {
-    this.requireUserId()
-    const docSnap = await getDoc(this.noteRef(noteId))
-    firestoreUsage.recordRead('loadNoteLinesAwait.firestoreOneShot', 'DOC_GET')
-    if (!docSnap.exists()) {
-      return [{ content: '', noteId }]
-    }
-    const note = noteFromFirestore(docSnap.id, docSnap.data())
-    return this.loadNoteLines(note)
-  }
-
   async loadNoteWithChildren(noteId: string): Promise<NoteLoadResult> {
     return this.logged('loadNoteWithChildren', async () => {
-      this.requireUserId()
-
-      if (!noteStore.isLoaded()) {
-        let timer: ReturnType<typeof setTimeout> | undefined
-        await Promise.race([
-          noteStore.ensureLoaded().finally(() => clearTimeout(timer)),
-          new Promise<void>((resolve) => { timer = setTimeout(resolve, NOTE_STORE_AWAIT_MS) }),
-        ])
-      }
-      if (noteStore.isLoaded()) {
-        const rawNote = noteStore.getRawNoteById(noteId)
-        const storeLines = rawNote ? noteStore.getNoteLinesById(noteId) : undefined
-        if (rawNote && storeLines) {
-          return {
-            lines: storeLines,
-            isDeleted: rawNote.state === NoteState.DELETED,
-            showCompleted: rawNote.showCompleted ?? true,
-          }
-        }
-      }
-
-      const docSnap = await getDoc(this.noteRef(noteId))
-      firestoreUsage.recordRead('loadNoteWithChildren', 'DOC_GET')
-
-      if (!docSnap.exists()) {
-        return { lines: [{ content: '', noteId }], isDeleted: false, showCompleted: true }
-      }
-
-      const note = noteFromFirestore(docSnap.id, docSnap.data())
-      const allLines = await this.loadNoteLines(note)
-
-      return {
-        lines: allLines,
-        isDeleted: note.state === NoteState.DELETED,
-        showCompleted: note.showCompleted ?? true,
-      }
+      return this.loadNoteFullyAwait(noteId)
     })
   }
 

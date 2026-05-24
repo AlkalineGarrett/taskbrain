@@ -16,6 +16,7 @@ class NoteStoreTest {
 
     @Before
     fun resetSingleton() {
+        NoteStore.clear()
         NoteStore.clearPendingCutsForTest()
     }
 
@@ -98,5 +99,53 @@ class NoteStoreTest {
         NoteStore.recordCut("a", "alpha")
         NoteStore.clearPendingCut("a")
         org.junit.Assert.assertNull(NoteStore.tryReclaim("alpha"))
+    }
+
+    // ── getNoteLinesById: null-on-partial ──────────────────────────────
+
+    @Test
+    fun `getNoteLinesById returns lines for a fully-loaded tree`() {
+        val root = Note(id = "root", content = "Root", containedNotes = listOf("c1", "c2"))
+        val c1 = Note(id = "c1", content = "Child 1", parentNoteId = "root", rootNoteId = "root")
+        val c2 = Note(id = "c2", content = "Child 2", parentNoteId = "root", rootNoteId = "root")
+        NoteStore.applyDeltaForTest(listOf(root, c1, c2))
+
+        val lines = NoteStore.getNoteLinesById("root")
+        assertEquals(
+            listOf(
+                NoteLine("Root", "root"),
+                NoteLine("Child 1", "c1"),
+                NoteLine("Child 2", "c2"),
+            ),
+            lines,
+        )
+        assertTrue("root" !in NoteStore.notesNeedingFix.value)
+    }
+
+    @Test
+    fun `getNoteLinesById returns null when a declared child is missing from rawNotes`() {
+        val root = Note(id = "root", content = "Root", containedNotes = listOf("c1", "c2"))
+        val c1 = Note(id = "c1", content = "Child 1", parentNoteId = "root", rootNoteId = "root")
+        // c2 declared but never delivered — mid-pull race or orphan id.
+        NoteStore.applyDeltaForTest(listOf(root, c1))
+
+        org.junit.Assert.assertNull(NoteStore.getNoteLinesById("root"))
+        assertTrue("root" in NoteStore.notesNeedingFix.value)
+    }
+
+    @Test
+    fun `getNoteLinesById returns null when a stray child is appended`() {
+        val root = Note(id = "root", content = "Root", containedNotes = emptyList())
+        val stray = Note(id = "s", content = "Stray", parentNoteId = "root", rootNoteId = "root")
+        NoteStore.applyDeltaForTest(listOf(root, stray))
+
+        org.junit.Assert.assertNull(NoteStore.getNoteLinesById("root"))
+        assertTrue("root" in NoteStore.notesNeedingFix.value)
+    }
+
+    @Test
+    fun `getNoteLinesById returns null when the note is missing entirely`() {
+        org.junit.Assert.assertNull(NoteStore.getNoteLinesById("absent"))
+        assertTrue("absent" !in NoteStore.notesNeedingFix.value)
     }
 }

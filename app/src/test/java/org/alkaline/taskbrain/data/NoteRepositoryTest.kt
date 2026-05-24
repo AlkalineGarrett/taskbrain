@@ -43,6 +43,12 @@ class NoteRepositoryTest {
         // itself override this.
         every { NoteStore.isLoaded() } returns true
 
+        // Mirror isLoaded → true: real impl would await a SharedFlow that
+        // tests can't drive. Tests exercising the Firestore-bypass path
+        // override this to false.
+        coEvery { NoteStore.awaitNoteLoaded(any(), any()) } returns true
+        coEvery { NoteStore.ensureLoaded() } just Runs
+
         repository = NoteRepository(mockFirestore, mockAuth)
     }
 

@@ -228,4 +228,51 @@ describe('NoteStore', () => {
       expect(snap1).not.toBe(snap2)
     })
   })
+
+  describe('getNoteLinesById', () => {
+    let s: NoteStore
+
+    beforeEach(() => {
+      s = new NoteStore()
+    })
+
+    it('returns lines for a fully-loaded tree', () => {
+      const root = note({ id: 'root', content: 'Root', containedNotes: ['c1', 'c2'] })
+      const c1 = note({ id: 'c1', content: 'Child 1', parentNoteId: 'root', rootNoteId: 'root' })
+      const c2 = note({ id: 'c2', content: 'Child 2', parentNoteId: 'root', rootNoteId: 'root' })
+      s.applyDeltaForTest([root, c1, c2])
+
+      expect(s.getNoteLinesById('root')).toEqual([
+        { content: 'Root', noteId: 'root' },
+        { content: 'Child 1', noteId: 'c1' },
+        { content: 'Child 2', noteId: 'c2' },
+      ])
+      expect(s.getNotesNeedingFixSnapshot().has('root')).toBe(false)
+    })
+
+    it('returns undefined when a declared child is missing from rawNotes', () => {
+      const root = note({ id: 'root', content: 'Root', containedNotes: ['c1', 'c2'] })
+      const c1 = note({ id: 'c1', content: 'Child 1', parentNoteId: 'root', rootNoteId: 'root' })
+      // c2 declared but never delivered — mid-pull race or orphan id.
+      s.applyDeltaForTest([root, c1])
+
+      expect(s.getNoteLinesById('root')).toBeUndefined()
+      expect(s.getNotesNeedingFixSnapshot().has('root')).toBe(true)
+    })
+
+    it('returns undefined when a stray child is appended', () => {
+      // Stray: parentNoteId points at root but id not in containedNotes.
+      const root = note({ id: 'root', content: 'Root', containedNotes: [] })
+      const stray = note({ id: 's', content: 'Stray', parentNoteId: 'root', rootNoteId: 'root' })
+      s.applyDeltaForTest([root, stray])
+
+      expect(s.getNoteLinesById('root')).toBeUndefined()
+      expect(s.getNotesNeedingFixSnapshot().has('root')).toBe(true)
+    })
+
+    it('returns undefined when the note is missing entirely', () => {
+      expect(s.getNoteLinesById('absent')).toBeUndefined()
+      expect(s.getNotesNeedingFixSnapshot().has('absent')).toBe(false)
+    })
+  })
 })

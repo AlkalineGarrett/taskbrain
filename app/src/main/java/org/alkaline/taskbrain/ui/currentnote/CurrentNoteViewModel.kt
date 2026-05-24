@@ -209,6 +209,10 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 val currentContent = (_loadStatus.value as? LoadStatus.Success)?.content ?: return@collect
                 if (storeNote.content == currentContent) return@collect
 
+                // Null = note missing OR reconstruction had to heal. Skip the reload
+                // either way; falling through to a repo load on every echo would burn
+                // a DOC_GET per echo for orphan-bearing notes. Stale view is the
+                // accepted trade-off — notesNeedingFix banner is the user-facing cue.
                 val storeLines = NoteStore.getNoteLinesById(noteId) ?: return@collect
                 applyNoteContent(
                     noteId, storeLines,
