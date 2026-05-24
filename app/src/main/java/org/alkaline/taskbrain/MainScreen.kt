@@ -308,15 +308,6 @@ fun MainScreen(
                             restoreState = true
                         }
                     },
-                    onNavigateToNote = { targetNoteId ->
-                        navController.navigate("${Screen.CurrentNote.route}?noteId=$targetNoteId") {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
                     currentNoteViewModel = currentNoteViewModel,
                     recentTabsViewModel = recentTabsViewModel
                 )
@@ -327,15 +318,6 @@ fun MainScreen(
                     isFingerDownFlow = isFingerDown,
                     onNavigateBack = {
                         navController.navigate(Screen.NoteList.route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    onNavigateToNote = { targetNoteId ->
-                        navController.navigate("${Screen.CurrentNote.route}?noteId=$targetNoteId") {
                             popUpTo(navController.graph.findStartDestination().id) {
                                 saveState = true
                             }

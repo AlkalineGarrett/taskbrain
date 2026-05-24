@@ -322,9 +322,16 @@ export class NoteRepository {
    */
   /**
    * Editor session-init entry point. Awaits the listener for [noteId]; on
-   * timeout, falls back to a one-shot Firestore read. Throws on hard
-   * failure. Replaces the deleted synth-on-miss path so sessions only
-   * ever start from structurally-valid lines.
+   * timeout, falls back to a one-shot Firestore read that **bypasses
+   * NoteStore**. Throws on hard failure. Replaces the deleted synth-on-miss
+   * path so sessions only ever start from structurally-valid lines.
+   *
+   * The Firestore-bypass on timeout matters: if `awaitNoteLoaded` timed out,
+   * NoteStore's view of this note is partial (parent loaded but at least
+   * one declared child missing). Routing through `loadNoteWithChildren`
+   * would short-circuit back to that same partial NoteStore and return
+   * the bad view. The fallback here reads parent + descendants directly
+   * from Firestore so the session initializes from authoritative data.
    */
   async loadNoteLinesAwait(noteId: string): Promise<NoteLine[]> {
     return this.logged('loadNoteLinesAwait', async () => {
@@ -338,10 +345,29 @@ export class NoteRepository {
         return lines
       }
       console.warn(
-        `awaitNoteLoaded(${noteId}) timed out — falling back to Firestore read`,
+        `awaitNoteLoaded(${noteId}) timed out — falling back to Firestore one-shot (bypassing NoteStore)`,
       )
-      return (await this.loadNoteWithChildren(noteId)).lines
+      return this.loadNoteLinesFromFirestoreOneShot(noteId)
     })
+  }
+
+  /**
+   * Firestore-only sibling of [loadNoteLinesAwait]'s NoteStore fast path.
+   * Reads the parent doc + descendants directly from Firestore so callers
+   * can recover a complete tree when NoteStore is mid-pull (partial
+   * children). Returns a single empty NoteLine for a missing parent —
+   * mirrors [loadNoteWithChildren]'s missing-parent shape so callers don't
+   * have to branch on existence.
+   */
+  private async loadNoteLinesFromFirestoreOneShot(noteId: string): Promise<NoteLine[]> {
+    this.requireUserId()
+    const docSnap = await getDoc(this.noteRef(noteId))
+    firestoreUsage.recordRead('loadNoteLinesAwait.firestoreOneShot', 'DOC_GET')
+    if (!docSnap.exists()) {
+      return [{ content: '', noteId }]
+    }
+    const note = noteFromFirestore(docSnap.id, docSnap.data())
+    return this.loadNoteLines(note)
   }
 
   async loadNoteWithChildren(noteId: string): Promise<NoteLoadResult> {

@@ -73,6 +73,10 @@
   --color-gutter-border: #9E9E9E;
   --color-gutter-selected: #90CAF9;
 
+  /* Directive link (matches Android DirectiveLinkColor) */
+  --color-link: #1976D2;
+  --color-link-bg: #E3F2FD;
+
   /* Directive view */
   --color-view-border: #B0BEC5;
   /* Dashed line drawn between consecutive embedded notes inside a single
@@ -80,6 +84,9 @@
    * from the surrounding non-view content. Mirrors Android's
    * `purple_200`. */
   --color-view-divider: #BB86FC;
+  /* Tint for view-directive iconography (gear, open-in-new). Reads as
+   * themed rather than disabled-gray. Matches Android's ViewIconColor. */
+  --color-view-icon: #9C27B0;
 
   /* Disabled surface */
   --color-disabled-bg: #E0E0E0;

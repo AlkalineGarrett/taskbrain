@@ -16,6 +16,7 @@ export function useActiveEditorSession(
   editorState: EditorState,
   sessionManager: InlineSessionManager,
   unifiedUndoManager: UnifiedUndoManager,
+  isSaveInFlight: boolean,
 ) {
   // Both state and ref hold the active session — not redundant:
   //  - state drives renders so derived values (activeController, activeState,
@@ -72,7 +73,8 @@ export function useActiveEditorSession(
     notifyActiveChange,
     sessionManager,
     unifiedUndoManager,
-  }), [activeController, activeState, activeSession, activateSession, deactivateSession, notifyActiveChange, sessionManager, unifiedUndoManager])
+    isSaveInFlight,
+  }), [activeController, activeState, activeSession, activateSession, deactivateSession, notifyActiveChange, sessionManager, unifiedUndoManager, isSaveInFlight])
 
   return {
     activeSession,

@@ -80,6 +80,12 @@ export class InlineEditSession {
     return this.getText() !== this.originalContent
   }
 
+  /** Snapshot of the content last loaded/saved — used by external-change
+   *  reload logic to decide whether the session is in sync with NoteStore. */
+  getOriginalContent(): string {
+    return this.originalContent
+  }
+
   /** Update the baseline content after a successful save.
    *  Accepts optional pre-computed content to avoid redundant getText() calls. */
   markSaved(savedContent?: string): void {

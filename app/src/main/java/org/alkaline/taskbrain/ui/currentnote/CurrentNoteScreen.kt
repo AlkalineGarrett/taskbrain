@@ -1,6 +1,7 @@
 package org.alkaline.taskbrain.ui.currentnote
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,10 +18,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -68,6 +74,51 @@ import org.alkaline.taskbrain.ui.currentnote.util.TappableSymbol
 import org.alkaline.taskbrain.ui.currentnote.util.TextLineUtils
 
 /**
+ * Maximum number of note-switch entries the in-memory back stack keeps.
+ * The 51st push drops the oldest entry — bounded memory at the cost of
+ * system back stopping short of the earliest jumps if the user goes deep.
+ */
+private const val LINK_HISTORY_LIMIT = 50
+
+/**
+ * One frame of the link/tab back stack: the note the user was on and the
+ * scroll target they were viewing within it when they switched away.
+ */
+private data class LinkHistoryEntry(val noteId: String, val scrollTargetLineId: String?)
+
+/**
+ * Saver for the link/tab back stack. Flattens each entry into two slots
+ * `(noteId, scrollTargetLineId)` so the saved-state bundle just sees a
+ * list of nullable strings — small, easy to round-trip through config
+ * change and process death.
+ */
+private val LinkHistorySaver: Saver<SnapshotStateList<LinkHistoryEntry>, Any> =
+    listSaver(
+        save = { list ->
+            buildList {
+                for (entry in list) {
+                    add(entry.noteId)
+                    add(entry.scrollTargetLineId)
+                }
+            }
+        },
+        restore = { flat ->
+            // Silent break on malformed slots: a partial restore is safer
+            // than crashing the screen, and a corrupted save-state bundle
+            // can't be recovered anyway. The user just loses some history.
+            mutableStateListOf<LinkHistoryEntry>().also { state ->
+                var i = 0
+                while (i + 1 < flat.size) {
+                    val noteId = flat[i] as? String ?: break
+                    val target = flat[i + 1] as? String
+                    state.add(LinkHistoryEntry(noteId, target))
+                    i += 2
+                }
+            }
+        },
+    )
+
+/**
  * Main screen for viewing and editing a note.
  * Coordinates the note text field, command bar, and agent command section.
  */
@@ -76,7 +127,6 @@ fun CurrentNoteScreen(
     noteId: String? = null,
     isFingerDownFlow: StateFlow<Boolean>? = null,
     onNavigateBack: () -> Unit = {},
-    onNavigateToNote: (String) -> Unit = {},
     currentNoteViewModel: CurrentNoteViewModel = viewModel(),
     recentTabsViewModel: RecentTabsViewModel = viewModel(),
 ) {
@@ -118,6 +168,25 @@ fun CurrentNoteScreen(
     var displayedNoteId by displayedNoteIdState
 
     var pendingScrollTargetLineId by remember { mutableStateOf<String?>(null) }
+
+    // In-memory back stack for note switches initiated by the user — chip
+    // navigation AND tab clicks both push here. Each entry records the
+    // (noteId, scroll target) the user was viewing when they switched away;
+    // system back pops the latest entry and restores it. Saveable so the
+    // history survives rotation / process recreation. We cap the stack so
+    // long chains of switches can't grow memory unboundedly — pushing past
+    // the cap drops the oldest entry instead.
+    val linkHistory = rememberSaveable(saver = LinkHistorySaver) {
+        mutableStateListOf<LinkHistoryEntry>()
+    }
+    val pushSwitchToHistory: (String) -> Unit = pushSwitchToHistory@{ destinationNoteId ->
+        val current = displayedNoteId ?: return@pushSwitchToHistory
+        if (current == destinationNoteId) return@pushSwitchToHistory
+        linkHistory.add(LinkHistoryEntry(current, pendingScrollTargetLineId))
+        while (linkHistory.size > LINK_HISTORY_LIMIT) {
+            linkHistory.removeAt(0)
+        }
+    }
 
     // When a save completes, clear the dirty cache for the just-saved note so
     // future tab returns read from NoteStore (which has the fresh content after
@@ -445,7 +514,9 @@ fun CurrentNoteScreen(
             currentNoteId = displayedNoteId ?: "",
             notesNeedingFix = notesNeedingFix,
             onTabClick = { targetNoteId ->
+                pushSwitchToHistory(targetNoteId)
                 persistDirtyEditorBeforeSwitch()
+                pendingScrollTargetLineId = null
                 displayedNoteId = targetNoteId
             },
             onTabClose = { targetNoteId ->
@@ -542,10 +613,15 @@ fun CurrentNoteScreen(
                 val target = resolveNavigationTarget(targetNoteId) {
                     NoteStore.getRawNoteById(it)
                 }
-                pendingScrollTargetLineId =
+                val scrollTarget =
                     if (target.rootId == target.targetId) null else target.targetId
-                if (target.rootId != displayedNoteId) {
+                if (target.rootId == displayedNoteId) {
+                    // Same note — scroll to the target line. No history push.
+                    pendingScrollTargetLineId = scrollTarget
+                } else {
+                    pushSwitchToHistory(target.rootId)
                     persistDirtyEditorBeforeSwitch()
+                    pendingScrollTargetLineId = scrollTarget
                     displayedNoteId = target.rootId
                 }
             } catch (e: InvalidNavigationTargetException) {
@@ -555,6 +631,16 @@ fun CurrentNoteScreen(
                     Toast.LENGTH_LONG,
                 ).show()
             }
+        }
+
+        // Intercept system back when there's chip-link history to unwind.
+        // When empty, the handler is disabled so back falls through to the
+        // host navigator (typically: exit the app).
+        BackHandler(enabled = linkHistory.isNotEmpty()) {
+            val prev = linkHistory.removeAt(linkHistory.lastIndex)
+            persistDirtyEditorBeforeSwitch()
+            pendingScrollTargetLineId = prev.scrollTargetLineId
+            displayedNoteId = prev.noteId
         }
 
         // Wait for the requested line to appear in editorState, then focus +
@@ -608,6 +694,7 @@ fun CurrentNoteScreen(
                 },
                 onTextFieldValueChange = updateTextFieldValue,
                 onNavigateToNote = handleNavigateToNote,
+                isSaveInFlight = saveStatus is UnifiedSaveStatus.Saving,
                 modifier = Modifier.weight(1f),
             )
         }

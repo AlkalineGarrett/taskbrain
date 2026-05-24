@@ -400,16 +400,43 @@ object NoteStore {
     }
 
     /**
-     * Suspend until [noteId] is loaded into [rawNotes] or [timeoutMs] elapses.
-     * Editors call this at session start so the listener has a chance to
-     * deliver the doc before we fall through to a Firestore one-shot read.
+     * Suspend until [noteId] AND every doc it references (transitively
+     * via `containedNotes`) is loaded into [rawNotes], or [timeoutMs]
+     * elapses. Editors call this at session start so the listener has a
+     * chance to deliver the whole tree before we fall through to a
+     * Firestore one-shot read.
+     *
+     * Why walk the full tree, not just the parent: the listener / delta
+     * pull can deliver a parent doc before all its children land in
+     * rawNotes. Returning true on parent-only means a session can
+     * initialize from a partial tree — the user then edits over children
+     * that still exist server-side, and the next save treats them as
+     * deletions (content-drop guard catches it, but the editor state is
+     * already wrong by then). Genuine orphan refs (referenced ids that
+     * never appear in Firestore at all) time out and route through the
+     * Firestore-only fallback in `loadNoteLinesAwait`.
      */
     suspend fun awaitNoteLoaded(noteId: String, timeoutMs: Long = NOTE_STORE_AWAIT_MS): Boolean {
-        if (getRawNoteById(noteId) != null) return true
+        fun fullyLoaded(): Boolean = rawNotesLock.read {
+            val root = rawNotes[noteId] ?: return@read false
+            val visited = HashSet<String>().apply { add(root.id) }
+            val stack = ArrayDeque<Note>().apply { addLast(root) }
+            while (stack.isNotEmpty()) {
+                val current = stack.removeLast()
+                for (childId in current.containedNotes) {
+                    if (childId.isEmpty()) continue
+                    val child = rawNotes[childId] ?: return@read false
+                    if (visited.add(childId)) stack.addLast(child)
+                }
+            }
+            true
+        }
+
+        if (fullyLoaded()) return true
         awaitPendingSave(noteId)
-        if (getRawNoteById(noteId) != null) return true
+        if (fullyLoaded()) return true
         return withTimeoutOrNull(timeoutMs) {
-            changedNoteIds.first { ids -> noteId in ids && getRawNoteById(noteId) != null }
+            changedNoteIds.first { fullyLoaded() }
             true
         } ?: false
     }

@@ -57,20 +57,18 @@
   cursor: pointer;
 }
 
-/* Link directives are inline navigation. Solid (not dashed) border + the
- * primary color cue distinguishes them from view's transparent dashed
- * outline, but keeps them visually a "directive chip" — not a free-floating
- * underline that would compete with editor cursor placement. */
+/* Link directives are inline navigation. Dashed border (the universal
+ * "directive chip" indicator) + the link color + underline mark them as
+ * "click to navigate" without dropping the directive-chip framing. */
 .link {
   background-color: transparent;
-  border-style: solid;
-  border-color: var(--color-primary);
-  color: var(--color-primary);
+  border-color: var(--color-link);
+  color: var(--color-link);
   text-decoration: underline;
 }
 
 .link:hover {
-  background-color: var(--color-primary-light);
+  background-color: var(--color-link-bg);
 }
 
 /* Link directives are rendered as a label chip + a small gear button.
@@ -82,14 +80,19 @@
   gap: 2px;
 }
 
+/* Match Android's gear sizing: 24x24 button, 16px icon. The SVG sits
+ * centered via inline-flex. */
 .linkEditGear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   border: none;
   background: none;
   cursor: pointer;
-  padding: 0 2px;
-  color: var(--color-primary);
-  font-size: 0.875rem;
-  line-height: 1.5rem;
+  color: var(--color-link);
   opacity: 0.6;
   transition: opacity 0.15s;
 }

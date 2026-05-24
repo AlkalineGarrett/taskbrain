@@ -15,6 +15,8 @@ import { ParentShowCompletedContext } from '@/editor/ParentShowCompletedContext'
 import { computeDisplayItemsFromHidden } from '@/editor/CompletedLineUtils'
 import { EditorLine } from './EditorLine'
 import { CompletedPlaceholderRow } from './CompletedPlaceholderRow'
+import { MdIcon } from './MdIcon'
+import { IC_SETTINGS, IC_OPEN_IN_NEW } from './MaterialIconPaths'
 import { SAVE_ERROR_BANNER, SAVE_ERROR_DISMISS } from '@/strings'
 import styles from './ViewDirectiveRenderer.module.css'
 
@@ -142,7 +144,7 @@ function ViewNoteSection({
   onOpenNote,
   parentNoteIdText,
 }: ViewNoteSectionProps) {
-  const { activateSession, deactivateSession, activeSession, notifyActiveChange, sessionManager, unifiedUndoManager } = useActiveEditor()
+  const { activateSession, deactivateSession, activeSession, notifyActiveChange, sessionManager, unifiedUndoManager, isSaveInFlight } = useActiveEditor()
   const parentShowCompleted = useContext(ParentShowCompletedContext)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [, setRenderVersion] = useState(0)
@@ -178,9 +180,14 @@ function ViewNoteSection({
   }, [parentShowCompletedArg, preCreatedSession])
 
   useEffect(() => {
-    sessionManager.syncExternalChanges(note.id, note.content)
+    sessionManager.syncExternalChanges(note.id, isSaveInFlight)
     setRenderVersion(v => v + 1)
-  }, [note.content, note.id, sessionManager])
+    // note.content stays in the dep list as the trigger — when the directive
+    // re-evaluates with new content, this effect should re-fire and let
+    // syncExternalChanges compare the freshly-arrived rawNotes state against
+    // the session's last-known content. The function reads its data directly
+    // from NoteStore, so we don't pass `note.content` in as the payload.
+  }, [note.content, note.id, sessionManager, isSaveInFlight])
 
   useEffect(() => {
     try {
@@ -261,7 +268,7 @@ function ViewNoteSection({
           title="Edit directive"
           aria-label="Edit directive"
         >
-          ⚙
+          <MdIcon path={IC_SETTINGS} size={16} />
         </button>
       )}
       <button
@@ -271,7 +278,7 @@ function ViewNoteSection({
         title="Open note"
         aria-label="Open note"
       >
-        ↗
+        <MdIcon path={IC_OPEN_IN_NEW} size={16} />
       </button>
       {saveError && (
         <div className={styles.inlineSaveError}>

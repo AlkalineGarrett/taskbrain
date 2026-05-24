@@ -42,6 +42,12 @@ fun ColumnScope.NoteEditorBody(
     onAlarmSymbolTap: (SymbolTapInfo) -> Unit,
     onTextFieldValueChange: (androidx.compose.ui.text.input.TextFieldValue) -> Unit,
     onNavigateToNote: (String) -> Unit,
+    /**
+     * True while [CurrentNoteViewModel.saveAll] / [CurrentNoteViewModel.persistCurrentNote]
+     * have a Firestore commit in flight. Threaded down so inline-editor reload
+     * effects can mirror the main editor's `if (saving) return@collect` guard.
+     */
+    isSaveInFlight: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val directiveCallbacks = rememberDirectiveCallbacks(
@@ -74,6 +80,7 @@ fun ColumnScope.NoteEditorBody(
     CompositionLocalProvider(
         LocalSelectionCoordinator provides coordinator,
         LocalSymbolOverlaysProvider provides symbolOverlaysLookup,
+        LocalSaveInFlight provides isSaveInFlight,
     ) {
         ProvideInlineEditState(inlineEditState) {
             key(displayedNoteId) {

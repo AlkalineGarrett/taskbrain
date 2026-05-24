@@ -100,7 +100,7 @@ export function NoteEditorScreen() {
   const { noteId: urlNoteId } = useParams<{ noteId: string }>()
   const [searchParams, setSearchParams] = useSearchParams()
   const targetLineId = searchParams.get('target')
-  const { controller, editorState, loading, loadedNoteId, showLoading, error, saveError, clearSaveError, setSaveError, dirty, prepareMainSaveItem, showCompleted, toggleShowCompleted, needsFix, notesNeedingFix } = useEditor(urlNoteId)
+  const { controller, editorState, loading, loadedNoteId, showLoading, saving, error, saveError, clearSaveError, setSaveError, dirty, prepareMainSaveItem, showCompleted, toggleShowCompleted, needsFix, notesNeedingFix } = useEditor(urlNoteId)
   // Use loadedNoteId for all rendering — keeps showing the old note until
   // the new one is fully loaded, preventing transition flashes.
   const noteId = loadedNoteId ?? urlNoteId
@@ -161,7 +161,7 @@ export function NoteEditorScreen() {
     activateSession,
     deactivateSession,
     activeEditorCtx,
-  } = useActiveEditorSession(controller, editorState, sessionManager, unifiedUndoManager)
+  } = useActiveEditorSession(controller, editorState, sessionManager, unifiedUndoManager, saving)
 
   const { handleUndo, handleRedo } = useUnifiedUndo({
     unifiedUndoManager,

@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,9 +27,13 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import org.alkaline.taskbrain.dsl.directives.DirectiveDisplayRange
 import org.alkaline.taskbrain.dsl.directives.DisplayTextResult
@@ -50,7 +57,9 @@ private object DirectiveBoxStyle {
 }
 
 private val EmptyDirectiveTapWidth = 16.dp
-private val DirectiveLinkGearWidth = 20.dp
+// Match the View directive's gear (Material Settings) sizing so all
+// gear affordances look the same across directive types.
+private val DirectiveLinkGearWidth = ViewEditButtonSize
 
 /**
  * Pre-computed geometry for a single directive's overlay box. Built once per
@@ -140,9 +149,30 @@ internal fun DirectiveOverlayText(
         if (validLayout == null) emptyList() else computeDirectiveBoxes(displayResult, validLayout)
     }
 
+    // Apply blue + underline span styling to every link directive's rendered
+    // label so the link reads as a hyperlink rather than only being marked by
+    // the dashed box (which is the generic directive indicator).
+    val annotatedDisplayText: AnnotatedString = remember(displayResult) {
+        val text = displayResult.displayText
+        val linkRanges = displayResult.directiveDisplayRanges.filter { it.isLink }
+        if (linkRanges.isEmpty()) AnnotatedString(text)
+        else buildAnnotatedString {
+            append(text)
+            val linkStyle = SpanStyle(
+                color = DirectiveLinkColor,
+                textDecoration = TextDecoration.Underline,
+            )
+            for (range in linkRanges) {
+                val start = range.displayRange.first.coerceIn(0, text.length)
+                val end = (range.displayRange.last + 1).coerceIn(start, text.length)
+                if (start < end) addStyle(linkStyle, start, end)
+            }
+        }
+    }
+
     Box(modifier = Modifier.fillMaxWidth()) {
         BasicText(
-            text = displayResult.displayText,
+            text = annotatedDisplayText,
             style = textStyle,
             onTextLayout = { layout ->
                 textLayoutResult = layout
@@ -318,9 +348,11 @@ internal fun DirectiveOverlayText(
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                BasicText(
-                                    text = "⚙",
-                                    style = textStyle.copy(color = DirectiveLinkColor),
+                                Icon(
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = "Edit link directive",
+                                    tint = DirectiveLinkColor,
+                                    modifier = Modifier.size(ViewEditIconSize),
                                 )
                             }
                         }

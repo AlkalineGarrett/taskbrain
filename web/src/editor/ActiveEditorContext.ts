@@ -25,6 +25,10 @@ export interface ActiveEditorContextValue {
   /** Cross-editor undo coordinator. Cross-editor drag-drop wraps its source-delete
    *  + target-paste in `unifiedUndoManager.withGroup` so one undo reverts both. */
   unifiedUndoManager: UnifiedUndoManager
+  /** True while a save batch is in flight. Read by inline reload effects so they
+   *  skip while the save is mid-commit — mirrors `useEditor.ts:savingRef` guard
+   *  on the main editor's NoteStore listener flow. */
+  isSaveInFlight: boolean
 }
 
 export const ActiveEditorContext = createContext<ActiveEditorContextValue | null>(null)

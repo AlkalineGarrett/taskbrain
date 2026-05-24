@@ -2,6 +2,8 @@ import { useCallback, useState } from 'react'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
 import { directiveResultToDisplayString, directiveResultToValue, isComputed } from '@/dsl/directives/DirectiveResult'
 import { EMPTY_VIEW } from '@/strings'
+import { MdIcon } from './MdIcon'
+import { IC_SETTINGS } from './MaterialIconPaths'
 import styles from './DirectiveChip.module.css'
 
 interface DirectiveChipProps {
@@ -78,10 +80,17 @@ export function DirectiveChip({
   // as flat sibling rows below. When the view is empty, fall back to
   // a small "(Empty view)" chip so the line isn't completely silent
   // and the user has something to click to open the edit row.
+  // The parent EditorLine's `directiveContent` div has an onMouseDown
+  // handler that re-focuses the line on any mousedown. Once focused, the
+  // line swaps the chip out for a textarea before the click can fire on
+  // the chip, so handleClick never runs. Stop mousedown propagation here
+  // (and on the gear) so clicks on a chip stay on the chip.
+  const stopMouseDown = (e: { stopPropagation: () => void }) => e.stopPropagation()
+
   if (isView && value.kind === 'ViewVal') {
     if (value.notes.length === 0) {
       return (
-        <span className={chipClass} onClick={handleClick} title={sourceText}>
+        <span className={chipClass} onMouseDown={stopMouseDown} onClick={handleClick} title={sourceText}>
           {EMPTY_VIEW}
         </span>
       )
@@ -93,24 +102,25 @@ export function DirectiveChip({
     const labelText = value.label.length > 0 ? value.label : value.noteId
     return (
       <span className={styles.linkGroup}>
-        <span className={chipClass} onClick={handleClick} title={sourceText}>
+        <span className={chipClass} onMouseDown={stopMouseDown} onClick={handleClick} title={sourceText}>
           {labelText}
         </span>
         <button
           type="button"
           className={styles.linkEditGear}
+          onMouseDown={stopMouseDown}
           onClick={(e) => { e.stopPropagation(); onClick?.() }}
           title="Edit link"
           aria-label="Edit link"
         >
-          ⚙
+          <MdIcon path={IC_SETTINGS} size={16} />
         </button>
       </span>
     )
   }
 
   return (
-    <span className={chipClass} onClick={handleClick} title={sourceText}>
+    <span className={chipClass} onMouseDown={stopMouseDown} onClick={handleClick} title={sourceText}>
       {isButton && value?.kind === 'ButtonVal' ? `▶ ${value.label}` : displayText}
     </span>
   )

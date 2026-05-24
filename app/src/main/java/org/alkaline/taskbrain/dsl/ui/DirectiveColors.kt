@@ -41,7 +41,8 @@ object DirectiveColors {
     val ButtonSuccessBackground = Color(0xFF4CAF50) // Green (success flash)
     val ButtonErrorBackground = Color(0xFFF44336)   // Red (error state)
 
-    // View directive - subtle indicator
+    // View directive - subtle indicator + themed accent for iconography
     val ViewIndicator = Color(0xFFB0BEC5)       // Blue-gray (left border for views)
-    val ViewDivider = Color(0xFFCFD8DC)         // Light blue-gray (divider between viewed notes)
+    val ViewDivider = Color(0xFFCFD8DC)         // Light blue-gray (currently unused; left for symmetry with web's two-tone view styling)
+    val ViewAccent = Color(0xFF9C27B0)          // Purple — inter-note divider line + gear/open-in-new tint
 }

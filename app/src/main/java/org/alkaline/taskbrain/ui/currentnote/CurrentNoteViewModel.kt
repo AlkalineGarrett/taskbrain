@@ -1055,9 +1055,13 @@ class CurrentNoteViewModel @JvmOverloads constructor(
      * Sets the save status to Dirty. Called by the screen when the user edits content.
      */
     fun markAsDirty() {
-        if (_saveStatus.value !is UnifiedSaveStatus.Saving) {
-            _saveStatus.value = UnifiedSaveStatus.Dirty
-        }
+        // Don't clobber Saving (a save is in flight) or PartialError (user hasn't
+        // dismissed the error yet — a stale `anyInlineDirty` SideEffect would otherwise
+        // hide the error dialog on the next recomposition).
+        val current = _saveStatus.value
+        if (current is UnifiedSaveStatus.Saving) return
+        if (current is UnifiedSaveStatus.PartialError) return
+        _saveStatus.value = UnifiedSaveStatus.Dirty
     }
 }
 

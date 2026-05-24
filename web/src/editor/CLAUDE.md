@@ -8,6 +8,7 @@ Editor state (`EditorState`), the controller (`EditorController`) that owns all 
 @docs/editor-callback-intent-vs-notification.md
 @docs/live-cross-platform-sync.md
 @docs/line-id-stability-catalog.md
+@docs/main-vs-inline-editor.md
 
 ## Web-specific notes
 

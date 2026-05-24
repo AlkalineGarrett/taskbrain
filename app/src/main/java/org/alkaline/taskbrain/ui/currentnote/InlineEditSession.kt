@@ -212,6 +212,19 @@ class InlineEditSession(
 val LocalParentShowCompleted = compositionLocalOf<Boolean?> { null }
 
 /**
+ * CompositionLocal carrying "is a save currently in flight?" down the tree.
+ * Read by inline-editor reload effects so they skip while
+ * [CurrentNoteViewModel.saveAll] is mid-batch — mirrors the main editor's
+ * `if (saving) return@collect` guard in the NoteStore listener flow.
+ *
+ * Without this, a listener echo can fire between save-batch-prepare and
+ * onSuccess, and a non-dirty session that's part of the batch would reload
+ * from the in-progress NoteStore state, blowing away the editor state the
+ * save planner is mid-way through committing.
+ */
+val LocalSaveInFlight = compositionLocalOf { false }
+
+/**
  * State holder for managing inline edit sessions.
  *
  * Only one inline edit session can be active at a time. When a new session is started,

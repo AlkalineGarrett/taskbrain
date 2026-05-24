@@ -71,31 +71,44 @@ export class InlineSessionManager {
   /**
    * Sync external content changes into non-dirty sessions.
    * Call this when note content changes from Firestore.
+   *
+   * Uses `noteStore.getRawNoteById(noteId).content` as the comparison anchor
+   * — the SAME rawNotes snapshot `getNoteLinesById` walks — rather than the
+   * caller's `newContent`. The caller-supplied value typically comes from a
+   * view directive evaluation off `notes.value`, which is rebuilt
+   * asynchronously from rawNotes and can briefly disagree with what
+   * `getNoteLinesById` returns. Mismatched comparison and reload sources
+   * was the root cause of the content-drop incident — see
+   * `docs/main-vs-inline-editor.md` and `docs/line-id-stability-catalog.md`.
+   *
+   * Skips while [isSaveInFlight] is true, mirroring the main editor's
+   * `useEditor.ts:273` `savingRef.current` guard so a listener echo
+   * mid-batch can't reload over the state the save is committing.
    */
-  syncExternalChanges(noteId: string, newContent: string): void {
+  syncExternalChanges(noteId: string, isSaveInFlight: boolean = false): void {
     const session = this.sessions.get(noteId)
     if (!session || session.isDirty) return
-    if (session.getText() === newContent) return
+    if (isSaveInFlight) return
 
-    const storeLines = noteStore.getNoteLinesById(noteId)
-    if (!storeLines) {
-      // No structured lines available — the note vanished from the store
-      // (mid-save echo gap, delete, etc.). Skip the sync; the prior session
-      // state is closer to truth than what updateFromText would produce,
-      // since that path reconciles by content match and silently drops
-      // noteIds whose lines no longer match. A subsequent snapshot that
-      // restores the note will trigger another syncExternalChanges call.
-      // Benign during mid-save echo / just-deleted-note races. The next
-      // snapshot that restores structured lines will trigger another sync.
+    const storeNote = noteStore.getRawNoteById(noteId)
+    if (!storeNote) {
+      // The note vanished from rawNotes (mid-save echo gap, delete, etc.).
+      // Skip the sync; the prior session state is closer to truth than
+      // what we'd construct from a missing rawNote. A subsequent snapshot
+      // that restores it will trigger another syncExternalChanges call.
       console.debug(
         `InlineSessionManager.syncExternalChanges(${noteId}): skipping — ` +
-        `NoteStore has no structured lines.`,
+        `NoteStore has no rawNote (race with delete or mid-save echo gap).`,
       )
       return
     }
+    if (storeNote.content === session.getOriginalContent()) return
+
+    const storeLines = noteStore.getNoteLinesById(noteId)
+    if (!storeLines) return
 
     session.editorState.initFromNoteLines(toEditorLines(storeLines), true)
-    session.syncOriginalContent(newContent)
+    session.syncOriginalContent(storeNote.content)
     session.updateHiddenIndices()
   }
 

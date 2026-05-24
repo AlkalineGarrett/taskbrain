@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteStore
@@ -36,9 +37,12 @@ import org.alkaline.taskbrain.ui.currentnote.EditorId
 import org.alkaline.taskbrain.ui.currentnote.EditorState
 import org.alkaline.taskbrain.ui.currentnote.InlineEditSession
 import org.alkaline.taskbrain.ui.currentnote.LocalInlineEditState
+import org.alkaline.taskbrain.ui.currentnote.LocalSaveInFlight
 import org.alkaline.taskbrain.ui.currentnote.LocalSelectionCoordinator
 
-private val ViewDividerColor = Color(0xFF9C27B0)
+// Inter-note divider uses the same purple accent as the view's icons —
+// they're conceptually the same "this is view-themed" cue.
+private val ViewDividerColor: Color = ViewIconColor
 
 /**
  * Content from a view directive, rendered inline with inline editing support.
@@ -113,6 +117,11 @@ internal fun ViewDirectiveInlineContent(
                                 if (editingNoteIndex == index) editingNoteIndex = null
                             },
                             onOpenNote = onOpenNote?.let { open -> { open(note.id) } },
+                            // First section's TopEnd is the same screen
+                            // location as the outer gear; pad the icon
+                            // away so the two don't stack.
+                            linkOutEndPadding =
+                                if (index == 0) ViewEditButtonSize + 4.dp else 0.dp,
                         )
                     }
                 }
@@ -132,7 +141,7 @@ internal fun ViewDirectiveInlineContent(
                     Icon(
                         imageVector = Icons.Default.Settings,
                         contentDescription = "Edit view directive",
-                        tint = ViewIndicatorColor,
+                        tint = ViewIconColor,
                         modifier = Modifier.size(ViewEditIconSize)
                     )
                 }
@@ -158,6 +167,9 @@ private fun EditableViewNoteSection(
     onSave: (newContent: String) -> Unit,
     onCancel: () -> Unit,
     onOpenNote: (() -> Unit)? = null,
+    /** Right-edge padding on the open-in-new icon's TopEnd alignment.
+     *  Used to slide the first section's icon off the gear above. */
+    linkOutEndPadding: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     val inlineEditState = LocalInlineEditState.current
@@ -182,29 +194,39 @@ private fun EditableViewNoteSection(
     }
 
     // Update existing session content in place on external changes (same pattern as
-    // main editor's initFromNoteLines). Skipped when the session has unsaved edits.
+    // main editor's NoteStore.changedNoteIds collector in CurrentNoteViewModel).
+    // Skipped when the session has unsaved edits, or while a save is in flight.
+    //
+    // Comparison anchor uses NoteStore.getRawNoteById, NOT the view directive's
+    // `editContent`. Both should reflect the same thing, but `editContent` is a
+    // snapshot from the view directive's evaluation (built off notes.value, which
+    // is rebuilt asynchronously from rawNotes); using one source as the trigger
+    // and a *different* source (getNoteLinesById walks current rawNotes) as the
+    // reload data can briefly disagree during delta-pull settling. Aligning both
+    // ends of the comparison to the same rawNotes snapshot matches the main
+    // editor's `storeNote.content == currentContent` check.
     //
     // Must run from a LaunchedEffect, not in composition: initFromNoteLines bumps
     // stateVersion, which used to feed back into the InlineNoteEditor's
     // stateVersion-keyed focus LaunchedEffect, pumping the IME show ~100x/sec
     // until the activity gave up and ON_STOP'd.
-    LaunchedEffect(editContent, session.originalContent, session.isDirty) {
-        if (editContent != session.originalContent && !session.isDirty) {
-            val storeLines = NoteStore.getNoteLinesById(note.id)
-            if (storeLines != null) {
-                session.editorState.initFromNoteLines(storeLines, preserveCursor = true)
-                session.syncOriginalContent(editContent)
-            } else {
-                // The note vanished from NoteStore (mid-save echo gap, delete, etc.).
-                // Skip the sync; a subsequent snapshot that restores structured
-                // lines will trigger another sync via recomposition.
-                android.util.Log.w(
-                    "DirectiveAwareLineInput",
-                    "Skipping external-change sync for ${note.id}: NoteStore has no " +
-                        "structured lines (race with delete or mid-save echo gap).",
-                )
-            }
+    val isSaveInFlight = LocalSaveInFlight.current
+    LaunchedEffect(editContent, session.originalContent, session.isDirty, isSaveInFlight) {
+        if (session.isDirty || isSaveInFlight) return@LaunchedEffect
+        val storeNote = NoteStore.getRawNoteById(note.id) ?: run {
+            // The note vanished from NoteStore (mid-save echo gap, delete, etc.).
+            // Skip the sync; a subsequent snapshot will trigger another pass.
+            android.util.Log.w(
+                "DirectiveAwareLineInput",
+                "Skipping external-change sync for ${note.id}: NoteStore has no rawNote " +
+                    "(race with delete or mid-save echo gap).",
+            )
+            return@LaunchedEffect
         }
+        if (storeNote.content == session.originalContent) return@LaunchedEffect
+        val storeLines = NoteStore.getNoteLinesById(note.id) ?: return@LaunchedEffect
+        session.editorState.initFromNoteLines(storeLines, preserveCursor = true)
+        session.syncOriginalContent(storeNote.content)
     }
 
     // When editing starts, register the SAME session as active (no new session).
@@ -217,21 +239,10 @@ private fun EditableViewNoteSection(
     }
 
     Box(modifier = modifier.fillMaxWidth()) {
-        if (onOpenNote != null) {
-            IconButton(
-                onClick = onOpenNote,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(ViewEditButtonSize)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                    contentDescription = "Open note",
-                    tint = ViewIndicatorColor,
-                    modifier = Modifier.size(ViewEditIconSize)
-                )
-            }
-        }
+        // Editor content goes first so the IconButton declared below stacks
+        // on top of it. Without this ordering the editor's pointerInput
+        // consumes taps before they reach the IconButton, so tapping the
+        // open-in-new icon does nothing.
         InlineNoteEditor(
             session = session,
             autoFocus = isEditing && isActiveSession,
@@ -261,6 +272,23 @@ private fun EditableViewNoteSection(
             },
             modifier = Modifier.fillMaxWidth()
         )
+
+        if (onOpenNote != null) {
+            IconButton(
+                onClick = onOpenNote,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = linkOutEndPadding)
+                    .size(ViewEditButtonSize)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = "Open note",
+                    tint = ViewIconColor,
+                    modifier = Modifier.size(ViewEditIconSize)
+                )
+            }
+        }
 
         if (isEditing && isActiveSession) {
             val active = inlineEditState?.activeSession

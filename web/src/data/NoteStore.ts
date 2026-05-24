@@ -504,22 +504,52 @@ export class NoteStore {
   }
 
   /**
-   * Resolve once [noteId] is loaded into rawNotes, or `false` after
-   * [timeoutMs]. Editors call this at session start so the listener has
-   * a chance to deliver the doc before we fall through to a Firestore
-   * one-shot read.
+   * Resolve once [noteId] AND every doc it references (transitively via
+   * `containedNotes`) is loaded into rawNotes, or `false` after [timeoutMs].
+   * Editors call this at session start so the listener has a chance to
+   * deliver the whole tree before we fall through to a Firestore one-shot
+   * read.
+   *
+   * Why walk the full tree, not just the parent: the listener can deliver
+   * a parent doc before all its children land in rawNotes. Returning true
+   * on parent-only means a session can initialize from a partial tree —
+   * the user then edits over children that still exist server-side, and
+   * the next save treats them as deletions (content-drop guard catches it,
+   * but the editor state is already wrong by then). Genuine orphan refs
+   * (referenced ids that never appear in Firestore at all) time out and
+   * route through the Firestore-only fallback in `loadNoteLinesAwait`.
    */
   async awaitNoteLoaded(noteId: string, timeoutMs: number = NOTE_STORE_AWAIT_MS): Promise<boolean> {
-    if (this.getRawNoteById(noteId) != null) return true
+    const fullyLoaded = (): boolean => {
+      const root = this.getRawNoteById(noteId)
+      if (root == null) return false
+      const visited = new Set<string>([root.id])
+      const stack: Note[] = [root]
+      while (stack.length > 0) {
+        const current = stack.pop()!
+        for (const childId of current.containedNotes) {
+          if (childId === '') continue
+          const child = this.getRawNoteById(childId)
+          if (child == null) return false
+          if (!visited.has(childId)) {
+            visited.add(childId)
+            stack.push(child)
+          }
+        }
+      }
+      return true
+    }
+
+    if (fullyLoaded()) return true
     await this.awaitPendingSave(noteId)
-    if (this.getRawNoteById(noteId) != null) return true
+    if (fullyLoaded()) return true
     return new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => {
         unsubscribe()
         resolve(false)
       }, timeoutMs)
-      const unsubscribe = this.subscribeChangedNoteIds((changed) => {
-        if (changed.has(noteId) && this.getRawNoteById(noteId) != null) {
+      const unsubscribe = this.subscribeChangedNoteIds(() => {
+        if (fullyLoaded()) {
           clearTimeout(timer)
           unsubscribe()
           resolve(true)

@@ -31,7 +31,7 @@ describe('useActiveEditorSession', () => {
 
   it('starts with no active session and routes to parent', () => {
     const { result } = renderHook(() =>
-      useActiveEditorSession(parent.controller, parent.state, sessionManager, unifiedUndoManager),
+      useActiveEditorSession(parent.controller, parent.state, sessionManager, unifiedUndoManager, false),
     )
     expect(result.current.activeSession).toBeNull()
     expect(result.current.activeController).toBe(parent.controller)
@@ -41,7 +41,7 @@ describe('useActiveEditorSession', () => {
   it('activateSession routes commands to the inline controller/state', () => {
     const session = new InlineEditSession('view1', linesFromContent('view1', 'A\nB'))
     const { result } = renderHook(() =>
-      useActiveEditorSession(parent.controller, parent.state, sessionManager, unifiedUndoManager),
+      useActiveEditorSession(parent.controller, parent.state, sessionManager, unifiedUndoManager, false),
     )
 
     act(() => result.current.activateSession(session))
@@ -60,7 +60,7 @@ describe('useActiveEditorSession', () => {
     session1.editorState.setSelection(0, 1)
 
     const { result } = renderHook(() =>
-      useActiveEditorSession(parent.controller, parent.state, sessionManager, unifiedUndoManager),
+      useActiveEditorSession(parent.controller, parent.state, sessionManager, unifiedUndoManager, false),
     )
 
     act(() => result.current.activateSession(session1))
@@ -73,7 +73,7 @@ describe('useActiveEditorSession', () => {
   it('re-activating the same session does NOT clear its selection', () => {
     const session = new InlineEditSession('view1', linesFromContent('view1', 'A'))
     const { result } = renderHook(() =>
-      useActiveEditorSession(parent.controller, parent.state, sessionManager, unifiedUndoManager),
+      useActiveEditorSession(parent.controller, parent.state, sessionManager, unifiedUndoManager, false),
     )
 
     act(() => result.current.activateSession(session))
@@ -86,7 +86,7 @@ describe('useActiveEditorSession', () => {
   it('deactivateSession returns prior session and clears its selection', () => {
     const session = new InlineEditSession('view1', linesFromContent('view1', 'A'))
     const { result } = renderHook(() =>
-      useActiveEditorSession(parent.controller, parent.state, sessionManager, unifiedUndoManager),
+      useActiveEditorSession(parent.controller, parent.state, sessionManager, unifiedUndoManager, false),
     )
 
     act(() => result.current.activateSession(session))
@@ -108,7 +108,7 @@ describe('useActiveEditorSession', () => {
     const sessionB = new InlineEditSession('viewB', linesFromContent('viewB', 'B'))
 
     const { result } = renderHook(() =>
-      useActiveEditorSession(parent.controller, parent.state, sessionManager, unifiedUndoManager),
+      useActiveEditorSession(parent.controller, parent.state, sessionManager, unifiedUndoManager, false),
     )
 
     act(() => result.current.activateSession(sessionB))
@@ -127,7 +127,7 @@ describe('useActiveEditorSession', () => {
   it('activeEditorCtx exposes the manager and current active state', () => {
     const session = new InlineEditSession('view1', linesFromContent('view1', 'A'))
     const { result } = renderHook(() =>
-      useActiveEditorSession(parent.controller, parent.state, sessionManager, unifiedUndoManager),
+      useActiveEditorSession(parent.controller, parent.state, sessionManager, unifiedUndoManager, false),
     )
 
     expect(result.current.activeEditorCtx.sessionManager).toBe(sessionManager)
@@ -142,7 +142,7 @@ describe('useActiveEditorSession', () => {
     let renders = 0
     const { result } = renderHook(() => {
       renders += 1
-      return useActiveEditorSession(parent.controller, parent.state, sessionManager, unifiedUndoManager)
+      return useActiveEditorSession(parent.controller, parent.state, sessionManager, unifiedUndoManager, false)
     })
     const before = renders
     act(() => result.current.notifyActiveChange())

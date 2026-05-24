@@ -135,18 +135,41 @@ class NoteRepository(
      */
     /**
      * Editor session-init entry point. Awaits the listener for [noteId]; on
-     * timeout, falls back to a one-shot Firestore read. Throws on hard
-     * failure. Replaces the deleted synth-on-miss path so sessions only
-     * ever start from structurally-valid lines.
+     * timeout, falls back to a one-shot Firestore read that **bypasses
+     * NoteStore**. Throws on hard failure. Replaces the deleted synth-on-miss
+     * path so sessions only ever start from structurally-valid lines.
+     *
+     * The Firestore-bypass on timeout matters: if `awaitNoteLoaded` timed out,
+     * NoteStore's view of this note is partial (parent loaded but at least
+     * one declared child missing). Routing through [loadNoteWithChildren]
+     * would short-circuit back to that same partial NoteStore and return
+     * the bad view. The fallback here reads parent + descendants directly
+     * from Firestore so the session initializes from authoritative data.
      */
     suspend fun loadNoteLinesAwait(noteId: String): Result<List<NoteLine>> = ioLogged("loadNoteLinesAwait") {
         if (NoteStore.awaitNoteLoaded(noteId)) {
             NoteStore.getNoteLinesById(noteId)
                 ?: error("NoteStore awaitNoteLoaded($noteId) returned true but getNoteLinesById was null")
         } else {
-            Log.w(TAG, "awaitNoteLoaded($noteId) timed out — falling back to Firestore read")
-            loadNoteWithChildren(noteId).getOrThrow().lines
+            Log.w(TAG, "awaitNoteLoaded($noteId) timed out — falling back to Firestore one-shot (bypassing NoteStore)")
+            loadNoteLinesFromFirestoreOneShot(noteId)
         }
+    }
+
+    /**
+     * Firestore-only sibling of [loadNoteLinesAwait]'s NoteStore fast path.
+     * Reads the parent doc + descendants directly from Firestore so callers
+     * can recover a complete tree when NoteStore is mid-pull (partial
+     * children). Returns a single empty NoteLine for a missing parent —
+     * mirrors [loadNoteWithChildren]'s emptyResult shape so callers don't
+     * have to branch on existence.
+     */
+    private suspend fun loadNoteLinesFromFirestoreOneShot(noteId: String): List<NoteLine> {
+        requireUserId()
+        val document = noteRef(noteId).get().await()
+        FirestoreUsage.recordRead("loadNoteLinesAwait.firestoreOneShot", FirestoreUsage.ReadType.DOC_GET)
+        val note = if (document.exists()) document.toObject(Note::class.java)?.copy(id = noteId) else null
+        return if (note == null) listOf(NoteLine("", noteId)) else loadNoteLines(note)
     }
 
     suspend fun loadNoteWithChildren(noteId: String): Result<NoteLoadResult> = ioLogged("loadNoteWithChildren") {
