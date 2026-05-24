@@ -41,7 +41,16 @@ class InlineEditSession(
     val controller: EditorController
 ) {
     /**
-     * Whether the content has been modified from the original.
+     * The full joined-lines content this session was initialized from /
+     * last synced to. Compared against [editorState]'s `text` to compute
+     * [isDirty].
+     *
+     * **Shape contract**: this MUST be the multi-line joined content, the
+     * same shape as `editorState.text` and as `getNoteById(id).content`
+     * (the reconstructed Note). NEVER set this to
+     * `NoteStore.getRawNoteById(id).content`, which is the first-line-only
+     * Firestore field — that asymmetry was the 581c5a1 regression.
+     * See `InlineEditSessionTest` for the invariants that pin this.
      */
     var originalContent by mutableStateOf(originalContent)
         private set
@@ -283,9 +292,17 @@ class InlineEditState {
             if (viewSessions.containsKey(note.id)) continue
             val editorState = EditorState()
             editorState.initFromNoteLines(lines, preserveCursor = false)
+            // CRITICAL: originalContent MUST match the joined-lines form so
+            // [InlineEditSession.isDirty] returns false on a freshly-loaded
+            // session. Using `note.content` here would only capture the
+            // parent doc's first line for a view-found note whose Note came
+            // from rawNotes — making every multi-line session permanently
+            // dirty and saving 30+ no-op items on every save. See the
+            // post-mortem for commit 581c5a1.
+            val joinedContent = lines.joinToString("\n") { it.content }
             newSessions += note.id to InlineEditSession(
                 noteId = note.id,
-                originalContent = note.content,
+                originalContent = joinedContent,
                 editorState = editorState,
                 controller = EditorController(editorState),
             )

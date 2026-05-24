@@ -987,7 +987,12 @@ private fun DataLoadingEffects(
                 if (storeContent == null || storeContent == session.originalContent || sessionContent == storeContent) {
                     // NoteStore hasn't changed since the session started, or matches session — safe to save
                     if (storeContent != sessionContent) {
-                        currentNoteViewModel.directiveManager.saveInlineEditSession(session)
+                        currentNoteViewModel.directiveManager.saveInlineEditSession(
+                            session = session,
+                            onFailure = { e ->
+                                currentNoteViewModel.reportInlineSaveFailure(session.noteId, e)
+                            },
+                        )
                     }
                 }
                 // else: NoteStore has different content from a direct edit — don't overwrite

@@ -21,6 +21,17 @@ export class InlineEditSession {
   readonly editorState: EditorState
   readonly controller: EditorController
   readonly undoManager: UndoManager
+  /**
+   * The full joined-lines content this session was initialized from /
+   * last synced to. Compared against `editorState.text` to compute `isDirty`.
+   *
+   * **Shape contract**: this MUST be the multi-line joined content, the
+   * same shape as `editorState.text` and as `noteStore.getNoteById(id).content`
+   * (the reconstructed Note). NEVER set this to
+   * `noteStore.getRawNoteById(id).content`, which is the first-line-only
+   * Firestore field — that asymmetry was the 581c5a1 regression. See
+   * `InlineSessionManager.test.ts` for the invariants that pin this.
+   */
   private originalContent: string
   /**
    * `containedNotes` snapshots captured at session start, keyed by id for

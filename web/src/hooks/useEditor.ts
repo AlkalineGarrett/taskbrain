@@ -361,6 +361,7 @@ export function useEditor(noteId: string | undefined) {
   // Core save logic — accepts noteId to avoid stale closure bugs. Used by
   // unmount/beforeunload paths.
   const saveNoteById = useCallback(async (targetNoteId: string) => {
+    console.debug(`[useEditor] saveNoteById(${targetNoteId}): start`)
     try {
       setSaving(true)
       savingRef.current = true
@@ -370,7 +371,9 @@ export function useEditor(noteId: string | undefined) {
         new NoteRepository(getDb(), auth).saveNoteWithChildren(targetNoteId, trackedLines, localBases, deletionSources),
       )
       applyResult(result)
+      console.debug(`[useEditor] saveNoteById(${targetNoteId}): success`)
     } catch (e) {
+      console.error(`[useEditor] saveNoteById(${targetNoteId}) FAILED`, e)
       setSaveError(e instanceof Error ? e.message : ERROR_SAVE)
       throw e // Re-throw so unmount/beforeunload callers can persist the error
     } finally {

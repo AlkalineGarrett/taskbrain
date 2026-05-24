@@ -537,6 +537,7 @@ export class NoteRepository {
     deletionSources: Map<string, DeletionSource> = new Map(),
   ): Promise<SaveResult> {
     return this.logged('saveNoteWithChildren', async () => {
+      console.debug(`[NoteRepository] saveNoteWithChildren(${noteId}): start (${trackedLines.length} lines)`)
       if (trackedLines.length === 0) {
         return { createdIds: new Map(), postSaveContainedNotes: new Map() }
       }
@@ -570,6 +571,7 @@ export class NoteRepository {
     items: SaveItem[],
   ): Promise<Map<string, SaveResult>> {
     return this.logged('saveMultipleNotes', async () => {
+      console.debug(`[NoteRepository] saveMultipleNotes: start (${items.length} items: ${items.map(i => i.noteId).join(',')})`)
       if (items.length === 0) return new Map()
       const userId = this.requireUserId()
       // Pre-compute the union of real noteIds claimed across every session's
@@ -1085,6 +1087,7 @@ export class NoteRepository {
     editorNoteIds?: (string | null)[],
   ): Promise<Map<number, string>> {
     return this.logged('saveNoteWithFullContent', async () => {
+      console.debug(`[NoteRepository] saveNoteWithFullContent(${noteId}): start (${newContent.length} chars)`)
       const trackedLines = await this.prepareInlineEditTrackedLines(
         noteId, newContent, 'saveNoteWithFullContent', editorNoteIds,
       )
@@ -1225,6 +1228,7 @@ export class NoteRepository {
    */
   async softDeleteNote(noteId: string): Promise<void> {
     return this.logged('softDeleteNote', async () => {
+      console.debug(`[NoteRepository] softDeleteNote(${noteId}): start`)
       this.requireUserId()
       this.assertNoteStoreLoaded('softDeleteNote', noteId)
       this.warnIfDescendantsLikelyStale('softDeleteNote', noteId)
@@ -1297,6 +1301,7 @@ export class NoteRepository {
    */
   async undeleteNote(noteId: string): Promise<void> {
     return this.logged('undeleteNote', async () => {
+      console.debug(`[NoteRepository] undeleteNote(${noteId}): start`)
       const userId = this.requireUserId()
       this.assertNoteStoreLoaded('undeleteNote', noteId)
       // Skip warnIfDescendantsLikelyStale: a deleted note's containedNotes

@@ -266,6 +266,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         trackedLines: List<NoteLine>,
         extraOpsBuilder: NoteRepository.ExtraOpsBuilder?,
     ): Result<NoteRepository.SaveResult> {
+        Log.d(TAG, "persistCurrentNote($noteId): start (${trackedLines.size} lines)")
         val result = NoteStore.enqueueSave {
             repository.saveNoteWithChildren(noteId, trackedLines, extraOpsBuilder, currentLocalBases)
         }
@@ -860,6 +861,18 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         if (_saveStatus.value is UnifiedSaveStatus.PartialError) {
             _saveStatus.value = UnifiedSaveStatus.Idle
         }
+    }
+
+    /**
+     * Reports a failure from an inline-edit save (which runs outside
+     * [persistCurrentNote] / [saveAll] and so doesn't update _saveStatus
+     * itself). Routes the throwable into the same PartialError → ErrorDialog
+     * path as main-editor save failures so the user actually sees something
+     * went wrong. The inline edit session is kept alive by launchInlineSave so
+     * the user's content stays visible and can be retried.
+     */
+    fun reportInlineSaveFailure(noteId: String, error: Throwable) {
+        _saveStatus.value = UnifiedSaveStatus.PartialError(listOf(noteId), error)
     }
 
     fun clearLoadError() {

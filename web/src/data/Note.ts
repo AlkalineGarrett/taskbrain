@@ -5,6 +5,33 @@ export interface Note {
   id: string
   userId: string
   parentNoteId: string | null
+  /**
+   * The note's own content as stored in Firestore. **Has two meanings
+   * depending on which accessor produced this Note** — read carefully
+   * before using:
+   *
+   * - On a Note from `noteStore.getRawNoteById` / raw delta-pull
+   *   results / `noteFromFirestore`: this is the **FIRST LINE ONLY** of
+   *   the user-visible note. Additional body lines live in separate
+   *   child documents (one Firestore doc per line, parent's
+   *   `containedNotes` lists them in order). The full body is
+   *   reconstructed by walking the tree.
+   *
+   * - On a Note from `noteStore.getNoteById` / `notes.value` /
+   *   directive `viewNotes`: this is the **FULL reconstructed
+   *   multi-line content** (parent's first line + every descendant's
+   *   content, joined with `\n`). Also reflects optimistic
+   *   `updateContentIfChanged` writes that the save path applies
+   *   before Firestore confirms.
+   *
+   * The post-mortem for commit 581c5a1 walks through the regression
+   * caused by conflating the two; tests pinning the shapes live in
+   * `NoteStore.test.ts` (content-shape asymmetry section) and
+   * `InlineSessionManager.test.ts`. When in doubt: editor sessions
+   * hold the multi-line shape; if you need to compare against an
+   * editor's `editorState.text` or `InlineEditSession.getOriginalContent`,
+   * use the reconstructed accessor.
+   */
   content: string
   createdAt: Timestamp | null
   updatedAt: Timestamp | null

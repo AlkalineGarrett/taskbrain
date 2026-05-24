@@ -275,4 +275,67 @@ describe('NoteStore', () => {
       expect(s.getNotesNeedingFixSnapshot().has('absent')).toBe(false)
     })
   })
+
+  // ── Content-shape asymmetry: rawNote.content vs reconstructed ─────────
+  //
+  // The root cause of the 581c5a1 regression was conflating two different
+  // projections of the same note:
+  //
+  //   getRawNoteById(id)?.content   → FIRST LINE ONLY (Firestore-stored field)
+  //   getNoteById(id)?.content      → FULL multi-line reconstructed content
+  //   getNoteLinesById(id)          → list of all reconstructed lines
+  //
+  // Any code that compares "the note's content" against the editor's full
+  // text must use the multi-line reconstruction, NOT the raw doc field.
+  // These tests pin that contract so a future change can't silently
+  // re-introduce the asymmetry.
+  describe('content shape: getRawNoteById vs getNoteById', () => {
+    let s: NoteStore
+
+    beforeEach(() => {
+      s = new NoteStore()
+    })
+
+    it('getRawNoteById.content is the first line only (Firestore field semantics)', () => {
+      const root = note({ id: 'root', content: 'First line only', containedNotes: ['c1', 'c2'] })
+      const c1 = note({ id: 'c1', content: 'second line', parentNoteId: 'root', rootNoteId: 'root' })
+      const c2 = note({ id: 'c2', content: 'third line', parentNoteId: 'root', rootNoteId: 'root' })
+      s.applyDeltaForTest([root, c1, c2])
+      expect(s.getRawNoteById('root')?.content).toBe('First line only')
+    })
+
+    it('getNoteById.content is the full reconstructed multi-line content', () => {
+      const root = note({ id: 'root', content: 'First line only', containedNotes: ['c1', 'c2'] })
+      const c1 = note({ id: 'c1', content: 'second line', parentNoteId: 'root', rootNoteId: 'root' })
+      const c2 = note({ id: 'c2', content: 'third line', parentNoteId: 'root', rootNoteId: 'root' })
+      s.applyDeltaForTest([root, c1, c2])
+      expect(s.getNoteById('root')?.content).toBe('First line only\nsecond line\nthird line')
+    })
+
+    it('getRawNoteById and getNoteById diverge on content for multi-line notes', () => {
+      // Pin the divergence explicitly — if these ever return the same
+      // thing, either (a) one accessor's semantics changed and downstream
+      // code that depended on the difference is now broken, or (b) the
+      // test setup got simplified to a single-line note that masks the
+      // distinction. Either way, the divergence is load-bearing.
+      const root = note({ id: 'root', content: 'alpha', containedNotes: ['c1'] })
+      const c1 = note({ id: 'c1', content: 'beta', parentNoteId: 'root', rootNoteId: 'root' })
+      s.applyDeltaForTest([root, c1])
+      expect(s.getRawNoteById('root')?.content).not.toBe(s.getNoteById('root')?.content)
+    })
+
+    it('updateContentIfChanged updates reconstructed only — raw unchanged', () => {
+      // This is the optimistic-update path: saveAll writes full text to
+      // the reconstructed list before Firestore confirms. RawNotes stays
+      // at the first-line-only Firestore field. A future change that
+      // routes optimistic updates through rawNotes would break
+      // syncExternalChanges' contract; pin it here.
+      const root = note({ id: 'root', content: 'First line only', containedNotes: ['c1'] })
+      const c1 = note({ id: 'c1', content: 'second line', parentNoteId: 'root', rootNoteId: 'root' })
+      s.applyDeltaForTest([root, c1])
+      s.updateContentIfChanged('root', 'First line only\nsecond line edited')
+      expect(s.getNoteById('root')?.content).toBe('First line only\nsecond line edited')
+      expect(s.getRawNoteById('root')?.content).toBe('First line only')
+    })
+  })
 })

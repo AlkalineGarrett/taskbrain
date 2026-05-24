@@ -72,43 +72,62 @@ export class InlineSessionManager {
    * Sync external content changes into non-dirty sessions.
    * Call this when note content changes from Firestore.
    *
-   * Uses `noteStore.getRawNoteById(noteId).content` as the comparison anchor
-   * — the SAME rawNotes snapshot `getNoteLinesById` walks — rather than the
-   * caller's `newContent`. The caller-supplied value typically comes from a
-   * view directive evaluation off `notes.value`, which is rebuilt
-   * asynchronously from rawNotes and can briefly disagree with what
-   * `getNoteLinesById` returns. Mismatched comparison and reload sources
-   * was the root cause of the content-drop incident — see
-   * `docs/main-vs-inline-editor.md` and `docs/line-id-stability-catalog.md`.
+   * CRITICAL — read this before touching the comparison or the sync write.
+   *
+   * The [newContent] argument is the comparison anchor and must be the FULL
+   * reconstructed multi-line content of the note — typically the directive
+   * evaluation's `note.content` (sourced from `notes.value`, the
+   * reconstructed list that reflects [NoteStore.updateContentIfChanged]'s
+   * optimistic save-time updates). After a successful save's `markSaved`
+   * sets `session.originalContent = editorState.text`, the next directive
+   * re-evaluation re-emits the same multi-line content as [newContent];
+   * the equality check below short-circuits and the editor state is
+   * preserved.
+   *
+   * DO NOT switch the comparison or the sync write to
+   * `noteStore.getRawNoteById(id).content`. Per the foundational invariant
+   * in CLAUDE.md, a raw note's `content` field is the FIRST LINE ONLY (the
+   * Firestore-stored parent doc's content; additional lines are separate
+   * child docs joined by reconstruction). And raw notes do NOT reflect
+   * optimistic content updates — those only touch the reconstructed list.
+   * Either mismatch (shape OR staleness) makes the session permanently
+   * dirty and triggers a reload that drops in-progress edits the next
+   * time isDirty momentarily flips false. This was the regression
+   * introduced in commit 581c5a1; see this file's regression tests in
+   * `web/src/__tests__/editor/InlineSessionManager.test.ts` and the
+   * content-shape asymmetry tests in `NoteStore.test.ts` for the
+   * invariants that pin this contract.
+   *
+   * The delta-pull race the 581c5a1 commit was trying to fix
+   * (caller-supplied `newContent` disagreeing with rawNotes mid-pull) is
+   * covered by [noteStore.getNoteLinesById] returning undefined on partial
+   * reconstruction — we skip the reload in that case below.
    *
    * Skips while [isSaveInFlight] is true, mirroring the main editor's
-   * `useEditor.ts:273` `savingRef.current` guard so a listener echo
-   * mid-batch can't reload over the state the save is committing.
+   * `useEditor.ts` `savingRef.current` guard so a listener echo mid-batch
+   * can't reload over the state the save is committing.
    */
-  syncExternalChanges(noteId: string, isSaveInFlight: boolean = false): void {
+  syncExternalChanges(noteId: string, newContent: string, isSaveInFlight: boolean = false): void {
     const session = this.sessions.get(noteId)
     if (!session || session.isDirty) return
     if (isSaveInFlight) return
+    if (newContent === session.getOriginalContent()) return
 
-    const storeNote = noteStore.getRawNoteById(noteId)
-    if (!storeNote) {
-      // The note vanished from rawNotes (mid-save echo gap, delete, etc.).
-      // Skip the sync; the prior session state is closer to truth than
-      // what we'd construct from a missing rawNote. A subsequent snapshot
-      // that restores it will trigger another syncExternalChanges call.
+    const storeLines = noteStore.getNoteLinesById(noteId)
+    if (!storeLines) {
+      // The note vanished from NoteStore, OR reconstruction had to heal
+      // (orphan drop, mid-pull race). Skip the sync; a later snapshot will
+      // trigger another attempt once the tree is whole.
       console.debug(
         `InlineSessionManager.syncExternalChanges(${noteId}): skipping — ` +
-        `NoteStore has no rawNote (race with delete or mid-save echo gap).`,
+        `NoteStore returned no structured lines (race with delete, ` +
+        `mid-save echo gap, or partial-tree reconstruction).`,
       )
       return
     }
-    if (storeNote.content === session.getOriginalContent()) return
-
-    const storeLines = noteStore.getNoteLinesById(noteId)
-    if (!storeLines) return
 
     session.editorState.initFromNoteLines(toEditorLines(storeLines), true)
-    session.syncOriginalContent(storeNote.content)
+    session.syncOriginalContent(newContent)
     session.updateHiddenIndices()
   }
 

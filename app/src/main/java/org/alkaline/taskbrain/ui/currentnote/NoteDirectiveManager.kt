@@ -713,6 +713,7 @@ class NoteDirectiveManager(
         onSuccess: (() -> Unit)? = null,
         onFailure: ((Throwable) -> Unit)? = null
     ) {
+        Log.d(TAG, "saveInlineEditSession(${session.noteId}): start")
         session.controller.sortCompletedToBottom()
         val trackedLines = session.getTrackedLines()
         val newContent = trackedLines.joinToString("\n") { it.content }
@@ -745,6 +746,7 @@ class NoteDirectiveManager(
         session: InlineEditSession,
         extraOpsBuilder: NoteRepository.ExtraOpsBuilder,
     ): Result<NoteRepository.SaveResult> {
+        Log.d(TAG, "saveInlineEditSessionWithExtras(${session.noteId}): start")
         session.controller.sortCompletedToBottom()
         val trackedLines = session.getTrackedLines()
         val newContent = trackedLines.joinToString("\n") { it.content }
@@ -767,14 +769,16 @@ class NoteDirectiveManager(
             )
         }
         result.onSuccess { saveResult ->
+            Log.d(TAG, "saveInlineEditSessionWithExtras(${session.noteId}): success")
             // Refresh from the save's own post-write state — see InlineEditSession.refreshLocalBase.
             session.refreshLocalBase(saveResult.postSaveContainedNotes)
             MetadataHasher.invalidateCache()
             directiveCacheManager.clearAll()
             endInlineEditSession()
         }.onFailure { e ->
-            Log.e(TAG, "saveInlineEditSessionWithExtras failed for ${session.noteId}", e)
-            editSessionManager.abortEditSession()
+            Log.e(TAG, "saveInlineEditSessionWithExtras(${session.noteId}): FAILED", e)
+            // Keep the edit session alive on failure so the user's in-progress
+            // content stays visible. See launchInlineSave.onFailure for rationale.
         }
         return result
     }
@@ -784,6 +788,7 @@ class NoteDirectiveManager(
      * that need to await completion before proceeding (e.g., unified save).
      */
     suspend fun saveInlineEditSessionSync(session: InlineEditSession) {
+        Log.d(TAG, "saveInlineEditSessionSync(${session.noteId}): start")
         session.controller.sortCompletedToBottom()
         val trackedLines = session.getTrackedLines()
         val newContent = trackedLines.joinToString("\n") { it.content }
@@ -821,6 +826,7 @@ class NoteDirectiveManager(
         onSuccess: (() -> Unit)? = null,
         onFailure: ((Throwable) -> Unit)? = null
     ) {
+        Log.d(TAG, "saveInlineNoteContent($noteId): start (${newContent.length} chars)")
         launchInlineSave(
             noteId = noteId,
             newContent = newContent,
@@ -845,6 +851,7 @@ class NoteDirectiveManager(
         onSuccess: (() -> Unit)?,
         onFailure: ((Throwable) -> Unit)?,
     ) {
+        Log.d(TAG, "launchInlineSave($noteId): start (${newContent.length} chars, optimistic update)")
         // Optimistic update so tab-switching shows the edit before Firestore confirms
         val existing = NoteStore.getNoteById(noteId)
         if (existing != null) {
@@ -863,14 +870,21 @@ class NoteDirectiveManager(
 
             saveAction()
                 .onSuccess {
+                    Log.d(TAG, "launchInlineSave($noteId): success")
                     MetadataHasher.invalidateCache()
                     directiveCacheManager.clearAll()
                     endInlineEditSession()
                     onSuccess?.invoke()
                 }
                 .onFailure { e ->
-                    Log.e(TAG, "=== launchInlineSave FAILED for $noteId ===", e)
-                    editSessionManager.abortEditSession()
+                    Log.e(TAG, "launchInlineSave($noteId): FAILED", e)
+                    // Don't abort the edit session — the user's optimistic content
+                    // (NoteStore line ~851) stays visible only as long as the session
+                    // keeps the inline editor mounted. Aborting here would unmount
+                    // the editor and re-render the view from stale directive cache,
+                    // making the new line "disappear" from the user's view even
+                    // though it's still in NoteStore. Leave the session alive so
+                    // the user can retry; the failure propagates via onFailure.
                     onFailure?.invoke(e)
                 }
         }

@@ -66,6 +66,7 @@ export function useSaveCoordinator({
    * saveAll isn't reachable. Partial failures here only ever affect one note.
    */
   const saveInlineSession = useCallback(async (session: InlineEditSession): Promise<boolean> => {
+    console.debug(`[useSaveCoordinator] saveInlineSession(${session.noteId}): start`)
     session.controller.sortCompletedToBottom()
     const content = session.getText()
     noteStore.updateContentIfChanged(session.noteId, content)
@@ -82,11 +83,17 @@ export function useSaveCoordinator({
         .then((r) => r.createdIds),
     )
     noteStore.trackSave(session.noteId, savePromise)
-    const createdIds = await savePromise
-    session.applyCreatedIds(trackedLines, createdIds)
-    session.markSaved(content)
-    invalidateAndRecompute()
-    return true
+    try {
+      const createdIds = await savePromise
+      session.applyCreatedIds(trackedLines, createdIds)
+      session.markSaved(content)
+      invalidateAndRecompute()
+      console.debug(`[useSaveCoordinator] saveInlineSession(${session.noteId}): success`)
+      return true
+    } catch (e) {
+      console.error(`[useSaveCoordinator] saveInlineSession(${session.noteId}) FAILED`, e)
+      throw e
+    }
   }, [invalidateAndRecompute])
 
   const flushOnceCacheEntries = useCallback(async (): Promise<void> => {
@@ -112,8 +119,9 @@ export function useSaveCoordinator({
    * content in some notes and saved content in others.
    */
   const saveAll = useCallback(async () => {
-    setSaveStatus('saving')
     const dirtySessions = sessionManager.getAllDirtySessions()
+    console.debug(`[useSaveCoordinator] saveAll: noteId=${noteId} dirty=${dirty} needsFix=${needsFix} dirtySessions=${dirtySessions.length}`)
+    setSaveStatus('saving')
     // needsFix forces a main-note save even when not dirty: the editor's
     // reconstructed view already drops the orphan ref, so writing the
     // current containedNotes through to Firestore heals the doc.
@@ -211,9 +219,22 @@ export function useSaveCoordinator({
   const sessionManagerRef = useRef(sessionManager)
   sessionManagerRef.current = sessionManager
 
+  // Refs so the unmount/beforeunload cleanup can surface failures without
+  // capturing a stale setter on each save tick.
+  const setSaveErrorRef = useRef(setSaveError)
+  setSaveErrorRef.current = setSaveError
+  const setSaveStatusRef = useRef(setSaveStatus)
+  setSaveStatusRef.current = setSaveStatus
+
   const saveAllDirtyInlineSessions = useCallback(() => {
     for (const session of sessionManagerRef.current.getAllDirtySessions()) {
-      void saveInlineSessionRef.current(session).catch(() => {})
+      void saveInlineSessionRef.current(session).catch((e) => {
+        // Surface the failure — previously this catch was a no-op which made
+        // unmount/beforeunload inline-save errors invisible to the user.
+        console.error(`[useSaveCoordinator] inline session save failed for ${session.noteId}:`, e)
+        setSaveErrorRef.current(e instanceof Error ? e.message : 'Inline save failed')
+        setSaveStatusRef.current('partial-error')
+      })
     }
   }, [])
 

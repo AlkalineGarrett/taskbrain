@@ -197,14 +197,35 @@ private fun EditableViewNoteSection(
     // main editor's NoteStore.changedNoteIds collector in CurrentNoteViewModel).
     // Skipped when the session has unsaved edits, or while a save is in flight.
     //
-    // Comparison anchor uses NoteStore.getRawNoteById, NOT the view directive's
-    // `editContent`. Both should reflect the same thing, but `editContent` is a
-    // snapshot from the view directive's evaluation (built off notes.value, which
-    // is rebuilt asynchronously from rawNotes); using one source as the trigger
-    // and a *different* source (getNoteLinesById walks current rawNotes) as the
-    // reload data can briefly disagree during delta-pull settling. Aligning both
-    // ends of the comparison to the same rawNotes snapshot matches the main
-    // editor's `storeNote.content == currentContent` check.
+    // CRITICAL — read this before touching the comparison or the sync write.
+    //
+    // The comparison anchor is [editContent] (the directive's note.content from
+    // its evaluation off `notes.value`, the reconstructed list). That list
+    // reflects [NoteStore.updateContentIfChanged]'s optimistic save-time
+    // updates. After a successful save's markSaved sets
+    // `session.originalContent = editorState.text`, the next directive
+    // re-evaluation re-emits the same full multi-line content as
+    // `editContent`; the equality check below short-circuits and the editor
+    // state is preserved.
+    //
+    // DO NOT switch the comparison or the sync write to
+    // [NoteStore.getRawNoteById]`.content`. Per the foundational invariant
+    // in CLAUDE.md, a raw note's `content` field is the FIRST LINE ONLY (the
+    // Firestore-stored parent doc's content; additional lines are separate
+    // child docs joined by reconstruction). And raw notes do NOT reflect
+    // optimistic content updates — those only touch the reconstructed list.
+    // Either mismatch (shape OR staleness) makes the session permanently
+    // dirty and triggers a reload that drops in-progress edits the next
+    // time isDirty momentarily flips false. This was the regression
+    // introduced in commit 581c5a1; the post-mortem for that commit
+    // documents the failure mode and the unit tests that pin this
+    // contract (see InlineEditSessionTest and NoteStoreTest content-shape
+    // asymmetry tests).
+    //
+    // The delta-pull race that 581c5a1 was trying to fix (editContent
+    // cached from a previous run disagreeing with rawNotes mid-pull) is
+    // covered by [NoteStore.getNoteLinesById] returning null on partial
+    // reconstruction — we skip the reload in that case below.
     //
     // Must run from a LaunchedEffect, not in composition: initFromNoteLines bumps
     // stateVersion, which used to feed back into the InlineNoteEditor's
@@ -213,20 +234,21 @@ private fun EditableViewNoteSection(
     val isSaveInFlight = LocalSaveInFlight.current
     LaunchedEffect(editContent, session.originalContent, session.isDirty, isSaveInFlight) {
         if (session.isDirty || isSaveInFlight) return@LaunchedEffect
-        val storeNote = NoteStore.getRawNoteById(note.id) ?: run {
-            // The note vanished from NoteStore (mid-save echo gap, delete, etc.).
-            // Skip the sync; a subsequent snapshot will trigger another pass.
+        if (editContent == session.originalContent) return@LaunchedEffect
+        val storeLines = NoteStore.getNoteLinesById(note.id) ?: run {
+            // The note vanished from NoteStore, OR reconstruction had to heal
+            // (orphan drop, mid-pull race). Skip; a later snapshot will trigger
+            // another sync attempt once the tree is whole.
             android.util.Log.w(
                 "DirectiveAwareLineInput",
-                "Skipping external-change sync for ${note.id}: NoteStore has no rawNote " +
-                    "(race with delete or mid-save echo gap).",
+                "Skipping external-change sync for ${note.id}: NoteStore returned " +
+                    "no structured lines (race with delete, mid-save echo gap, " +
+                    "or partial-tree reconstruction).",
             )
             return@LaunchedEffect
         }
-        if (storeNote.content == session.originalContent) return@LaunchedEffect
-        val storeLines = NoteStore.getNoteLinesById(note.id) ?: return@LaunchedEffect
         session.editorState.initFromNoteLines(storeLines, preserveCursor = true)
-        session.syncOriginalContent(storeNote.content)
+        session.syncOriginalContent(editContent)
     }
 
     // When editing starts, register the SAME session as active (no new session).

@@ -129,6 +129,7 @@ object NoteStore {
      * [enqueueSave] for rationale.
      */
     private val saveQueueMutex = Mutex()
+    private val enqueueSaveSeq = java.util.concurrent.atomic.AtomicLong(0)
 
     /**
      * Debounced fire-and-forget save. Set via [setPersistCallback] during app init.
@@ -312,10 +313,42 @@ object NoteStore {
         }
     }
 
+    /**
+     * The note as the user sees it — **fully reconstructed**, with
+     * `content` joining the parent doc's first line + every descendant
+     * doc's content. This is the projection that powers the top-level
+     * notes list and the directive evaluation pipeline. Reflects
+     * optimistic [updateContentIfChanged] writes that the save path
+     * applies before Firestore confirms.
+     *
+     * Returns null if [noteId] isn't a top-level (root) note — children
+     * are only reachable via [getRawNoteById] or [getNoteLinesById].
+     *
+     * **Don't confuse with [getRawNoteById]** — that returns the raw
+     * Firestore-stored doc whose `content` field is the first line
+     * only. Mixing the two when comparing against an editor's full
+     * text was the root of the 581c5a1 regression; see the post-mortem
+     * and `NoteStoreTest`'s content-shape asymmetry tests.
+     */
     fun getNoteById(noteId: String): Note? =
         _notes.value.find { it.id == noteId }
 
-    /** Get a raw (unreconstructed) note by ID — includes notes filtered from the top-level list. */
+    /**
+     * The raw Firestore doc by ID, **unreconstructed**. The returned
+     * `Note.content` is the doc's `content` field as stored — i.e. the
+     * **first line only** for a multi-line note (per the foundational
+     * invariant: additional lines are separate child docs). Includes
+     * notes filtered from the top-level list (children, deleted, etc.).
+     * Does NOT reflect [updateContentIfChanged] optimistic writes —
+     * those only mutate the reconstructed list.
+     *
+     * Use this when you actually need the per-doc Firestore field
+     * (e.g., `containedNotes`, `parentNoteId`, deletion state). **Don't
+     * use [getRawNoteById]`.content` as a comparison anchor against an
+     * editor's joined multi-line text** — they're different shapes,
+     * and (separately) raw notes don't see optimistic writes. That
+     * conflation is the 581c5a1 bug; see the post-mortem.
+     */
     fun getRawNoteById(noteId: String): Note? = rawNotesLock.read { rawNotes[noteId] }
 
     /** Find a note by its path from in-memory data. */
@@ -451,8 +484,21 @@ object NoteStore {
      * A failure in one operation does not block subsequent operations —
      * [Mutex.withLock] releases the lock on either return or exception.
      */
-    suspend fun <T> enqueueSave(operation: suspend () -> T): T =
-        saveQueueMutex.withLock { operation() }
+    suspend fun <T> enqueueSave(operation: suspend () -> T): T {
+        val seq = enqueueSaveSeq.incrementAndGet()
+        Log.d(TAG, "enqueueSave[$seq]: queued (locked=${saveQueueMutex.isLocked})")
+        return saveQueueMutex.withLock {
+            Log.d(TAG, "enqueueSave[$seq]: running")
+            try {
+                val result = operation()
+                Log.d(TAG, "enqueueSave[$seq]: completed")
+                result
+            } catch (e: Throwable) {
+                Log.w(TAG, "enqueueSave[$seq]: operation threw (${e.javaClass.simpleName})")
+                throw e
+            }
+        }
+    }
 
     // --- Internal reconstruction ---
     // Callers must hold rawNotesLock (write).

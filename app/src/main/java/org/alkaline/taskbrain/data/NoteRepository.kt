@@ -460,6 +460,7 @@ class NoteRepository(
         localBases: Map<String, List<String>>?,
         deletionSources: Map<String, DeletionSource> = emptyMap(),
     ): Result<SaveResult> = ioLogged("saveNoteWithChildren") body@{
+        Log.d(TAG, "saveNoteWithChildren($noteId): start (${trackedLines.size} lines)")
         if (trackedLines.isEmpty()) return@body SaveResult(emptyMap(), emptyMap())
         val userId = requireUserId()
         // Single-note save: no cross-session reparent coordination needed.
@@ -483,6 +484,7 @@ class NoteRepository(
     suspend fun saveMultipleNotes(
         items: List<SaveItem>,
     ): Result<Map<String, SaveResult>> = ioLogged("saveMultipleNotes") body@{
+        Log.d(TAG, "saveMultipleNotes: start (${items.size} items: ${items.joinToString(",") { it.noteId }})")
         if (items.isEmpty()) return@body emptyMap()
         val userId = requireUserId()
         // Pre-compute the union of real noteIds claimed across every session's
@@ -877,6 +879,7 @@ class NoteRepository(
      * Used for inline editing of notes within view directives.
      */
     suspend fun saveNoteWithFullContent(noteId: String, newContent: String): Result<Unit> = ioLogged("saveNoteWithFullContent") {
+        Log.d(TAG, "saveNoteWithFullContent($noteId): start (${newContent.length} chars)")
         // No editorNoteIds on this legacy unmount path — content is the only
         // signal we have. Save will fall back to content/positional matching.
         val trackedLines = prepareInlineEditTrackedLines(
@@ -1022,6 +1025,7 @@ class NoteRepository(
      * Soft-deletes a note and all its descendants.
      */
     suspend fun softDeleteNote(noteId: String): Result<Unit> = ioLogged("softDeleteNote") {
+        Log.d(TAG, "softDeleteNote($noteId): start")
         requireUserId()
         assertNoteStoreLoaded("softDeleteNote", noteId)
         warnIfDescendantsLikelyStale("softDeleteNote", noteId)
@@ -1037,6 +1041,7 @@ class NoteRepository(
      * Restores a deleted note and all its descendants.
      */
     suspend fun undeleteNote(noteId: String): Result<Unit> = ioLogged("undeleteNote") {
+        Log.d(TAG, "undeleteNote($noteId): start")
         val userId = requireUserId()
         assertNoteStoreLoaded("undeleteNote", noteId)
         // Skip warnIfDescendantsLikelyStale: a deleted note's containedNotes

@@ -53,7 +53,8 @@ fun rememberDirectiveCallbacks(
                     onSuccess = {
                         session.markSaved()
                         recentTabsViewModel.invalidateCache(noteId)
-                    }
+                    },
+                    onFailure = { e -> currentNoteViewModel.reportInlineSaveFailure(noteId, e) },
                 )
             } else {
                 currentNoteViewModel.directiveManager.saveInlineNoteContent(
@@ -61,7 +62,8 @@ fun rememberDirectiveCallbacks(
                     newContent = noteContent,
                     onSuccess = {
                         recentTabsViewModel.invalidateCache(noteId)
-                    }
+                    },
+                    onFailure = { e -> currentNoteViewModel.reportInlineSaveFailure(noteId, e) },
                 )
             }
         },

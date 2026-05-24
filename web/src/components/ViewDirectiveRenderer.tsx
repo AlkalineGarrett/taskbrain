@@ -180,13 +180,15 @@ function ViewNoteSection({
   }, [parentShowCompletedArg, preCreatedSession])
 
   useEffect(() => {
-    sessionManager.syncExternalChanges(note.id, isSaveInFlight)
+    // note.content is the directive's reconstructed multi-line view of the
+    // note (sourced from `notes.value`, which reflects optimistic
+    // updateContentIfChanged writes). Pass it as the comparison anchor so
+    // post-save markSaved → directive-re-eval doesn't trigger a spurious
+    // reload — both sides of the equality are the same full-content shape.
+    // See InlineSessionManager.syncExternalChanges for the full contract
+    // and the 581c5a1 post-mortem.
+    sessionManager.syncExternalChanges(note.id, note.content, isSaveInFlight)
     setRenderVersion(v => v + 1)
-    // note.content stays in the dep list as the trigger — when the directive
-    // re-evaluates with new content, this effect should re-fire and let
-    // syncExternalChanges compare the freshly-arrived rawNotes state against
-    // the session's last-known content. The function reads its data directly
-    // from NoteStore, so we don't pass `note.content` in as the payload.
   }, [note.content, note.id, sessionManager, isSaveInFlight])
 
   useEffect(() => {

@@ -148,4 +148,71 @@ class NoteStoreTest {
         org.junit.Assert.assertNull(NoteStore.getNoteLinesById("absent"))
         assertTrue("absent" !in NoteStore.notesNeedingFix.value)
     }
+
+    // ── Content-shape asymmetry: rawNote.content vs reconstructed ─────
+    //
+    // The root cause of the 581c5a1 regression was conflating two different
+    // projections of the same note:
+    //
+    //   getRawNoteById(id).content  → FIRST LINE ONLY (Firestore-stored field)
+    //   getNoteById(id).content     → FULL multi-line reconstructed content
+    //   getNoteLinesById(id)        → list of all reconstructed lines
+    //
+    // Any code that compares "the note's content" against the editor's full
+    // text must use the multi-line reconstruction, NOT the raw doc field.
+    // These tests pin that contract so a future change can't silently
+    // re-introduce the asymmetry.
+
+    @Test
+    fun `getRawNoteById content is first line only (Firestore field semantics)`() {
+        val root = Note(id = "root", content = "First line only", containedNotes = listOf("c1", "c2"))
+        val c1 = Note(id = "c1", content = "second line", parentNoteId = "root", rootNoteId = "root")
+        val c2 = Note(id = "c2", content = "third line", parentNoteId = "root", rootNoteId = "root")
+        NoteStore.applyDeltaForTest(listOf(root, c1, c2))
+
+        val raw = NoteStore.getRawNoteById("root")
+        assertEquals(
+            "Raw note's `content` field is the Firestore-stored first line only — " +
+                "do NOT use it as the full-content comparison anchor for editor sync",
+            "First line only",
+            raw?.content,
+        )
+    }
+
+    @Test
+    fun `getNoteById content is the full reconstructed multi-line content`() {
+        val root = Note(id = "root", content = "First line only", containedNotes = listOf("c1", "c2"))
+        val c1 = Note(id = "c1", content = "second line", parentNoteId = "root", rootNoteId = "root")
+        val c2 = Note(id = "c2", content = "third line", parentNoteId = "root", rootNoteId = "root")
+        NoteStore.applyDeltaForTest(listOf(root, c1, c2))
+
+        val reconstructed = NoteStore.getNoteById("root")
+        assertEquals(
+            "Reconstructed note's `content` is the full joined-lines content — " +
+                "use this (or getNoteLinesById joined) as the editor-sync comparison anchor",
+            "First line only\nsecond line\nthird line",
+            reconstructed?.content,
+        )
+    }
+
+    @Test
+    fun `getRawNoteById and getNoteById diverge on content for multi-line notes`() {
+        // Pin the divergence explicitly — if these ever return the same
+        // thing, either (a) one accessor's semantics changed and downstream
+        // code that depended on the difference is now broken, or (b) the
+        // test setup got simplified to a single-line note that masks the
+        // distinction. Either way, the divergence is load-bearing.
+        val root = Note(id = "root", content = "alpha", containedNotes = listOf("c1"))
+        val c1 = Note(id = "c1", content = "beta", parentNoteId = "root", rootNoteId = "root")
+        NoteStore.applyDeltaForTest(listOf(root, c1))
+
+        val raw = NoteStore.getRawNoteById("root")?.content
+        val reconstructed = NoteStore.getNoteById("root")?.content
+        org.junit.Assert.assertNotEquals(
+            "raw.content (Firestore field) and reconstructed.content (full tree) " +
+                "MUST differ for multi-line notes — see post-mortem for commit 581c5a1",
+            raw,
+            reconstructed,
+        )
+    }
 }

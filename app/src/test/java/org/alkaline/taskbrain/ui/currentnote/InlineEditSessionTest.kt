@@ -354,4 +354,69 @@ class InlineEditStateTest {
 
         assertEquals(gutterState, inlineState.viewGutterStates["note1"])
     }
+
+    // ── 581c5a1 regression: session-creation `originalContent` shape ──
+    //
+    // Regression: ensureSessionsForNotes set `originalContent = note.content`
+    // (the parent doc's first-line-only Firestore field) instead of the full
+    // joined-lines content. Every multi-line view-rendered note became
+    // permanently dirty, then the next save's markSaved → mid-save reload
+    // could blow away in-progress edits.
+    //
+    // These tests assert the invariant: a freshly-created session is NEVER
+    // dirty if no user edits have happened, regardless of what the input
+    // Note's `content` field happens to hold.
+
+    @Test
+    fun `ensureSessionsForNotes creates non-dirty session for multi-line note`() = kotlinx.coroutines.test.runTest {
+        val inlineState = InlineEditState()
+        // Note.content is the first line only (Firestore field semantics).
+        // Lines are the full reconstructed tree.
+        val note = org.alkaline.taskbrain.data.Note(
+            id = "n1", content = "Parent",
+        )
+        val lines = listOf(
+            NoteLine("Parent", "n1"),
+            NoteLine("Child 1", "c1"),
+            NoteLine("Child 2", "c2"),
+        )
+        inlineState.ensureSessionsForNotes(listOf(note)) { _ -> lines }
+        val session = inlineState.viewSessions["n1"]!!
+        assertFalse(
+            "Freshly-created session must NOT be dirty (regression: " +
+                "originalContent=note.content captured first-line-only)",
+            session.isDirty,
+        )
+        assertEquals("Parent\nChild 1\nChild 2", session.originalContent)
+    }
+
+    @Test
+    fun `ensureSessionsForNotes session not dirty even when note content disagrees with lines`() = kotlinx.coroutines.test.runTest {
+        // This is the actual production scenario: a `find(...)` directive
+        // returns Note objects whose `content` field is the raw parent doc
+        // (first line). The session must initialize from `lines`, not from
+        // `note.content`, so isDirty stays false.
+        val inlineState = InlineEditState()
+        val note = org.alkaline.taskbrain.data.Note(
+            id = "n1", content = "2026-05-24",
+        )
+        val lines = listOf(
+            NoteLine("2026-05-24", "n1"),
+            NoteLine("buy milk", "c1"),
+            NoteLine("walk dog", "c2"),
+            NoteLine("file taxes", "c3"),
+        )
+        inlineState.ensureSessionsForNotes(listOf(note)) { _ -> lines }
+        val session = inlineState.viewSessions["n1"]!!
+        assertFalse(session.isDirty)
+    }
+
+    @Test
+    fun `ensureSessionsForNotes session not dirty for single-line note too`() = kotlinx.coroutines.test.runTest {
+        val inlineState = InlineEditState()
+        val note = org.alkaline.taskbrain.data.Note(id = "n1", content = "hello")
+        val lines = listOf(NoteLine("hello", "n1"))
+        inlineState.ensureSessionsForNotes(listOf(note)) { _ -> lines }
+        assertFalse(inlineState.viewSessions["n1"]!!.isDirty)
+    }
 }

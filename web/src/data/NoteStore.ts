@@ -79,6 +79,7 @@ export class NoteStore {
   // racing B's autosave after a cross-note paste) run sequentially rather
   // than overlapping on shared state — see `enqueueSave` for rationale.
   private saveQueueTail: Promise<unknown> = Promise.resolve()
+  private enqueueSaveSeq = 0
   private _error: string | null = null
   /**
    * Top-level note IDs whose reconstruction had to auto-heal a discrepancy
@@ -417,11 +418,27 @@ export class NoteStore {
     }
   }
 
+  /**
+   * The note as the user sees it — **fully reconstructed**, with `content`
+   * joining the parent doc's first line + every descendant doc's content.
+   * This is the projection that powers the top-level notes list and the
+   * directive evaluation pipeline. Reflects optimistic
+   * `updateContentIfChanged` writes that the save path applies before
+   * Firestore confirms.
+   *
+   * Returns undefined if `noteId` isn't a top-level (root) note —
+   * children are only reachable via `getRawNoteById` or `getNoteLinesById`.
+   *
+   * **Don't confuse with `getRawNoteById`** — that returns the raw
+   * Firestore-stored doc whose `content` field is the first line only.
+   * Mixing the two when comparing against an editor's full text was the
+   * root of the 581c5a1 regression; see `NoteStore.test.ts`'s
+   * content-shape asymmetry tests and the data/CLAUDE.md anti-pattern note.
+   */
   getNoteById(noteId: string): Note | undefined {
     return this.reconstructedNotes.find(n => n.id === noteId)
   }
 
-  /** Get a raw (unreconstructed) note by ID — includes notes filtered from the top-level list. */
   /** All live (non-deleted) descendants of [rootId] keyed by their parentNoteId. */
   getLiveDescendantsByParent(rootId: string): Map<string, Note[]> {
     const result = new Map<string, Note[]>()
@@ -437,6 +454,23 @@ export class NoteStore {
     return result
   }
 
+  /**
+   * The raw Firestore doc by ID, **unreconstructed**. The returned
+   * `Note.content` is the doc's `content` field as stored — i.e. the
+   * **first line only** for a multi-line note (per the foundational
+   * invariant: additional lines are separate child docs). Includes
+   * notes filtered from the top-level list (children, deleted, etc.).
+   * Does NOT reflect `updateContentIfChanged` optimistic writes —
+   * those only mutate the reconstructed list.
+   *
+   * Use this when you actually need the per-doc Firestore field (e.g.,
+   * `containedNotes`, `parentNoteId`, deletion state). **Don't use
+   * `getRawNoteById().content` as a comparison anchor against an
+   * editor's joined multi-line text** — they're different shapes, and
+   * (separately) raw notes don't see optimistic writes. That
+   * conflation is the 581c5a1 bug; see the data/CLAUDE.md anti-pattern
+   * note.
+   */
   getRawNoteById(noteId: string): Note | undefined {
     return this.rawNotes.get(noteId)
   }
@@ -573,7 +607,19 @@ export class NoteStore {
    * A failure in one operation does not block subsequent operations.
    */
   enqueueSave<T>(operation: () => Promise<T>): Promise<T> {
-    const next = this.saveQueueTail.catch(() => undefined).then(operation)
+    const seq = ++this.enqueueSaveSeq
+    console.debug(`[NoteStore] enqueueSave[${seq}]: queued`)
+    const next = this.saveQueueTail.catch(() => undefined).then(async () => {
+      console.debug(`[NoteStore] enqueueSave[${seq}]: running`)
+      try {
+        const result = await operation()
+        console.debug(`[NoteStore] enqueueSave[${seq}]: completed`)
+        return result
+      } catch (e) {
+        console.warn(`[NoteStore] enqueueSave[${seq}]: operation threw`, e)
+        throw e
+      }
+    })
     this.saveQueueTail = next.catch(() => undefined)
     return next
   }
