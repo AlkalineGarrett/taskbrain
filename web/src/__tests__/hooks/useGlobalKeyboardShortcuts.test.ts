@@ -10,8 +10,8 @@ import { useGlobalKeyboardShortcuts } from '@/hooks/useGlobalKeyboardShortcuts'
 function makeEditor() {
   const state = new EditorState()
   state.initFromNoteLines([
-    { text: 'one', noteIds: [] },
-    { text: 'two', noteIds: [] },
+    { text: 'one', branchIds: [] },
+    { text: 'two', branchIds: [] },
   ])
   return { state, controller: new EditorController(state) }
 }

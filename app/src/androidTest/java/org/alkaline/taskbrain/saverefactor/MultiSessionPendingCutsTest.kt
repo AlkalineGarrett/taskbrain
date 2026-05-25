@@ -54,9 +54,9 @@ class MultiSessionPendingCutsTest {
         val aId = repo().createMultiLineNote("A\n\ta1\n\ta2").getOrThrow()
         val bId = repo().createMultiLineNote("B\n\tb1").getOrThrow()
         waitForListener(aId); waitForListener(bId)
-        val a1Id = NoteStore.getRawNoteById(aId)!!.containedNotes[0]
-        val a2Id = NoteStore.getRawNoteById(aId)!!.containedNotes[1]
-        val b1Id = NoteStore.getRawNoteById(bId)!!.containedNotes[0]
+        val a1Id = NoteStore.getRawNoteById(aId)!!.children[0]
+        val a2Id = NoteStore.getRawNoteById(aId)!!.children[1]
+        val b1Id = NoteStore.getRawNoteById(bId)!!.children[0]
 
         // Step 1 — cut a2 from session A. Buffer now holds a2.
         NoteStore.recordCut(a2Id, "a2")
@@ -77,7 +77,7 @@ class MultiSessionPendingCutsTest {
         )
 
         // Step 3 — drive both sessions through prepareInlineEditTrackedLines
-        // with the editor's per-line noteIds. Session B's pasted line
+        // with the editor's per-line branchIds. Session B's pasted line
         // carries a2Id (reclaimed above); Phase 0 preserves it.
         val aTracked = repo().prepareInlineEditTrackedLines(
             aId, "A\n\ta1", "test", listOf(aId, a1Id),
@@ -127,7 +127,7 @@ class MultiSessionPendingCutsTest {
     fun cutWithoutReclaim_parksAsCutDelete_andDrainsBuffer() = runBlocking {
         val aId = repo().createMultiLineNote("A\n\torphan").getOrThrow()
         waitForListener(aId)
-        val orphanId = NoteStore.getRawNoteById(aId)!!.containedNotes.single()
+        val orphanId = NoteStore.getRawNoteById(aId)!!.children.single()
 
         NoteStore.recordCut(orphanId, "orphan")
 
@@ -152,11 +152,11 @@ class MultiSessionPendingCutsTest {
      * way to know the moved line was being kept by another session in
      * the same batch — it added it to toDelete, racing the destination's
      * reparent write in the same Firestore batch and producing
-     * `state=DELETED` + `parentNoteId=destination` (orphan ref from
+     * `state=DELETED` + `parentId=destination` (orphan ref from
      * destination, doc reads as deleted).
      *
      * The fix: `saveMultipleNotes` pre-computes `globalSurvivingIds` (the
-     * union of every session's trackedLines real-id noteIds) and
+     * union of every session's trackedLines real-id branchIds) and
      * planSave excludes those from toDelete. This test exercises the
      * exact production flow: recordCut → tryReclaim → save batch.
      */
@@ -165,8 +165,8 @@ class MultiSessionPendingCutsTest {
         val aId = repo().createMultiLineNote("A\n\tmovable").getOrThrow()
         val bId = repo().createMultiLineNote("B\n\tb1").getOrThrow()
         waitForListener(aId); waitForListener(bId)
-        val movable = NoteStore.getRawNoteById(aId)!!.containedNotes.single()
-        val b1 = NoteStore.getRawNoteById(bId)!!.containedNotes.single()
+        val movable = NoteStore.getRawNoteById(aId)!!.children.single()
+        val b1 = NoteStore.getRawNoteById(bId)!!.children.single()
 
         // Editor cut flow: recordCut populates the buffer.
         NoteStore.recordCut(movable, "movable")
@@ -224,8 +224,8 @@ class MultiSessionPendingCutsTest {
     fun tryReclaim_isOneShot_perId_notPerContent() = runBlocking {
         val aId = repo().createMultiLineNote("A\n\tdup\n\tdup").getOrThrow()
         waitForListener(aId)
-        val dup1 = NoteStore.getRawNoteById(aId)!!.containedNotes[0]
-        val dup2 = NoteStore.getRawNoteById(aId)!!.containedNotes[1]
+        val dup1 = NoteStore.getRawNoteById(aId)!!.children[0]
+        val dup2 = NoteStore.getRawNoteById(aId)!!.children[1]
 
         NoteStore.recordCut(dup1, "dup")
         NoteStore.recordCut(dup2, "dup")

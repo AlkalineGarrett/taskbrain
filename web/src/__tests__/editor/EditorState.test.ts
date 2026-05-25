@@ -303,14 +303,14 @@ describe('initFromNoteLines with preserveCursor', () => {
   it('resets to line 0 when preserveCursor is false', () => {
     const state = new EditorState()
     state.initFromNoteLines([
-      { text: 'Line A', noteIds: ['a'] },
-      { text: 'Line B', noteIds: ['b'] },
+      { text: 'Line A', branchIds: ['a'] },
+      { text: 'Line B', branchIds: ['b'] },
     ])
     state.focusedLineIndex = 1
 
     state.initFromNoteLines([
-      { text: 'Line A updated', noteIds: ['a'] },
-      { text: 'Line B updated', noteIds: ['b'] },
+      { text: 'Line A updated', branchIds: ['a'] },
+      { text: 'Line B updated', branchIds: ['b'] },
     ], false)
 
     expect(state.focusedLineIndex).toBe(0)
@@ -319,17 +319,17 @@ describe('initFromNoteLines with preserveCursor', () => {
   it('restores cursor to same noteId line', () => {
     const state = new EditorState()
     state.initFromNoteLines([
-      { text: 'Line A', noteIds: ['a'] },
-      { text: 'Line B', noteIds: ['b'] },
-      { text: 'Line C', noteIds: ['c'] },
+      { text: 'Line A', branchIds: ['a'] },
+      { text: 'Line B', branchIds: ['b'] },
+      { text: 'Line C', branchIds: ['c'] },
     ])
     state.focusedLineIndex = 1
     state.lines[1]!.cursorPosition = 3
 
     state.initFromNoteLines([
-      { text: 'Line A updated', noteIds: ['a'] },
-      { text: 'Line B updated', noteIds: ['b'] },
-      { text: 'Line C updated', noteIds: ['c'] },
+      { text: 'Line A updated', branchIds: ['a'] },
+      { text: 'Line B updated', branchIds: ['b'] },
+      { text: 'Line C updated', branchIds: ['c'] },
     ], true)
 
     expect(state.focusedLineIndex).toBe(1)
@@ -339,15 +339,15 @@ describe('initFromNoteLines with preserveCursor', () => {
   it('clamps cursor when line becomes shorter', () => {
     const state = new EditorState()
     state.initFromNoteLines([
-      { text: 'Short', noteIds: ['a'] },
-      { text: 'A longer line here', noteIds: ['b'] },
+      { text: 'Short', branchIds: ['a'] },
+      { text: 'A longer line here', branchIds: ['b'] },
     ])
     state.focusedLineIndex = 1
     state.lines[1]!.cursorPosition = 15
 
     state.initFromNoteLines([
-      { text: 'Short', noteIds: ['a'] },
-      { text: 'Tiny', noteIds: ['b'] },
+      { text: 'Short', branchIds: ['a'] },
+      { text: 'Tiny', branchIds: ['b'] },
     ], true)
 
     expect(state.focusedLineIndex).toBe(1)
@@ -357,15 +357,15 @@ describe('initFromNoteLines with preserveCursor', () => {
   it('falls back to closest line when noteId disappears', () => {
     const state = new EditorState()
     state.initFromNoteLines([
-      { text: 'Line A', noteIds: ['a'] },
-      { text: 'Line B', noteIds: ['b'] },
-      { text: 'Line C', noteIds: ['c'] },
+      { text: 'Line A', branchIds: ['a'] },
+      { text: 'Line B', branchIds: ['b'] },
+      { text: 'Line C', branchIds: ['c'] },
     ])
     state.focusedLineIndex = 2
 
     state.initFromNoteLines([
-      { text: 'Line A', noteIds: ['a'] },
-      { text: 'Line B', noteIds: ['b'] },
+      { text: 'Line A', branchIds: ['a'] },
+      { text: 'Line B', branchIds: ['b'] },
     ], true)
 
     expect(state.focusedLineIndex).toBe(1) // clamped from 2 to last index
@@ -374,17 +374,17 @@ describe('initFromNoteLines with preserveCursor', () => {
   it('follows noteId when line moves position', () => {
     const state = new EditorState()
     state.initFromNoteLines([
-      { text: 'Line A', noteIds: ['a'] },
-      { text: 'Line B', noteIds: ['b'] },
-      { text: 'Line C', noteIds: ['c'] },
+      { text: 'Line A', branchIds: ['a'] },
+      { text: 'Line B', branchIds: ['b'] },
+      { text: 'Line C', branchIds: ['c'] },
     ])
     state.focusedLineIndex = 0
 
     state.initFromNoteLines([
-      { text: 'New line', noteIds: ['new'] },
-      { text: 'Line A', noteIds: ['a'] },
-      { text: 'Line B', noteIds: ['b'] },
-      { text: 'Line C', noteIds: ['c'] },
+      { text: 'New line', branchIds: ['new'] },
+      { text: 'Line A', branchIds: ['a'] },
+      { text: 'Line B', branchIds: ['b'] },
+      { text: 'Line C', branchIds: ['c'] },
     ], true)
 
     expect(state.focusedLineIndex).toBe(1) // followed noteId 'a' to index 1
@@ -393,14 +393,14 @@ describe('initFromNoteLines with preserveCursor', () => {
   it('resets to 0 when previous line had no noteId', () => {
     const state = new EditorState()
     state.initFromNoteLines([
-      { text: 'Line A', noteIds: [] },
-      { text: 'Line B', noteIds: [] },
+      { text: 'Line A', branchIds: [] },
+      { text: 'Line B', branchIds: [] },
     ])
     state.focusedLineIndex = 1
 
     state.initFromNoteLines([
-      { text: 'Updated A', noteIds: ['a'] },
-      { text: 'Updated B', noteIds: ['b'] },
+      { text: 'Updated A', branchIds: ['a'] },
+      { text: 'Updated B', branchIds: ['b'] },
     ], true)
 
     expect(state.focusedLineIndex).toBe(0)

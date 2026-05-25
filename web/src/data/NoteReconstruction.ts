@@ -2,16 +2,16 @@
  * Pure functions for reconstructing top-level note content from Firestore's
  * tree structure. Extracted from NoteStore for testability.
  *
- * Reconstruction walks the parentNoteId tree (not rootNoteId) so it auto-heals
- * data inconsistencies: stray children reachable via parentNoteId that the
- * parent's containedNotes forgot about get appended at the end, and orphan
- * references in containedNotes (IDs not in rawNotes, deleted, or parented
+ * Reconstruction walks the parentId tree (not rootId) so it auto-heals
+ * data inconsistencies: stray children reachable via parentId that the
+ * parent's children forgot about get appended at the end, and orphan
+ * references in children (IDs not in rawNotes, deleted, or parented
  * elsewhere) are dropped. Roots whose content required a fix are reported
  * via `RebuildResult.notesNeedingFix`; saving the note writes the healed
  * state back to Firestore.
  */
 
-import type { Note, NoteLine } from './Note'
+import type { NoteBranch, NoteLine } from './Note'
 import { isLive, NoteState } from './NoteState'
 
 /**
@@ -22,19 +22,19 @@ import { isLive, NoteState } from './NoteState'
  * These notes display with healed content; the UI should prompt a save.
  */
 export interface RebuildResult {
-  notes: Note[]
+  notes: NoteBranch[]
   notesNeedingFix: Set<string>
 }
 
 /**
  * Rebuild all reconstructed notes from a raw notes map.
  */
-export function rebuildAllNotes(rawNotes: Map<string, Note>): RebuildResult {
+export function rebuildAllNotes(rawNotes: Map<string, NoteBranch>): RebuildResult {
   const childrenByParent = indexChildrenByParent(rawNotes)
   const needsFix = new Set<string>()
-  const notes: Note[] = []
+  const notes: NoteBranch[] = []
   for (const note of rawNotes.values()) {
-    if (note.parentNoteId != null) continue
+    if (note.parentId != null) continue
     const [reconstructed, fixed] = reconstructNoteContent(note, rawNotes, childrenByParent)
     notes.push(reconstructed)
     if (fixed) needsFix.add(note.id)
@@ -49,9 +49,9 @@ export function rebuildAllNotes(rawNotes: Map<string, Note>): RebuildResult {
  * needsFix state themselves.
  */
 export function rebuildAffectedNotes(
-  currentReconstructed: Note[],
+  currentReconstructed: NoteBranch[],
   affectedRootIds: Set<string>,
-  rawNotes: Map<string, Note>
+  rawNotes: Map<string, NoteBranch>
 ): RebuildResult {
   const childrenByParent = indexChildrenByParent(rawNotes)
   let changed = false
@@ -60,7 +60,7 @@ export function rebuildAffectedNotes(
 
   for (const rootId of affectedRootIds) {
     const rootNote = rawNotes.get(rootId)
-    if (!rootNote || rootNote.parentNoteId != null) {
+    if (!rootNote || rootNote.parentId != null) {
       const idx = newNotes.findIndex(n => n.id === rootId)
       if (idx >= 0) {
         newNotes.splice(idx, 1)
@@ -88,26 +88,26 @@ export function rebuildAffectedNotes(
 }
 
 /**
- * Reconstruct a note by walking the parentNoteId tree.
+ * Reconstruct a note by walking the parentId tree.
  *
- * Ordering: each parent renders its containedNotes entries in declared
- * order. Stray children (same parentNoteId but absent from containedNotes)
+ * Ordering: each parent renders its children entries in declared
+ * order. Stray children (same parentId but absent from children)
  * are appended after declared entries — the parent has no ordering
- * information for them. Orphan containedNotes entries (IDs not in rawNotes,
+ * information for them. Orphan children entries (IDs not in rawNotes,
  * deleted, or parented elsewhere) are dropped.
  *
  * Returns `[lines, fixed]`: `fixed` is `true` iff a fix was applied (stray
  * appended or orphan dropped). This is the primitive the live editor uses
  * via `NoteStore.getNoteLinesById`; `reconstructNoteContent` composes it
- * into a joined-content Note.
+ * into a joined-content NoteBranch.
  */
 export function reconstructNoteLines(
-  note: Note,
-  rawNotes: Map<string, Note>,
-  childrenByParent: Map<string, Note[]>,
+  note: NoteBranch,
+  rawNotes: Map<string, NoteBranch>,
+  childrenByParent: Map<string, NoteBranch[]>,
 ): [NoteLine[], boolean] {
   const hasRealChildren = (childrenByParent.get(note.id)?.length ?? 0) > 0
-  if (note.containedNotes.length === 0 && !hasRealChildren) {
+  if (note.children.length === 0 && !hasRealChildren) {
     return [[{ content: note.content, noteId: note.id }], false]
   }
 
@@ -126,10 +126,10 @@ export function reconstructNoteLines(
  * `rebuildAffectedNotes`' unaffected-by-reference check) continues to work.
  */
 export function reconstructNoteContent(
-  note: Note,
-  rawNotes: Map<string, Note>,
-  childrenByParent: Map<string, Note[]>,
-): [Note, boolean] {
+  note: NoteBranch,
+  rawNotes: Map<string, NoteBranch>,
+  childrenByParent: Map<string, NoteBranch[]>,
+): [NoteBranch, boolean] {
   const [lines, fixed] = reconstructNoteLines(note, rawNotes, childrenByParent)
   const joined = lines.map(l => l.content).join('\n')
   const result = joined === note.content ? note : { ...note, content: joined }
@@ -137,9 +137,9 @@ export function reconstructNoteContent(
 }
 
 function renderChildrenOf(
-  parent: Note,
-  rawNotes: Map<string, Note>,
-  childrenByParent: Map<string, Note[]>,
+  parent: NoteBranch,
+  rawNotes: Map<string, NoteBranch>,
+  childrenByParent: Map<string, NoteBranch[]>,
   lines: NoteLine[],
   childDepth: number,
   visited: Set<string>,
@@ -155,25 +155,25 @@ function renderChildrenOf(
   // it was deleted. When the parent is live, only LIVE children render.
   const parentDeleted = !isLive(parent.state)
   const parentBatchId = parent.deletionBatchId
-  const acceptable = (child: Note): boolean => {
+  const acceptable = (child: NoteBranch): boolean => {
     if (isLive(child.state)) return true
     if (!parentDeleted) return false
     if (child.state !== NoteState.DELETED) return false
     return parentBatchId != null && child.deletionBatchId === parentBatchId
   }
 
-  for (const childId of parent.containedNotes) {
+  for (const childId of parent.children) {
     if (childId.length === 0) {
       fixed = true
       console.error(
-        `reconstructNoteLines: empty-string entry in containedNotes of ${parent.id} — ` +
+        `reconstructNoteLines: empty-string entry in children of ${parent.id} — ` +
         `data corruption (post-migration, every line must have a real noteId). ` +
         `parentContent='${parent.content.slice(0, 40)}'`
       )
       continue
     }
     const child = rawNotes.get(childId)
-    if (!child || !acceptable(child) || child.parentNoteId !== parent.id) {
+    if (!child || !acceptable(child) || child.parentId !== parent.id) {
       fixed = true
       console.warn(
         `reconstructNoteLines: dropping orphan ref ${childId} from parent ${parent.id} ` +
@@ -202,7 +202,7 @@ function renderChildrenOf(
     fixed = true
     console.warn(
       `reconstructNoteLines: appending stray child ${stray.id} to parent ${parent.id} ` +
-      `(parentNoteId points here but id not in containedNotes). ` +
+      `(parentId points here but id not in children). ` +
       `strayContent='${stray.content.slice(0, 40)}'`
     )
     lines.push({ content: childPrefix + stray.content, noteId: stray.id })
@@ -214,26 +214,26 @@ function renderChildrenOf(
 }
 
 /**
- * Group notes by their parentNoteId. Live children are always included.
+ * Group notes by their parentId. Live children are always included.
  * If [includeDeletedBatchId] is non-null, also include DELETED children
  * whose `deletionBatchId` matches — used by reconstruction so deleted
  * parents can render the children they were deleted with.
  */
 export function indexChildrenByParent(
-  rawNotes: Map<string, Note>,
+  rawNotes: Map<string, NoteBranch>,
   includeDeletedBatchId: string | null = null,
-): Map<string, Note[]> {
-  const result = new Map<string, Note[]>()
+): Map<string, NoteBranch[]> {
+  const result = new Map<string, NoteBranch[]>()
   for (const note of rawNotes.values()) {
-    if (note.parentNoteId == null) continue
+    if (note.parentId == null) continue
     const include = isLive(note.state) ||
       (includeDeletedBatchId !== null &&
         note.state === NoteState.DELETED &&
         note.deletionBatchId === includeDeletedBatchId)
     if (!include) continue
-    const list = result.get(note.parentNoteId)
+    const list = result.get(note.parentId)
     if (list) list.push(note)
-    else result.set(note.parentNoteId, [note])
+    else result.set(note.parentId, [note])
   }
   return result
 }

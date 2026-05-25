@@ -8,7 +8,7 @@ import { DeletionSource } from '@/data/DeletionSource'
 import { noteStatsRepo } from '@/data/NoteStatsRepository'
 import { noteStore } from '@/data/NoteStore'
 import { resolveNoteIds } from '@/editor/resolveNoteIds'
-import { isSentinelNoteId } from '@/data/NoteIdSentinel'
+import { isSentinelBranchId } from '@/data/BranchIdSentinel'
 import { getDb, auth } from '@/firebase/config'
 import { ERROR_LOAD, ERROR_SAVE, SAVE_ERROR_BANNER } from '@/strings'
 
@@ -19,7 +19,7 @@ const lastViewWriteMs = new Map<string, number>()
 
 /**
  * Editor-specific state cache for instant tab switching.
- * Stores the editor's lines (text + noteIds together, sourced from a single
+ * Stores the editor's lines (text + branchIds together, sourced from a single
  * `editorState.lines` snapshot) so a cached restore can't drift into id/text
  * misalignment after edits that add, remove, or reorder lines.
  */
@@ -97,12 +97,12 @@ export function useEditor(noteId: string | undefined) {
     return () => {
       const prevId = currentNoteIdRef.current
       if (prevId && editorState.lines.length > 0) {
-        // Snapshot text + noteIds together from `editorState.lines` so cached
+        // Snapshot text + branchIds together from `editorState.lines` so cached
         // restores can't drift into id/text misalignment after edits.
         editorStateCache.set(prevId, {
           editorLines: editorState.lines.map((l) => ({
             text: l.text,
-            noteIds: [...l.noteIds],
+            branchIds: [...l.branchIds],
           })),
           dirty: dirtyRef.current,
         })
@@ -113,7 +113,7 @@ export function useEditor(noteId: string | undefined) {
   const dirtyRef = useRef(dirty)
   dirtyRef.current = dirty
 
-  // Snapshot of `containedNotes` at edit-session start (or last save), keyed
+  // Snapshot of `children` at edit-session start (or last save), keyed
   // by id for the root and every live descendant. Anchors the 3-way merge
   // in NoteRepository.planSave at every depth. Refreshed on load, on
   // external-change reload, and after a successful save.
@@ -287,7 +287,7 @@ export function useEditor(noteId: string | undefined) {
       // accepted trade-off — `notesNeedingFix` banner is the user-facing cue.
       if (!storeLines) return
 
-      // External reload supersedes any local removals: their noteIds are
+      // External reload supersedes any local removals: their branchIds are
       // about to be replaced by whatever Firestore says lives on this
       // note. Drop the tracker so we don't carry stale source tags
       // forward into the next save.
@@ -323,7 +323,7 @@ export function useEditor(noteId: string | undefined) {
     controller.commitUndoState(true)
 
     const currentLines = editorState.lines.map((l) => l.text)
-    const currentNoteIds = editorState.lines.map((l) => l.noteIds)
+    const currentNoteIds = editorState.lines.map((l) => l.branchIds)
     let newTracked = resolveNoteIds(currentLines, currentNoteIds)
     if (newTracked.length > 0 && newTracked[0]!.noteId !== targetNoteId) {
       newTracked = [{ ...newTracked[0]!, noteId: targetNoteId }, ...newTracked.slice(1)]
@@ -344,7 +344,7 @@ export function useEditor(noteId: string | undefined) {
       const sentinelToReal = new Map<string, string>()
       for (const [lineIndex, realId] of result.createdIds) {
         const trackedLine = newTracked[lineIndex]
-        if (trackedLine && isSentinelNoteId(trackedLine.noteId)) {
+        if (trackedLine && isSentinelBranchId(trackedLine.noteId)) {
           sentinelToReal.set(trackedLine.noteId, realId)
         }
       }

@@ -17,7 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Repository for managing composable notes in Firestore.
  *
- * Notes form a tree: parentNoteId points to immediate parent, rootNoteId enables
+ * Notes form a tree: parentId points to immediate parent, rootId enables
  * single-query loading of all descendants. Indentation is derived from tree depth
  * (no tabs stored in Firestore content).
  */
@@ -68,7 +68,7 @@ class NoteRepository(
     }
 
     /**
-     * Soft guard: detect the brief race window where a note's [containedNotes]
+     * Soft guard: detect the brief race window where a note's [children]
      * declares children whose docs haven't arrived in the listener's snapshot
      * yet. Save would proceed with an incomplete descendant set, so we warn the
      * user (banner via [NoteStore.raiseWarning]) and log a full diagnostic with
@@ -76,7 +76,7 @@ class NoteRepository(
      */
     private fun warnIfDescendantsLikelyStale(operation: String, noteId: String) {
         val rawNote = NoteStore.getRawNoteById(noteId) ?: return
-        val declared = rawNote.containedNotes
+        val declared = rawNote.children
         if (declared.isEmpty()) return
 
         val missing = declared.filter { NoteStore.getRawNoteById(it) == null }
@@ -107,13 +107,13 @@ class NoteRepository(
         "updatedAt" to FieldValue.serverTimestamp()
     )
 
-    private fun newNoteData(userId: String, content: String, parentNoteId: String? = null): HashMap<String, Any?> =
+    private fun newNoteData(userId: String, content: String, parentId: String? = null): HashMap<String, Any?> =
         hashMapOf(
             "userId" to userId,
             "content" to content,
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp(),
-            "parentNoteId" to parentNoteId
+            "parentNoteId" to parentId
         )
 
     // ── Load operations ─────────────────────────────────────────────────
@@ -127,12 +127,12 @@ class NoteRepository(
     /**
      * Shared load path for [loadNoteLinesAwait] and [loadNoteWithChildren].
      * Awaits [NoteStore.awaitNoteLoaded] (which walks the full
-     * `containedNotes` tree); on miss or timeout, falls through to a
+     * `children` tree); on miss or timeout, falls through to a
      * one-shot Firestore read that bypasses NoteStore so an in-flight
      * partial tree can't poison the load.
      *
      * Orphan-bearing notes pay one extra `DOC_GET` per session-init
-     * until the next save heals `containedNotes`. Tag:
+     * until the next save heals `children`. Tag:
      * `FirestoreUsage.recordRead("loadNoteFullyAwait.firestoreOneShot")`.
      */
     private suspend fun loadNoteFullyAwait(noteId: String): NoteLoadResult {
@@ -161,16 +161,16 @@ class NoteRepository(
                     TAG,
                     "[NoteStore inconsistency] loadNoteFullyAwait(noteId=$noteId): " +
                         "getRawNoteById returned a note but getNoteLinesById returned null. " +
-                        "Falling back to Firestore. State: parentNoteId=${rawNote.parentNoteId}, " +
-                        "rootNoteId=${rawNote.rootNoteId}, state=${rawNote.state}, " +
-                        "containedNotes=${rawNote.containedNotes.size}.\n$stack"
+                        "Falling back to Firestore. State: parentId=${rawNote.parentId}, " +
+                        "rootNoteId=${rawNote.rootId}, state=${rawNote.state}, " +
+                        "containedNotes=${rawNote.children.size}.\n$stack"
                 )
             }
         }
 
         val document = noteRef(noteId).get().await()
         FirestoreUsage.recordRead("loadNoteFullyAwait.firestoreOneShot", FirestoreUsage.ReadType.DOC_GET)
-        val note = if (document.exists()) document.toObject(Note::class.java)?.copy(id = noteId) else null
+        val note = if (document.exists()) document.toObject(NoteBranch::class.java)?.copy(id = noteId) else null
         return if (note == null) {
             NoteLoadResult(listOf(NoteLine("", noteId)), isDeleted = false, showCompleted = true)
         } else {
@@ -201,12 +201,12 @@ class NoteRepository(
     }
 
     /**
-     * Loads note lines via the same parentNoteId walk used by [reconstructNoteLines].
+     * Loads note lines via the same parentId walk used by [reconstructNoteLines].
      * Shares heal semantics with [NoteStore.getNoteLinesById]: orphans are dropped,
-     * strays linked by parentNoteId are appended, so the Firestore-fallback load
+     * strays linked by parentId are appended, so the Firestore-fallback load
      * stays consistent with the reconstructed snapshot.
      */
-    private suspend fun loadNoteLines(note: Note): List<NoteLine> {
+    private suspend fun loadNoteLines(note: NoteBranch): List<NoteLine> {
         val userId = requireUserId()
         val descendantDocs = notesCollection
             .whereEqualTo("rootNoteId", note.id)
@@ -215,7 +215,7 @@ class NoteRepository(
 
         val parsed = descendantDocs.mapNotNull { doc ->
             try {
-                doc.toObject(Note::class.java).copy(id = doc.id)
+                doc.toObject(NoteBranch::class.java).copy(id = doc.id)
             } catch (e: Exception) {
                 Log.e(TAG, "Error parsing descendant", e)
                 null
@@ -240,13 +240,13 @@ class NoteRepository(
             return listOf(NoteLine(note.content, note.id))
         }
 
-        val rawById = HashMap<String, Note>(descendants.size + 1).apply {
+        val rawById = HashMap<String, NoteBranch>(descendants.size + 1).apply {
             put(note.id, note)
             for (d in descendants) put(d.id, d)
         }
         val childrenByParent = descendants
-            .filter { it.parentNoteId != null }
-            .groupBy { it.parentNoteId!! }
+            .filter { it.parentId != null }
+            .groupBy { it.parentId!! }
         val (lines, _) = reconstructNoteLines(note, rawById, childrenByParent)
         return lines
     }
@@ -255,13 +255,13 @@ class NoteRepository(
      * Loads all top-level notes with full content reconstructed.
      * Uses the already-loaded notes collection to avoid extra queries.
      */
-    suspend fun loadNotesWithFullContent(): Result<List<Note>> = ioLogged("loadNotesWithFullContent") {
+    suspend fun loadNotesWithFullContent(): Result<List<NoteBranch>> = ioLogged("loadNotesWithFullContent") {
         val userId = requireUserId()
         val result = notesCollection.whereEqualTo("userId", userId).get().await()
 
         val parsed = result.mapNotNull { doc ->
             try {
-                doc.toObject(Note::class.java).copy(id = doc.id)
+                doc.toObject(NoteBranch::class.java).copy(id = doc.id)
             } catch (e: Exception) {
                 Log.e(TAG, "Error parsing note", e)
                 null
@@ -270,12 +270,12 @@ class NoteRepository(
         FirestoreUsage.recordRead("loadNotesWithFullContent", FirestoreUsage.ReadType.GET_DOCS, parsed.size)
         val allNotes = parsed.filter { isLive(it.state) }
 
-        val topLevelNotes = allNotes.filter { it.parentNoteId == null }
+        val topLevelNotes = allNotes.filter { it.parentId == null }
 
-        // Re-index by parentNoteId to match NoteStore's reconstruction algorithm.
+        // Re-index by parentId to match NoteStore's reconstruction algorithm.
         val childrenByParent = allNotes
-            .filter { it.parentNoteId != null }
-            .groupBy { it.parentNoteId!! }
+            .filter { it.parentId != null }
+            .groupBy { it.parentId!! }
         val rawById = allNotes.associateBy { it.id }
         topLevelNotes.map { note ->
             val (reconstructed, _) = reconstructNoteContent(note, rawById, childrenByParent)
@@ -283,50 +283,50 @@ class NoteRepository(
         }
     }
 
-    suspend fun loadUserNotes(): Result<List<Note>> = ioLogged("loadUserNotes") {
+    suspend fun loadUserNotes(): Result<List<NoteBranch>> = ioLogged("loadUserNotes") {
         val userId = requireUserId()
         val result = notesCollection.whereEqualTo("userId", userId).get().await()
 
         val parsed = result.mapNotNull { doc ->
             try {
-                doc.toObject(Note::class.java).copy(id = doc.id)
+                doc.toObject(NoteBranch::class.java).copy(id = doc.id)
             } catch (e: Exception) {
                 Log.e(TAG, "Error parsing note", e)
                 null
             }
         }
         FirestoreUsage.recordRead("loadUserNotes", FirestoreUsage.ReadType.GET_DOCS, parsed.size)
-        parsed.filter { it.parentNoteId == null && isLive(it.state) }
+        parsed.filter { it.parentId == null && isLive(it.state) }
     }
 
-    suspend fun loadAllUserNotes(): Result<List<Note>> = ioLogged("loadAllUserNotes") {
+    suspend fun loadAllUserNotes(): Result<List<NoteBranch>> = ioLogged("loadAllUserNotes") {
         val userId = requireUserId()
         val result = notesCollection.whereEqualTo("userId", userId).get().await()
 
         val parsed = result.mapNotNull { doc ->
             try {
-                doc.toObject(Note::class.java).copy(id = doc.id)
+                doc.toObject(NoteBranch::class.java).copy(id = doc.id)
             } catch (e: Exception) {
                 Log.e(TAG, "Error parsing note", e)
                 null
             }
         }
         FirestoreUsage.recordRead("loadAllUserNotes", FirestoreUsage.ReadType.GET_DOCS, parsed.size)
-        parsed.filter { it.parentNoteId == null }
+        parsed.filter { it.parentId == null }
     }
 
-    suspend fun loadNoteById(noteId: String): Result<Note?> = ioLogged("loadNoteById") {
+    suspend fun loadNoteById(noteId: String): Result<NoteBranch?> = ioLogged("loadNoteById") {
         requireUserId()
         val document = noteRef(noteId).get().await()
         FirestoreUsage.recordRead("loadNoteById", FirestoreUsage.ReadType.DOC_GET)
-        if (document.exists()) document.toObject(Note::class.java)?.copy(id = document.id) else null
+        if (document.exists()) document.toObject(NoteBranch::class.java)?.copy(id = document.id) else null
     }
 
     suspend fun isNoteDeleted(noteId: String): Result<Boolean> = ioLogged("isNoteDeleted") {
         requireUserId()
         val document = noteRef(noteId).get().await()
         FirestoreUsage.recordRead("isNoteDeleted", FirestoreUsage.ReadType.DOC_GET)
-        document.exists() && document.toObject(Note::class.java)?.state == NoteState.DELETED
+        document.exists() && document.toObject(NoteBranch::class.java)?.state == NoteState.DELETED
     }
 
     // ── Save operations ─────────────────────────────────────────────────
@@ -372,12 +372,12 @@ class NoteRepository(
          *  preservation. Used by [buildCutDeleteOps] to decide whether a
          *  pendingCut is being revived in this batch. */
         val survivingIds: Set<String>,
-        /** Post-write `containedNotes` for every saved id (root + each
+        /** Post-write `children` for every saved id (root + each
          *  descendant in the plan), keyed by the post-allocate effective
          *  id. The editor refreshes its `localBases` from this so the next
          *  save's 3-way merge has an accurate base — independent of the
          *  Firestore listener echo, which races with applyResult and can
-         *  leave `rawNotes[noteId].containedNotes` empty for a brief
+         *  leave `rawNotes[noteId].children` empty for a brief
          *  window after a newly-created note's first save. */
         val postSaveContainedNotes: Map<String, List<String>>,
     )
@@ -395,7 +395,7 @@ class NoteRepository(
 
     /**
      * One unit of work for [saveMultipleNotes]: the note id, the editor's
-     * tracked lines, and the `containedNotes` snapshots captured at edit-
+     * tracked lines, and the `children` snapshots captured at edit-
      * session start (root + every live descendant, keyed by id). The
      * snapshots anchor a 3-way merge in [planSaveNoteWithChildren] at every
      * depth so concurrent edits from other clients aren't silently
@@ -423,7 +423,7 @@ class NoteRepository(
     private data class SaveContext(
         val userId: String,
         val pendingCuts: Map<String, String>,
-        /** Real noteIds claimed by ANY session in the same `saveMultipleNotes`
+        /** Real branchIds claimed by ANY session in the same `saveMultipleNotes`
          *  batch. A line moved cross-note via paste-with-tryReclaim consumes
          *  its pendingCut entry at paste time, so by save time the cut buffer
          *  is empty — the source's planSave would otherwise add the line to
@@ -442,13 +442,13 @@ class NoteRepository(
     )
 
     /**
-     * Save a single note. Computes parentNoteId and containedNotes from
-     * indentation, sets rootNoteId on all descendants, and strips tabs from
+     * Save a single note. Computes parentId and children from
+     * indentation, sets rootId on all descendants, and strips tabs from
      * stored content. Returns a map of line indices to newly created note IDs.
      * Uses batch writes (not transactions) so saves queue offline; batches
      * chunk at 500 ops (Firestore limit).
      *
-     * [localBases] is the `containedNotes` snapshot the editor captured at
+     * [localBases] is the `children` snapshot the editor captured at
      * edit-session start (root + every live descendant, keyed by id), used
      * by [planSaveNoteWithChildren] for a 3-way merge at every depth so
      * concurrent edits from other clients aren't silently overwritten.
@@ -487,14 +487,14 @@ class NoteRepository(
         Log.d(TAG, "saveMultipleNotes: start (${items.size} items: ${items.joinToString(",") { it.noteId }})")
         if (items.isEmpty()) return@body emptyMap()
         val userId = requireUserId()
-        // Pre-compute the union of real noteIds claimed across every session's
+        // Pre-compute the union of real branchIds claimed across every session's
         // trackedLines so each session's planSave can exclude them from
         // toDelete — see SaveContext.globalSurvivingIds for the race this
         // prevents.
         val globalSurvivingIds = items.asSequence()
             .flatMap { it.trackedLines.asSequence() }
             .map { it.noteId }
-            .filter { NoteIdSentinel.isRealNoteId(it) }
+            .filter { BranchIdSentinel.isRealBranchId(it) }
             .toSet()
         val baseCtx = SaveContext(
             userId,
@@ -556,7 +556,7 @@ class NoteRepository(
      * content-drop guard as before — assertions throw inline so a bad item in
      * a multi-note save aborts the whole batch before any commit.
      *
-     * [localBases], when non-null, is the `containedNotes` snapshot the
+     * [localBases], when non-null, is the `children` snapshot the
      * editor observed at edit-session start (root + every live descendant);
      * used to 3-way merge against the current remote at every depth so
      * concurrent edits from other clients aren't silently overwritten.
@@ -581,8 +581,8 @@ class NoteRepository(
         val sentinelByOrigin = HashMap<String, Int>()
         for (idx in 1 until trackedLines.size) {
             val id = trackedLines[idx].noteId
-            if (NoteIdSentinel.isSentinel(id)) {
-                val origin = NoteIdSentinel.originOf(id) ?: "unknown"
+            if (BranchIdSentinel.isSentinel(id)) {
+                val origin = BranchIdSentinel.originOf(id) ?: "unknown"
                 sentinelByOrigin.merge(origin, 1) { a, b -> a + b }
             }
         }
@@ -599,7 +599,7 @@ class NoteRepository(
         // marks a new line from paste/split/agent/typed/etc.).
         val newRefs = mutableMapOf<Int, DocumentReference>()
         for (i in 1 until linesToSave.size) {
-            if (NoteIdSentinel.isSentinel(linesToSave[i].noteId)) {
+            if (BranchIdSentinel.isSentinel(linesToSave[i].noteId)) {
                 newRefs[i] = newNoteRef()
             }
         }
@@ -655,12 +655,12 @@ class NoteRepository(
         // empty (e.g., paste consumed it via tryReclaim).
         val toDelete = existingDescendantIds - survivingIds - pendingCuts.keys - ctx.globalSurvivingIds
 
-        // Content-drop guard: compare against the note's containedNotes
-        // intersected with real descendants. Orphan refs (containedNotes
+        // Content-drop guard: compare against the note's children
+        // intersected with real descendants. Orphan refs (children
         // entries without a live child) are routinely dropped by the
         // auto-fix reconstruction; counting them as deletions would cause
         // a save of a healed note to falsely trip the guard.
-        val declaredContainedNotes = (NoteStore.getNoteById(noteId)?.containedNotes
+        val declaredContainedNotes = (NoteStore.getNoteById(noteId)?.children
             ?: emptyList()).toSet()
         val realContainedNotes = declaredContainedNotes.intersect(existingDescendantIds)
 
@@ -691,7 +691,7 @@ class NoteRepository(
         }
 
         // Fix parent cycles: if this note's parent chain loops back
-        // to itself, clear parentNoteId/rootNoteId to make it a root note.
+        // to itself, clear parentId/rootId to make it a root note.
         val hasCycle = hasParentCycle(noteId)
 
         // Collect all write operations, then commit in batches of 500
@@ -700,24 +700,24 @@ class NoteRepository(
         val ops = mutableListOf<BatchOp>()
         var skippedUnchanged = 0
 
-        // 3-way merge of `containedNotes` runs uniformly at the root and every
+        // 3-way merge of `children` runs uniformly at the root and every
         // real-id descendant: combine our local children list with the doc's
-        // remote `containedNotes` using its base from edit-session start.
+        // remote `children` using its base from edit-session start.
         // Picks up concurrent additions by other clients and respects their
         // removals. Sentinel (new) lines have no remote — fall through to
         // the local list.
         val mergedContained: List<List<String>> = childrenOfLine.mapIndexed { i, local ->
-            if (i > 0 && !NoteIdSentinel.isRealNoteId(linesToSave[i].noteId)) return@mapIndexed local.toList()
+            if (i > 0 && !BranchIdSentinel.isRealBranchId(linesToSave[i].noteId)) return@mapIndexed local.toList()
             val id = effectiveId(i)
             val base = localBases?.get(id)
-            val remote = NoteStore.getRawNoteById(id)?.containedNotes ?: emptyList()
+            val remote = NoteStore.getRawNoteById(id)?.children ?: emptyList()
             mergeContainedNotes(local = local.toList(), base = base, remote = remote)
         }
         val existingRoot = NoteStore.getRawNoteById(noteId)
         val rootUnchanged = !hasCycle &&
             existingRoot != null &&
             existingRoot.content == rootContent &&
-            existingRoot.containedNotes == mergedContained[0] &&
+            existingRoot.children == mergedContained[0] &&
             existingRoot.state == null
         if (rootUnchanged) {
             skippedUnchanged++
@@ -725,7 +725,7 @@ class NoteRepository(
             val rootBase = localBases?.get(noteId)
             val rootData = baseNoteData(userId, rootContent).apply {
                 put("containedNotes", mergedContained[0])
-                // Stamp containedNotesBase only when an anchor was recorded —
+                // Stamp childrenBase only when an anchor was recorded —
                 // skipping when null avoids writing a tautological field on
                 // legacy paths that don't track an edit-session anchor.
                 if (rootBase != null) put("containedNotesBase", rootBase)
@@ -741,15 +741,15 @@ class NoteRepository(
             val content = linesToSave[i].content.trimStart('\t')
             val parentId = effectiveId(parentOfLine[i])
 
-            if (NoteIdSentinel.isRealNoteId(linesToSave[i].noteId)) {
+            if (BranchIdSentinel.isRealBranchId(linesToSave[i].noteId)) {
                 val descId = effectiveId(i)
                 val base = localBases?.get(descId)
                 val existingDescendant = NoteStore.getRawNoteById(descId)
                 val unchanged = existingDescendant != null &&
                     existingDescendant.content == content &&
-                    existingDescendant.parentNoteId == parentId &&
-                    existingDescendant.rootNoteId == noteId &&
-                    existingDescendant.containedNotes == mergedContained[i] &&
+                    existingDescendant.parentId == parentId &&
+                    existingDescendant.rootId == noteId &&
+                    existingDescendant.children == mergedContained[i] &&
                     existingDescendant.state == null
                 if (unchanged) {
                     skippedUnchanged++
@@ -785,7 +785,7 @@ class NoteRepository(
             Log.d(TAG, "saveNoteWithChildren($noteId): skipped $skippedUnchanged unchanged docs of ${linesToSave.size}, writing ${ops.size}")
         }
 
-        // Soft-delete removed notes. Preserve parentNoteId/rootNoteId so the
+        // Soft-delete removed notes. Preserve parentId/rootId so the
         // deleted-notes view can distinguish removed child lines (have a parent)
         // from deleted top-level notes (don't). Group by deletion source so
         // each source within this save gets its own batchId; lines without a
@@ -852,7 +852,7 @@ class NoteRepository(
                     "resolve to the same effective id '$eid'."
             }
             val declared = linesToSave[i].noteId
-            if (NoteIdSentinel.isRealNoteId(declared)) {
+            if (BranchIdSentinel.isRealBranchId(declared)) {
                 check(declared !in toDelete) {
                     "planSave invariant violation [save-vs-delete]: line $i of note $noteId " +
                         "has real id '$declared' but the same id is in toDelete."
@@ -869,7 +869,7 @@ class NoteRepository(
         var current: String? = noteId
         while (current != null) {
             if (!visited.add(current)) return true
-            current = NoteStore.getRawNoteById(current)?.parentNoteId
+            current = NoteStore.getRawNoteById(current)?.parentId
         }
         return false
     }
@@ -1044,7 +1044,7 @@ class NoteRepository(
         Log.d(TAG, "undeleteNote($noteId): start")
         val userId = requireUserId()
         assertNoteStoreLoaded("undeleteNote", noteId)
-        // Skip warnIfDescendantsLikelyStale: a deleted note's containedNotes
+        // Skip warnIfDescendantsLikelyStale: a deleted note's children
         // only lists active children, so it can't detect missing soft-deleted
         // descendants — the heuristic doesn't apply here.
         //
@@ -1087,13 +1087,13 @@ class NoteRepository(
     /**
      * Restores parked cut-delete docs by flipping `state` back to null. The
      * stray-child healing inside reconstruction picks each restored doc up
-     * under its preserved parentNoteId; the next save of that root writes
-     * the healed `containedNotes` back to Firestore.
+     * under its preserved parentId; the next save of that root writes
+     * the healed `children` back to Firestore.
      */
-    suspend fun restoreCutDeletedNotes(noteIds: List<String>): Result<Unit> = ioLogged("restoreCutDeletedNotes") body@{
+    suspend fun restoreCutDeletedNotes(branchIds: List<String>): Result<Unit> = ioLogged("restoreCutDeletedNotes") body@{
         requireUserId()
-        if (noteIds.isEmpty()) return@body
-        commitInBatches("restoreCutDeletedNotes", buildStateChangeOps(noteIds, null))
+        if (branchIds.isEmpty()) return@body
+        commitInBatches("restoreCutDeletedNotes", buildStateChangeOps(branchIds, null))
     }
 
     // ── Utility operations ──────────────────────────────────────────────
@@ -1121,7 +1121,7 @@ class NoteRepository(
      */
     @androidx.annotation.VisibleForTesting
     internal fun matchLinesToIds(
-        parentNoteId: String,
+        parentId: String,
         existingLines: List<NoteLine>,
         newLinesContent: List<String>,
         editorNoteIds: List<String?>?,
@@ -1140,14 +1140,14 @@ class NoteRepository(
             val existingNoteIdSet = existingLines.mapNotNull { it.noteId }.toSet()
             Array(newLinesContent.size) { i ->
                 val editorId = ids.getOrNull(i) ?: return@Array null
-                if (!NoteIdSentinel.isRealNoteId(editorId)) return@Array null
+                if (!BranchIdSentinel.isRealBranchId(editorId)) return@Array null
                 if (editorId in existingNoteIdSet) return@Array null
                 editorId
             }
         }
 
         // Compute per-line id from foreign / reconciled / fresh sentinel,
-        // then post-loop force line 0 to parentNoteId. A foreign id on line 0
+        // then post-loop force line 0 to parentId. A foreign id on line 0
         // of an inline-edited note would silently swap the note's own root
         // content to a different doc — see catalog Section C "first-line
         // forced override".
@@ -1164,21 +1164,21 @@ class NoteRepository(
             if (unmatched.isNotEmpty()) {
                 Log.w(
                     TAG,
-                    "matchLinesToIds: ${unmatched.size} non-empty new line(s) lost noteIds " +
-                        "(no exact or similarity match). parentNoteId=$parentNoteId, " +
+                    "matchLinesToIds: ${unmatched.size} non-empty new line(s) lost branchIds " +
+                        "(no exact or similarity match). parentId=$parentId, " +
                         "existing.size=${existingLines.size}, new.size=${newLinesContent.size}. " +
                         "First: ${unmatched.take(3).joinToString { "[${it.first}] '${it.second.take(40)}'" }}"
                 )
             }
-            enforceParentNoteId(reconciled, parentNoteId)
+            enforceParentNoteId(reconciled, parentId)
         }
 
         return newLinesContent.mapIndexed { index, content ->
             val id = when {
-                index == 0 -> parentNoteId
+                index == 0 -> parentId
                 foreignIds?.get(index) != null -> foreignIds[index]!!
                 else -> withParent.getOrNull(index)?.firstOrNull()
-                    ?: NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)
+                    ?: BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
             }
             NoteLine(content, id)
         }
@@ -1200,16 +1200,16 @@ class NoteRepository(
         appendLine("noteId: $noteId")
         appendLine("originalTrackedLines: ${originalTrackedLines.size}")
         appendLine("linesToSave: ${linesToSave.size}")
-        appendLine("existingDescendants (rootNoteId query): ${existingDescendantIds.size} $existingDescendantIds")
+        appendLine("existingDescendants (rootId query): ${existingDescendantIds.size} $existingDescendantIds")
         appendLine("survivingIds: ${survivingIds.size} $survivingIds")
         appendLine("toDelete: ${toDelete.size} $toDelete")
 
-        appendLine("--- containedNotes guard ---")
+        appendLine("--- children guard ---")
         val storeNote = NoteStore.getNoteById(noteId)
-        val containedNotes = storeNote?.containedNotes ?: emptyList()
-        appendLine("  containedNotes: ${containedNotes.size} $containedNotes")
-        val directToDelete = containedNotes.toSet() - survivingIds
-        appendLine("  directToDelete (containedNotes - surviving): ${directToDelete.size} $directToDelete")
+        val children = storeNote?.children ?: emptyList()
+        appendLine("  children: ${children.size} $children")
+        val directToDelete = children.toSet() - survivingIds
+        appendLine("  directToDelete (children - surviving): ${directToDelete.size} $directToDelete")
 
         appendLine("--- trackedLines detail ---")
         for ((i, line) in originalTrackedLines.withIndex()) {
@@ -1219,8 +1219,8 @@ class NoteRepository(
 
         appendLine("--- NoteStore state ---")
         if (storeNote != null) {
-            appendLine("  parentNoteId: ${storeNote.parentNoteId ?: "null"}")
-            appendLine("  rootNoteId: ${storeNote.rootNoteId ?: "null"}")
+            appendLine("  parentId: ${storeNote.parentId ?: "null"}")
+            appendLine("  rootId: ${storeNote.rootId ?: "null"}")
             appendLine("  state: ${storeNote.state ?: "active"}")
             val storeLines = storeNote.content.lines()
             appendLine("  content lines: ${storeLines.size}")
@@ -1277,7 +1277,7 @@ class NoteRepository(
                             val content = (data["content"] as? String)?.take(60) ?: ""
                             @Suppress("UNCHECKED_CAST")
                             val contained = (data["containedNotes"] as? List<String>)?.size ?: 0
-                            sb.appendLine("  $id: parent=$parentId root=$rootId state=${state ?: "active"} containedNotes=$contained content='$content'")
+                            sb.appendLine("  $id: parent=$parentId root=$rootId state=${state ?: "active"} children=$contained content='$content'")
                         }
                     } catch (e: Exception) {
                         sb.appendLine("  batch ${batch.first()}..${batch.last()}: FETCH ERROR: ${e.message}")
@@ -1299,7 +1299,7 @@ class NoteRepository(
     )
 
     /**
-     * 3-way merge of `containedNotes` ID lists. Returns:
+     * 3-way merge of `children` ID lists. Returns:
      *   (local ∪ remote_added) − remote_removed
      * where remote_added = remote − base and remote_removed = base − remote.
      *
@@ -1332,9 +1332,9 @@ class NoteRepository(
     }
 
     /**
-     * IDs of every doc whose ancestor chain reaches a `containedNotes` entry
+     * IDs of every doc whose ancestor chain reaches a `children` entry
      * added by a concurrent client at any anchored parent in [bases] — i.e.
-     * an item present in that parent's remote `containedNotes` but not in
+     * an item present in that parent's remote `children` but not in
      * its recorded base. Used to extend the surviving set in the planner so
      * the soft-delete pass doesn't wipe subtrees a different client just
      * created.
@@ -1345,13 +1345,13 @@ class NoteRepository(
     private fun findConcurrentSubtree(
         bases: Map<String, List<String>>?,
         existingDescendantIds: Set<String>,
-        getNote: (String) -> Note?,
+        getNote: (String) -> NoteBranch?,
     ): Set<String> {
         if (bases.isNullOrEmpty()) return emptySet()
         val result = HashSet<String>()
         val queue = ArrayDeque<String>()
         for ((parentId, base) in bases) {
-            val remote = getNote(parentId)?.containedNotes.orEmpty()
+            val remote = getNote(parentId)?.children.orEmpty()
             if (remote.isEmpty()) continue
             val baseSet = base.toSet()
             for (id in remote) {
@@ -1364,7 +1364,7 @@ class NoteRepository(
 
         val childrenByParent = HashMap<String, MutableList<String>>()
         for (id in existingDescendantIds) {
-            val parent = getNote(id)?.parentNoteId ?: continue
+            val parent = getNote(id)?.parentId ?: continue
             childrenByParent.getOrPut(parent) { mutableListOf() }.add(id)
         }
         while (queue.isNotEmpty()) {

@@ -50,10 +50,12 @@ Scripts are idempotent.
 
 ## Foundational invariants (apply everywhere)
 
-**Every line is a Firestore document:**
-- Each editor line — including empty lines — round-trips as its own Firestore doc.
+**Authoritative type vocabulary: `docs/note-types.md`** — three core types (`Note`, `NoteBranch`, `NoteLine`) with the identity-naming convention (`noteId` vs `branchId`). The codebase is mid-migration from an older vocabulary where `Note` was overloaded between persistence record and reconstructed projection; the doc lists the rename map. Any new code should use the target names; when touching adjacent surface area, mirror the target rather than the legacy. The anti-pattern list in that doc is the load-bearing artifact — read it before touching `NoteStore` accessors or `InlineEditSession` baseline logic.
+
+**Every branch is a Firestore document, every line is a branch:**
+- Each editor line — including empty lines — round-trips as its own Firestore doc (= one `NoteBranch`).
 - No auto-appended trailing-empty UI line; no trailing-empty stripping on save.
-- New empty lines get a TYPED/SPLIT sentinel noteId at edit time so save can allocate fresh docs for them.
+- New empty lines get a TYPED/SPLIT sentinel branchId at edit time so save can allocate fresh docs for them.
 
 **Line identity invariant (two layers — see `docs/line-id-stability-catalog.md` for the full audit):**
 
@@ -67,9 +69,12 @@ Scripts are idempotent.
 
 *Runtime assertion:* `planSave` throws on three classes of violation — effective-id collision, save-vs-delete conflict, spurious deletion. If you see a `planSave invariant violation [...]` error, the catalog's "Runtime assertions landed" section explains what each class means.
 
-**Note structure in Firestore:**
-- First line = parent note content.
-- Additional lines = contained child notes (via `containedNotes` array, ordered list of real document IDs only).
+**Note structure in Firestore** (target vocabulary; see `docs/note-types.md` for full rename map):
+- A `Note` is a tree of `NoteBranch` records assembled by reconstruction. It's the user-facing whole, not a Firestore record itself.
+- Each `NoteBranch` is one Firestore doc holding one `selfLine` (single line of text) + structural pointers (`children`, `parentId`, `rootId`). Lives in `NoteStore.branches`.
+- The root branch's `selfLine` is what the user perceives as the note's "first line"; descendant branches' `selfLines` are the additional body lines, joined via tree reconstruction.
+- `NoteBranch.children` is the ordered list of direct child branchIds. **Empty-string entries are data corruption** — `reconstructNoteLines` logs them at error level and drops them.
+- Legacy code names: raw `Note` = target `NoteBranch`; `Note.content` = target `NoteBranch.selfLine`; `Note.containedNotes` = target `NoteBranch.children`; `Note.parentNoteId/rootNoteId` = target `NoteBranch.parentId/rootId`; `NoteLine.noteId` = target `NoteLine.branchId`.
 - An empty-string entry (`""`) in `containedNotes` is data corruption — `reconstructNoteLines` logs it at error level and drops it.
 - Deletion is soft (`state = "deleted"`). Soft-delete preserves `parentNoteId` / `rootNoteId` so the deletion can be inspected and undone. See subsystem docs for the per-line `deletionBatchId` design.
 

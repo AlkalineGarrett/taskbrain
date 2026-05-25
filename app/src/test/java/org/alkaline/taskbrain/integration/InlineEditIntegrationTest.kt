@@ -10,7 +10,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.*
 import org.alkaline.taskbrain.data.AlarmRepository
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.PrompterAgent
@@ -105,7 +105,7 @@ Poofgttt,,, and!! Works? Editing a line
     // Track directive result changes via computeDirectiveResults
     private val directiveResultsHistory = CopyOnWriteArrayList<Pair<Long, Map<String, DirectiveResult>>>()
 
-    private fun createNote(id: String, content: String) = Note(
+    private fun createNote(id: String, content: String) = NoteBranch(
         id = id,
         userId = "test-user",
         content = content,

@@ -92,7 +92,7 @@ object NoteFunctions {
 
     private fun evaluateWhereLambda(
         lambda: LambdaVal?,
-        note: org.alkaline.taskbrain.data.Note,
+        note: org.alkaline.taskbrain.data.NoteBranch,
         env: Environment,
     ): Boolean {
         if (lambda == null) return true
@@ -189,7 +189,7 @@ object NoteFunctions {
         ViewVal(notes, renderedContents)
     }
 
-    private fun renderNoteContent(viewedNote: org.alkaline.taskbrain.data.Note, env: Environment): String {
+    private fun renderNoteContent(viewedNote: org.alkaline.taskbrain.data.NoteBranch, env: Environment): String {
         val content = viewedNote.content
         val directives = DirectiveFinder.findDirectives(content)
         if (directives.isEmpty()) return content

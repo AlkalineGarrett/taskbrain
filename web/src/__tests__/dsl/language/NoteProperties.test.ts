@@ -8,7 +8,7 @@ function expr(source: string): Expression {
   return new Parser(tokens, source).parseDirective().expression
 }
 
-describe('Note property access', () => {
+describe('NoteBranch property access', () => {
   describe('current note reference', () => {
     it('dot alone is CurrentNoteRef', () => {
       const e = expr('[.]')

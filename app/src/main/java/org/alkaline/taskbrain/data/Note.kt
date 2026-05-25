@@ -1,25 +1,27 @@
 package org.alkaline.taskbrain.data
 
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.PropertyName
 
-/** IMPORTANT: Keep in sync with docs/schema.md and web Note.ts **/
-data class Note(
+/** IMPORTANT: Keep in sync with docs/schema.md and web NoteBranch.ts **/
+data class NoteBranch(
     val id: String = "",
     val userId: String = "",
-    val parentNoteId: String? = null,
+    @get:PropertyName("parentNoteId") @set:PropertyName("parentNoteId")
+    var parentId: String? = null,
     /**
      * The note's own content as stored in Firestore. **Has two meanings
-     * depending on which accessor produced this Note** — read carefully
+     * depending on which accessor produced this NoteBranch** — read carefully
      * before using:
      *
-     * - On a Note from [NoteStore.getRawNoteById] / raw delta-pull
+     * - On a NoteBranch from [NoteStore.getRawNoteById] / raw delta-pull
      *   results / `noteFromFirestore`: this is the **FIRST LINE ONLY**
      *   of the user-visible note. Additional body lines live in
      *   separate child documents (one Firestore doc per line, parent's
-     *   `containedNotes` lists them in order). The full body is
+     *   `children` lists them in order). The full body is
      *   reconstructed by walking the tree.
      *
-     * - On a Note from [NoteStore.getNoteById] / `notes.value` /
+     * - On a NoteBranch from [NoteStore.getNoteById] / `notes.value` /
      *   `directiveResults.viewNotes`: this is the **FULL reconstructed
      *   multi-line content** (parent's first line + every descendant's
      *   content, joined with `\n`). Also reflects optimistic
@@ -38,24 +40,27 @@ data class Note(
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null,
     val tags: List<String> = emptyList(),
-    val containedNotes: List<String> = emptyList(),
+    @get:PropertyName("containedNotes") @set:PropertyName("containedNotes")
+    var children: List<String> = emptyList(),
     val state: String? = null,
     /** Unique path identifier for this note (URL-safe: alphanumeric, -, _, /). */
     val path: String = "",
     /** Root note ID for tree queries. Null for root notes, set on all descendants. */
-    val rootNoteId: String? = null,
+    @get:PropertyName("rootNoteId") @set:PropertyName("rootNoteId")
+    var rootId: String? = null,
     /** Whether completed (checked) lines are shown. Per-note toggle, defaults to true. */
     val showCompleted: Boolean = true,
     /** Persistent cache for once[...] expression results. Keys are normalized AST strings, values are serialized DslValues. */
     val onceCache: Map<String, Map<String, Any>> = emptyMap(),
     /**
-     * Snapshot of `containedNotes` as the saving client read it before applying
+     * Snapshot of `children` as the saving client read it before applying
      * its diff. Receiving clients use this for 3-way merge: base = this field,
-     * local = client's current view, remote = the new `containedNotes`. Only
+     * local = client's current view, remote = the new `children`. Only
      * present on writes that staged a 3-way-merge-eligible change. Null
      * otherwise.
      */
-    val containedNotesBase: List<String>? = null,
+    @get:PropertyName("containedNotesBase") @set:PropertyName("containedNotesBase")
+    var childrenBase: List<String>? = null,
     /**
      * Source-tagged batch identifier stamped when this note's `state` flips
      * to a removed state (DELETED). Format: `<source>_<uuid>` — e.g.
@@ -75,4 +80,4 @@ data class Note(
     val deletionBatchId: String? = null,
 )
 
-fun Note.firstLine(): String = content.lineSequence().firstOrNull() ?: ""
+fun NoteBranch.firstLine(): String = content.lineSequence().firstOrNull() ?: ""

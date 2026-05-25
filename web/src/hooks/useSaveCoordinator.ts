@@ -22,7 +22,7 @@ interface UseSaveCoordinatorOptions {
   setSaveError: (msg: string | null) => void
   dirty: boolean
   /** True when the current note is flagged as needing a structural fix
-   *  (e.g., orphan refs in `containedNotes`). Triggers a main-note save
+   *  (e.g., orphan refs in `children`). Triggers a main-note save
    *  even when not dirty so the editor's filtered view (which already
    *  drops the orphan) is written through to Firestore. */
   needsFix: boolean
@@ -124,7 +124,7 @@ export function useSaveCoordinator({
     setSaveStatus('saving')
     // needsFix forces a main-note save even when not dirty: the editor's
     // reconstructed view already drops the orphan ref, so writing the
-    // current containedNotes through to Firestore heals the doc.
+    // current children through to Firestore heals the doc.
     const willSaveMain = !!noteId && (dirty || needsFix)
     if (!willSaveMain && dirtySessions.length === 0) {
       setSaveStatus('saved')
@@ -193,7 +193,7 @@ export function useSaveCoordinator({
         slot.applyResult(resultsByNote.get(slot.noteId) ?? EMPTY_SAVE_RESULT)
       }
       // Optimistic UI flip: the save wrote the editor's filtered view as
-      // the new containedNotes, so the parent no longer references the
+      // the new children, so the parent no longer references the
       // orphan. Clear before the listener echo arrives.
       if (needsFix && noteId) noteStore.markNoteFixed(noteId)
 

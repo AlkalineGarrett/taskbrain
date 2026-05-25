@@ -49,7 +49,7 @@ export function useSelectionRects({
     let selStart = contentSelection[0]
     let selEnd = contentSelection[1]
     if (!overlayRef.current && directiveContentRef.current) {
-      const segments = segmentLine(content, line.effectiveId, directiveResults ?? new Map(), line.noteIds[0])
+      const segments = segmentLine(content, line.effectiveId, directiveResults ?? new Map(), line.branchIds[0])
       selStart = mapSourceOffsetToDisplay(selStart, segments)
       selEnd = mapSourceOffsetToDisplay(selEnd, segments)
     }

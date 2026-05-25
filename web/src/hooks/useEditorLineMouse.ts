@@ -53,7 +53,7 @@ export function useEditorLineMouse({
   const getSourceCharIndex = useCallback(
     (e: MouseEvent): number => {
       const resolveSegments = () =>
-        segmentLine(content, line.effectiveId, directiveResults ?? new Map(), line.noteIds[0])
+        segmentLine(content, line.effectiveId, directiveResults ?? new Map(), line.branchIds[0])
       return getSourceCharOffsetInLine(
         overlayRef.current, directiveContentRef.current, inputRef.current,
         resolveSegments, content.length, e.clientX, e.clientY,

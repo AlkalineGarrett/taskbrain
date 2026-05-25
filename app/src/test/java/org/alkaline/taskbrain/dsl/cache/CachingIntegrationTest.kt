@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl.cache
 
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
 import org.alkaline.taskbrain.dsl.runtime.values.NumberVal
 import org.alkaline.taskbrain.dsl.runtime.values.StringVal
@@ -28,10 +28,10 @@ class CachingIntegrationTest {
     private lateinit var executor: CachedDirectiveExecutor
 
     private val testNotes = listOf(
-        Note(id = "note-1", content = "Note One", path = "inbox/note1"),
-        Note(id = "note-2", content = "Note Two", path = "inbox/note2"),
-        Note(id = "note-3", content = "Note Three", path = "archive/note3"),
-        Note(id = "current", content = "Current Note", path = "current")
+        NoteBranch(id = "note-1", content = "Note One", path = "inbox/note1"),
+        NoteBranch(id = "note-2", content = "Note Two", path = "inbox/note2"),
+        NoteBranch(id = "note-3", content = "Note Three", path = "archive/note3"),
+        NoteBranch(id = "current", content = "Current Note", path = "current")
     )
 
     @Before
@@ -133,7 +133,7 @@ class CachingIntegrationTest {
 
     // endregion
 
-    // region Current Note Exclusion Tests
+    // region Current NoteBranch Exclusion Tests
 
     @Test
     fun `find excludes current note from results`() {
@@ -349,8 +349,8 @@ class CachingIntegrationTest {
     @Test
     fun `view directive tracks viewed note IDs as dependencies`() {
         // Create notes where one contains a view directive
-        val viewedNote = Note(id = "viewed", content = "Viewed content with [add(1, 2)]", path = "viewed")
-        val hostNote = Note(id = "host", content = "Host note", path = "host")
+        val viewedNote = NoteBranch(id = "viewed", content = "Viewed content with [add(1, 2)]", path = "viewed")
+        val hostNote = NoteBranch(id = "host", content = "Host note", path = "host")
         val notes = listOf(viewedNote, hostNote)
 
         val result = executor.execute(
@@ -374,8 +374,8 @@ class CachingIntegrationTest {
     @Test
     fun `view becomes stale when viewed note content changes`() {
         // Create notes where one contains a view directive
-        val viewedNote = Note(id = "viewed", content = "Original content", path = "viewed")
-        val hostNote = Note(id = "host", content = "Host note", path = "host")
+        val viewedNote = NoteBranch(id = "viewed", content = "Original content", path = "viewed")
+        val hostNote = NoteBranch(id = "host", content = "Host note", path = "host")
         val originalNotes = listOf(viewedNote, hostNote)
 
         // First execution - cache the view result
@@ -415,9 +415,9 @@ class CachingIntegrationTest {
     @Test
     fun `multiple viewed notes are all tracked as dependencies`() {
         // Create multiple notes to be viewed
-        val note1 = Note(id = "inbox-1", content = "First note", path = "inbox/note1")
-        val note2 = Note(id = "inbox-2", content = "Second note", path = "inbox/note2")
-        val hostNote = Note(id = "host", content = "Host note", path = "host")
+        val note1 = NoteBranch(id = "inbox-1", content = "First note", path = "inbox/note1")
+        val note2 = NoteBranch(id = "inbox-2", content = "Second note", path = "inbox/note2")
+        val hostNote = NoteBranch(id = "host", content = "Host note", path = "host")
         val notes = listOf(note1, note2, hostNote)
 
         val result = executor.execute(
@@ -441,13 +441,13 @@ class CachingIntegrationTest {
     @Test
     fun `nested directives in viewed notes propagate dependencies`() {
         // Create a viewed note with a directive that has its own dependencies
-        val viewedNote = Note(
+        val viewedNote = NoteBranch(
             id = "viewed",
             content = "Viewed note with [find(path: \"other\")]",
             path = "viewed"
         )
-        val otherNote = Note(id = "other", content = "Other note", path = "other")
-        val hostNote = Note(id = "host", content = "Host note", path = "host")
+        val otherNote = NoteBranch(id = "other", content = "Other note", path = "other")
+        val hostNote = NoteBranch(id = "host", content = "Host note", path = "host")
         val notes = listOf(viewedNote, otherNote, hostNote)
 
         val result = executor.execute(
@@ -500,7 +500,7 @@ class CachingIntegrationTest {
      *
      * Simulates the complete flow:
      * 1. Host note A has [view find(path: "B")]
-     * 2. Note B has content "Original"
+     * 2. NoteBranch B has content "Original"
      * 3. Execute directives on A - view shows "Original"
      * 4. Start inline edit session (editing B from A's view)
      * 5. During edit, A's cache is suppressed
@@ -510,9 +510,9 @@ class CachingIntegrationTest {
      */
     @Test
     fun `view updates after inline edit save - full flow`() {
-        // Setup: Note A views Note B
-        val noteB = Note(id = "B", content = "Original", path = "B")
-        val noteA = Note(id = "A", content = "Dashboard", path = "A")
+        // Setup: NoteBranch A views NoteBranch B
+        val noteB = NoteBranch(id = "B", content = "Original", path = "B")
+        val noteA = NoteBranch(id = "A", content = "Dashboard", path = "A")
         val originalNotes = listOf(noteA, noteB)
 
         // Step 1: Execute view directive on A - caches result
@@ -576,9 +576,9 @@ class CachingIntegrationTest {
      */
     @Test
     fun `nested directive dependencies propagate to parent view - path change`() {
-        // Note B has a directive that depends on its own path
-        val noteB = Note(id = "B", content = "My path: [.path]", path = "original/path")
-        val noteA = Note(id = "A", content = "Dashboard", path = "A")
+        // NoteBranch B has a directive that depends on its own path
+        val noteB = NoteBranch(id = "B", content = "My path: [.path]", path = "original/path")
+        val noteA = NoteBranch(id = "A", content = "Dashboard", path = "A")
         val originalNotes = listOf(noteA, noteB)
 
         // Execute view on A - this should track B's content
@@ -623,8 +623,8 @@ class CachingIntegrationTest {
     @Test
     fun `refresh uses fresh data after cache invalidation`() {
         // Setup
-        val noteB = Note(id = "B", content = "Version 1", path = "B")
-        val noteA = Note(id = "A", content = "Host", path = "A")
+        val noteB = NoteBranch(id = "B", content = "Version 1", path = "B")
+        val noteA = NoteBranch(id = "A", content = "Host", path = "A")
         val v1Notes = listOf(noteA, noteB)
 
         // Execute and cache
@@ -680,8 +680,8 @@ class CachingIntegrationTest {
     @Test
     fun `staleness detected via content hash mismatch`() {
         // Setup
-        val noteB = Note(id = "B", content = "Original content", path = "B")
-        val noteA = Note(id = "A", content = "Host", path = "A")
+        val noteB = NoteBranch(id = "B", content = "Original content", path = "B")
+        val noteA = NoteBranch(id = "A", content = "Host", path = "A")
         val v1Notes = listOf(noteA, noteB)
 
         // Execute and cache
@@ -731,8 +731,8 @@ class CachingIntegrationTest {
     @Test
     fun `edit session abort discards pending invalidations`() {
         // Setup
-        val noteB = Note(id = "B", content = "Original", path = "B")
-        val noteA = Note(id = "A", content = "Host", path = "A")
+        val noteB = NoteBranch(id = "B", content = "Original", path = "B")
+        val noteA = NoteBranch(id = "A", content = "Host", path = "A")
         val notes = listOf(noteA, noteB)
 
         // Cache a result

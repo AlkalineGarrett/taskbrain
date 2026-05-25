@@ -1,7 +1,7 @@
 package org.alkaline.taskbrain.dsl.cache
 
 import com.google.firebase.Timestamp
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.runtime.values.StringVal
 import org.junit.Assert.*
 import org.junit.Before
@@ -145,7 +145,7 @@ class StalenessCheckerTest {
         )
         val cached = createCachedResult(deps, noteContentHashes = contentHashes)
 
-        // Note "1" no longer exists
+        // NoteBranch "1" no longer exists
         val notes2 = listOf(createNote("2", "archive"))
 
         assertTrue(StalenessChecker.isStale(cached, notes2))
@@ -187,7 +187,7 @@ class StalenessCheckerTest {
         path: String,
         content: String = "Content",
         updatedAt: Timestamp? = null
-    ) = Note(
+    ) = NoteBranch(
         id = id,
         path = path,
         content = content,

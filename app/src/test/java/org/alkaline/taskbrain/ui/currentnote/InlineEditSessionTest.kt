@@ -158,21 +158,21 @@ class InlineEditSessionTest {
     // --- sortCompletedToBottom via controller ---
 
     @Test
-    fun `sort via controller reorders checked lines and permutes noteIds`() {
+    fun `sort via controller reorders checked lines and permutes branchIds`() {
         val session = createSession(
             content = "Title\n${LinePrefixes.CHECKBOX_CHECKED}done\n${LinePrefixes.CHECKBOX_UNCHECKED}todo"
         )
-        session.editorState.lines[0].noteIds = listOf("title-id")
-        session.editorState.lines[1].noteIds = listOf("done-id")
-        session.editorState.lines[2].noteIds = listOf("todo-id")
+        session.editorState.lines[0].branchIds = listOf("title-id")
+        session.editorState.lines[1].branchIds = listOf("done-id")
+        session.editorState.lines[2].branchIds = listOf("todo-id")
 
         val changed = session.controller.sortCompletedToBottom()
 
         assertTrue(changed)
         assertEquals("${LinePrefixes.CHECKBOX_UNCHECKED}todo", session.editorState.lines[1].text)
-        assertEquals(listOf("todo-id"), session.editorState.lines[1].noteIds)
+        assertEquals(listOf("todo-id"), session.editorState.lines[1].branchIds)
         assertEquals("${LinePrefixes.CHECKBOX_CHECKED}done", session.editorState.lines[2].text)
-        assertEquals(listOf("done-id"), session.editorState.lines[2].noteIds)
+        assertEquals(listOf("done-id"), session.editorState.lines[2].branchIds)
     }
 
     @Test
@@ -203,23 +203,23 @@ class InlineEditSessionTest {
     // --- noteId resolution for alarm creation ---
 
     @Test
-    fun `line noteIds are accessible for alarm noteId resolution`() {
+    fun `line branchIds are accessible for alarm noteId resolution`() {
         val session = createSession(content = "Parent\n\tChild line")
-        session.editorState.lines[0].noteIds = listOf("parent-id")
-        session.editorState.lines[1].noteIds = listOf("child-id")
+        session.editorState.lines[0].branchIds = listOf("parent-id")
+        session.editorState.lines[1].branchIds = listOf("child-id")
 
         // Simulates resolveInlineNoteId logic
-        val noteIdForLine1 = session.editorState.lines[1].noteIds.firstOrNull()
+        val noteIdForLine1 = session.editorState.lines[1].branchIds.firstOrNull()
         assertEquals("child-id", noteIdForLine1)
     }
 
     @Test
-    fun `line with empty noteIds falls back to session noteId`() {
+    fun `line with empty branchIds falls back to session noteId`() {
         val session = createSession(noteId = "fallback-note", content = "Line without noteId")
-        assertTrue(session.editorState.lines[0].noteIds.isEmpty())
+        assertTrue(session.editorState.lines[0].branchIds.isEmpty())
 
         // Simulates resolveInlineNoteId fallback
-        val noteId = session.editorState.lines[0].noteIds.firstOrNull() ?: session.noteId
+        val noteId = session.editorState.lines[0].branchIds.firstOrNull() ?: session.noteId
         assertEquals("fallback-note", noteId)
     }
 }
@@ -370,9 +370,9 @@ class InlineEditStateTest {
     @Test
     fun `ensureSessionsForNotes creates non-dirty session for multi-line note`() = kotlinx.coroutines.test.runTest {
         val inlineState = InlineEditState()
-        // Note.content is the first line only (Firestore field semantics).
+        // NoteBranch.content is the first line only (Firestore field semantics).
         // Lines are the full reconstructed tree.
-        val note = org.alkaline.taskbrain.data.Note(
+        val note = org.alkaline.taskbrain.data.NoteBranch(
             id = "n1", content = "Parent",
         )
         val lines = listOf(
@@ -393,11 +393,11 @@ class InlineEditStateTest {
     @Test
     fun `ensureSessionsForNotes session not dirty even when note content disagrees with lines`() = kotlinx.coroutines.test.runTest {
         // This is the actual production scenario: a `find(...)` directive
-        // returns Note objects whose `content` field is the raw parent doc
+        // returns NoteBranch objects whose `content` field is the raw parent doc
         // (first line). The session must initialize from `lines`, not from
         // `note.content`, so isDirty stays false.
         val inlineState = InlineEditState()
-        val note = org.alkaline.taskbrain.data.Note(
+        val note = org.alkaline.taskbrain.data.NoteBranch(
             id = "n1", content = "2026-05-24",
         )
         val lines = listOf(
@@ -414,7 +414,7 @@ class InlineEditStateTest {
     @Test
     fun `ensureSessionsForNotes session not dirty for single-line note too`() = kotlinx.coroutines.test.runTest {
         val inlineState = InlineEditState()
-        val note = org.alkaline.taskbrain.data.Note(id = "n1", content = "hello")
+        val note = org.alkaline.taskbrain.data.NoteBranch(id = "n1", content = "hello")
         val lines = listOf(NoteLine("hello", "n1"))
         inlineState.ensureSessionsForNotes(listOf(note)) { _ -> lines }
         assertFalse(inlineState.viewSessions["n1"]!!.isDirty)

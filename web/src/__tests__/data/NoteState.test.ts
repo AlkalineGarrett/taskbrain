@@ -10,7 +10,7 @@ describe('isLive', () => {
   })
 
   it('treats undefined as alive', () => {
-    // The Note interface currently types `state` as `string | null`, but
+    // The NoteBranch interface currently types `state` as `string | null`, but
     // upstream callers may still pass undefined (e.g., partially-constructed
     // test fixtures). Defensive coverage.
     expect(isLive(undefined)).toBe(true)

@@ -4,7 +4,7 @@
  * undelete, and forensics can attribute deletions to their originating
  * operation.
  *
- * The format on the wire is `<label>_<uuid>` (see `Note.deletionBatchId`).
+ * The format on the wire is `<label>_<uuid>` (see `NoteBranch.deletionBatchId`).
  *
  * **Vocabulary is closed.** Do not introduce free-form sources from call
  * sites — add a member to {@link DeletionSource}. `UNKNOWN` is reserved

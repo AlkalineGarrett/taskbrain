@@ -13,7 +13,7 @@ import { useUnifiedUndo } from '@/hooks/useUnifiedUndo'
 
 function createMainEditor() {
   const state = new EditorState()
-  state.initFromNoteLines([{ text: 'hello', noteIds: [] }])
+  state.initFromNoteLines([{ text: 'hello', branchIds: [] }])
   const undo = new UndoManager()
   undo.setBaseline(state.lines, state.focusedLineIndex)
   return new EditorController(state, undo)

@@ -1,25 +1,25 @@
 import { describe, it, expect } from 'vitest'
 import { hashFirstLine, hashNonFirstLine, hashField, computeContentHashes } from '../../../dsl/cache/ContentHasher'
 import { NoteField } from '../../../dsl/cache/DirectiveDependencies'
-import type { Note } from '../../../data/Note'
+import type { NoteBranch } from '../../../data/Note'
 import { Timestamp } from 'firebase/firestore'
 
-function makeNote(overrides: Partial<Note> = {}): Note {
+function makeNote(overrides: Partial<NoteBranch> = {}): NoteBranch {
   return {
     id: 'note1',
     userId: 'user1',
-    parentNoteId: null,
+    parentId: null,
     content: 'First line\nSecond line\nThird line',
     createdAt: Timestamp.fromMillis(1000000),
     updatedAt: Timestamp.fromMillis(2000000),
     tags: [],
-    containedNotes: [],
+    children: [],
     state: null,
     path: 'a/b/c',
-    rootNoteId: null,
+    rootId: null,
     showCompleted: true,
     onceCache: {},
-    containedNotesBase: null,
+    childrenBase: null,
     deletionBatchId: null,
     ...overrides,
   }
@@ -81,12 +81,12 @@ describe('ContentHasher', () => {
 
   describe('hashField', () => {
     it('hashes NAME field (first line of content)', () => {
-      const note = makeNote({ content: 'My Note Title\nBody text' })
+      const note = makeNote({ content: 'My NoteBranch Title\nBody text' })
       const hash = hashField(note, NoteField.NAME)
       expect(hash).toMatch(/^[0-9a-f]{8}$/)
 
       // Same first line should produce same hash
-      const note2 = makeNote({ content: 'My Note Title\nDifferent body' })
+      const note2 = makeNote({ content: 'My NoteBranch Title\nDifferent body' })
       expect(hashField(note2, NoteField.NAME)).toBe(hash)
     })
 

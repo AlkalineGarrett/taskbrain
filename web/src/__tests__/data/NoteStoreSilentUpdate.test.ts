@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { Note } from '../../data/Note'
+import type { NoteBranch } from '../../data/Note'
 import { NoteStore } from '../../data/NoteStore'
 import { note } from '../factories'
 
 const noteA = note({ id: 'a', content: 'Alpha' })
 const noteB = note({ id: 'b', content: 'Beta' })
 
-function populateStore(store: NoteStore, notes: Note[]) {
+function populateStore(store: NoteStore, notes: NoteBranch[]) {
   for (const n of notes) {
     store.addNote(n)
   }

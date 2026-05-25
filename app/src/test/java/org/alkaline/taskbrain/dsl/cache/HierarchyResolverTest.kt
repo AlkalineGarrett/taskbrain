@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl.cache
 
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -200,7 +200,7 @@ class HierarchyResolverTest {
 
     // endregion
 
-    private fun createNote(id: String, path: String) = Note(
+    private fun createNote(id: String, path: String) = NoteBranch(
         id = id,
         path = path
     )

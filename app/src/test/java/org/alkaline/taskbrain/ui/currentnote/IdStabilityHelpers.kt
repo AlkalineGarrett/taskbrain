@@ -1,11 +1,11 @@
 package org.alkaline.taskbrain.ui.currentnote
 
-import org.alkaline.taskbrain.data.NoteIdSentinel
+import org.alkaline.taskbrain.data.BranchIdSentinel
 
 /**
  * Phase 3 line-id stability torture-test helpers. Companion to the web
  * `web/src/__tests__/editor/idStabilityHelpers.ts`. The goal: given any
- * line-mutation op, take a snapshot of every line's noteIds before, run the
+ * line-mutation op, take a snapshot of every line's branchIds before, run the
  * op, take a snapshot after, and assert which ids must be preserved, which
  * may be deleted, and what new sentinels are acceptable.
  *
@@ -15,8 +15,8 @@ import org.alkaline.taskbrain.data.NoteIdSentinel
 
 /**
  * Snapshot of every line's identity state at a moment in time.
- *  - [head] is `noteIds[0]` per line, or null for an empty noteIds list.
- *  - [all] is each line's full noteIds list, defensively copied.
+ *  - [head] is `branchIds[0]` per line, or null for an empty branchIds list.
+ *  - [all] is each line's full branchIds list, defensively copied.
  *  - [realIds] is every real (non-sentinel) noteId reachable from any line.
  *  - [sentinels] is every sentinel noteId reachable from any line.
  */
@@ -28,15 +28,15 @@ data class IdSnapshot(
 )
 
 fun snapshotIds(state: EditorState): IdSnapshot {
-    val head = state.lines.map { it.noteIds.firstOrNull() }
-    val all = state.lines.map { it.noteIds.toList() }
+    val head = state.lines.map { it.branchIds.firstOrNull() }
+    val all = state.lines.map { it.branchIds.toList() }
     val realIds = mutableSetOf<String>()
     val sentinels = mutableSetOf<String>()
     for (ids in all) {
         for (id in ids) {
             when {
-                NoteIdSentinel.isSentinel(id) -> sentinels.add(id)
-                NoteIdSentinel.isRealNoteId(id) -> realIds.add(id)
+                BranchIdSentinel.isSentinel(id) -> sentinels.add(id)
+                BranchIdSentinel.isRealBranchId(id) -> realIds.add(id)
             }
         }
     }
@@ -137,7 +137,7 @@ fun expectHeadIdMoved(
     }
 }
 
-/** Convenience: build a state + controller from (text, noteIds) entries. */
+/** Convenience: build a state + controller from (text, branchIds) entries. */
 fun controllerWith(vararg entries: Pair<String, List<String>>): EditorController {
     val state = EditorState()
     state.initFromNoteLines(entries.toList())

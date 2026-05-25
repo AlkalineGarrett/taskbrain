@@ -92,16 +92,16 @@ fun performSimilarityMatching(
 }
 
 /**
- * Determines which half of a split line should keep the noteIds.
+ * Determines which half of a split line should keep the branchIds.
  *
  * When [noteIdContentLengths] is available (from a prior merge), each noteId is assigned
  * to the half that contains more of its original content. This correctly distributes
- * noteIds back to their original lines after a merge–split round-trip.
+ * branchIds back to their original lines after a merge–split round-trip.
  *
  * When content lengths aren't available (single noteId or loaded from server),
- * all noteIds go to the longer half.
+ * all branchIds go to the longer half.
  *
- * @param noteIds the line's noteIds (in text order when from a merge)
+ * @param branchIds the line's branchIds (in text order when from a merge)
  * @param beforeContentLen length of content before the split point (excluding prefix)
  * @param afterContentLen length of content after the split point
  * @param beforeHasContent whether the before half has any content
@@ -109,8 +109,8 @@ fun performSimilarityMatching(
  * @param noteIdContentLengths per-noteId content lengths in text order (from merge metadata)
  * @return pair of (beforeNoteIds, afterNoteIds)
  */
-fun splitNoteIds(
-    noteIds: List<String>,
+fun splitBranchIds(
+    branchIds: List<String>,
     beforeContentLen: Int,
     afterContentLen: Int,
     beforeHasContent: Boolean,
@@ -118,15 +118,15 @@ fun splitNoteIds(
     noteIdContentLengths: List<Int> = emptyList()
 ): Pair<List<String>, List<String>> {
     val (before, after) = when {
-        // One or no content side — all noteIds go to the side with content
-        !beforeHasContent && afterHasContent -> emptyList<String>() to noteIds
-        beforeHasContent && !afterHasContent -> noteIds to emptyList()
-        // Multiple noteIds with content-length metadata — distribute by overlap
-        noteIds.size > 1 && noteIdContentLengths.size == noteIds.size ->
-            distributeNoteIdsByOverlap(noteIds, beforeContentLen, noteIdContentLengths)
-        // Fallback: all noteIds go to the longer half
-        beforeContentLen >= afterContentLen -> noteIds to emptyList()
-        else -> emptyList<String>() to noteIds
+        // One or no content side — all branchIds go to the side with content
+        !beforeHasContent && afterHasContent -> emptyList<String>() to branchIds
+        beforeHasContent && !afterHasContent -> branchIds to emptyList()
+        // Multiple branchIds with content-length metadata — distribute by overlap
+        branchIds.size > 1 && noteIdContentLengths.size == branchIds.size ->
+            distributeNoteIdsByOverlap(branchIds, beforeContentLen, noteIdContentLengths)
+        // Fallback: all branchIds go to the longer half
+        beforeContentLen >= afterContentLen -> branchIds to emptyList()
+        else -> emptyList<String>() to branchIds
     }
     // Sentinel origin distinguishes "Enter at line edge created a fresh empty
     // line" (typed) from "true mid-line split where one fragment had no id to
@@ -137,16 +137,16 @@ fun splitNoteIds(
 
 private fun stampSentinelIfNeeded(ids: List<String>, hasContent: Boolean): List<String> {
     if (ids.isNotEmpty()) return ids
-    val origin = if (hasContent) NoteIdSentinel.Origin.SPLIT else NoteIdSentinel.Origin.TYPED
-    return listOf(NoteIdSentinel.new(origin))
+    val origin = if (hasContent) BranchIdSentinel.Origin.SPLIT else BranchIdSentinel.Origin.TYPED
+    return listOf(BranchIdSentinel.new(origin))
 }
 
 /**
- * Distributes noteIds to before/after halves based on how much of each noteId's
+ * Distributes branchIds to before/after halves based on how much of each noteId's
  * original content falls on each side of the split point.
  */
 private fun distributeNoteIdsByOverlap(
-    noteIds: List<String>,
+    branchIds: List<String>,
     splitPos: Int,
     contentLengths: List<Int>
 ): Pair<List<String>, List<String>> {
@@ -154,16 +154,16 @@ private fun distributeNoteIdsByOverlap(
     val afterIds = mutableListOf<String>()
     var offset = 0
 
-    for (i in noteIds.indices) {
+    for (i in branchIds.indices) {
         val len = contentLengths[i]
         val end = offset + len
         val overlapBefore = (minOf(end, splitPos) - offset).coerceAtLeast(0)
         val overlapAfter = (end - maxOf(offset, splitPos)).coerceAtLeast(0)
 
         if (overlapBefore >= overlapAfter) {
-            beforeIds.add(noteIds[i])
+            beforeIds.add(branchIds[i])
         } else {
-            afterIds.add(noteIds[i])
+            afterIds.add(branchIds[i])
         }
         offset = end
     }

@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import type { Note } from '../../data/Note'
+import type { NoteBranch } from '../../data/Note'
 import { searchNotes } from '../../data/NoteSearchUtils'
 import { note } from '../factories'
 
 function ts(millis: number) {
-  return { toMillis: () => millis } as Note['updatedAt']
+  return { toMillis: () => millis } as NoteBranch['updatedAt']
 }
 
 describe('searchNotes', () => {
@@ -47,7 +47,7 @@ describe('searchNotes', () => {
   })
 
   it('skips child notes', () => {
-    const notes = [note({ id: 'child', content: 'Match this', parentNoteId: 'parent' })]
+    const notes = [note({ id: 'child', content: 'Match this', parentId: 'parent' })]
     const { active } = searchNotes(notes, 'Match', true, true)
     expect(active).toHaveLength(0)
   })

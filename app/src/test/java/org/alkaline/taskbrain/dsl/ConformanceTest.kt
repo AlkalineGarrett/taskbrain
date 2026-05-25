@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl
 
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.language.Lexer
 import org.alkaline.taskbrain.dsl.language.Parser
 import org.alkaline.taskbrain.dsl.runtime.Environment
@@ -76,7 +76,7 @@ class ConformanceTest {
         ))
     }
 
-    private fun noteFromSpec(spec: JSONObject): Note = Note(
+    private fun noteFromSpec(spec: JSONObject): NoteBranch = NoteBranch(
         id = spec.getString("id"),
         userId = "conformance-user",
         path = spec.optString("path", ""),

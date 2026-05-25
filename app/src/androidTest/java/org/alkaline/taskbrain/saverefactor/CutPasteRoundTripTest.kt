@@ -4,7 +4,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.EmulatorTestSupport
-import org.alkaline.taskbrain.data.NoteIdSentinel
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteState
 import org.alkaline.taskbrain.data.NoteStore
@@ -40,7 +40,7 @@ class CutPasteRoundTripTest {
 
     /**
      * IT-5a — cut from A, paste into B, save both. The descendant doc's
-     * id is unchanged across the move; only `parentNoteId` flips.
+     * id is unchanged across the move; only `parentId` flips.
      */
     @Test
     fun cutFromAPasteIntoB_preservesDocIdentity() = runBlocking {
@@ -48,7 +48,7 @@ class CutPasteRoundTripTest {
         val bId = repo().createMultiLineNote("B").getOrThrow()
         waitForListener(aId)
         waitForListener(bId)
-        val childId = NoteStore.getRawNoteById(aId)!!.containedNotes.single()
+        val childId = NoteStore.getRawNoteById(aId)!!.children.single()
 
         // Editor flow: NoteStore.recordCut marks the line as moveable;
         // saveMultipleNotes appends the cut-delete write OR (in the
@@ -97,7 +97,7 @@ class CutPasteRoundTripTest {
     fun unreclaimedCut_persistsAsCutDelete() = runBlocking {
         val aId = repo().createMultiLineNote("A\n\torphan").getOrThrow()
         waitForListener(aId)
-        val childId = NoteStore.getRawNoteById(aId)!!.containedNotes.single()
+        val childId = NoteStore.getRawNoteById(aId)!!.children.single()
 
         NoteStore.recordCut(childId, "orphan")
         repo().saveNoteWithChildren(
@@ -136,7 +136,7 @@ class CutPasteRoundTripTest {
         val bId = repo().createMultiLineNote("B").getOrThrow()
         waitForListener(aId)
         waitForListener(bId)
-        val originalChildId = NoteStore.getRawNoteById(aId)!!.containedNotes.single()
+        val originalChildId = NoteStore.getRawNoteById(aId)!!.children.single()
 
         // Cut + park as cut-delete (no paste in this commit).
         NoteStore.recordCut(originalChildId, "portable")
@@ -177,6 +177,6 @@ class CutPasteRoundTripTest {
         )
         assertEquals(bId, revived["parentNoteId"])
         // Doc id was preserved across the round-trip — never a sentinel.
-        assertTrue(!NoteIdSentinel.isSentinel(originalChildId))
+        assertTrue(!BranchIdSentinel.isSentinel(originalChildId))
     }
 }

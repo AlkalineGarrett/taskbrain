@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
-import type { Note } from '@/data/Note'
+import type { NoteBranch } from '@/data/Note'
 import type { NoteOperations } from '@/dsl/runtime/NoteOperations'
 import type { NoteMutation } from '@/dsl/runtime/NoteMutation'
 import type { EditorState } from '@/editor/EditorState'
@@ -15,8 +15,8 @@ interface UseDirectivesOptions {
   noteId: string | null
   /** The editor state — content is read via editorState.text. */
   editorState: EditorState
-  notes: Note[]
-  currentNote: Note | null
+  notes: NoteBranch[]
+  currentNote: NoteBranch | null
   noteOperations?: NoteOperations
 }
 
@@ -71,7 +71,7 @@ export function useDirectives({ noteId, editorState, notes, currentNote, noteOpe
     const lines = content.split('\n')
 
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-      const lineNoteId = editorState.lines[lineIndex]?.noteIds[0]
+      const lineNoteId = editorState.lines[lineIndex]?.branchIds[0]
       for (const directive of findDirectives(lines[lineIndex]!)) {
         const isOnceDirective = directive.sourceText.includes('once[')
         const key = onceAwareKey(directive.sourceText, lineNoteId)

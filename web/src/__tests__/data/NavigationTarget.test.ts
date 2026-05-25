@@ -13,21 +13,21 @@ function lookupOf(...notes: Array<ReturnType<typeof makeNote>>): (id: string) =>
 
 describe('resolveNavigationTarget', () => {
   it('returns target as its own root for a top-level note', () => {
-    const root = makeNote({ id: 'root', rootNoteId: null })
+    const root = makeNote({ id: 'root', rootId: null })
     const target = resolveNavigationTarget('root', lookupOf(root))
     expect(target).toEqual({ rootId: 'root', targetId: 'root' })
   })
 
   it('returns descendant + its root', () => {
     const root = makeNote({ id: 'root' })
-    const child = makeNote({ id: 'child', rootNoteId: 'root' })
+    const child = makeNote({ id: 'child', rootId: 'root' })
     const target = resolveNavigationTarget('child', lookupOf(root, child))
     expect(target).toEqual({ rootId: 'root', targetId: 'child' })
   })
 
-  it('returns deep descendant + its root (rootNoteId points all the way up)', () => {
+  it('returns deep descendant + its root (rootId points all the way up)', () => {
     const root = makeNote({ id: 'root' })
-    const grandchild = makeNote({ id: 'gc', rootNoteId: 'root' })
+    const grandchild = makeNote({ id: 'gc', rootId: 'root' })
     const target = resolveNavigationTarget('gc', lookupOf(root, grandchild))
     expect(target).toEqual({ rootId: 'root', targetId: 'gc' })
   })
@@ -48,13 +48,13 @@ describe('resolveNavigationTarget', () => {
   })
 
   it('raises when the descendants root is missing', () => {
-    const child = makeNote({ id: 'child', rootNoteId: 'ghost' })
+    const child = makeNote({ id: 'child', rootId: 'ghost' })
     expect(() => resolveNavigationTarget('child', lookupOf(child))).toThrow(/Reference root missing/)
   })
 
   it('raises when the descendants root is soft-deleted', () => {
     const ghostRoot = makeNote({ id: 'ghost', state: NoteState.DELETED })
-    const child = makeNote({ id: 'child', rootNoteId: 'ghost' })
+    const child = makeNote({ id: 'child', rootId: 'ghost' })
     expect(() => resolveNavigationTarget('child', lookupOf(ghostRoot, child))).toThrow(/Reference root deleted/)
   })
 

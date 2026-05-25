@@ -4,7 +4,7 @@ import type { DirectiveResult } from '../../../dsl/directives/DirectiveResult'
 import { directiveResultSuccess, directiveResultFailure } from '../../../dsl/directives/DirectiveResult'
 import { directiveHash } from '../../../dsl/directives/DirectiveFinder'
 import { numberVal, stringVal, alarmVal, viewVal } from '../../../dsl/runtime/DslValue'
-import type { Note } from '../../../data/Note'
+import type { NoteBranch } from '../../../data/Note'
 
 function resultsMap(entries: [string, DirectiveResult][]): Map<string, DirectiveResult> {
   return new Map(entries)
@@ -321,12 +321,12 @@ function directiveSegment(sourceText: string, result: DirectiveResult | null): D
   }
 }
 
-const dummyNote: Note = {
-  id: 'n1', userId: 'u1', parentNoteId: null, content: 'test',
+const dummyNote: NoteBranch = {
+  id: 'n1', userId: 'u1', parentId: null, content: 'test',
   createdAt: null, updatedAt: null,
-  tags: [], containedNotes: [], state: null, path: '/test',
-  rootNoteId: null, showCompleted: true, onceCache: {},
-  containedNotesBase: null,
+  tags: [], children: [], state: null, path: '/test',
+  rootId: null, showCompleted: true, onceCache: {},
+  childrenBase: null,
     deletionBatchId: null,
 }
 

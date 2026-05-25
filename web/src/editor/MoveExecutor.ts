@@ -5,7 +5,7 @@ import * as SC from './SelectionCoordinates'
 
 export interface MoveResult {
   newLines: string[]
-  /** Maps new index → old index, for reordering parallel arrays (e.g. noteIds). */
+  /** Maps new index → old index, for reordering parallel arrays (e.g. branchIds). */
   newLineOrder: number[]
   newFocusedLineIndex: number
   newSelection: EditorSelection | null

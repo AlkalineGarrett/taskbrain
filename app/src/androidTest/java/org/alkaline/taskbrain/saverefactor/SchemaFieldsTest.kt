@@ -16,7 +16,7 @@ import org.junit.BeforeClass
 import org.junit.Test
 
 /**
- * `containedNotesBase` round-trips through the emulator — it's the anchor
+ * `childrenBase` round-trips through the emulator — it's the anchor
  * the receiving client uses for the 3-way merge in
  * [NoteRepository.planSaveNoteWithChildren].
  */
@@ -37,7 +37,7 @@ class SchemaFieldsTest {
         waitForListener(rootId)
 
         // Save again with localBases set; verify the base was persisted.
-        val childId = NoteStore.getRawNoteById(rootId)!!.containedNotes.single()
+        val childId = NoteStore.getRawNoteById(rootId)!!.children.single()
         val basesAtCapture = mapOf(rootId to listOf(childId))
         repo().saveNoteWithChildren(
             rootId,

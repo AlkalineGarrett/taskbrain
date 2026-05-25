@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl.cache
 
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.util.Sha256Hasher
 
 /**
@@ -33,7 +33,7 @@ object ContentHasher {
      * Hash a specific field of a note.
      * Used for hierarchy dependency checks.
      */
-    fun hashField(note: Note, field: NoteField): String {
+    fun hashField(note: NoteBranch, field: NoteField): String {
         val value = when (field) {
             NoteField.NAME -> note.content.lineSequence().firstOrNull() ?: ""
             NoteField.PATH -> note.path
@@ -47,7 +47,7 @@ object ContentHasher {
      * Compute content hashes for a note based on which fields are depended on.
      */
     fun computeContentHashes(
-        note: Note,
+        note: NoteBranch,
         needsFirstLine: Boolean,
         needsNonFirstLine: Boolean
     ): ContentHashes {

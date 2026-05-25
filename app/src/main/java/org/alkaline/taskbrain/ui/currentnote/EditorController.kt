@@ -3,7 +3,7 @@ package org.alkaline.taskbrain.ui.currentnote
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshots.Snapshot
 import org.alkaline.taskbrain.data.DeletionSource
-import org.alkaline.taskbrain.data.NoteIdSentinel
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.ui.currentnote.undo.CommandType
 import org.alkaline.taskbrain.ui.currentnote.undo.UndoManager
@@ -81,7 +81,7 @@ class EditorController(
 
     companion object {
         /** Shared across all EditorController instances so cut in one embedded note
-         *  can recover noteIds when pasted into a different embedded note. */
+         *  can recover branchIds when pasted into a different embedded note. */
         private var sharedCutLines: List<LineState> = emptyList()
     }
 
@@ -171,14 +171,14 @@ class EditorController(
      */
     private fun restoreFromSnapshot(snapshot: UndoSnapshot) {
         // Phase 3 D3: snapshot corruption (lineContents and lineNoteIds
-        // disagreeing on length) silently turned missing noteIds into empty
+        // disagreeing on length) silently turned missing branchIds into empty
         // lists, dropping line identity on undo. Per `feedback_surface_errors`,
         // fail loud instead.
         check(snapshot.lineContents.size == snapshot.lineNoteIds.size) {
             "restoreFromSnapshot: undo snapshot is corrupt — " +
                 "lineContents.size=${snapshot.lineContents.size} " +
                 "!= lineNoteIds.size=${snapshot.lineNoteIds.size}. " +
-                "Lines would lose their noteIds."
+                "Lines would lose their branchIds."
         }
         state.lines.clear()
         snapshot.lineContents.forEachIndexed { index, lineText ->
@@ -351,19 +351,19 @@ class EditorController(
         // line's real noteId already — drop those ids from the cross-save
         // buffer so a second paste of the same content doesn't double-claim.
         for (cl in cutLines) {
-            val id = cl.noteIds.firstOrNull()
-            if (id != null && NoteIdSentinel.isRealNoteId(id)) NoteStore.clearPendingCut(id)
+            val id = cl.branchIds.firstOrNull()
+            if (id != null && BranchIdSentinel.isRealBranchId(id)) NoteStore.clearPendingCut(id)
         }
         // Cross-save reclaim: a pasted line whose head is a sentinel (new-line
         // marker) didn't recover from this session's sharedCutLines. Try the
         // NoteStore cut buffer — content match recovers cuts parked as
         // cut-delete by an intervening save.
         for (line in result.lines) {
-            val head = line.noteIds.firstOrNull()
-            if (head != null && NoteIdSentinel.isSentinel(head)) {
+            val head = line.branchIds.firstOrNull()
+            if (head != null && BranchIdSentinel.isSentinel(head)) {
                 val stripped = line.text.trimStart('\t')
                 val reclaimed = NoteStore.tryReclaim(stripped)
-                if (reclaimed != null) line.noteIds = listOf(reclaimed)
+                if (reclaimed != null) line.branchIds = listOf(reclaimed)
             }
         }
         applyPasteResult(result)
@@ -456,16 +456,16 @@ class EditorController(
         pendingSoftDeletes.clear()
     }
 
-    private fun recordRemoval(noteIds: Iterable<String>, source: DeletionSource) {
-        for (id in noteIds) {
-            if (NoteIdSentinel.isRealNoteId(id)) pendingSoftDeletes[id] = source
+    private fun recordRemoval(branchIds: Iterable<String>, source: DeletionSource) {
+        for (id in branchIds) {
+            if (BranchIdSentinel.isRealBranchId(id)) pendingSoftDeletes[id] = source
         }
     }
 
     private fun recordRemovalForRange(range: IntRange, source: DeletionSource) {
         val last = range.last.coerceAtMost(state.lines.lastIndex)
         if (range.first < 0 || last < range.first) return
-        for (i in range.first..last) recordRemoval(state.lines[i].noteIds, source)
+        for (i in range.first..last) recordRemoval(state.lines[i].branchIds, source)
     }
 
     /**
@@ -473,7 +473,7 @@ class EditorController(
      * Mirrors `EditorController.moveSelectionTo` on web.
      *
      * No-op if there's no selection or the target is inside the selection.
-     * Otherwise: snapshot the selected lines (with noteIds), delete them,
+     * Otherwise: snapshot the selected lines (with branchIds), delete them,
      * and re-paste at the adjusted target. The snapshots feed into
      * [PasteHandler.execute]'s `cutLines` so the moved lines retain their
      * Firestore doc ids.
@@ -495,8 +495,8 @@ class EditorController(
         if (targetGlobalOffset in selStart..selEnd) return
 
         val realIdsBefore = state.lines
-            .flatMap { it.noteIds }
-            .filter { NoteIdSentinel.isRealNoteId(it) }
+            .flatMap { it.branchIds }
+            .filter { BranchIdSentinel.isRealBranchId(it) }
             .toSet()
 
         executeOperation(OperationType.PASTE) {
@@ -512,10 +512,10 @@ class EditorController(
                 // edge cases where a moved id ends up genuinely removed.
                 recordRemovalForRange(range, DeletionSource.MOVE)
                 val cutLines = state.lines.subList(range.first, range.last + 1)
-                    .map { LineState(it.text, noteIds = it.noteIds.toList()) }
+                    .map { LineState(it.text, branchIds = it.branchIds.toList()) }
                 for (line in cutLines) {
-                    val id = line.noteIds.firstOrNull()
-                    if (id != null && NoteIdSentinel.isRealNoteId(id)) {
+                    val id = line.branchIds.firstOrNull()
+                    if (id != null && BranchIdSentinel.isRealBranchId(id)) {
                         NoteStore.recordCut(id, line.text.trimStart('\t'))
                     }
                 }
@@ -545,16 +545,16 @@ class EditorController(
                     cutLines.takeIf { it.isNotEmpty() },
                 )
                 for (cl in cutLines) {
-                    val id = cl.noteIds.firstOrNull()
-                    if (id != null && NoteIdSentinel.isRealNoteId(id)) NoteStore.clearPendingCut(id)
+                    val id = cl.branchIds.firstOrNull()
+                    if (id != null && BranchIdSentinel.isRealBranchId(id)) NoteStore.clearPendingCut(id)
                 }
                 applyPasteResult(result)
             }
         }
 
         val realIdsAfter = state.lines
-            .flatMap { it.noteIds }
-            .filter { NoteIdSentinel.isRealNoteId(it) }
+            .flatMap { it.branchIds }
+            .filter { BranchIdSentinel.isRealBranchId(it) }
             .toSet()
         val lost = realIdsBefore - realIdsAfter
         if (lost.isNotEmpty()) {
@@ -575,10 +575,10 @@ class EditorController(
     fun cutSelection(clipboard: ClipboardManager): String? {
         if (!state.hasSelection) return null
         return executeOperation(OperationType.CUT) {
-            // Capture cut lines (with noteIds) before deletion for paste recovery
+            // Capture cut lines (with branchIds) before deletion for paste recovery
             val range = state.getSelectedLineRange()
             sharedCutLines = state.lines.subList(range.first, range.last + 1)
-                .map { LineState(it.text, noteIds = it.noteIds.toList()) }
+                .map { LineState(it.text, branchIds = it.branchIds.toList()) }
 
             // Feed every cut line with a real noteId into the cross-save
             // reclaim buffer. Source-note save will skip soft-delete; if a
@@ -587,8 +587,8 @@ class EditorController(
             // they're parked, not orphaned. Content key is tab-stripped so
             // paste at any indent level can match.
             for (line in sharedCutLines) {
-                val id = line.noteIds.firstOrNull()
-                if (id != null && NoteIdSentinel.isRealNoteId(id)) {
+                val id = line.branchIds.firstOrNull()
+                if (id != null && BranchIdSentinel.isRealBranchId(id)) {
                     NoteStore.recordCut(id, line.text.trimStart('\t'))
                 }
             }
@@ -763,13 +763,13 @@ class EditorController(
         val permutation = CompletedLineUtils.sortCompletedToBottomIndexed(currentTexts)
         val sorted = permutation.map { currentTexts[it] }
         if (sorted == currentTexts) return false
-        val oldNoteIds = state.lines.map { it.noteIds }
+        val oldNoteIds = state.lines.map { it.branchIds }
         val oldContentLengths = state.lines.map { it.noteIdContentLengths }
         executeOperation(OperationType.SORT_COMPLETED) {
             state.lines.forEachIndexed { i, line ->
                 val origIndex = permutation[i]
                 line.updateFull(sorted[i], line.cursorPosition.coerceIn(0, sorted[i].length))
-                line.noteIds = oldNoteIds[origIndex]
+                line.branchIds = oldNoteIds[origIndex]
                 line.noteIdContentLengths = oldContentLengths[origIndex]
             }
             state.notifyChange()
@@ -889,12 +889,12 @@ class EditorController(
             when {
                 // Previous has content: merge current's content onto previous
                 previousHasContent -> {
-                    recordRemoval(line.noteIds, DeletionSource.BACKSPACE_MERGE)
+                    recordRemoval(line.branchIds, DeletionSource.BACKSPACE_MERGE)
                     mergeToPreviousLine(lineIndex, target)
                 }
                 // Previous empty, current has content: delete the empty previous line
                 currentHasContent -> {
-                    recordRemoval(previousLine.noteIds, DeletionSource.BACKSPACE_MERGE)
+                    recordRemoval(previousLine.branchIds, DeletionSource.BACKSPACE_MERGE)
                     deleteLineAndMergeIds(
                         survivor = line, other = previousLine,
                         removeIndex = target, focusIndex = target
@@ -902,7 +902,7 @@ class EditorController(
                 }
                 // Neither has content: keep previous, delete current
                 else -> {
-                    recordRemoval(line.noteIds, DeletionSource.BACKSPACE_MERGE)
+                    recordRemoval(line.branchIds, DeletionSource.BACKSPACE_MERGE)
                     deleteLineAndMergeIds(
                         survivor = previousLine, other = line,
                         removeIndex = lineIndex, focusIndex = target
@@ -944,18 +944,18 @@ class EditorController(
 
             when {
                 currentHasContent -> {
-                    recordRemoval(nextLine.noteIds, DeletionSource.DELETE_MERGE)
+                    recordRemoval(nextLine.branchIds, DeletionSource.DELETE_MERGE)
                     mergeNextLine(lineIndex, target)
                 }
                 nextHasContent -> {
-                    recordRemoval(line.noteIds, DeletionSource.DELETE_MERGE)
+                    recordRemoval(line.branchIds, DeletionSource.DELETE_MERGE)
                     deleteLineAndMergeIds(
                         survivor = nextLine, other = line,
                         removeIndex = lineIndex, focusIndex = lineIndex
                     )
                 }
                 else -> {
-                    recordRemoval(nextLine.noteIds, DeletionSource.DELETE_MERGE)
+                    recordRemoval(nextLine.branchIds, DeletionSource.DELETE_MERGE)
                     deleteLineAndMergeIds(
                         survivor = line, other = nextLine,
                         removeIndex = target, focusIndex = lineIndex
@@ -988,26 +988,26 @@ class EditorController(
     }
 
     /**
-     * Combines noteIds and content-length metadata from two lines being merged.
-     * Preserves text order (lineA first, lineB second) so that splitNoteIds can
-     * later distribute noteIds back to the correct halves.
+     * Combines branchIds and content-length metadata from two lines being merged.
+     * Preserves text order (lineA first, lineB second) so that splitBranchIds can
+     * later distribute branchIds back to the correct halves.
      *
      * @param lineA the line whose content appears first in the merged text
      * @param lineB the line whose content appears second in the merged text
      */
     private fun mergeNoteIds(lineA: LineState, lineB: LineState): MergedNoteIds {
-        val combined = (lineA.noteIds + lineB.noteIds).distinct()
+        val combined = (lineA.branchIds + lineB.branchIds).distinct()
         // A sentinel is a "needs a fresh doc" marker. If the merge brings in a
         // real id alongside a sentinel, the real id wins and the sentinel is
         // dropped — we don't need a fresh allocation for this merged line.
-        val hasReal = combined.any { !NoteIdSentinel.isSentinel(it) }
-        val allIds = if (hasReal) combined.filter { !NoteIdSentinel.isSentinel(it) } else combined
+        val hasReal = combined.any { !BranchIdSentinel.isSentinel(it) }
+        val allIds = if (hasReal) combined.filter { !BranchIdSentinel.isSentinel(it) } else combined
         val contentLengths = buildMergedContentLengths(lineA) + buildMergedContentLengths(lineB)
         // Drop contentLengths entries that corresponded to dropped sentinel ids —
         // keep the list aligned with the filtered id list.
         val alignedLengths = if (hasReal && contentLengths.size == combined.size) {
             combined.mapIndexedNotNull { idx, id ->
-                if (NoteIdSentinel.isSentinel(id)) null else contentLengths[idx]
+                if (BranchIdSentinel.isSentinel(id)) null else contentLengths[idx]
             }
         } else contentLengths
         return MergedNoteIds(allIds, alignedLengths)
@@ -1019,14 +1019,14 @@ class EditorController(
      * Otherwise creates a single entry spanning the full content.
      */
     private fun buildMergedContentLengths(line: LineState): List<Int> {
-        if (line.noteIdContentLengths.isNotEmpty() && line.noteIdContentLengths.size == line.noteIds.size) {
+        if (line.noteIdContentLengths.isNotEmpty() && line.noteIdContentLengths.size == line.branchIds.size) {
             return line.noteIdContentLengths
         }
-        // Single noteId (or no metadata) — entire content belongs to this line's noteIds
-        return if (line.noteIds.isNotEmpty()) listOf(line.content.length) else emptyList()
+        // Single noteId (or no metadata) — entire content belongs to this line's branchIds
+        return if (line.branchIds.isNotEmpty()) listOf(line.content.length) else emptyList()
     }
 
-    private data class MergedNoteIds(val noteIds: List<String>, val contentLengths: List<Int>)
+    private data class MergedNoteIds(val branchIds: List<String>, val contentLengths: List<Int>)
 
     /**
      * Creates a new line with prefix continuation and adds it after the specified line.
@@ -1038,14 +1038,14 @@ class EditorController(
         lineIndex: Int,
         newLineContent: String,
         currentPrefix: String,
-        noteIds: List<String> = emptyList(),
+        branchIds: List<String> = emptyList(),
         preserveChecked: Boolean = false
     ) {
         val newLinePrefix = getNewLinePrefix(currentPrefix, preserveChecked)
         val newLineText = newLinePrefix + newLineContent
         val newLineCursor = newLinePrefix.length
 
-        state.lines.add(lineIndex + 1, LineState(newLineText, newLineCursor, noteIds))
+        state.lines.add(lineIndex + 1, LineState(newLineText, newLineCursor, branchIds))
         state.focusedLineIndex = lineIndex + 1
         state.requestFocusUpdate()
         state.notifyChange()
@@ -1071,12 +1071,12 @@ class EditorController(
             // Cursor inside prefix: text-level split with no prefix continuation.
             val beforeText = line.text.substring(0, cursor)
             val afterText = line.text.substring(cursor)
-            val (currentNoteIds, newNoteIds) = org.alkaline.taskbrain.data.splitNoteIds(
-                line.noteIds, 0, afterText.length, false, afterText.isNotEmpty(),
+            val (currentNoteIds, newNoteIds) = org.alkaline.taskbrain.data.splitBranchIds(
+                line.branchIds, 0, afterText.length, false, afterText.isNotEmpty(),
                 line.noteIdContentLengths,
             )
             line.updateFull(beforeText, beforeText.length)
-            line.noteIds = currentNoteIds
+            line.branchIds = currentNoteIds
             state.lines.add(lineIndex + 1, LineState(afterText, 0, newNoteIds))
             state.focusedLineIndex = lineIndex + 1
             state.requestFocusUpdate()
@@ -1102,8 +1102,8 @@ class EditorController(
     /**
      * Splits a line at a content boundary: writes [beforeContent] to the existing line
      * (preserving prefix), inserts a new line below with [afterContent] and a continued
-     * prefix (per [preserveCheckedAfter]), and distributes noteIds across the split.
-     * splitNoteIds stamps a sentinel on any side without an id — SPLIT for
+     * prefix (per [preserveCheckedAfter]), and distributes branchIds across the split.
+     * splitBranchIds stamps a sentinel on any side without an id — SPLIT for
      * content-bearing halves, TYPED for fresh empty halves (Enter at edge).
      *
      * Caller must wrap with prepareForStructuralChange / continueAfterStructuralChange
@@ -1116,19 +1116,19 @@ class EditorController(
         afterContent: String,
         preserveCheckedAfter: Boolean,
     ) {
-        val (currentNoteIds, newNoteIds) = org.alkaline.taskbrain.data.splitNoteIds(
-            line.noteIds,
+        val (currentNoteIds, newNoteIds) = org.alkaline.taskbrain.data.splitBranchIds(
+            line.branchIds,
             beforeContent.length, afterContent.length,
             beforeContent.isNotEmpty(), afterContent.isNotEmpty(),
             line.noteIdContentLengths,
         )
         line.updateContent(beforeContent, beforeContent.length)
-        line.noteIds = currentNoteIds
+        line.branchIds = currentNoteIds
         createNewLineWithPrefix(lineIndex, afterContent, line.prefix, newNoteIds, preserveCheckedAfter)
     }
 
     /**
-     * Deletes a line and transfers its noteIds to the surviving line.
+     * Deletes a line and transfers its branchIds to the surviving line.
      * Used by deleteBackward when one or both lines have no content.
      */
     private fun deleteLineAndMergeIds(
@@ -1138,7 +1138,7 @@ class EditorController(
         undoManager.captureStateBeforeChange(state)
         state.clearSelection()
         val merged = mergeNoteIds(survivor, other)
-        survivor.noteIds = merged.noteIds
+        survivor.branchIds = merged.branchIds
         survivor.noteIdContentLengths = merged.contentLengths
         state.lines.removeAt(removeIndex)
         state.focusedLineIndex = focusIndex
@@ -1165,7 +1165,7 @@ class EditorController(
 
         val previousLength = previousLine.text.length
         previousLine.updateFull(previousLine.text + currentLine.content, previousLength)
-        previousLine.noteIds = merged.noteIds
+        previousLine.branchIds = merged.branchIds
         previousLine.noteIdContentLengths = merged.contentLengths
         state.lines.removeAt(lineIndex)
         state.focusedLineIndex = targetIndex
@@ -1194,7 +1194,7 @@ class EditorController(
 
         val currentLength = currentLine.text.length
         currentLine.updateFull(currentLine.text + nextLine.content, currentLength)
-        currentLine.noteIds = merged.noteIds
+        currentLine.branchIds = merged.branchIds
         currentLine.noteIdContentLengths = merged.contentLengths
         state.lines.removeAt(targetIndex)
         state.requestFocusUpdate()
@@ -1299,7 +1299,7 @@ class EditorController(
 
         state.clearSelection()
         applyContent(line, newContent, contentCursor)
-        stampNoteIdSentinelIfNeeded(lineIndex, line)
+        stampBranchIdSentinelIfNeeded(lineIndex, line)
         state.notifyChange()
         undoManager.markContentChanged()
     }
@@ -1334,11 +1334,11 @@ class EditorController(
 
     // Without this, a save fired before Enter (e.g. Activity ON_STOP from rotation) would
     // carry a bare null id — the upstream-bug shape the recovery path warns about. Line 0
-    // is excluded: its id is enforced from parentNoteId in toNoteLines, and an empty list
+    // is excluded: its id is enforced from parentId in toNoteLines, and an empty list
     // there means "fresh root doc to be allocated" for brand-new notes.
-    private fun stampNoteIdSentinelIfNeeded(lineIndex: Int, line: LineState) {
-        if (lineIndex > 0 && line.noteIds.isEmpty() && line.content.isNotEmpty()) {
-            line.noteIds = listOf(NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED))
+    private fun stampBranchIdSentinelIfNeeded(lineIndex: Int, line: LineState) {
+        if (lineIndex > 0 && line.branchIds.isEmpty() && line.content.isNotEmpty()) {
+            line.branchIds = listOf(BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))
         }
     }
 
@@ -1735,7 +1735,7 @@ class EditorController(
     }
 
     /**
-     * After a save, replace sentinel-or-empty noteIds on the editor's
+     * After a save, replace sentinel-or-empty branchIds on the editor's
      * lines with the freshly-allocated real Firestore doc ids returned
      * by the save (`saveNoteWithChildren`'s `createdIds`, keyed by line
      * index). Real ids are never overwritten.

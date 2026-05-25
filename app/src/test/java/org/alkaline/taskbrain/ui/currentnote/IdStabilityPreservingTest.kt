@@ -6,7 +6,7 @@ import org.junit.Test
 
 /**
  * Phase 3 torture tests for **identity-PRESERVING** ops. Each test:
- *   1. Snapshots noteIds before.
+ *   1. Snapshots branchIds before.
  *   2. Runs the op.
  *   3. Asserts every real id is preserved exactly (no removed, no added,
  *      no new sentinels).
@@ -33,7 +33,7 @@ class IdStabilityPreservingTest {
         c.updateLineContent(1, "child A — edited", "child A — edited".length)
         val after = snapshotIds(c.state)
         expectStrictlyPreserved(before, after, "text edit")
-        assertEquals(listOf("child_a_id"), c.state.lines[1].noteIds)
+        assertEquals(listOf("child_a_id"), c.state.lines[1].branchIds)
     }
 
     @Test
@@ -46,7 +46,7 @@ class IdStabilityPreservingTest {
         c.updateLineContent(1, "", 0)
         val after = snapshotIds(c.state)
         expectStrictlyPreserved(before, after, "text edit to empty")
-        assertEquals(listOf("line_id"), c.state.lines[1].noteIds)
+        assertEquals(listOf("line_id"), c.state.lines[1].branchIds)
     }
 
     // ==================== indent / unindent ====================
@@ -64,7 +64,7 @@ class IdStabilityPreservingTest {
         val after = snapshotIds(c.state)
         expectStrictlyPreserved(before, after, "indent")
         assertEquals("\tchild", c.state.lines[1].text)
-        assertEquals(listOf("child_id"), c.state.lines[1].noteIds)
+        assertEquals(listOf("child_id"), c.state.lines[1].branchIds)
     }
 
     @Test
@@ -80,11 +80,11 @@ class IdStabilityPreservingTest {
         val after = snapshotIds(c.state)
         expectStrictlyPreserved(before, after, "unindent")
         assertEquals("child", c.state.lines[1].text)
-        assertEquals(listOf("child_id"), c.state.lines[1].noteIds)
+        assertEquals(listOf("child_id"), c.state.lines[1].branchIds)
     }
 
     @Test
-    fun `repeated indent does not perturb noteIds`() {
+    fun `repeated indent does not perturb branchIds`() {
         val c = controllerWith(
             "p" to listOf("p_id"),
             "c" to listOf("c_id"),
@@ -174,7 +174,7 @@ class IdStabilityPreservingTest {
         c.toggleBullet()
         val after = snapshotIds(c.state)
         expectStrictlyPreserved(before, after, "toggle bullet")
-        assertEquals(listOf("task_id"), c.state.lines[1].noteIds)
+        assertEquals(listOf("task_id"), c.state.lines[1].branchIds)
     }
 
     @Test
@@ -189,7 +189,7 @@ class IdStabilityPreservingTest {
         c.toggleCheckbox()
         val after = snapshotIds(c.state)
         expectStrictlyPreserved(before, after, "toggle checkbox")
-        assertEquals(listOf("task_id"), c.state.lines[1].noteIds)
+        assertEquals(listOf("task_id"), c.state.lines[1].branchIds)
     }
 
     // ==================== recycle (Phase 1 op) ====================

@@ -1,4 +1,4 @@
-import type { Note } from '@/data/Note'
+import type { NoteBranch } from '@/data/Note'
 import { Timestamp } from 'firebase/firestore'
 import type { Expression, PatternElement, CharClassType, Quantifier } from '../language/Expression'
 
@@ -118,10 +118,10 @@ export function patternVal(elements: PatternElement[], compiledRegex: RegExp): P
 
 export interface NoteVal {
   readonly kind: 'NoteVal'
-  readonly note: Note
+  readonly note: NoteBranch
 }
 
-export function noteVal(note: Note): NoteVal {
+export function noteVal(note: NoteBranch): NoteVal {
   return { kind: 'NoteVal', note }
 }
 
@@ -136,11 +136,11 @@ export function listVal(items: DslValue[]): ListVal {
 
 export interface ViewVal {
   readonly kind: 'ViewVal'
-  readonly notes: Note[]
+  readonly notes: NoteBranch[]
   readonly renderedContents: string[] | null
 }
 
-export function viewVal(notes: Note[], renderedContents: string[] | null = null): ViewVal {
+export function viewVal(notes: NoteBranch[], renderedContents: string[] | null = null): ViewVal {
   return { kind: 'ViewVal', notes, renderedContents }
 }
 
@@ -376,21 +376,21 @@ export function deserializeValue(map: Record<string, unknown>): DslValue {
 
 function deserializeNoteVal(map: Record<string, unknown>): NoteVal {
   // Timestamp imported at module level
-  const note: Note = {
+  const note: NoteBranch = {
     id: (map.id as string) ?? '',
     userId: (map.userId as string) ?? '',
-    parentNoteId: null,
+    parentId: null,
     path: (map.path as string) ?? '',
     content: (map.content as string) ?? '',
     createdAt: map.createdAt != null ? Timestamp.fromMillis(map.createdAt as number) : null,
     updatedAt: map.updatedAt != null ? Timestamp.fromMillis(map.updatedAt as number) : null,
     tags: [],
-    containedNotes: [],
+    children: [],
     state: null,
-    rootNoteId: null,
+    rootId: null,
     showCompleted: true,
     onceCache: {},
-    containedNotesBase: null,
+    childrenBase: null,
     deletionBatchId: null,
   }
   return noteVal(note)
@@ -402,18 +402,18 @@ function deserializeViewVal(map: Record<string, unknown>): ViewVal {
   const notes = notesData.map((noteMap) => ({
     id: (noteMap.id as string) ?? '',
     userId: (noteMap.userId as string) ?? '',
-    parentNoteId: null,
+    parentId: null,
     path: (noteMap.path as string) ?? '',
     content: (noteMap.content as string) ?? '',
     createdAt: noteMap.createdAt != null ? Timestamp.fromMillis(noteMap.createdAt as number) : null,
     updatedAt: noteMap.updatedAt != null ? Timestamp.fromMillis(noteMap.updatedAt as number) : null,
     tags: [] as string[],
-    containedNotes: [] as string[],
+    children: [] as string[],
     state: null,
-    rootNoteId: null,
+    rootId: null,
     showCompleted: true,
     onceCache: {},
-    containedNotesBase: null,
+    childrenBase: null,
     deletionBatchId: null,
   }))
   const renderedContents = (map.renderedContents as string[]) ?? null

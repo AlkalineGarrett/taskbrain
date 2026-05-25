@@ -1014,7 +1014,7 @@ class EditorStateTest {
         line.moveCursor(3)
         assertEquals("hello", line.text)
         assertEquals(listOf(5), line.noteIdContentLengths)
-        assertEquals(listOf("note1"), line.noteIds)
+        assertEquals(listOf("note1"), line.branchIds)
     }
 
     // ==================== initFromNoteLines with preserveCursor ====================
@@ -1122,7 +1122,7 @@ class EditorStateTest {
     @Test
     fun `initFromNoteLines preserveCursor with no previous noteId resets to 0`() {
         val state = EditorState()
-        // Lines without noteIds
+        // Lines without branchIds
         state.initFromNoteLines(listOf(
             "Line A" to emptyList(),
             "Line B" to emptyList(),

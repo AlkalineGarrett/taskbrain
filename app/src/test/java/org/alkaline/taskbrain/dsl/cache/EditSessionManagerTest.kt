@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl.cache
 
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.runtime.values.NumberVal
 import org.junit.Assert.*
 import org.junit.Before
@@ -371,7 +371,7 @@ class EditSessionManagerTest {
     fun `EditAwareCacheManager returns cached result when suppressed`() {
         val editAwareManager = EditAwareCacheManager(cacheManager, editManager)
         val testNotes = listOf(
-            Note(id = "A", content = "Note A", path = "test/A")
+            NoteBranch(id = "A", content = "Note A", path = "test/A")
         )
 
         // Cache a result
@@ -399,7 +399,7 @@ class EditSessionManagerTest {
     fun `EditAwareCacheManager returns null for stale result when not suppressed`() {
         val editAwareManager = EditAwareCacheManager(cacheManager, editManager)
         val testNotes = listOf(
-            Note(id = "A", content = "Note A", path = "test/A")
+            NoteBranch(id = "A", content = "Note A", path = "test/A")
         )
 
         // Cache a stale result
@@ -435,14 +435,14 @@ class EditSessionManagerTest {
     // region Integration Scenarios
 
     @Test
-    fun `scenario - edit Note B from Note A view`() {
+    fun `scenario - edit NoteBranch B from NoteBranch A view`() {
         val editAwareManager = EditAwareCacheManager(cacheManager, editManager)
         val testNotes = listOf(
-            Note(id = "A", content = "Dashboard", path = "dashboard"),
-            Note(id = "B", content = "Buy groceries", path = "inbox/todo1")
+            NoteBranch(id = "A", content = "Dashboard", path = "dashboard"),
+            NoteBranch(id = "B", content = "Buy groceries", path = "inbox/todo1")
         )
 
-        // Cache Note A's view result
+        // Cache NoteBranch A's view result
         val viewResult = CachedDirectiveResult.success(
             result = NumberVal(1.0),
             dependencies = DirectiveDependencies.EMPTY.copy(
@@ -452,19 +452,19 @@ class EditSessionManagerTest {
         )
         cacheManager.put("view-hash", "A", viewResult)
 
-        // User starts editing Note B from Note A's view
+        // User starts editing NoteBranch B from NoteBranch A's view
         editManager.startEditSession(editedNoteId = "B", originatingNoteId = "A")
 
-        // Note B changes - request invalidation for Note A
+        // NoteBranch B changes - request invalidation for NoteBranch A
         editAwareManager.invalidateForChangedNotes(setOf("A"))
 
-        // Note A's cache should NOT be invalidated yet (suppressed)
+        // NoteBranch A's cache should NOT be invalidated yet (suppressed)
         assertNotNull(cacheManager.get("view-hash", "A"))
 
         // Edit session ends
         editManager.endEditSession()
 
-        // Now Note A's cache should be cleared
+        // Now NoteBranch A's cache should be cleared
         assertNull(cacheManager.get("view-hash", "A"))
     }
 
@@ -473,7 +473,7 @@ class EditSessionManagerTest {
         // Setup
         editManager.startEditSession(editedNoteId = "B", originatingNoteId = "A")
 
-        // External change to Note A (e.g., another note in the view changed)
+        // External change to NoteBranch A (e.g., another note in the view changed)
         editManager.requestInvalidation("A", InvalidationReason.CONTENT_CHANGED)
 
         // Verify queued

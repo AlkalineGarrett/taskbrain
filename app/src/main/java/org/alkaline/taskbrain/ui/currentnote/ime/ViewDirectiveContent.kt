@@ -28,7 +28,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.alkaline.taskbrain.dsl.ui.DirectiveEditRow
@@ -159,7 +159,7 @@ internal fun ViewDirectiveInlineContent(
  */
 @Composable
 private fun EditableViewNoteSection(
-    note: Note,
+    note: NoteBranch,
     editContent: String,
     textStyle: TextStyle,
     isEditing: Boolean,

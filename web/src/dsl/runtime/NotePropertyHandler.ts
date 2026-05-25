@@ -1,4 +1,4 @@
-import type { Note } from '@/data/Note'
+import type { NoteBranch } from '@/data/Note'
 import type { DslValue, NoteVal } from './DslValue'
 import { dateTimeVal, noteVal, stringVal, UNDEFINED } from './DslValue'
 import type { Environment } from './Environment'
@@ -15,11 +15,11 @@ export function getProperty(nv: NoteVal, property: string, env: Environment): Ds
     case 'path': return stringVal(note.path)
     case 'name': return stringVal(note.content.split('\n')[0] ?? '')
     case 'created': {
-      if (!note.createdAt) throw new ExecutionException('Note has no created date')
+      if (!note.createdAt) throw new ExecutionException('NoteBranch has no created date')
       return dateTimeVal(note.createdAt.toDate().toISOString().slice(0, 19))
     }
     case 'modified': {
-      if (!note.updatedAt) throw new ExecutionException('Note has no modified date')
+      if (!note.updatedAt) throw new ExecutionException('NoteBranch has no modified date')
       return dateTimeVal(note.updatedAt.toDate().toISOString().slice(0, 19))
     }
     case 'up': return getUp(note, 1, env)
@@ -59,7 +59,7 @@ export async function setProperty(nv: NoteVal, property: string, value: DslValue
   }
 }
 
-export function getUp(note: Note, levels: number, env: Environment): DslValue {
+export function getUp(note: NoteBranch, levels: number, env: Environment): DslValue {
   if (levels === 0) return noteVal(note)
   const parent = env.getParentNote(note)
   if (!parent) return UNDEFINED

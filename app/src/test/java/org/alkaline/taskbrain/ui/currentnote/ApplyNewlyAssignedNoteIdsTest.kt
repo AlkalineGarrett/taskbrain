@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote
 
-import org.alkaline.taskbrain.data.NoteIdSentinel
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -15,7 +15,7 @@ class ApplyNewlyAssignedNoteIdsTest {
     @Test
     fun `replaces sentinel head with real id`() {
         val state = EditorState()
-        val sentinel = NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)
+        val sentinel = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
         state.initFromNoteLines(
             listOf(
                 "root" to listOf("REAL_ROOT"),
@@ -27,7 +27,7 @@ class ApplyNewlyAssignedNoteIdsTest {
 
         controller.applyNewlyAssignedNoteIds(mapOf(sentinel to "REAL_CHILD_ID"))
 
-        assertEquals(listOf("REAL_CHILD_ID"), state.lines[1].noteIds)
+        assertEquals(listOf("REAL_CHILD_ID"), state.lines[1].branchIds)
     }
 
     @Test
@@ -36,8 +36,8 @@ class ApplyNewlyAssignedNoteIdsTest {
         // Index-keyed apply would clobber the wrong line; sentinel-keyed
         // finds the right one regardless of position.
         val state = EditorState()
-        val originalSentinel = NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)
-        val insertedSentinel = NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)
+        val originalSentinel = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
+        val insertedSentinel = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
         state.initFromNoteLines(
             listOf(
                 "root" to listOf("REAL_ROOT"),
@@ -50,8 +50,8 @@ class ApplyNewlyAssignedNoteIdsTest {
 
         controller.applyNewlyAssignedNoteIds(mapOf(originalSentinel to "REAL_CHILD_ID"))
 
-        assertEquals(listOf(insertedSentinel), state.lines[1].noteIds)
-        assertEquals(listOf("REAL_CHILD_ID"), state.lines[2].noteIds)
+        assertEquals(listOf(insertedSentinel), state.lines[1].branchIds)
+        assertEquals(listOf("REAL_CHILD_ID"), state.lines[2].branchIds)
     }
 
     @Test
@@ -70,6 +70,6 @@ class ApplyNewlyAssignedNoteIdsTest {
         // would never contain "ALREADY_REAL" as a key. Verify defensively.
         controller.applyNewlyAssignedNoteIds(mapOf("@typed_some_sentinel" to "WOULD_BE_NEW"))
 
-        assertEquals(listOf("ALREADY_REAL"), state.lines[1].noteIds)
+        assertEquals(listOf("ALREADY_REAL"), state.lines[1].branchIds)
     }
 }

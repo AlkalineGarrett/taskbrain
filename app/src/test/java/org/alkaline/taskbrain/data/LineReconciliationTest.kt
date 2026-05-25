@@ -92,7 +92,7 @@ class LineReconciliationTest {
     // ==================== reconcileLineNoteIds ====================
 
     @Test
-    fun `reconcile preserves noteIds via exact match`() {
+    fun `reconcile preserves branchIds via exact match`() {
         val result = reconcileLineNoteIds(
             oldContents = listOf("A", "B", "C"),
             oldNoteIds = listOf(listOf("idA"), listOf("idB"), listOf("idC")),
@@ -104,7 +104,7 @@ class LineReconciliationTest {
     }
 
     @Test
-    fun `reconcile preserves noteIds across reorder`() {
+    fun `reconcile preserves branchIds across reorder`() {
         val result = reconcileLineNoteIds(
             oldContents = listOf("A", "B", "C"),
             oldNoteIds = listOf(listOf("idA"), listOf("idB"), listOf("idC")),
@@ -181,8 +181,8 @@ class LineReconciliationTest {
     @Test
     fun `enforce sets first line primary id when missing`() {
         val result = enforceParentNoteId(
-            noteIds = listOf(emptyList(), listOf("idB"), listOf("idC")),
-            parentNoteId = "parent",
+            branchIds = listOf(emptyList(), listOf("idB"), listOf("idC")),
+            parentId = "parent",
         )
         assertEquals(listOf("parent"), result[0])
         assertEquals(listOf("idB"), result[1])
@@ -191,16 +191,16 @@ class LineReconciliationTest {
 
     @Test
     fun `enforce keeps existing parent as primary`() {
-        val noteIds = listOf(listOf("parent"), listOf("idB"))
-        val result = enforceParentNoteId(noteIds, "parent")
-        assertEquals(noteIds, result)
+        val branchIds = listOf(listOf("parent"), listOf("idB"))
+        val result = enforceParentNoteId(branchIds, "parent")
+        assertEquals(branchIds, result)
     }
 
     @Test
     fun `enforce promotes parent to primary, preserving secondaries`() {
         val result = enforceParentNoteId(
-            noteIds = listOf(listOf("idA", "idB"), listOf("idC")),
-            parentNoteId = "parent",
+            branchIds = listOf(listOf("idA", "idB"), listOf("idC")),
+            parentId = "parent",
         )
         // parent prepended, idA and idB preserved as secondaries
         assertEquals(listOf("parent", "idA", "idB"), result[0])
@@ -211,21 +211,21 @@ class LineReconciliationTest {
     fun `enforce dedupes parent if it appears as secondary`() {
         // Reordering brought parent to a secondary slot — promote it back, no duplication.
         val result = enforceParentNoteId(
-            noteIds = listOf(listOf("idA", "parent")),
-            parentNoteId = "parent",
+            branchIds = listOf(listOf("idA", "parent")),
+            parentId = "parent",
         )
         assertEquals(listOf("parent", "idA"), result[0])
     }
 
     @Test
-    fun `enforce no-op when parentNoteId empty`() {
-        val noteIds = listOf(listOf("idA"), listOf("idB"))
-        val result = enforceParentNoteId(noteIds, "")
-        assertEquals(noteIds, result)
+    fun `enforce no-op when parentId empty`() {
+        val branchIds = listOf(listOf("idA"), listOf("idB"))
+        val result = enforceParentNoteId(branchIds, "")
+        assertEquals(branchIds, result)
     }
 
     @Test
-    fun `enforce no-op when noteIds empty`() {
+    fun `enforce no-op when branchIds empty`() {
         val result = enforceParentNoteId(emptyList(), "parent")
         assertTrue(result.isEmpty())
     }

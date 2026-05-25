@@ -7,7 +7,7 @@ import { COPY_LINE_REFERENCE, COPY_REFERENCE, MORE_ACTIONS, NOTE_MENU } from '@/
 
 function makeController() {
   const state = new EditorState()
-  state.initFromNoteLines([{ text: 'hello', noteIds: ['n1'] }])
+  state.initFromNoteLines([{ text: 'hello', branchIds: ['n1'] }])
   return new EditorController(state)
 }
 

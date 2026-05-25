@@ -5,7 +5,7 @@ import org.alkaline.taskbrain.data.Alarm
 import org.alkaline.taskbrain.data.AlarmMarkers
 import org.alkaline.taskbrain.data.AlarmRepository
 import org.alkaline.taskbrain.data.AlarmStatus
-import org.alkaline.taskbrain.data.NoteIdSentinel
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.ui.currentnote.util.AlarmOverlayMapping
 import org.alkaline.taskbrain.ui.currentnote.util.SymbolBadge
@@ -33,7 +33,7 @@ internal suspend fun findAlarmNoteIdUpdates(
     for (line in trackedLines) {
         // Sentinel ids mark not-yet-allocated lines; alarm bindings only
         // apply to lines with real Firestore doc ids.
-        if (NoteIdSentinel.isSentinel(line.noteId)) continue
+        if (BranchIdSentinel.isSentinel(line.noteId)) continue
         val lineNoteId = line.noteId
         for (occurrence in AlarmMarkers.findDirectiveOccurrences(line.content)) {
             val alarmId = occurrence.id
@@ -88,7 +88,7 @@ internal fun extractAlarmIds(trackedLines: List<NoteLine>): ExtractedAlarmIds {
 internal fun extractAlarmIdsFromContent(contentLines: List<String>): ExtractedAlarmIds {
     if (contentLines.isEmpty()) return ExtractedAlarmIds.EMPTY
     // Synthetic sentinel: extractAlarmIds reads `content` only.
-    return extractAlarmIds(contentLines.map { NoteLine(it, NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)) })
+    return extractAlarmIds(contentLines.map { NoteLine(it, BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)) })
 }
 
 // ==================== Recurring alarm instance resolution ====================
@@ -175,7 +175,7 @@ internal fun computeSymbolOverlays(
     }
 }
 
-// ==================== Note ID resolution ====================
+// ==================== NoteBranch ID resolution ====================
 
 /**
  * Resolves noteId conflicts at save time.
@@ -184,7 +184,7 @@ internal fun computeSymbolOverlays(
  * the most content (excluding prefix) keeps the noteId. Others get null, causing
  * a new Firestore document to be created.
  *
- * For lines with multiple noteIds (from merges), the first (primary) noteId is used.
+ * For lines with multiple branchIds (from merges), the first (primary) noteId is used.
  */
 internal fun resolveNoteIds(
     contentLines: List<String>,
@@ -215,7 +215,7 @@ internal fun resolveNoteIds(
             // sentinel so the save planner allocates a new doc. Null is no
             // longer legal at save entry under the structural-identity
             // contract (see NoteRepository.planSaveNoteWithChildren).
-            NoteIdSentinel.new(NoteIdSentinel.Origin.SPLIT)
+            BranchIdSentinel.new(BranchIdSentinel.Origin.SPLIT)
         }
         NoteLine(text, resolvedId)
     }

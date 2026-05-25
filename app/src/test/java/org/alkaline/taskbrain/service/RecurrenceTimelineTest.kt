@@ -916,7 +916,7 @@ class RecurrenceTimelineTest {
         scheduler.onInstanceCompleted(r1)
 
         // Cycle 2: complete r2 → creates r3
-        // Note: onInstanceCompleted uses Timestamp.now() as anchor, so we mock the
+        // NoteBranch: onInstanceCompleted uses Timestamp.now() as anchor, so we mock the
         // recurring template to reflect the updated state after cycle 1.
         val afterCycle1 = recurring.copy(
             currentAlarmId = "r2",

@@ -1,0 +1,468 @@
+# Note Types Migration — Execution Plan
+
+Runbook for migrating from the overloaded `Note` type to the three-type model (`Note` / `NoteBranch` / `NoteLine`). The target schema is documented in [`note-types.md`](note-types.md); this doc is how that schema gets into the code.
+
+## Status
+
+| landing | scope | status |
+|---|---|---|
+| 1 — Bones | type rename + NoteStore + NoteLine.branchId + sentinel | not started |
+| 2 — Auxiliaries | InlineEditSession baselines + repository methods + SaveResult/SavePlan fields | not started |
+| 3 — Docs | authoritative reference + transition banners + CLAUDE.md imports | **done 2026-05-25** |
+
+Picked up cold? Read [`note-types.md`](note-types.md) first (target schema, identity convention, anti-patterns). Read this doc second (execution mechanics). Reference [`refactoring-backlog.md`](refactoring-backlog.md) item #16 for the high-level summary.
+
+## Cross-cutting mechanics
+
+These apply to both Landings 1 and 2.
+
+### Cross-platform parity is non-negotiable
+
+Both platforms MUST land in the same PR. Per [`cross-platform-parity.md`](cross-platform-parity.md). Half-renaming the codebase across the parity boundary is strictly worse than the original conflation — agents reading one platform and inferring the other will produce wrong code. Resist the urge to "land Android first to validate, then do web."
+
+### Firestore on-disk field names DO NOT change
+
+In-code field names rename; the document field names in Firestore stay as-is. **No data migration.** The mechanism per platform:
+
+**Android** — `@PropertyName("<on-disk>")` annotations on the data class fields. Firestore's POJO mapper reads the annotation when deserializing and serializing.
+
+```kotlin
+data class NoteBranch(
+    @get:PropertyName("content") @set:PropertyName("content")
+    val selfLine: String = "",
+    @get:PropertyName("containedNotes") @set:PropertyName("containedNotes")
+    val children: List<String> = emptyList(),
+    @get:PropertyName("parentNoteId") @set:PropertyName("parentNoteId")
+    val parentId: String? = null,
+    @get:PropertyName("rootNoteId") @set:PropertyName("rootNoteId")
+    val rootId: String? = null,
+    @get:PropertyName("containedNotesBase") @set:PropertyName("containedNotesBase")
+    val childrenBase: List<String>? = null,
+    // unchanged-name fields keep no annotation
+    ...
+)
+```
+
+Both `@get:` and `@set:` annotations are required because Firestore's reflection-based mapper reads and writes through the property's getter and setter independently. If you only annotate the getter, deserialization breaks silently (`selfLine` reads back empty).
+
+**Web** — explicit mapping in `noteFromFirestore` (deserialization) AND in `noteToFirestore` / wherever writes assemble doc payloads (serialization).
+
+```typescript
+// noteFromFirestore (read path)
+export function noteFromFirestore(id: string, data: Record<string, unknown>): NoteBranch {
+  return {
+    id,
+    userId: (data.userId as string) ?? '',
+    selfLine: (data.content as string) ?? '',
+    children: (data.containedNotes as string[]) ?? [],
+    parentId: (data.parentNoteId as string | null) ?? null,
+    rootId: (data.rootNoteId as string | null) ?? null,
+    childrenBase: (data.containedNotesBase as string[] | undefined) ?? undefined,
+    // …
+  }
+}
+
+// Write path: every place that builds a doc payload writes the on-disk names.
+// `NoteRepository.planSaveNoteWithChildren` and its callers assemble
+// `Map<string, unknown>` payloads — those keys must continue to be
+// `content`, `containedNotes`, `parentNoteId`, `rootNoteId`,
+// `containedNotesBase`, not the renamed code names.
+```
+
+### Verification that POJO compatibility works
+
+After the rename:
+1. Use the Firestore emulator. Seed a `NoteBranch` directly to Firestore using on-disk field names (e.g., `{ "content": "hello", "containedNotes": ["x", "y"] }`).
+2. Open the app. Confirm the branch loads correctly into NoteStore.
+3. Edit and save. Confirm Firestore receives writes with on-disk field names (not the renamed code names).
+4. Use the Firestore console / emulator UI to read the saved doc and verify the field names.
+
+Skipping this check is the single biggest risk in the migration. If POJO mapping is wrong, every user's existing data appears empty. The emulator round-trip catches it before merge.
+
+### Renaming strategy
+
+Mostly mechanical search-and-replace. Use IDE refactoring tools wherever possible:
+- **Android Studio**: `Refactor > Rename` (Shift+F6) on each symbol. The IDE catches every reference (including reflection, Compose params, lambda captures) that a `sed` would miss.
+- **VS Code (TS)**: `F2` rename. Same principle.
+
+Hand-edit only for the spots flagged as non-mechanical in each Landing section. Those are the spots where the conflated old vocabulary actually meant two different things, and the rename forces a real choice.
+
+After mechanical rename, run the verification checklist for that landing.
+
+### Architecture: in-code shape `Note` is computed, not loaded
+
+The new `Note` type doesn't come from Firestore — it's computed by `NoteStore` from a root `NoteBranch` + its descendants. The reconstruction code currently in `NoteReconstruction.kt` / `NoteReconstruction.ts` is the producer. Its signature changes (returns a `Note`, not just `List<NoteLine>` + flag).
+
+`Note.text` is a stored field (not a getter). The optimistic-update path mutates `text` ahead of `lines`. Be careful in tests: setting `lines` doesn't automatically update `text`.
+
+### Aligning the existing 581c5a1 cleanup tests
+
+The unit/UI tests added during the 581c5a1 cleanup are the load-bearing pins for the new schema. After the rename, those tests need their *names* and *symbol references* updated — but the *invariants they verify* stay the same. Specifically:
+- `NoteStoreTest` content-shape asymmetry → renames `getRawNoteById` to `getBranch`, `.content` to `.selfLine` (on raw) or `.text` (on reconstructed); reads in the new naming as "branch.selfLine ≠ note.text for multi-line notes."
+- `InlineEditSessionTest` clean-on-creation → renames `originalContent` to `savedBaseline`; same invariant.
+- `InlineSessionManager.test.ts` post-save no-op → same.
+- `ViewDirectiveInlineSessionCleanFlowTest` end-to-end → unchanged at the user-visible level; symbol renames inside.
+
+These tests are how you confirm Landing 1's semantic correctness, beyond just "compiles + unit tests pass."
+
+---
+
+## Landing 1 — Bones
+
+Single atomic PR. Both platforms.
+
+### Scope
+
+Type renames:
+- Raw `Note` → `NoteBranch`
+- Reconstructed `Note` → `Note` (new shape: `id`, `lines: List<NoteLine>`, `text: String`, surfaced root fields)
+- Add new `Note` type with the new shape
+- `NoteIdSentinel` → `BranchIdSentinel`
+
+Field renames on `NoteBranch`:
+- `content` → `selfLine` (on-disk: still `content`)
+- `containedNotes` → `children` (on-disk: still `containedNotes`)
+- `parentNoteId` → `parentId` (on-disk: still `parentNoteId`)
+- `rootNoteId` → `rootId` (on-disk: still `rootNoteId`)
+- `containedNotesBase` → `childrenBase` (on-disk: still `containedNotesBase`)
+
+Field rename on `NoteLine`:
+- `noteId` → `branchId` (no on-disk concern — NoteLine isn't persisted directly)
+
+Field rename on `LineState`:
+- `noteIds: List<String>` → `branchIds: List<String>` (the per-line merge-history list — see corollary above)
+- `splitNoteIds(...)` helper → `splitBranchIds(...)` (Android + web)
+
+Field rename on data-class id surface:
+- `NoteBranch.id: String` — stays (the Firestore doc id, populated by `doc.id` not stored under any `@PropertyName`). It IS a branch id; no rename needed since the *type* now disambiguates.
+- New `Note.id: String` — holds the root branch's id. Same string as `rootBranch.id`; the new type's `id` is conceptually a `noteId`. No rename, just clarified semantics in the field's KDoc/JSDoc.
+
+NoteStore renames:
+- `rawNotes: Map<String, Note>` → `branches: Map<String, NoteBranch>`
+- `_notes: List<Note>` (reconstructed) → `notes: List<Note>` (renamed semantically; same access pattern)
+- `getRawNoteById(id): Note?` → `getBranch(branchId: String): NoteBranch?`
+- `getNoteById(id): Note?` → `getNote(noteId: String): Note?`
+- `getNoteLinesById(id): List<NoteLine>?` → delete; callers use `getNote(noteId)?.lines`
+- `updateContentIfChanged(id, content)` → `updateNoteText(noteId, text)`
+- `snapshotLocalBases(rootId)` → `snapshotChildrenBases(noteId)`
+- `getDescendantIds(rootId): Set<String>` → `getDescendantBranchIds(noteId): Set<String>`
+- `applyDeltaForTest(notes: List<Note>)` → `applyDeltaForTest(branches: List<NoteBranch>)`
+- `markNoteFixed(noteId)` — name stays; concept stays
+- `notesNeedingFix: StateFlow<Set<String>>` — name stays; the set holds `noteId`s (root branchIds), unchanged
+
+Parameter naming convention (rule, not a list):
+- A function operating on "a whole user-facing note" takes `noteId: String`
+- A function operating on "any branch in any tree" takes `branchId: String`
+- Apply this consistently; don't rename indiscriminately
+
+**Important corollary: `noteId === rootBranchId` at the string level.** A Note's identity IS its root branch's id — same Firestore document id, same string value. The rename is *semantic*, not structural. When a function takes a `String` id today, the executor must judge what role that id plays:
+- "this id identifies the user-facing whole" → param is `noteId` (and must be the root's branchId)
+- "this id identifies any branch in any tree" → param is `branchId`
+
+The compiler can't catch a misclassification (both are `String`). The judgment call is what makes the parameter rename non-mechanical. Lean on call-site semantics, not the variable name at the previous layer.
+
+`LineState.noteIds: List<String>` is a per-line merge-history list of branch ids (see `docs/line-id-stability-catalog.md`). It renames to `branchIds: List<String>` — every entry is a branch id, never a root/whole-note id. The `effectiveId` getter (currently `noteIds.firstOrNull() ?: tempId`) renames its internals to `branchIds.firstOrNull() ?: tempId`; the getter name stays.
+
+### File inventory
+
+#### Android
+
+**Data layer (semantic changes):**
+- `app/src/main/java/org/alkaline/taskbrain/data/Note.kt` — Reshape. Keep file name as `Note.kt` for the user-facing `Note` data class. Extract the old `Note` shape into a new file `NoteBranch.kt`.
+- `app/src/main/java/org/alkaline/taskbrain/data/NoteBranch.kt` — NEW. The `NoteBranch` data class with `@PropertyName` annotations.
+- `app/src/main/java/org/alkaline/taskbrain/data/NoteStore.kt` — Accessor renames; internal field renames (`rawNotes` → `branches`, `_notes` → `_notes` but emit as `notes`); reconstruction produces `Note` instances with `lines` + `text`.
+- `app/src/main/java/org/alkaline/taskbrain/data/NoteRepository.kt` — Every accessor call updates; save paths still write on-disk field names; method bodies use new code names.
+- `app/src/main/java/org/alkaline/taskbrain/data/NoteReconstruction.kt` — `reconstructNoteLines(NoteBranch, branches, childrenByParent): ReconstructionResult` where `ReconstructionResult { note: Note?, fixed: Boolean }`. Or whatever signature shape fits — the producer of `Note` lives here.
+- `app/src/main/java/org/alkaline/taskbrain/data/NoteIdSentinel.kt` → rename file to `BranchIdSentinel.kt`; class rename.
+- `app/src/main/java/org/alkaline/taskbrain/data/DeletionSource.kt` — touches branch ids in batch IDs; rename `noteId` parameters to `branchId` where the semantic is "any branch."
+- `app/src/main/java/org/alkaline/taskbrain/data/UserDocSignal.kt` — touches NoteRepository; mechanical.
+- `app/src/main/java/org/alkaline/taskbrain/data/FirestoreUsage.kt` — labels mention "noteId"; update where the semantic is "branchId."
+- `app/src/main/java/org/alkaline/taskbrain/data/PullEngine.kt` — delta pull; processes branch records; rename param names.
+- `app/src/main/java/org/alkaline/taskbrain/data/SignalListener.kt` — signal channels; mostly unchanged.
+
+**Editor (mechanical for the most part):**
+- `app/src/main/java/org/alkaline/taskbrain/ui/currentnote/*.kt` — every file
+- `app/src/main/java/org/alkaline/taskbrain/ui/currentnote/ime/*.kt` — every file
+- `app/src/main/java/org/alkaline/taskbrain/ui/currentnote/gestures/*.kt` — every file
+- `app/src/main/java/org/alkaline/taskbrain/ui/currentnote/rendering/*.kt` — every file
+- `app/src/main/java/org/alkaline/taskbrain/ui/currentnote/selection/*.kt` — every file
+- `app/src/main/java/org/alkaline/taskbrain/ui/currentnote/move/*.kt` — every file
+- `app/src/main/java/org/alkaline/taskbrain/ui/currentnote/util/*.kt` — every file
+- `app/src/main/java/org/alkaline/taskbrain/ui/currentnote/components/*.kt` — every file
+
+**DSL (the find directive and ViewVal need attention — see Non-mechanical):**
+- `app/src/main/java/org/alkaline/taskbrain/dsl/**/*.kt` — every file
+- Particularly: `dsl/builtins/NoteFunctions.kt`, `dsl/runtime/values/ViewVal.kt`, `dsl/runtime/Environment.kt`, `dsl/directives/DirectiveFinder.kt`
+
+**Other:**
+- `app/src/main/java/org/alkaline/taskbrain/MainScreen.kt`
+- `app/src/main/java/org/alkaline/taskbrain/data/AlarmRepository.kt` and alarm-related files
+- `app/src/main/java/org/alkaline/taskbrain/ui/notelist/*.kt`
+- `app/src/main/java/org/alkaline/taskbrain/ui/recover/*.kt`
+- `app/src/main/java/org/alkaline/taskbrain/ui/recenttabs/*.kt`
+- `app/src/main/java/org/alkaline/taskbrain/service/*.kt`
+
+**Tests:**
+- `app/src/test/**/*.kt` — every file. Many tests construct `Note(...)` literals; choose `NoteBranch(...)` or new `Note(...)` based on the test's intent.
+- `app/src/androidTest/**/*.kt` — every file
+- `NoteStoreOwnEchoIncrementalTest` accesses `_notes.value` directly (it's the only test reaching into the private MutableStateFlow). If you keep the field name `_notes` post-rename (it's an internal Kotlin convention for the mutable backing of an immutable flow), this test is unaffected. If you rename the backing field, update this test in lockstep.
+
+#### Web
+
+**Data layer (semantic changes):**
+- `web/src/data/Note.ts` — Reshape. Keep file name; `Note` is the user-facing type.
+- `web/src/data/NoteBranch.ts` — NEW. The `NoteBranch` type. Also exports `noteFromFirestore` returning `NoteBranch` (renamed/relocated from `Note.ts` if it lives there).
+- `web/src/data/NoteStore.ts` — Same shape of changes as Android.
+- `web/src/data/NoteRepository.ts` — Same.
+- `web/src/data/NoteReconstruction.ts` — Same.
+- `web/src/data/NoteIdSentinel.ts` → `BranchIdSentinel.ts`
+- `web/src/data/DeletionSource.ts`
+- `web/src/data/UserDocSignal.ts`
+- `web/src/data/FirestoreUsage.ts`
+- `web/src/data/PullEngine.ts`
+
+**Editor and components:**
+- `web/src/editor/*.ts` — every file
+- `web/src/components/*.tsx` — every file
+- `web/src/hooks/*.ts` — every file
+- `web/src/screens/*.tsx`
+- `web/src/dsl/**/*.ts` — every file
+
+**Tests:**
+- `web/src/__tests__/**/*.ts` — every file
+- `web/src/__tests__/factories.ts` — the `note(...)` factory likely produces `NoteBranch` shape now; consider adding a `noteWithBody(...)` factory for the user-facing `Note` type
+- `web/e2e/*.ts` — Playwright tests; mostly unaffected by symbol renames but check fixtures
+
+### Non-mechanical spots — handle by hand
+
+These are spots where the rename forces a real semantic choice, not a typed substitution. **For each, decide explicitly which side of the asymmetry the code belongs on.**
+
+**Spot 1: NoteStore optimistic update path** (`NoteStore.updateContentIfChanged` on both platforms)
+- Today: looks up via `getNoteById(noteId)` (reconstructed projection), bails on equality, otherwise calls `updateNote(noteId, existing.copy(content = content), persist = false)`. The `_notes` list (the reconstructed `Note` projection) gets the mutation; `rawNotes` is untouched.
+- After rename: `updateNoteText(noteId, text)`. The `text` here is the joined full multi-line content, not a single line.
+- Verify the underlying update mutates the reconstructed-Note list and NOT `branches`/`rawNotes`. The current code already gets this right — preserve that. If you find yourself reaching for `branches[noteId]` here, stop: you've crossed the asymmetry.
+
+**Spot 2: ViewDirectiveContent LaunchedEffect** (`ime/ViewDirectiveContent.kt`)
+- Just fixed in the 581c5a1 cleanup. The comparison uses `editContent` (= directive's `note.content`, reconstructed) against `session.originalContent` (joined full text). After rename: both are `Note.text`. The `syncOriginalContent` call also writes `editContent` → it'll write `note.text`. **Verify the renamed code doesn't accidentally pull `branch.selfLine`** — that's the regression we just fixed.
+- Same applies to web `InlineSessionManager.syncExternalChanges`.
+
+**Spot 3: `InlineEditSession.ensureSessionsForNotes` initial `originalContent`** (Android only — web is already correct)
+- Already fixed: uses `lines.joinToString("\n") { it.content }`. After rename, this becomes `note.text` since the function receives Notes (post-Landing-2) or constructs the joined text from NoteLines.
+- Don't regress to `note.content` / `note.selfLine`.
+
+**Spot 4: `directiveResults.viewNotes`** — DSL output type
+- `ViewVal.notes: List<Note>` today. After rename: what does `find(...)` return?
+- The find directive produces matched notes for inline rendering. Inline rendering needs the multi-line content (the `text` field). So `ViewVal.notes: List<Note>` (the new `Note` type with `text` and `lines`).
+- Internally, `find` likely iterates `NoteStore.notes` (the reconstructed list) or pulls from `branches` and reconstructs per-match. **Make the call here**: if find operates only on roots (which it does for `pattern(name)` searches), iterating `notes` is correct and cheap. Don't iterate `branches`.
+
+**Spot 5: `NoteFunctions.find` and similar DSL functions**
+- Same logic as Spot 4. The output type changes from "old `Note`" to "new `Note`." The values returned still have what they need (multi-line content, structural id), just under the new type name. Verify every call site that consumes `ViewVal.notes` doesn't accidentally drop to `.selfLine`.
+
+**Spot 6: NoteRepository.matchLinesToIds (legacy content-matching path)**
+- Operates on raw Notes (now NoteBranches). Iterates `branches`. Mechanical rename. **DON'T** add it to non-legacy call paths during the rename — it's a legacy path being kept for specific callers.
+
+**Spot 7: Save planning** (`NoteRepository.planSaveNoteWithChildren`)
+- Operates on NoteLines (input) and produces NoteBranch writes (output). Mechanical rename throughout. The `containedNotesBase` field stays as `containedNotesBase` on-disk; the in-code name is `childrenBase`.
+
+**Spot 8: Reconstruction's `(lines, fixed)` return type**
+- Currently `Pair<List<NoteLine>, Boolean>`. After rename: choose either `Pair<Note?, Boolean>` or a named data class `ReconstructionResult(note: Note?, fixed: Boolean)`. **Recommendation**: named data class — Pair-of-nullable-and-bool reads poorly.
+
+### Architectural decisions to lock in during execution
+
+These are decisions the executor needs to make. The recommendations are mine; the executor can override but should record the choice in the PR description.
+
+**D1: Should `Note.text` always equal `Note.lines.joinToString("\n") { it.content }`?**
+- Normally yes. Optimistic update path advances `text` ahead of `lines` briefly.
+- Recommendation: `Note` constructor / factory accepts both; the equal-by-default case has a convenience builder. Tests assert the equality in the steady state.
+
+**D2: Should `Note` be immutable (copy on update) or mutable (in-place fields)?**
+- The Kotlin convention is `data class` (immutable, copy-on-update). The web convention follows.
+- Recommendation: immutable. The `_notes` list rebuilds on changes anyway; mutating in place would break Compose snapshot semantics.
+
+**D3: Where does the `Note` data class live in the file system?**
+- Recommendation: `Note.kt` / `Note.ts` keeps the file, holds the user-facing `Note`. `NoteBranch.kt` / `NoteBranch.ts` is a new sibling file holding the persistence record.
+- Don't combine them. The file names match the type names, and an agent searching for "where is `Note` defined" should land on `Note.kt`.
+
+**D4: Should `NoteLine` move closer to `Note`?**
+- It's already in `Note.kt` / `Note.ts` today (NoteLine and raw Note in the same file).
+- Recommendation: keep `NoteLine` in `Note.kt` (it's part of the `Note` shape — Note.lines: List<NoteLine>).
+
+**D5: Should `getNoteLinesById` be deleted or kept as a deprecated alias?**
+- Recommendation: delete. Callers should use `getNote(noteId)?.lines`. The intermediate helper hid that the actual return was the lines projection of a Note. Removing it forces callers to acknowledge the data flow.
+- Scope: ~47 references across both platforms (callers, KDoc/JSDoc cross-references, and a web test that spies on it via `vi.hoisted`). Plan for ~30 minutes of mechanical edits here. The web test (`useSaveCoordinator.test.ts`) spies on `getNoteLinesByIdSpy` — that becomes `getNoteSpy` returning a `Note`, and the test assertions read `.lines` from the spy's return.
+
+### Verification checklist (Landing 1)
+
+After applying all renames, run through:
+
+- [ ] All Kotlin sources compile (`./gradlew compileDebugKotlin`)
+- [ ] All TypeScript sources type-check (`cd web && npx tsc --noEmit`)
+- [ ] Android unit tests pass (`./gradlew test`)
+- [ ] Web unit tests pass (`npx vitest run`)
+- [ ] Android emulator instrumentation tests pass (`./gradlew connectedAndroidTest -PuseFirebaseEmulator=true`)
+  - Pre-existing flake `UndeleteSkipsEarlierBatchFlowTest` IME timeout is acceptable; everything else green
+  - `ViewDirectiveInlineSessionCleanFlowTest` (the 581c5a1 regression pin) MUST pass — this is the load-bearing end-to-end check that the rename didn't reintroduce the bug
+- [ ] Firestore POJO round-trip emulator check: seed a `NoteBranch` directly with on-disk field names; verify it loads correctly; save; verify on-disk shape is unchanged
+- [ ] No stale references to the old vocabulary in code (not docs):
+  - `grep -rn "rawNotes" app/src/main web/src --include="*.kt" --include="*.ts" --include="*.tsx"` → only legitimate hits (e.g., `branches` private name aliases or `@PropertyName` annotation values)
+  - `grep -rn "noteId" app/src/main web/src --include="*.kt" --include="*.ts" --include="*.tsx" | grep -v "// .*noteId" | grep -v "PropertyName"` → only hits where `noteId` is semantically correct (parameter is a whole-note id, not any branch id)
+  - `grep -rn "getRawNoteById\|getNoteById\|getNoteLinesById\|updateContentIfChanged" app/src web/src` → only docs and intentional shim
+  - `grep -rn "NoteIdSentinel\|containedNotes\b" app/src/main web/src/data --include="*.kt" --include="*.ts" --include="*.tsx"` → only @PropertyName / noteFromFirestore
+  - `grep -rn "splitNoteIds\|LineState.noteIds\|\.noteIds\b" app/src/main web/src --include="*.kt" --include="*.ts" --include="*.tsx"` → no hits in source (allowed in `node_modules` / `.git`)
+- [ ] The 581c5a1 regression tests, renamed but invariant-preserving, all pass:
+  - `NoteStoreTest` content-shape asymmetry (now branch vs note text asymmetry)
+  - `InlineEditSessionTest` ensureSessionsForNotes-not-dirty
+  - `InlineSessionManager.test.ts` post-save-no-op
+  - `ViewDirectiveInlineSessionCleanFlowTest`
+
+### Suggested commit boundaries (within the single Landing 1 PR)
+
+The PR should land atomically, but the diff is large. Use these commit boundaries within the PR for review legibility:
+
+1. **Add new types alongside old.** Introduce `NoteBranch` (new data class with @PropertyName annotations), reshape `Note` to the user-facing form. Both old `Note` and new types exist briefly. No callers updated yet — just type definitions.
+2. **Update reconstruction.** `NoteReconstruction` produces the new `Note` shape. NoteStore stores reconstructed `Note`s in `_notes`/`reconstructedNotes`.
+3. **Rename NoteStore internals.** `rawNotes` → `branches`, accessor renames. Public API of NoteStore now uses new vocabulary.
+4. **Rename NoteLine.noteId → branchId, LineState.noteIds → branchIds, splitNoteIds → splitBranchIds.** This is the editor-heavy rename — touches LineState, EditorState, every save/load path. Includes the `effectiveId` getter's internal `noteIds` access.
+5. **Rename NoteIdSentinel → BranchIdSentinel.** Sentinel allocation paths.
+6. **Update DSL.** `ViewVal.notes`, find, view-content rendering.
+7. **Update editor + UI.** Every callsite of NoteStore accessors and NoteLine.branchId.
+8. **Update tests.** Symbol renames in unit + emulator tests.
+9. **Remove old `Note` raw + intermediate compat.** Final cleanup.
+10. **Final verification commit.** Lint/format pass; checklist run.
+
+If any commit doesn't compile, fix it before the next commit. Don't squash if you need bisectability across these stages.
+
+### Rollback / safety
+
+The migration is type-renames only. If something goes catastrophically wrong:
+- **Pre-merge**: `git reset --hard` to before the PR start. No external state changed.
+- **Post-merge**: revert the PR. No data migration to undo. Existing user data on Firestore is untouched.
+
+The Firestore POJO mapping is the only place where a bug could corrupt user data (writing or reading with wrong field names). The emulator round-trip check catches this. If it passes, you can't corrupt prod data via this PR.
+
+---
+
+## Landing 2 — Auxiliaries
+
+Single PR. Both platforms. Depends on Landing 1.
+
+### Scope
+
+`InlineEditSession` field renames:
+- `originalContent: String` → `savedBaseline: String`
+- `syncOriginalContent(content: String)` → `resetBaseline(text: String)`
+- `currentContent: String` (getter) → `text: String`
+- `markSaved()` — unchanged name; the implementation sets `savedBaseline = editorState.text`
+
+View directive parameter renames:
+- `EditableViewNoteSection(editContent: String, ...)` → `EditableViewNoteSection(noteText: String, ...)` (Android `ime/ViewDirectiveContent.kt`)
+- web equivalent in `components/ViewDirectiveRenderer.tsx`
+
+NoteDirectiveManager method rename:
+- `loadNoteLinesForSession(noteId): List<NoteLine>` → `loadNoteForSession(noteId): Note` — returns the whole user-facing Note; caller pulls `.lines` if that's what's needed
+- `inlineEditState.ensureSessionsForNotes(notes, loadLines: suspend (String) -> List<NoteLine>)` → callback signature changes to `suspend (String) -> Note`
+
+NoteRepository method renames:
+- `saveNoteWithChildren(noteId, trackedLines, ...)` → `saveNote(noteId, trackedLines, ...)` — "with children" is hedging; saving a Note inherently includes its tree
+- `saveMultipleNotes(items)` → `saveNotes(items)` — plural is the convention
+- `saveNoteWithFullContent(noteId, newContent)` → `saveNoteFromText(noteId, text)` — describes what makes the path distinct (text-only, no tracked lines)
+- `loadNoteWithChildren(noteId)` → `loadNote(noteId)`
+- `loadNoteLinesAwait(noteId): Result<List<NoteLine>>` → `loadNoteAwait(noteId): Result<Note>` — return shape evolves; callers that want lines pull `.lines`
+- `prepareInlineEditTrackedLines(noteId, newContent, ...)` → rename `newContent` parameter to `text`; method name unchanged
+
+SaveResult / SavePlan / SaveContext field renames:
+- `SaveResult.createdIds: Map<Int, String>` → `createdBranchIds: Map<Int, String>` (each value is a branch id)
+- `SaveResult.postSaveContainedNotes: Map<String, List<String>>` → `postSaveChildren: Map<String, List<String>>`
+- `SaveContext.globalSurvivingIds: Set<String>` → `globalSurvivingBranchIds: Set<String>`
+- `SavePlan.survivingIds: Set<String>` → `survivingBranchIds: Set<String>`
+- `SavePlan.createdIds`, `postSaveContainedNotes`, etc. — same renames as SaveResult
+
+internal field on `InlineEditSession`:
+- `localBases: Map<String, List<String>>` (the 3-way merge anchor map) → `childrenBases: Map<String, List<String>>` (matches `NoteBranch.childrenBase`)
+- `refreshLocalBase(postSaveContainedNotes)` → `refreshChildrenBase(postSaveChildren)`
+
+### File inventory
+
+Subset of Landing 1's inventory — mainly:
+- Data layer: `NoteRepository.kt` / `.ts` for method renames and SaveResult/SavePlan shapes
+- Editor: `InlineEditSession.kt` / `.ts`, `NoteDirectiveManager.kt`, `DirectiveResultsState.kt`
+- UI: `ime/ViewDirectiveContent.kt`, `components/ViewDirectiveRenderer.tsx`, `DirectiveCallbacksFactory.kt`, `useSaveCoordinator.ts`, `useEditor.ts`, `CurrentNoteScreen.kt`
+- Hooks (web): `useActiveEditorSession.ts`, `useSaveCoordinator.ts`, `useInlineEditSession.ts` (if exists)
+- Tests touching these surfaces
+
+### Non-mechanical spots
+
+**Spot 1: `loadNoteAwait` return shape evolution**
+- The function changes from returning `List<NoteLine>` to returning a `Note` (which contains `.lines`).
+- Callers: session init paths, fallback Firestore-bypass path.
+- The signature change is mechanical but every caller needs to read `.lines` instead of treating the result as the lines list.
+- The `loadNoteLinesFromFirestoreOneShot` helper (introduced in 581c5a1) returns `List<NoteLine>`. After Landing 2, it could return `Note` — but it doesn't have all the surfaced root fields conveniently. **Decision**: keep this helper returning `List<NoteLine>` (private); the public `loadNoteAwait` wraps and exposes a Note.
+
+**Spot 2: `markSaved` behavior is unchanged but the field name underneath changes**
+- `session.markSaved()` sets `savedBaseline = editorState.text` (was `originalContent = editorState.text`). Same semantics, new field name.
+- Verify no caller was reading the field name through a different path.
+
+**Spot 3: `saveNoteWithFullContent` rename to `saveNoteFromText`**
+- This is the legacy content-matching path. Caller is `saveInlineNoteContent` in `NoteDirectiveManager`, which still has its old call site. Trace the rename through.
+- The legacy path will probably be deletable after the line-id stability work fully lands — but that's a different scope.
+
+**Spot 4: `containedNotesBase` → `childrenBase` on `NoteBranch`** is in Landing 1, but `localBases` → `childrenBases` on `InlineEditSession` is in Landing 2.
+- These are linked: the session captures `containedNotesBase` snapshots; the in-flight 3-way merge anchor is the same data. Names should match across the layers.
+
+### Verification checklist (Landing 2)
+
+- [ ] Kotlin compiles, TypeScript type-checks
+- [ ] Android unit tests pass, web unit tests pass
+- [ ] Android emulator tests pass (modulo pre-existing IME flake)
+- [ ] `ViewDirectiveInlineSessionCleanFlowTest` still passes (load-bearing)
+- [ ] `loadNoteAwait` callers all read `.lines` from the returned Note (no callsite treats the result as a list directly)
+- [ ] `markSaved` callsites are unchanged in behavior — the only change is the field name inside the method body
+- [ ] No leftover `originalContent`, `syncOriginalContent`, `currentContent`, `editContent`, `saveNoteWithChildren`, `saveMultipleNotes`, `saveNoteWithFullContent`, `loadNoteLinesAwait`, `localBases`, `globalSurvivingIds`, `postSaveContainedNotes`, `createdIds`, `survivingIds` references in non-doc files
+
+### Commit boundaries
+
+1. InlineEditSession field renames (originalContent → savedBaseline, etc.)
+2. NoteRepository method renames (saveNoteWithChildren → saveNote, etc.)
+3. SaveResult / SavePlan / SaveContext field renames
+4. ViewDirective parameter and consumer renames (editContent → noteText)
+5. Update tests
+6. Final verification
+
+### Rollback / safety (Landing 2)
+
+Strictly symbol renames — no on-disk format change, no behavioral change. If something goes catastrophically wrong:
+- **Pre-merge**: `git reset --hard` before the PR start.
+- **Post-merge**: revert the PR. Nothing persisted is affected.
+
+Note: Landing 2 has no Firestore round-trip risk (unlike Landing 1's POJO mapping). The only real risk is the 581c5a1 regression class returning via the editor's session-sync logic — which the load-bearing tests (`InlineEditSessionTest`, `InlineSessionManager.test.ts`, `ViewDirectiveInlineSessionCleanFlowTest`) pin.
+
+---
+
+## What can go wrong
+
+Listed by probability × severity.
+
+**HIGH probability, LOW severity — symbol straggler.** A grep misses a reference. Compiler catches it. Fix and continue.
+
+**MEDIUM probability, MEDIUM severity — incorrect @PropertyName / mapping.** Field annotated wrong; Firestore round-trip fails silently (reads back empty). **Caught by**: emulator round-trip check in the verification list. Pre-merge.
+
+**LOW probability, HIGH severity — POJO compatibility gap missed.** A field is renamed in code without a `@PropertyName` annotation, AND no test exercises that field. New writes lose the field; reads return null. **Caught by**: the data round-trip emulator check + grep for every renamed field having a corresponding annotation. Pre-merge.
+
+**LOW probability, HIGH severity — semantic crossover at a non-mechanical spot.** A spot flagged in "Non-mechanical spots" gets resolved in the wrong direction (e.g., `editContent` → `branch.selfLine` instead of `note.text`). The 581c5a1 regression returns. **Caught by**: the 581c5a1 regression tests (`InlineEditSessionTest`, `InlineSessionManager.test.ts`, `ViewDirectiveInlineSessionCleanFlowTest`). If any of those fails, STOP and review the non-mechanical spot.
+
+**MEDIUM probability, LOW severity — test rename incomplete.** A test still references old symbols, fails to compile. Mechanical fix.
+
+**LOW probability, MEDIUM severity — DSL evaluation broken.** `find(...)` returns wrong type or wrong shape; view directives render incorrectly. **Caught by**: `ViewDirectiveInlineSessionCleanFlowTest` end-to-end, and the DSL test suite. Pre-merge.
+
+## Pre-flight check before starting
+
+Before opening the Landing 1 PR:
+
+- [ ] Branch is clean; main is up to date
+- [ ] Firebase emulator is running (`scripts/test-env-up.sh`); will be needed for round-trip check
+- [ ] Android emulator is running (or `--with-avd`); will be needed for instrumentation suite
+- [ ] You've read [`note-types.md`](note-types.md) end to end, including the anti-pattern list
+- [ ] You've read this doc end to end, including "Non-mechanical spots" for Landing 1
+- [ ] You understand the difference between `NoteBranch.selfLine` and `Note.text` — if not, re-read the 581c5a1 post-mortem in the relevant `data/CLAUDE.md` files
+
+If the executor is an AI agent: confirm context window has room for ~50 file edits across both platforms. If close to a compaction, do prep reads first, then edits, then verify in a single push.

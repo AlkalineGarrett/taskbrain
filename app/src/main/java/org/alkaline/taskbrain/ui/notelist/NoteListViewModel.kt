@@ -12,7 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.data.NoteFilteringUtils
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteSearchUtils
@@ -37,11 +37,11 @@ class NoteListViewModel(application: Application) : AndroidViewModel(application
     private val statsRepository = NoteStatsRepository()
     private val searchHistoryRepository = SearchHistoryRepository(application)
 
-    private val _notes = MutableLiveData<List<Note>>()
-    val notes: LiveData<List<Note>> = _notes
+    private val _notes = MutableLiveData<List<NoteBranch>>()
+    val notes: LiveData<List<NoteBranch>> = _notes
 
-    private val _deletedNotes = MutableLiveData<List<Note>>()
-    val deletedNotes: LiveData<List<Note>> = _deletedNotes
+    private val _deletedNotes = MutableLiveData<List<NoteBranch>>()
+    val deletedNotes: LiveData<List<NoteBranch>> = _deletedNotes
 
     private val _loadStatus = MutableLiveData<LoadStatus>()
     val loadStatus: LiveData<LoadStatus> = _loadStatus
@@ -117,7 +117,7 @@ class NoteListViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun applyFilters(storeNotes: List<Note>) {
+    private fun applyFilters(storeNotes: List<NoteBranch>) {
         val mode = _sortMode.value ?: NoteSortMode.RECENT
         val stats = _noteStats.value ?: emptyMap()
         _notes.value = NoteFilteringUtils.filterAndSortNotesByMode(

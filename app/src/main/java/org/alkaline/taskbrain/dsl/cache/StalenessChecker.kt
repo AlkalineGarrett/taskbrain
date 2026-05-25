@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl.cache
 
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 
 /**
  * Checks if a cached directive result is stale and needs re-execution.
@@ -31,8 +31,8 @@ object StalenessChecker {
      */
     fun shouldReExecute(
         cached: CachedDirectiveResult,
-        currentNotes: List<Note>,
-        currentNote: Note? = null
+        currentNotes: List<NoteBranch>,
+        currentNote: NoteBranch? = null
     ): Boolean {
         // Non-deterministic errors should always be retried
         if (cached.shouldRetryError) {
@@ -46,7 +46,7 @@ object StalenessChecker {
     /**
      * Check if a cached result is stale based on dependency hashes.
      *
-     * Note: For error-aware caching, use shouldReExecute() instead, which
+     * NoteBranch: For error-aware caching, use shouldReExecute() instead, which
      * also considers non-deterministic error retry logic.
      *
      * @param cached The cached directive result
@@ -56,8 +56,8 @@ object StalenessChecker {
      */
     fun isStale(
         cached: CachedDirectiveResult,
-        currentNotes: List<Note>,
-        currentNote: Note? = null
+        currentNotes: List<NoteBranch>,
+        currentNote: NoteBranch? = null
     ): Boolean {
         val deps = cached.dependencies
         val cachedHashes = cached.metadataHashes
@@ -103,7 +103,7 @@ object StalenessChecker {
         // Check per-note content dependencies
         for (noteId in deps.firstLineNotes) {
             val note = currentNotes.find { it.id == noteId }
-            if (note == null) return true // Note deleted
+            if (note == null) return true // NoteBranch deleted
 
             val currentHash = ContentHasher.hashFirstLine(note.content)
             val cachedHash = cached.noteContentHashes[noteId]?.firstLineHash
@@ -114,7 +114,7 @@ object StalenessChecker {
 
         for (noteId in deps.nonFirstLineNotes) {
             val note = currentNotes.find { it.id == noteId }
-            if (note == null) return true // Note deleted
+            if (note == null) return true // NoteBranch deleted
 
             val currentHash = ContentHasher.hashNonFirstLine(note.content)
             val cachedHash = cached.noteContentHashes[noteId]?.nonFirstLineHash
@@ -141,8 +141,8 @@ object StalenessChecker {
      */
     private fun isHierarchyStale(
         dep: HierarchyDependency,
-        currentNote: Note,
-        allNotes: List<Note>
+        currentNote: NoteBranch,
+        allNotes: List<NoteBranch>
     ): Boolean {
         // 1. Re-resolve the hierarchy path from current note
         val currentResolved = HierarchyResolver.resolve(dep.path, currentNote, allNotes)
@@ -176,7 +176,7 @@ object HierarchyResolver {
      * @param allNotes All notes in the system
      * @return The resolved note, or null if not found
      */
-    fun resolve(path: HierarchyPath, note: Note, allNotes: List<Note>): Note? {
+    fun resolve(path: HierarchyPath, note: NoteBranch, allNotes: List<NoteBranch>): NoteBranch? {
         return when (path) {
             is HierarchyPath.Up -> findParent(note, allNotes)
             is HierarchyPath.UpN -> findAncestor(note, path.levels, allNotes)
@@ -188,7 +188,7 @@ object HierarchyResolver {
      * Find the immediate parent of a note.
      * Parent is determined by the note's path - e.g., "inbox/tasks" is parent of "inbox/tasks/todo".
      */
-    fun findParent(note: Note, allNotes: List<Note>): Note? {
+    fun findParent(note: NoteBranch, allNotes: List<NoteBranch>): NoteBranch? {
         val parentPath = getParentPath(note.path) ?: return null
         return allNotes.find { it.path == parentPath }
     }
@@ -196,8 +196,8 @@ object HierarchyResolver {
     /**
      * Find an ancestor n levels up.
      */
-    fun findAncestor(note: Note, levels: Int, allNotes: List<Note>): Note? {
-        var current: Note? = note
+    fun findAncestor(note: NoteBranch, levels: Int, allNotes: List<NoteBranch>): NoteBranch? {
+        var current: NoteBranch? = note
         repeat(levels) {
             current = current?.let { findParent(it, allNotes) }
             if (current == null) return null
@@ -209,7 +209,7 @@ object HierarchyResolver {
      * Find the root ancestor of a note.
      * The root is the topmost parent (first segment of the path).
      */
-    fun findRoot(note: Note, allNotes: List<Note>): Note? {
+    fun findRoot(note: NoteBranch, allNotes: List<NoteBranch>): NoteBranch? {
         val rootPath = getRootPath(note.path) ?: return null
         return allNotes.find { it.path == rootPath }
     }

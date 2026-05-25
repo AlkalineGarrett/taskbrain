@@ -33,7 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
-import org.alkaline.taskbrain.data.NoteIdSentinel
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -334,7 +334,7 @@ fun CurrentNoteScreen(
     // e.g., [alarm("id")] → [recurringAlarm("recId")] or vice versa.
     //
     // Uses the surgical replaceDirectiveText helper so only the lines actually containing
-    // the directive are modified — every other line keeps its LineState (and noteIds)
+    // the directive are modified — every other line keeps its LineState (and branchIds)
     // untouched. No round-trip through updateFromText.
     fun switchDirectiveIfNeeded(newDirective: String) {
         val tapped = alarmDialog.tappedDirectiveText ?: return
@@ -653,7 +653,7 @@ fun CurrentNoteScreen(
             val status = loadStatus
             if (status !is LoadStatus.Success || status.noteId != displayedNoteId) return@LaunchedEffect
             val idx = withTimeoutOrNull(2000) {
-                snapshotFlow { editorState.lines.indexOfFirst { it.noteIds.contains(targetId) } }
+                snapshotFlow { editorState.lines.indexOfFirst { it.branchIds.contains(targetId) } }
                     .first { it >= 0 }
             }
             if (idx == null) {
@@ -709,8 +709,8 @@ fun CurrentNoteScreen(
         // if the user pastes before the originating line saves.
         val copyLineReference: () -> Unit = handler@{
             val activeState = coordinator.activeState
-            val headId = activeState.currentLine?.noteIds?.firstOrNull() ?: return@handler
-            val realId = if (NoteIdSentinel.isSentinel(headId)) {
+            val headId = activeState.currentLine?.branchIds?.firstOrNull() ?: return@handler
+            val realId = if (BranchIdSentinel.isSentinel(headId)) {
                 val newId = currentNoteViewModel.allocateNewNoteId()
                 activeController.applyNewlyAssignedNoteIds(mapOf(headId to newId))
                 newId
@@ -1033,7 +1033,7 @@ private fun DataLoadingEffects(
             val loadedContent = loadStatus.content
             if (loadedContent != userContent) {
                 onContentLoaded(loadedContent)
-                // External reload supersedes any local removals: their noteIds
+                // External reload supersedes any local removals: their branchIds
                 // are about to be replaced by whatever Firestore says lives on
                 // this note. Drop the tracker so we don't carry stale source
                 // tags forward into the next save.
@@ -1142,7 +1142,7 @@ private fun ContentSyncEffects(
         }
     }
 
-    // Note: Tab removal on delete is handled by the onDeleteNote callback in NoteStatusBar,
+    // NoteBranch: Tab removal on delete is handled by the onDeleteNote callback in NoteStatusBar,
     // which closes the tab and navigates to the next one in a single step.
 
     LaunchedEffect(alarmCreated) {
@@ -1176,7 +1176,7 @@ private fun DirectiveMutationEffect(
         currentNoteViewModel.directiveManager.onEditorContentMutated = { noteId, newContent, mutationType, alreadyPersisted, appendedText ->
             if (noteId == currentNoteId) {
                 // Apply the mutation surgically — only the affected lines are touched, so
-                // every other line keeps its noteIds. No round-trip through updateFromText.
+                // every other line keeps its branchIds. No round-trip through updateFromText.
                 val mutated = when (mutationType) {
                     MutationType.CONTENT_CHANGED -> {
                         editorState.replaceFirstLineContent(newContent)
@@ -1280,7 +1280,7 @@ private fun NoteStatusBar(
                             controller.updateLastUndoAlarmId(newId)
                             // Update alarm directive in text with new ID. Surgical:
                             // only the line(s) containing the old directive are modified;
-                            // every other line keeps its noteIds untouched.
+                            // every other line keeps its branchIds untouched.
                             val oldDirective = AlarmSymbolUtils.alarmDirective(alarm.id)
                             val newDirective = AlarmSymbolUtils.alarmDirective(newId)
                             val before = editorState.text

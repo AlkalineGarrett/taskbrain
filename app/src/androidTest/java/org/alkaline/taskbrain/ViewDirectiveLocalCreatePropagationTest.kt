@@ -72,14 +72,14 @@ class ViewDirectiveLocalCreatePropagationTest {
                 noteId = directiveLineId,
                 userId = uid,
                 content = "[view find(name: pattern(\"marker-$ts-\" any*(0..)))]",
-                parentNoteId = hostId,
-                rootNoteId = hostId,
+                parentId = hostId,
+                rootId = hostId,
             )
             writeAsOtherClient(
                 noteId = hostId,
                 userId = uid,
                 content = title,
-                containedNotes = listOf(directiveLineId),
+                children = listOf(directiveLineId),
             )
             writeAsOtherClient(noteId = bId, userId = uid, content = markerB)
         }

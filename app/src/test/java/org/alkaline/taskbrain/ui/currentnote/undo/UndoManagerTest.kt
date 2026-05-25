@@ -517,7 +517,7 @@ class UndoManagerTest {
         // First undo: removes the Enter (restores to just before Enter)
         // Second undo: removes the typing (restores to before typing)
         //
-        // Note: This uses prepareForStructuralChange + continueAfterStructuralChange
+        // NoteBranch: This uses prepareForStructuralChange + continueAfterStructuralChange
         // which matches the actual EditorController.splitLine implementation.
 
         // Initial state: indented bullet line
@@ -570,7 +570,7 @@ class UndoManagerTest {
         // Simulates: user taps line, immediately hits Enter (no typing before or after)
         // Only one undo step needed (just the Enter)
         //
-        // Note: Uses prepareForStructuralChange + continueAfterStructuralChange
+        // NoteBranch: Uses prepareForStructuralChange + continueAfterStructuralChange
         // to match actual EditorController.splitLine implementation.
         // The undo button handler calls commitUndoState() before undo(), so we
         // simulate that here.
@@ -1027,12 +1027,12 @@ class UndoManagerTest {
     @Test
     fun `paste scenario - baseline protects loaded content`() {
         // This tests the exact scenario that caused the original bug:
-        // 1. Note loads with content
+        // 1. NoteBranch loads with content
         // 2. User pastes (without prior typing)
         // 3. User undoes
         // Expected: should restore to loaded content, not empty
 
-        // Step 1: Note loads with content, baseline set
+        // Step 1: NoteBranch loads with content, baseline set
         editorState.initFromText("Original note content")
         undoManager.setBaseline(editorState)
         undoManager.beginEditingLine(editorState, 0)
@@ -1061,7 +1061,7 @@ class UndoManagerTest {
         // This tests the correct paste handling: captureStateBeforeChange creates
         // an undo point so we can undo back to the state before paste.
 
-        // Note loads with content, baseline set
+        // NoteBranch loads with content, baseline set
         editorState.initFromText("Original content")
         undoManager.setBaseline(editorState)
         undoManager.beginEditingLine(editorState, 0)
@@ -1515,12 +1515,12 @@ class UndoManagerTest {
     @Test
     fun `CRITICAL - cursor position after tap then Enter - simulates real app flow`() {
         // This test simulates the EXACT real app flow:
-        // 1. Note loads, beginEditingLine called with cursor at 0
+        // 1. NoteBranch loads, beginEditingLine called with cursor at 0
         // 2. User taps to reposition cursor (cursor moves but beginEditingLine NOT called again)
         // 3. User hits Enter
         // 4. Undo should restore cursor to position where it was when Enter was pressed
 
-        // Step 1: Note loads with cursor at position 0 (default)
+        // Step 1: NoteBranch loads with cursor at position 0 (default)
         editorState.initFromText("hello")
         editorState.focusedLineIndex = 0
         editorState.lines[0].updateFull("hello", 0) // Cursor at 0 (default after load)
@@ -1828,7 +1828,7 @@ class UndoManagerTest {
     @Test
     fun `directive edit with invalid range does not modify content`() {
         // confirmDirectiveEdit should safely handle invalid ranges without modifying state
-        // Note: State IS captured before the range validation, so undo may be available
+        // NoteBranch: State IS captured before the range validation, so undo may be available
         // but undoing will just restore the same content (a no-op).
 
         editorState.initFromText("short")

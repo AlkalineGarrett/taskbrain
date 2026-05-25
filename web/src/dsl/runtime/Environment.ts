@@ -1,4 +1,4 @@
-import type { Note } from '@/data/Note'
+import type { NoteBranch } from '@/data/Note'
 import type { DslValue, NoteVal } from './DslValue'
 import { noteVal } from './DslValue'
 import type { NoteOperations } from './NoteOperations'
@@ -9,8 +9,8 @@ import type { CachedExecutorInterface } from './CachedExecutorInterface'
 import type { Executor } from './Executor'
 
 interface NoteContext {
-  notes?: Note[]
-  currentNote?: Note
+  notes?: NoteBranch[]
+  currentNote?: NoteBranch
   noteOperations?: NoteOperations
   executor?: Executor
   viewStack: string[]
@@ -40,15 +40,15 @@ export class Environment {
     return new Environment(null, { viewStack: [], ...context })
   }
 
-  static withNotes(notes: Note[]): Environment {
+  static withNotes(notes: NoteBranch[]): Environment {
     return Environment.create({ notes })
   }
 
-  static withCurrentNote(currentNote: Note): Environment {
+  static withCurrentNote(currentNote: NoteBranch): Environment {
     return Environment.create({ currentNote })
   }
 
-  static withNotesAndCurrentNote(notes: Note[], currentNote: Note): Environment {
+  static withNotesAndCurrentNote(notes: NoteBranch[], currentNote: NoteBranch): Environment {
     return Environment.create({ notes, currentNote })
   }
 
@@ -56,7 +56,7 @@ export class Environment {
     return Environment.create({ noteOperations })
   }
 
-  static withAll(notes: Note[], currentNote: Note, noteOperations: NoteOperations): Environment {
+  static withAll(notes: NoteBranch[], currentNote: NoteBranch, noteOperations: NoteOperations): Environment {
     return Environment.create({ notes, currentNote, noteOperations })
   }
 
@@ -92,7 +92,7 @@ export class Environment {
 
   // ---- Notes ----
 
-  getNotes(): Note[] | undefined {
+  getNotes(): NoteBranch[] | undefined {
     return this.context.notes ?? this.parent?.getNotes()
   }
 
@@ -101,7 +101,7 @@ export class Environment {
     return note ? noteVal(note) : null
   }
 
-  getCurrentNoteRaw(): Note | undefined {
+  getCurrentNoteRaw(): NoteBranch | undefined {
     return this.context.currentNote ?? this.parent?.getCurrentNoteRaw()
   }
 
@@ -109,13 +109,13 @@ export class Environment {
     return this.context.noteOperations ?? this.parent?.getNoteOperations()
   }
 
-  getNoteById(noteId: string): Note | undefined {
+  getNoteById(noteId: string): NoteBranch | undefined {
     const notes = this.getNotes()
     return notes ? indexNotesById(notes).get(noteId) : undefined
   }
 
-  getParentNote(note: Note): Note | undefined {
-    const parentId = note.parentNoteId
+  getParentNote(note: NoteBranch): NoteBranch | undefined {
+    const parentId = note.parentId
     if (!parentId) return undefined
     return this.getNoteById(parentId)
   }
@@ -160,7 +160,7 @@ export class Environment {
     })
   }
 
-  // ---- Line Note ID ----
+  // ---- Line NoteBranch ID ----
 
   getLineNoteId(): string | undefined {
     return this.context.lineNoteId ?? this.parent?.getLineNoteId()
@@ -251,7 +251,7 @@ export class Environment {
 
   // ---- Async Write Tracking ----
   //
-  // Note property assignment, `.append`, and async builtins like `new`/`maybe_new`
+  // NoteBranch property assignment, `.append`, and async builtins like `new`/`maybe_new`
   // are evaluated synchronously by the Executor but issue async Firestore writes.
   // The returned Promises are routed through `trackMutation` so:
   //   - Errors that would otherwise be silently swallowed surface in `getMutationErrors()`.
@@ -295,9 +295,9 @@ export class Environment {
 // Cache id→note maps keyed on the notes array. NoteStore returns the same
 // array reference until it rebuilds, so a WeakMap covers the common case
 // where a single page of directives all share one notes snapshot.
-const notesByIdCache = new WeakMap<readonly Note[], Map<string, Note>>()
+const notesByIdCache = new WeakMap<readonly NoteBranch[], Map<string, NoteBranch>>()
 
-function indexNotesById(notes: readonly Note[]): Map<string, Note> {
+function indexNotesById(notes: readonly NoteBranch[]): Map<string, NoteBranch> {
   let map = notesByIdCache.get(notes)
   if (map) return map
   map = new Map()

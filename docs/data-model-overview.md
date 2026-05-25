@@ -1,5 +1,7 @@
 # Data Model Overview
 
+> **Vocabulary note.** This file uses the legacy vocabulary (raw `Note`, `noteId` for every per-doc id). The codebase is migrating to a clearer three-type model: `Note` (user-facing reconstructed whole), `NoteBranch` (one Firestore document), `NoteLine` (one rendered line). The authoritative reference for the target vocabulary and rename map is [`note-types.md`](note-types.md). Read that before designing new code in this layer.
+
 Architectural summary of the TaskBrain data model. For detailed Firestore collection schemas, see [schema.md](schema.md).
 
 ## Note/Line Schema

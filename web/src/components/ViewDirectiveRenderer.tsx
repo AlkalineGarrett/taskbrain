@@ -1,5 +1,5 @@
 import { useState, useCallback, useContext, useRef, useEffect, useMemo } from 'react'
-import type { Note } from '@/data/Note'
+import type { NoteBranch } from '@/data/Note'
 import type { ViewVal } from '@/dsl/runtime/DslValue'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
 import { findDirectives, directiveHash } from '@/dsl/directives/DirectiveFinder'
@@ -119,7 +119,7 @@ export function ViewDirectiveRenderer({ viewVal, onEditDirective, parentNoteIdTe
 }
 
 interface ViewNoteSectionProps {
-  note: Note
+  note: NoteBranch
   session: InlineEditSession
   directiveResults?: Map<string, DirectiveResult>
   /** When provided, this section renders the gear icon (set on only
@@ -294,7 +294,7 @@ function ViewNoteSection({
             key={`ph-${i}`}
             count={item.count}
             indentLevel={item.indentLevel}
-            noteIdText={Array.from({ length: item.count }, (_, j) => displayLines[item.startIndex + j]?.noteIds ?? []).flat().join(', ')}
+            noteIdText={Array.from({ length: item.count }, (_, j) => displayLines[item.startIndex + j]?.branchIds ?? []).flat().join(', ')}
             isSelected={displayState.hasSelection && (() => {
               const [selFirst, selLast] = displayState.getSelectedLineRange()
               return item.startIndex <= selLast && item.endIndex >= selFirst

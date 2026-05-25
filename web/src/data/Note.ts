@@ -1,23 +1,23 @@
 import { Timestamp } from 'firebase/firestore'
 
-/** IMPORTANT: Keep in sync with Kotlin Note.kt and docs/schema.md */
-export interface Note {
+/** IMPORTANT: Keep in sync with Kotlin NoteBranch.kt and docs/schema.md */
+export interface NoteBranch {
   id: string
   userId: string
-  parentNoteId: string | null
+  parentId: string | null
   /**
    * The note's own content as stored in Firestore. **Has two meanings
-   * depending on which accessor produced this Note** — read carefully
+   * depending on which accessor produced this NoteBranch** — read carefully
    * before using:
    *
-   * - On a Note from `noteStore.getRawNoteById` / raw delta-pull
+   * - On a NoteBranch from `noteStore.getRawNoteById` / raw delta-pull
    *   results / `noteFromFirestore`: this is the **FIRST LINE ONLY** of
    *   the user-visible note. Additional body lines live in separate
    *   child documents (one Firestore doc per line, parent's
-   *   `containedNotes` lists them in order). The full body is
+   *   `children` lists them in order). The full body is
    *   reconstructed by walking the tree.
    *
-   * - On a Note from `noteStore.getNoteById` / `notes.value` /
+   * - On a NoteBranch from `noteStore.getNoteById` / `notes.value` /
    *   directive `viewNotes`: this is the **FULL reconstructed
    *   multi-line content** (parent's first line + every descendant's
    *   content, joined with `\n`). Also reflects optimistic
@@ -36,23 +36,23 @@ export interface Note {
   createdAt: Timestamp | null
   updatedAt: Timestamp | null
   tags: string[]
-  containedNotes: string[]
+  children: string[]
   state: string | null
   /** Unique path identifier for this note (URL-safe: alphanumeric, -, _, /). */
   path: string
   /** Root note ID for tree queries. Null for root notes, set on all descendants. */
-  rootNoteId: string | null
+  rootId: string | null
   /** Whether completed (checked) lines are shown. Per-note toggle, defaults to true. */
   showCompleted: boolean
   /** Persistent cache for once[...] expression results. Keys are normalized AST strings, values are serialized DslValues. */
   onceCache: Record<string, Record<string, unknown>>
   /**
-   * Snapshot of containedNotes as the saving client read it before applying
+   * Snapshot of children as the saving client read it before applying
    * its diff. Receiving clients use this for 3-way merge: base = this field,
-   * local = client's current view, remote = the new containedNotes. `null`
+   * local = client's current view, remote = the new children. `null`
    * when the writing save didn't stage a merge-eligible change.
    */
-  containedNotesBase: string[] | null
+  childrenBase: string[] | null
   /**
    * Source-tagged batch identifier stamped when this note's `state` flips
    * to a removed state (DELETED). Format: `<source>_<uuid>` — e.g.
@@ -81,33 +81,33 @@ export interface NoteLine {
 /** Shape consumed by `EditorState.initFromNoteLines`. */
 export interface EditorLineInput {
   text: string
-  noteIds: string[]
+  branchIds: string[]
 }
 
 export function toEditorLines(lines: NoteLine[]): EditorLineInput[] {
-  return lines.map(l => ({ text: l.content, noteIds: [l.noteId] }))
+  return lines.map(l => ({ text: l.content, branchIds: [l.noteId] }))
 }
 
 export function firstLineOf(content: string): string {
   return content.split('\n', 1)[0] ?? ''
 }
 
-export function noteFromFirestore(id: string, data: Record<string, unknown>): Note {
+export function noteFromFirestore(id: string, data: Record<string, unknown>): NoteBranch {
   return {
     id,
     userId: (data.userId as string) ?? '',
-    parentNoteId: (data.parentNoteId as string) ?? null,
+    parentId: (data.parentNoteId as string) ?? null,
     content: (data.content as string) ?? '',
     createdAt: (data.createdAt as Timestamp) ?? null,
     updatedAt: (data.updatedAt as Timestamp) ?? null,
     tags: (data.tags as string[]) ?? [],
-    containedNotes: (data.containedNotes as string[]) ?? [],
+    children: (data.containedNotes as string[]) ?? [],
     state: (data.state as string) ?? null,
     path: (data.path as string) ?? '',
-    rootNoteId: (data.rootNoteId as string) ?? null,
+    rootId: (data.rootNoteId as string) ?? null,
     showCompleted: (data.showCompleted as boolean) ?? true,
     onceCache: (data.onceCache as Record<string, Record<string, unknown>>) ?? {},
-    containedNotesBase: (data.containedNotesBase as string[]) ?? null,
+    childrenBase: (data.containedNotesBase as string[]) ?? null,
     deletionBatchId: (data.deletionBatchId as string) ?? null,
   }
 }

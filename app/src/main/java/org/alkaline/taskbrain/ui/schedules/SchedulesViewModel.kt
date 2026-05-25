@@ -51,7 +51,7 @@ class SchedulesViewModel : ViewModel() {
 
     /**
      * Load data for all three tabs.
-     * Note: Does not clear existing errors - use clearError() explicitly.
+     * NoteBranch: Does not clear existing errors - use clearError() explicitly.
      */
     fun loadAllTabs() {
         viewModelScope.launch {

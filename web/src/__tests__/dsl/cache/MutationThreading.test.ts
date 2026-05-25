@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import type { Note } from '../../../data/Note'
+import type { NoteBranch } from '../../../data/Note'
 import type { NoteMutation } from '../../../dsl/runtime/NoteMutation'
 import { MutationType } from '../../../dsl/runtime/NoteMutation'
 import { Timestamp } from 'firebase/firestore'
@@ -19,27 +19,27 @@ import { CachedDirectiveExecutor } from '../../../dsl/cache/CachedDirectiveExecu
 const READ_DIRECTIVE = '["hello"]'
 const MUTATING_DIRECTIVE = '[.path: "new/path"]'
 
-function makeNote(id: string, content = 'Content', path = `path/${id}`): Note {
+function makeNote(id: string, content = 'Content', path = `path/${id}`): NoteBranch {
   return {
     id,
     userId: 'user1',
-    parentNoteId: null,
+    parentId: null,
     content,
     createdAt: Timestamp.fromMillis(1000),
     updatedAt: Timestamp.fromMillis(2000),
     tags: [],
-    containedNotes: [],
+    children: [],
     state: null,
     path,
-    rootNoteId: null,
+    rootId: null,
     showCompleted: true,
     onceCache: {},
-    containedNotesBase: null,
+    childrenBase: null,
     deletionBatchId: null,
   }
 }
 
-function makeMutation(noteId: string, note: Note): NoteMutation {
+function makeMutation(noteId: string, note: NoteBranch): NoteMutation {
   return {
     noteId,
     updatedNote: note,

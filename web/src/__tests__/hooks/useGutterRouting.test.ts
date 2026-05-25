@@ -31,8 +31,8 @@ import { useGutterRouting } from '@/hooks/useGutterRouting'
 function makeParent() {
   const state = new EditorState()
   state.initFromNoteLines([
-    { text: 'parent A', noteIds: [] },
-    { text: 'parent B', noteIds: [] },
+    { text: 'parent A', branchIds: [] },
+    { text: 'parent B', branchIds: [] },
   ])
   return { state, controller: new EditorController(state) }
 }

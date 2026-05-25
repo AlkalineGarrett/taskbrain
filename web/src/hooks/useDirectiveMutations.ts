@@ -4,14 +4,14 @@ import { MutationType, type NoteMutation } from '@/dsl/runtime/NoteMutation'
 import type { EditorController } from '@/editor/EditorController'
 import type { EditorState } from '@/editor/EditorState'
 import { LineState } from '@/editor/LineState'
-import { newSentinelNoteId } from '@/data/NoteIdSentinel'
+import { newSentinelBranchId } from '@/data/BranchIdSentinel'
 
 /**
  * Applies mutations produced by directive execution to the note store and,
  * when the mutation targets the currently-edited note, to the editor itself.
  *
  * For CONTENT_CHANGED on line 0, updates the existing LineState in place rather
- * than rebuilding lines — this preserves noteIds on subsequent lines so
+ * than rebuilding lines — this preserves branchIds on subsequent lines so
  * parent-child relationships survive directive-driven edits.
  */
 export function useDirectiveMutations(
@@ -42,7 +42,7 @@ export function useDirectiveMutations(
             if (mutation.appendedText) {
               const newLines = mutation.appendedText.split('\n')
               for (const lineText of newLines) {
-                editorState.lines.push(new LineState(lineText, undefined, [newSentinelNoteId('directive')]))
+                editorState.lines.push(new LineState(lineText, undefined, [newSentinelBranchId('directive')]))
               }
               editorState.requestFocusUpdate()
               editorState.notifyChange()

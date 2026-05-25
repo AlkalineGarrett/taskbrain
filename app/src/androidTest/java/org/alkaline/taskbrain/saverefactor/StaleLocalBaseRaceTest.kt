@@ -5,7 +5,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.alkaline.taskbrain.EmulatorTestSupport
-import org.alkaline.taskbrain.data.NoteIdSentinel
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.readRawNote
@@ -24,7 +24,7 @@ import org.junit.Test
  * from `NoteStore.snapshotLocalBases` immediately after the save's
  * `commit()` resolved. The Firestore listener may not yet have processed
  * the `hasPendingWrites=false` snapshot for the just-committed write, so
- * `rawNotes[noteId].containedNotes` could be empty (for a freshly created
+ * `rawNotes[noteId].children` could be empty (for a freshly created
  * note). The captured `localBases` was then stale (`{noteId -> []}`).
  *
  * The next save's 3-way `mergeContainedNotes`, with that stale base,
@@ -53,14 +53,14 @@ class StaleLocalBaseRaceTest {
      * saves from each save's `postSaveContainedNotes` return value —
      * never going through the listener cache.
      *
-     * Pre-fix this scenario corrupted t3's `containedNotes`: the editor
+     * Pre-fix this scenario corrupted t3's `children`: the editor
      * captured an empty base from `snapshotLocalBases` (race with the
      * listener echo for a newly-created note's first save), the next save
      * saw `base != remote` and the 3-way merge re-added the cut item as
      * a "concurrent addition by another client". The captured failure:
-     * `final containedNotes=[a, v, b2, YnpuLd]` — cut item undone.
+     * `final children=[a, v, b2, YnpuLd]` — cut item undone.
      *
-     * Post-fix: the cut item stays out of `containedNotes` because
+     * Post-fix: the cut item stays out of `children` because
      * `currentLocalBases` is now sourced from the save's own write.
      */
     @Test
@@ -71,10 +71,10 @@ class StaleLocalBaseRaceTest {
         var currentLocalBases: Map<String, List<String>> =
             NoteStore.snapshotLocalBases(rootId)
 
-        val typedA = NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)
-        val typedV = NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)
-        val typedY = NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)
-        val typedB = NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)
+        val typedA = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
+        val typedV = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
+        val typedY = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
+        val typedB = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
         val firstSave = repo().saveNoteWithChildren(
             rootId,
             listOf(
@@ -95,7 +95,7 @@ class StaleLocalBaseRaceTest {
         val vId = firstSave.createdIds[2]!!
         val ynpuLdId = firstSave.createdIds[3]!!
         val b2Id = firstSave.createdIds[4]!!
-        waitFor { NoteStore.getRawNoteById(rootId)?.containedNotes?.size == 4 }
+        waitFor { NoteStore.getRawNoteById(rootId)?.children?.size == 4 }
 
         NoteStore.recordCut(ynpuLdId, "YnpuLd")
         repo().saveNoteWithChildren(
@@ -117,7 +117,7 @@ class StaleLocalBaseRaceTest {
 
     /**
      * Post-write contract: the save's return value carries the new
-     * `containedNotes` for every saved id. This is the data the editor
+     * `children` for every saved id. This is the data the editor
      * uses to refresh its localBases without going through the listener
      * cache, side-stepping the race that powers the test above.
      */
@@ -126,8 +126,8 @@ class StaleLocalBaseRaceTest {
         val rootId = repo().createNote().getOrThrow()
         waitForListener(rootId)
 
-        val typedA = NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)
-        val typedB = NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)
+        val typedA = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
+        val typedB = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
         val save = repo().saveNoteWithChildren(
             rootId,
             listOf(

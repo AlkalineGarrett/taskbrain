@@ -1,12 +1,12 @@
 import { useEffect, useState, useCallback } from 'react'
 import { collection, query, where, getDocs } from 'firebase/firestore'
 import { getDb, auth } from '@/firebase/config'
-import { type Note, noteFromFirestore } from '@/data/Note'
+import { type NoteBranch, noteFromFirestore } from '@/data/Note'
 import { NoteRepository } from '@/data/NoteRepository'
 import { noteStore } from '@/data/NoteStore'
 import { firestoreUsage } from '@/data/FirestoreUsage'
 import { NoteState } from '@/data/NoteState'
-import { newSentinelNoteId } from '@/data/NoteIdSentinel'
+import { newSentinelBranchId } from '@/data/BranchIdSentinel'
 import styles from './RecoverScreen.module.css'
 
 /** Max gap between consecutive timestamps to be considered the same batch. */
@@ -18,9 +18,9 @@ type GroupLabel = 'self-parent' | 'missing-parent' | 'cycle' | 'batch-deleted' |
 
 interface RecoverGroup {
   label: GroupLabel
-  notes: Note[]
+  notes: NoteBranch[]
   timestamp: Date
-  rootNoteId: string | null
+  rootId: string | null
   /** First line of the root note, used to prepopulate the "Create new note" title. */
   rootNoteTitle: string
 }
@@ -29,20 +29,20 @@ interface RecoverGroup {
 
 type OrphanReason = 'self-parent' | 'missing-parent' | 'cycle'
 
-function detectOrphanedNotes(allNotes: Note[]): { note: Note; reason: OrphanReason }[] {
+function detectOrphanedNotes(allNotes: NoteBranch[]): { note: NoteBranch; reason: OrphanReason }[] {
   const noteMap = new Map(allNotes.map(n => [n.id, n]))
-  const orphans: { note: Note; reason: OrphanReason }[] = []
+  const orphans: { note: NoteBranch; reason: OrphanReason }[] = []
 
   for (const note of allNotes) {
-    if (!note.parentNoteId) continue
+    if (!note.parentId) continue
     if (note.state === NoteState.DELETED) continue
 
-    if (note.parentNoteId === note.id) {
+    if (note.parentId === note.id) {
       orphans.push({ note, reason: 'self-parent' })
       continue
     }
 
-    if (!noteMap.has(note.parentNoteId)) {
+    if (!noteMap.has(note.parentId)) {
       orphans.push({ note, reason: 'missing-parent' })
       continue
     }
@@ -55,7 +55,7 @@ function detectOrphanedNotes(allNotes: Note[]): { note: Note; reason: OrphanReas
         break
       }
       visited.add(current)
-      current = noteMap.get(current)?.parentNoteId ?? null
+      current = noteMap.get(current)?.parentId ?? null
     }
   }
 
@@ -88,38 +88,38 @@ function clusterByTime<T>(items: T[], getTime: (item: T) => number, minSize = 1)
   return clusters
 }
 
-function noteUpdatedTime(note: Note): number {
+function noteUpdatedTime(note: NoteBranch): number {
   return note.updatedAt?.toMillis() ?? 0
 }
 
 // --- Build all recovery groups ---
 
-function buildRecoverGroups(allNotes: Note[]): RecoverGroup[] {
+function buildRecoverGroups(allNotes: NoteBranch[]): RecoverGroup[] {
   const noteMap = new Map(allNotes.map(n => [n.id, n]))
   const orphans = detectOrphanedNotes(allNotes)
   const orphanIds = new Set(orphans.map(o => o.note.id))
 
-  // Group orphans by (reason, rootNoteId), then cluster each bucket by time
-  const orphanBuckets = new Map<string, { reason: OrphanReason; rootNoteId: string; notes: Note[] }>()
+  // Group orphans by (reason, rootId), then cluster each bucket by time
+  const orphanBuckets = new Map<string, { reason: OrphanReason; rootId: string; notes: NoteBranch[] }>()
   for (const { note, reason } of orphans) {
-    const rootId = note.rootNoteId ?? note.id
+    const rootId = note.rootId ?? note.id
     const key = `${reason}:${rootId}`
     const bucket = orphanBuckets.get(key)
     if (bucket) bucket.notes.push(note)
-    else orphanBuckets.set(key, { reason, rootNoteId: rootId, notes: [note] })
+    else orphanBuckets.set(key, { reason, rootId: rootId, notes: [note] })
   }
 
   const groups: RecoverGroup[] = []
 
-  for (const { reason, rootNoteId, notes } of orphanBuckets.values()) {
+  for (const { reason, rootId, notes } of orphanBuckets.values()) {
     for (const cluster of clusterByTime(notes, noteUpdatedTime)) {
-      const sharedRoot = cluster.every(n => (n.rootNoteId ?? n.id) === rootNoteId) ? rootNoteId : null
+      const sharedRoot = cluster.every(n => (n.rootId ?? n.id) === rootId) ? rootId : null
       const rootTitle = sharedRoot ? (noteMap.get(sharedRoot)?.content.split('\n')[0] ?? '') : ''
       groups.push({
         label: reason,
         notes: cluster.sort((a, b) => a.content.localeCompare(b.content)),
         timestamp: cluster[0]!.updatedAt?.toDate() ?? new Date(),
-        rootNoteId: sharedRoot,
+        rootId: sharedRoot,
         rootNoteTitle: rootTitle,
       })
     }
@@ -128,14 +128,14 @@ function buildRecoverGroups(allNotes: Note[]): RecoverGroup[] {
   // Batch-deleted: exclude notes already in orphan groups
   const deleted = allNotes.filter(n => n.state === NoteState.DELETED && !orphanIds.has(n.id))
   for (const cluster of clusterByTime(deleted, noteUpdatedTime, 3)) {
-    const rootIds = new Set(cluster.map(n => n.rootNoteId ?? n.id))
+    const rootIds = new Set(cluster.map(n => n.rootId ?? n.id))
     const sharedRoot = rootIds.size === 1 ? [...rootIds][0]! : null
     const rootTitle = sharedRoot ? (noteMap.get(sharedRoot)?.content.split('\n')[0] ?? '') : ''
     groups.push({
       label: 'batch-deleted',
       notes: cluster.sort((a, b) => a.content.localeCompare(b.content)),
       timestamp: cluster[0]!.updatedAt?.toDate() ?? new Date(),
-      rootNoteId: sharedRoot,
+      rootId: sharedRoot,
       rootNoteTitle: rootTitle,
     })
   }
@@ -145,9 +145,9 @@ function buildRecoverGroups(allNotes: Note[]): RecoverGroup[] {
   // them back into. Restore flips state=null; reconstruction re-attaches
   // as stray children of the source.
   const cutDeleted = allNotes.filter(n => n.state === NoteState.CUT_DELETE)
-  const cutByRoot = new Map<string, Note[]>()
+  const cutByRoot = new Map<string, NoteBranch[]>()
   for (const note of cutDeleted) {
-    const rootId = note.rootNoteId ?? note.id
+    const rootId = note.rootId ?? note.id
     const list = cutByRoot.get(rootId)
     if (list) list.push(note)
     else cutByRoot.set(rootId, [note])
@@ -159,7 +159,7 @@ function buildRecoverGroups(allNotes: Note[]): RecoverGroup[] {
       label: 'parked-cuts',
       notes: notes.sort((a, b) => a.content.localeCompare(b.content)),
       timestamp: new Date(latestMs),
-      rootNoteId: rootId,
+      rootId: rootId,
       rootNoteTitle: rootTitle,
     })
   }
@@ -209,7 +209,7 @@ export function RecoverScreen() {
       const noteId = await repo.createNote()
       const trackedLines = [
         { content: title, noteId },
-        ...group.notes.map(n => ({ content: n.content, noteId: newSentinelNoteId('recover') })),
+        ...group.notes.map(n => ({ content: n.content, noteId: newSentinelBranchId('recover') })),
       ]
       // Fresh note — no pre-existing edit-session anchor.
       await noteStore.enqueueSave(() => repo.saveNoteWithChildren(noteId, trackedLines, null))
@@ -266,7 +266,7 @@ export function RecoverScreen() {
             <div className={styles.batchHeader}>
               <div className={styles.batchMeta}>
                 <span className={styles.groupLabel}>{group.label}</span> &middot; {group.notes.length} notes &middot; {group.timestamp.toLocaleString()}
-                {group.rootNoteId && <> &middot; root: {group.rootNoteId}</>}
+                {group.rootId && <> &middot; root: {group.rootId}</>}
               </div>
             </div>
             {isParkedCuts ? (
@@ -301,7 +301,7 @@ export function RecoverScreen() {
               {group.notes.map(n => (
                 <div
                   key={n.id}
-                  className={`${styles.noteItem} ${n.parentNoteId ? styles.child : ''}`}
+                  className={`${styles.noteItem} ${n.parentId ? styles.child : ''}`}
                 >
                   <span className={styles.noteIdCell} title={n.id}>{n.id}</span>
                   <span className={styles.noteContent}>{n.content || '(empty)'}</span>

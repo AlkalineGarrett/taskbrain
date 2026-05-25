@@ -14,21 +14,21 @@ import java.util.UUID
 class LineState(
     text: String,
     cursorPosition: Int = text.length,
-    noteIds: List<String> = emptyList()
+    branchIds: List<String> = emptyList()
 ) {
     var text by mutableStateOf(text)
         private set
     var cursorPosition by mutableIntStateOf(cursorPosition.coerceIn(0, text.length))
         private set
 
-    /** Note IDs associated with this line (first = primary, rest = from merges). */
-    var noteIds: List<String> = noteIds
+    /** NoteBranch IDs associated with this line (first = primary, rest = from merges). */
+    var branchIds: List<String> = branchIds
         internal set
 
     /**
      * Content lengths per noteId, in text order (not noteId order).
      * When lines merge, records how many content characters each noteId contributed.
-     * Used by splitNoteIds to distribute noteIds to the correct halves when a line is re-split.
+     * Used by splitBranchIds to distribute branchIds to the correct halves when a line is re-split.
      * Empty when not applicable (single noteId, loaded from server, etc.).
      */
     var noteIdContentLengths: List<Int> = emptyList()
@@ -49,7 +49,7 @@ class LineState(
     val tempId: String = UUID.randomUUID().toString()
 
     /** The effective ID for directive keys: noteId if available, otherwise tempId. */
-    val effectiveId: String get() = noteIds.firstOrNull() ?: tempId
+    val effectiveId: String get() = branchIds.firstOrNull() ?: tempId
 
     /** The prefix portion (tabs + bullet/checkbox) */
     val prefix: String get() = extractPrefix(text)

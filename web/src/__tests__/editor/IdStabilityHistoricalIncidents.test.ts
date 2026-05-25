@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { EditorState } from '../../editor/EditorState'
 import { resolveNoteIds } from '../../editor/resolveNoteIds'
-import { isSentinelNoteId, newSentinelNoteId } from '../../data/NoteIdSentinel'
+import { isSentinelBranchId, newSentinelBranchId } from '../../data/BranchIdSentinel'
 import { matchLinesToIds } from '../../data/NoteRepository'
 import type { NoteLine } from '../../data/Note'
 import { controllerWith, snapshotIds, expectStrictlyPreserved } from './idStabilityHelpers'
@@ -38,7 +38,7 @@ describe('regression: feedback_save_after_switch_gate (id-match-by-sentinel-not-
     // Longer content wins the real id.
     expect(result[1]!.noteId).toBe('shared_real_id')
     // Loser gets a fresh `split` sentinel — not a positional reassignment.
-    expect(isSentinelNoteId(result[0]!.noteId)).toBe(true)
+    expect(isSentinelBranchId(result[0]!.noteId)).toBe(true)
   })
 
   it('resolveNoteIds leaves position-based assignment alone; loser is a fresh sentinel', () => {
@@ -51,7 +51,7 @@ describe('regression: feedback_save_after_switch_gate (id-match-by-sentinel-not-
     expect(result[0]!.noteId).toBe('real_a')
     expect(result[2]!.noteId).toBe('real_c')
     // Middle line had no id; resolveNoteIds gives it a `split` sentinel.
-    expect(isSentinelNoteId(result[1]!.noteId)).toBe(true)
+    expect(isSentinelBranchId(result[1]!.noteId)).toBe(true)
   })
 
   it('sentinel replacement uses sentinel id, not array index', () => {
@@ -59,7 +59,7 @@ describe('regression: feedback_save_after_switch_gate (id-match-by-sentinel-not-
     // index 0 has the real id. The post-save apply must use the sentinel id
     // as the key, so even if more lines are inserted before applyResult
     // runs, the mapping still goes to the correct line.
-    const sentinelId = newSentinelNoteId('typed')
+    const sentinelId = newSentinelBranchId('typed')
     const contentLines = ['parent line', 'new line']
     const lineNoteIds = [['parent_real'], [sentinelId]]
     const result = resolveNoteIds(contentLines, lineNoteIds)
@@ -77,13 +77,13 @@ describe('regression: project_inline_edit_stale_content (in-place content update
     // contract — the head id from the input is what ends up on the line.
     const state = new EditorState()
     state.initFromNoteLines([
-      { text: 'parent', noteIds: ['parent_real'] },
-      { text: 'child A', noteIds: ['child_a_real'] },
-      { text: 'child B', noteIds: ['child_b_real'] },
+      { text: 'parent', branchIds: ['parent_real'] },
+      { text: 'child A', branchIds: ['child_a_real'] },
+      { text: 'child B', branchIds: ['child_b_real'] },
     ])
-    expect(state.lines[0]!.noteIds[0]).toBe('parent_real')
-    expect(state.lines[1]!.noteIds[0]).toBe('child_a_real')
-    expect(state.lines[2]!.noteIds[0]).toBe('child_b_real')
+    expect(state.lines[0]!.branchIds[0]).toBe('parent_real')
+    expect(state.lines[1]!.branchIds[0]).toBe('child_a_real')
+    expect(state.lines[2]!.branchIds[0]).toBe('child_b_real')
   })
 
   it('initFromNoteLines with preserveCursor=true keeps cursor on the right line by noteId', () => {
@@ -91,9 +91,9 @@ describe('regression: project_inline_edit_stale_content (in-place content update
     // index (would jump if lines were inserted/deleted in the reload).
     const state = new EditorState()
     state.initFromNoteLines([
-      { text: 'parent', noteIds: ['parent_real'] },
-      { text: 'a', noteIds: ['a_real'] },
-      { text: 'b', noteIds: ['b_real'] },
+      { text: 'parent', branchIds: ['parent_real'] },
+      { text: 'a', branchIds: ['a_real'] },
+      { text: 'b', branchIds: ['b_real'] },
     ])
     state.focusedLineIndex = 2
     state.lines[2]!.updateFull('b', 1) // cursor inside "b"
@@ -102,16 +102,16 @@ describe('regression: project_inline_edit_stale_content (in-place content update
     // focused line ('b') moves from index 2 to index 3.
     state.initFromNoteLines(
       [
-        { text: 'parent', noteIds: ['parent_real'] },
-        { text: 'new sibling', noteIds: ['new_sib_real'] },
-        { text: 'a', noteIds: ['a_real'] },
-        { text: 'b', noteIds: ['b_real'] },
+        { text: 'parent', branchIds: ['parent_real'] },
+        { text: 'new sibling', branchIds: ['new_sib_real'] },
+        { text: 'a', branchIds: ['a_real'] },
+        { text: 'b', branchIds: ['b_real'] },
       ],
       true,
     )
     // Cursor follows 'b' by noteId, not by old index 2.
     expect(state.focusedLineIndex).toBe(3)
-    expect(state.lines[3]!.noteIds[0]).toBe('b_real')
+    expect(state.lines[3]!.branchIds[0]).toBe('b_real')
   })
 
   it('the inline-edit reload path preserves all real ids when content has not changed', () => {
@@ -119,17 +119,17 @@ describe('regression: project_inline_edit_stale_content (in-place content update
     // here would manifest as a "disappearing line" symptom from the
     // original incident.
     const c = controllerWith(
-      { text: 'parent', noteIds: ['parent_id'] },
-      { text: 'child A', noteIds: ['a_id'] },
-      { text: 'child B', noteIds: ['b_id'] },
+      { text: 'parent', branchIds: ['parent_id'] },
+      { text: 'child A', branchIds: ['a_id'] },
+      { text: 'child B', branchIds: ['b_id'] },
     )
     const before = snapshotIds(c.state)
     // Simulate an external echo arriving with identical content.
     c.state.initFromNoteLines(
       [
-        { text: 'parent', noteIds: ['parent_id'] },
-        { text: 'child A', noteIds: ['a_id'] },
-        { text: 'child B', noteIds: ['b_id'] },
+        { text: 'parent', branchIds: ['parent_id'] },
+        { text: 'child A', branchIds: ['a_id'] },
+        { text: 'child B', branchIds: ['b_id'] },
       ],
       true,
     )
@@ -159,7 +159,7 @@ describe('regression: matchLinesToIds does not alias a sentinel to an existing l
     // 'dup_id' already consumed by existing[1] for index 1, so it doesn't
     // alias to index 2. Phase 3 positional doesn't apply because index 2 >
     // existing.length. Result: new line gets a fresh sentinel.
-    const editorNoteIds = [null, null, newSentinelNoteId('typed')]
+    const editorNoteIds = [null, null, newSentinelBranchId('typed')]
     const result = matchLinesToIds(
       'root_id',
       existing,
@@ -170,6 +170,6 @@ describe('regression: matchLinesToIds does not alias a sentinel to an existing l
     expect(result[1]!.noteId).toBe('dup_id')
     // The KEY assertion: result[2] is a sentinel, NOT dup_id.
     expect(result[2]!.noteId).not.toBe('dup_id')
-    expect(isSentinelNoteId(result[2]!.noteId)).toBe(true)
+    expect(isSentinelBranchId(result[2]!.noteId)).toBe(true)
   })
 })

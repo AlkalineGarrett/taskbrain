@@ -243,7 +243,7 @@ class NoteAlarmManager(
     }
 
     /**
-     * Syncs alarm noteIds with line noteIds.
+     * Syncs alarm branchIds with line branchIds.
      * For each line containing alarm directives, updates the alarm's noteId
      * if it doesn't match the line's current noteId.
      */

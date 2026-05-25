@@ -1,7 +1,7 @@
 package org.alkaline.taskbrain.dsl.language
 
 import com.google.firebase.Timestamp
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.runtime.values.BooleanVal
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.Environment
@@ -136,8 +136,8 @@ class ImplicitLambdaTest {
     @Test
     fun `multi-arg lambda with comparison`() {
         val env = Environment()
-        val note1 = Note(id = "1", path = "a", content = "A")
-        val note2 = Note(id = "2", path = "b", content = "B")
+        val note1 = NoteBranch(id = "1", path = "a", content = "A")
+        val note2 = NoteBranch(id = "2", path = "b", content = "B")
         env.define("n1", NoteVal(note1))
         env.define("n2", NoteVal(note2))
 
@@ -153,21 +153,21 @@ class ImplicitLambdaTest {
     // region Nested brackets with find
 
     private val testNotes = listOf(
-        Note(
+        NoteBranch(
             id = "note1",
             userId = "user1",
             path = "inbox/task1",
             content = "First task",
             createdAt = Timestamp(Date())
         ),
-        Note(
+        NoteBranch(
             id = "note2",
             userId = "user1",
             path = "inbox/task2",
             content = "Second task",
             createdAt = Timestamp(Date())
         ),
-        Note(
+        NoteBranch(
             id = "note3",
             userId = "user1",
             path = "archive/old",
@@ -214,7 +214,7 @@ class ImplicitLambdaTest {
         val directive2 = parse("[f: [i]; f([5])]")
 
         // Both should have a CallExpr with a LambdaExpr argument
-        // (Note: the parser creates different structures, but semantically similar)
+        // (NoteBranch: the parser creates different structures, but semantically similar)
         // Let's just test execution works the same way
         // Actually f[5] means f([5]), not f(5)
         // This is a lambda that ignores i and returns 5
@@ -254,7 +254,7 @@ class ImplicitLambdaTest {
 
     @Test
     fun `immediate invocation with current note`() {
-        val note = Note(id = "1", path = "test/path", content = "Test content")
+        val note = NoteBranch(id = "1", path = "test/path", content = "Test content")
         val env = Environment.withCurrentNote(note)
 
         val result = execute("[[i.path](.)]", env)

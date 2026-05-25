@@ -39,15 +39,15 @@ class StructuralChangesTest {
     fun resetStore() = runBlocking { SaveRefactorTestSupport.resetNoteStoreAndAwaitLoaded() }
 
     /**
-     * IT-M1 — reordering siblings flips `containedNotes`. Doc ids unchanged;
-     * descendant content unchanged; root.containedNotes reflects the new
+     * IT-M1 — reordering siblings flips `children`. Doc ids unchanged;
+     * descendant content unchanged; root.children reflects the new
      * order.
      */
     @Test
     fun reorderLinesWithinNote_preservesIdentity() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\ta1\n\ta2\n\ta3").getOrThrow()
         waitForListener(rootId)
-        val children = NoteStore.getRawNoteById(rootId)!!.containedNotes
+        val children = NoteStore.getRawNoteById(rootId)!!.children
         val (a1, a2, a3) = Triple(children[0], children[1], children[2])
 
         // Move a3 to top, a1 to middle: [a3, a1, a2].
@@ -71,15 +71,15 @@ class StructuralChangesTest {
     }
 
     /**
-     * IT-M2 — indenting a2 under a1 reparents a2 (parentNoteId flips from
-     * root to a1) and updates both root.containedNotes (drops a2) and
-     * a1.containedNotes (gains a2). Identity preserved on a2.
+     * IT-M2 — indenting a2 under a1 reparents a2 (parentId flips from
+     * root to a1) and updates both root.children (drops a2) and
+     * a1.children (gains a2). Identity preserved on a2.
      */
     @Test
     fun indentLineUnderSibling_reparentsAndPreservesId() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\ta1\n\ta2").getOrThrow()
         waitForListener(rootId)
-        val children = NoteStore.getRawNoteById(rootId)!!.containedNotes
+        val children = NoteStore.getRawNoteById(rootId)!!.children
         val (a1, a2) = children[0] to children[1]
 
         // Tracked lines after Tab pressed on a2: depth=2 (under a1).
@@ -108,14 +108,14 @@ class StructuralChangesTest {
 
     /**
      * IT-M3 — outdenting g1 (depth 2) to depth 1 reparents from c1 to root.
-     * c1 loses g1 from containedNotes; root gains g1.
+     * c1 loses g1 from children; root gains g1.
      */
     @Test
     fun outdentLineToRoot_reparentsAndPreservesId() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\tc1\n\t\tg1").getOrThrow()
         waitForListener(rootId)
-        val c1 = NoteStore.getRawNoteById(rootId)!!.containedNotes.single()
-        val g1 = NoteStore.getRawNoteById(c1)!!.containedNotes.single()
+        val c1 = NoteStore.getRawNoteById(rootId)!!.children.single()
+        val g1 = NoteStore.getRawNoteById(c1)!!.children.single()
 
         // Outdent g1: depth 2 → depth 1 (sibling of c1, child of root).
         repo().saveNoteWithChildren(
@@ -150,8 +150,8 @@ class StructuralChangesTest {
         val aId = repo().createMultiLineNote("A\n\tc1\n\t\tg1").getOrThrow()
         val bId = repo().createMultiLineNote("B").getOrThrow()
         waitForListener(aId); waitForListener(bId)
-        val c1 = NoteStore.getRawNoteById(aId)!!.containedNotes.single()
-        val g1 = NoteStore.getRawNoteById(c1)!!.containedNotes.single()
+        val c1 = NoteStore.getRawNoteById(aId)!!.children.single()
+        val g1 = NoteStore.getRawNoteById(c1)!!.children.single()
 
         // Editor would record cuts for the whole subtree on a multi-line cut;
         // here only c1 gets a cut entry because the editor cuts the line
@@ -161,7 +161,7 @@ class StructuralChangesTest {
         // saveAll: A drops the subtree, B gains it. Tracked lines for B
         // mirror what the editor produces after paste — the entire subtree
         // is included so planSave can reparent c1 and update g1's parent
-        // chain (g1's parentNoteId stays c1; rootNoteId follows c1's).
+        // chain (g1's parentId stays c1; rootId follows c1's).
         repo().saveMultipleNotes(listOf(
             NoteRepository.SaveItem(
                 noteId = aId,
@@ -179,12 +179,12 @@ class StructuralChangesTest {
             ),
         )).getOrThrow()
 
-        // c1 reparented under B with state cleared and rootNoteId=B.
+        // c1 reparented under B with state cleared and rootId=B.
         val rawC1 = readRawNote(c1)!!
         assertEquals(bId, rawC1["parentNoteId"])
         assertEquals(bId, rawC1["rootNoteId"])
         assertNull(rawC1["state"])
-        // g1 stays under c1 (parent unchanged) but rootNoteId follows.
+        // g1 stays under c1 (parent unchanged) but rootId follows.
         val rawG1 = readRawNote(g1)!!
         assertEquals(c1, rawG1["parentNoteId"])
         assertEquals(bId, rawG1["rootNoteId"])

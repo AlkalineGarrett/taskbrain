@@ -1,7 +1,7 @@
 package org.alkaline.taskbrain.dsl.cache
 
 import com.google.firebase.Timestamp
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.util.Sha256Hasher
 import org.junit.Assert.*
 import org.junit.Test
@@ -197,7 +197,7 @@ class ContentHasherTest {
         content: String = "Content",
         createdAt: Timestamp? = null,
         updatedAt: Timestamp? = null,
-    ) = Note(
+    ) = NoteBranch(
         id = id,
         path = path,
         content = content,

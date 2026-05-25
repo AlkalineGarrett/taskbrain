@@ -7,27 +7,27 @@ import * as LP from './LinePrefixes'
 export class LineState {
   text: string
   cursorPosition: number
-  noteIds: string[]
+  branchIds: string[]
   /**
    * Content lengths per noteId, in text order (not noteId order).
    * When lines merge, records how many content characters each noteId contributed.
-   * Used by splitNoteIds to distribute noteIds to the correct halves when a line is re-split.
+   * Used by splitBranchIds to distribute branchIds to the correct halves when a line is re-split.
    * Empty when not applicable (single noteId, loaded from server, etc.).
    */
   noteIdContentLengths: number[] = []
   /** Stable temporary ID for directive key generation before a Firestore noteId is assigned. */
   readonly tempId: string
 
-  constructor(text: string, cursorPosition?: number, noteIds: string[] = []) {
+  constructor(text: string, cursorPosition?: number, branchIds: string[] = []) {
     this.text = text
     this.cursorPosition = clamp(cursorPosition ?? text.length, 0, text.length)
-    this.noteIds = noteIds
+    this.branchIds = branchIds
     this.tempId = crypto.randomUUID()
   }
 
   /** The effective ID for directive keys: noteId if available, otherwise tempId. */
   get effectiveId(): string {
-    return this.noteIds[0] ?? this.tempId
+    return this.branchIds[0] ?? this.tempId
   }
 
   get prefix(): string {

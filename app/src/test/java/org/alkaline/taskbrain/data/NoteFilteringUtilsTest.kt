@@ -9,16 +9,16 @@ class NoteFilteringUtilsTest {
 
     private fun note(
         id: String,
-        parentNoteId: String? = null,
+        parentId: String? = null,
         state: String? = null,
         updatedAt: Timestamp? = Timestamp(Date())
-    ) = Note(id = id, parentNoteId = parentNoteId, state = state, updatedAt = updatedAt)
+    ) = NoteBranch(id = id, parentId = parentId, state = state, updatedAt = updatedAt)
 
     @Test
     fun `filterTopLevelNotes excludes child notes`() {
         val notes = listOf(
             note("note_1"),
-            note("note_2", parentNoteId = "parent_1"),
+            note("note_2", parentId = "parent_1"),
             note("note_3")
         )
 
@@ -44,7 +44,7 @@ class NoteFilteringUtilsTest {
     fun `filterTopLevelNotes excludes both children and deleted`() {
         val notes = listOf(
             note("note_1"),
-            note("note_2", parentNoteId = "parent_1"),
+            note("note_2", parentId = "parent_1"),
             note("note_3", state = "deleted"),
             note("note_4")
         )
@@ -91,7 +91,7 @@ class NoteFilteringUtilsTest {
         val now = Date()
         val notes = listOf(
             note("oldest", updatedAt = Timestamp(Date(now.time - 10000))),
-            note("child", parentNoteId = "parent", updatedAt = Timestamp(now)),
+            note("child", parentId = "parent", updatedAt = Timestamp(now)),
             note("deleted", state = "deleted", updatedAt = Timestamp(now)),
             note("newest", updatedAt = Timestamp(now)),
             note("middle", updatedAt = Timestamp(Date(now.time - 5000)))
@@ -105,7 +105,7 @@ class NoteFilteringUtilsTest {
     @Test
     fun `filterAndSortNotes returns empty when all filtered`() {
         val notes = listOf(
-            note("child", parentNoteId = "parent_1"),
+            note("child", parentId = "parent_1"),
             note("deleted", state = "deleted")
         )
 
@@ -127,11 +127,11 @@ class NoteFilteringUtilsTest {
 
     @Test
     fun `filterAndSortDeletedNotes excludes deleted child lines`() {
-        // Removed child lines keep parentNoteId on soft-delete so the deleted-section
+        // Removed child lines keep parentId on soft-delete so the deleted-section
         // view doesn't surface them — only deleted parent notes should appear.
         val notes = listOf(
             note("parent_gone", state = "deleted"),
-            note("child_gone", state = "deleted", parentNoteId = "some_parent")
+            note("child_gone", state = "deleted", parentId = "some_parent")
         )
 
         val filtered = NoteFilteringUtils.filterAndSortDeletedNotes(notes)

@@ -1,4 +1,4 @@
-import type { Note } from './Note'
+import type { NoteBranch } from './Note'
 import { NoteState } from './NoteState'
 import {
   sortByUpdatedAtDescending,
@@ -21,7 +21,7 @@ export interface ContentSnippet {
 }
 
 export interface NoteSearchResult {
-  note: Note
+  note: NoteBranch
   nameMatches: SearchMatch[]
   contentSnippets: ContentSnippet[]
 }
@@ -30,7 +30,7 @@ const MAX_CONTENT_MATCHES = 3
 const CONTEXT_LINES = 2
 
 export function searchNotes(
-  notes: Note[],
+  notes: NoteBranch[],
   query: string,
   searchByName: boolean,
   searchByContent: boolean,
@@ -43,7 +43,7 @@ export function searchNotes(
   const deletedResults: NoteSearchResult[] = []
 
   for (const note of notes) {
-    if (note.parentNoteId != null) continue
+    if (note.parentId != null) continue
 
     const lines = note.content.split('\n')
     const firstLine = lines[0] ?? ''

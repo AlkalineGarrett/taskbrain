@@ -64,21 +64,21 @@ class NoteRepositoryTest {
         every { mockAuth.currentUser } returns null
     }
 
-    private fun mockDocument(noteId: String, note: Note?): DocumentReference {
+    private fun mockDocument(noteId: String, note: NoteBranch?): DocumentReference {
         val ref = mockk<DocumentReference>()
         val snapshot = mockk<DocumentSnapshot>()
         every { mockCollection.document(noteId) } returns ref
         every { ref.get() } returns Tasks.forResult(snapshot)
         every { snapshot.exists() } returns (note != null)
-        every { snapshot.toObject(Note::class.java) } returns note
-        every { snapshot.get("containedNotes") } returns (note?.containedNotes ?: emptyList<String>())
+        every { snapshot.toObject(NoteBranch::class.java) } returns note
+        every { snapshot.get("containedNotes") } returns (note?.children ?: emptyList<String>())
         // String field accessors used by undeleteNote's authoritative read.
         every { snapshot.getString("deletionBatchId") } returns note?.deletionBatchId
         every { snapshot.getString("state") } returns note?.state
         return ref
     }
 
-    /** Mock the rootNoteId tree query to return empty (no tree-format descendants). */
+    /** Mock the rootId tree query to return empty (no tree-format descendants). */
     private fun mockEmptyTreeQuery() {
         val emptySnapshot = mockk<QuerySnapshot> {
             every { documents } returns emptyList()
@@ -129,10 +129,10 @@ class NoteRepositoryTest {
 
     @Test
     fun `loadNoteWithChildren prefers NoteStore when loaded and has the note`() = runTest {
-        val storeNote = Note(
+        val storeNote = NoteBranch(
             id = "note_1",
             content = "Cached parent",
-            containedNotes = emptyList(),
+            children = emptyList(),
             showCompleted = false,
         )
         every { NoteStore.getRawNoteById("note_1") } returns storeNote
@@ -155,7 +155,7 @@ class NoteRepositoryTest {
     @Test
     fun `loadNoteWithChildren falls back to Firestore when NoteStore not loaded`() = runTest {
         every { NoteStore.isLoaded() } returns false
-        mockDocument("note_1", Note(content = "From Firestore", containedNotes = emptyList()))
+        mockDocument("note_1", NoteBranch(content = "From Firestore", children = emptyList()))
 
         val lines = repository.loadNoteWithChildren("note_1").getOrThrow().lines
 
@@ -166,7 +166,7 @@ class NoteRepositoryTest {
     @Test
     fun `loadNoteWithChildren falls back to Firestore when NoteStore loaded but missing the note`() = runTest {
         every { NoteStore.getRawNoteById("note_1") } returns null
-        mockDocument("note_1", Note(content = "From Firestore", containedNotes = emptyList()))
+        mockDocument("note_1", NoteBranch(content = "From Firestore", children = emptyList()))
 
         val lines = repository.loadNoteWithChildren("note_1").getOrThrow().lines
 
@@ -185,7 +185,7 @@ class NoteRepositoryTest {
 
     @Test
     fun `loadNoteWithChildren does not add trailing empty line when note is single empty line`() = runTest {
-        mockDocument("note_1", Note(content = "", containedNotes = emptyList()))
+        mockDocument("note_1", NoteBranch(content = "", children = emptyList()))
 
         val lines = repository.loadNoteWithChildren("note_1").getOrThrow().lines
 
@@ -196,7 +196,7 @@ class NoteRepositoryTest {
 
     @Test
     fun `loadNoteWithChildren returns just parent content when no children`() = runTest {
-        mockDocument("note_1", Note(content = "Parent content", containedNotes = emptyList()))
+        mockDocument("note_1", NoteBranch(content = "Parent content", children = emptyList()))
 
         val lines = repository.loadNoteWithChildren("note_1").getOrThrow().lines
 
@@ -211,15 +211,15 @@ class NoteRepositoryTest {
         val docs = listOf(
             mockk<QueryDocumentSnapshot> {
                 every { id } returns "note_1"
-                every { toObject(Note::class.java) } returns Note(id = "note_1")
+                every { toObject(NoteBranch::class.java) } returns NoteBranch(id = "note_1")
             },
             mockk<QueryDocumentSnapshot> {
                 every { id } returns "note_2"
-                every { toObject(Note::class.java) } returns Note(id = "note_2", state = "deleted")
+                every { toObject(NoteBranch::class.java) } returns NoteBranch(id = "note_2", state = "deleted")
             },
             mockk<QueryDocumentSnapshot> {
                 every { id } returns "note_3"
-                every { toObject(Note::class.java) } returns Note(id = "note_3", parentNoteId = "parent")
+                every { toObject(NoteBranch::class.java) } returns NoteBranch(id = "note_3", parentId = "parent")
             }
         )
         every { mockCollection.whereEqualTo("userId", USER_ID) } returns mockQuery
@@ -239,28 +239,28 @@ class NoteRepositoryTest {
         val docs = listOf(
             mockk<QueryDocumentSnapshot> {
                 every { id } returns "parent_note"
-                every { toObject(Note::class.java) } returns Note(
+                every { toObject(NoteBranch::class.java) } returns NoteBranch(
                     id = "parent_note",
                     content = "First line",
-                    containedNotes = listOf("child_1", "child_2")
+                    children = listOf("child_1", "child_2")
                 )
             },
             mockk<QueryDocumentSnapshot> {
                 every { id } returns "child_1"
-                every { toObject(Note::class.java) } returns Note(
+                every { toObject(NoteBranch::class.java) } returns NoteBranch(
                     id = "child_1",
                     content = "Second line",
-                    parentNoteId = "parent_note",
-                    rootNoteId = "parent_note"
+                    parentId = "parent_note",
+                    rootId = "parent_note"
                 )
             },
             mockk<QueryDocumentSnapshot> {
                 every { id } returns "child_2"
-                every { toObject(Note::class.java) } returns Note(
+                every { toObject(NoteBranch::class.java) } returns NoteBranch(
                     id = "child_2",
                     content = "Third line",
-                    parentNoteId = "parent_note",
-                    rootNoteId = "parent_note"
+                    parentId = "parent_note",
+                    rootId = "parent_note"
                 )
             }
         )
@@ -282,10 +282,10 @@ class NoteRepositoryTest {
         val docs = listOf(
             mockk<QueryDocumentSnapshot> {
                 every { id } returns "simple_note"
-                every { toObject(Note::class.java) } returns Note(
+                every { toObject(NoteBranch::class.java) } returns NoteBranch(
                     id = "simple_note",
                     content = "Single line content",
-                    containedNotes = emptyList()
+                    children = emptyList()
                 )
             }
         )
@@ -325,7 +325,7 @@ class NoteRepositoryTest {
 
         val result = repository.saveNoteWithChildren(
             "note_1",
-            listOf(NoteLine("Parent", "note_1"), NoteLine("\tNew child", NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED))),
+            listOf(NoteLine("Parent", "note_1"), NoteLine("\tNew child", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))),
             extraOpsBuilder = null, localBases = null,
         ).getOrThrow()
 
@@ -340,9 +340,9 @@ class NoteRepositoryTest {
         // Identity is preserved through proper line tracking, not through
         // content matching at save time. (Cut/paste identity preservation is
         // handled separately via the cut-delete state in Phase 8.)
-        mockDocument("note_1", Note(id = "note_1", containedNotes = listOf("c1")))
+        mockDocument("note_1", NoteBranch(id = "note_1", children = listOf("c1")))
         mockDocument("c1", null)
-        val existingChild = Note(id = "c1", content = "• Item A", parentNoteId = "note_1", rootNoteId = "note_1")
+        val existingChild = NoteBranch(id = "c1", content = "• Item A", parentId = "note_1", rootId = "note_1")
         every { NoteStore.getDescendantIds("note_1") } returns setOf("c1")
         every { NoteStore.getRawNoteById("c1") } returns existingChild
         every { NoteStore.getLiveDescendantsByParent("note_1") } returns
@@ -351,7 +351,7 @@ class NoteRepositoryTest {
         every { mockCollection.document() } returns freshRef
         mockBatch()
 
-        val sentinel = NoteIdSentinel.new(NoteIdSentinel.Origin.PASTE)
+        val sentinel = BranchIdSentinel.new(BranchIdSentinel.Origin.PASTE)
         val assigned = repository.saveNoteWithChildren(
             "note_1",
             listOf(NoteLine("Parent", "note_1"), NoteLine("• Item A", sentinel)),
@@ -364,7 +364,7 @@ class NoteRepositoryTest {
     }
 
     @Test
-    fun `saveNoteWithChildren strips sentinel noteIds and allocates fresh docs`() = runTest {
+    fun `saveNoteWithChildren strips sentinel branchIds and allocates fresh docs`() = runTest {
         // Sentinels are placeholders from creation paths (paste, split, etc.).
         // The save must treat them as "allocate fresh", not try to use them
         // as real Firestore doc ids.
@@ -373,7 +373,7 @@ class NoteRepositoryTest {
         every { mockCollection.document() } returns childRef
         val batch = mockBatch()
 
-        val sentinel = NoteIdSentinel.new(NoteIdSentinel.Origin.PASTE)
+        val sentinel = BranchIdSentinel.new(BranchIdSentinel.Origin.PASTE)
         val result = repository.saveNoteWithChildren(
             "note_1",
             listOf(NoteLine("Parent", "note_1"), NoteLine("\tPasted line", sentinel)),
@@ -393,7 +393,7 @@ class NoteRepositoryTest {
 
     @Test
     fun `saveNoteWithChildren updates existing child notes`() = runTest {
-        mockDocument("note_1", Note(containedNotes = listOf("child_1")))
+        mockDocument("note_1", NoteBranch(children = listOf("child_1")))
         mockDocument("child_1", null)
         mockBatch()
 
@@ -408,7 +408,7 @@ class NoteRepositoryTest {
 
     @Test
     fun `saveNoteWithChildren soft-deletes removed children`() = runTest {
-        mockDocument("note_1", Note(containedNotes = listOf("old_child")))
+        mockDocument("note_1", NoteBranch(children = listOf("old_child")))
         mockDocument("old_child", null)
         mockBatch()
 
@@ -434,8 +434,8 @@ class NoteRepositoryTest {
             "note_1",
             listOf(
                 NoteLine("Parent", "note_1"),
-                NoteLine("\tChild content", NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)),
-                NoteLine("", NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)),
+                NoteLine("\tChild content", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
+                NoteLine("", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
             ),
             extraOpsBuilder = null, localBases = null,
         ).getOrThrow()
@@ -458,10 +458,10 @@ class NoteRepositoryTest {
             "note_1",
             listOf(
                 NoteLine("Parent", "note_1"),
-                NoteLine("\tChild", NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)),
-                NoteLine("", NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)),
-                NoteLine("", NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)),
-                NoteLine("", NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED))
+                NoteLine("\tChild", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
+                NoteLine("", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
+                NoteLine("", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
+                NoteLine("", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))
             ),
             extraOpsBuilder = null, localBases = null,
         ).getOrThrow()
@@ -487,9 +487,9 @@ class NoteRepositoryTest {
             "note_1",
             listOf(
                 NoteLine("Parent", "note_1"),
-                NoteLine("\t", NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)),
-                NoteLine("\tChild", NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)),
-                NoteLine("", NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)),
+                NoteLine("\t", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
+                NoteLine("\tChild", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
+                NoteLine("", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
             ),
             extraOpsBuilder = null, localBases = null,
         ).getOrThrow()
@@ -511,7 +511,7 @@ class NoteRepositoryTest {
             "note_1",
             listOf(
                 NoteLine("Parent", "note_1"),
-                NoteLine("\t   ", NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED))  // Tab + whitespace — whitespace is content
+                NoteLine("\t   ", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))  // Tab + whitespace — whitespace is content
             ),
             extraOpsBuilder = null, localBases = null,
         ).getOrThrow()
@@ -527,10 +527,10 @@ class NoteRepositoryTest {
     /**
      * Wires both the Firestore doc-ref mocks and the NoteStore lookups the
      * save path consults: [rootNote] is returned for the root id and each
-     * child id resolves to its [Note] in NoteStore. Pass the same shape the
+     * child id resolves to its [NoteBranch] in NoteStore. Pass the same shape the
      * production save would see in steady state.
      */
-    private fun setupStore(rootNote: Note, vararg children: Note) {
+    private fun setupStore(rootNote: NoteBranch, vararg children: NoteBranch) {
         mockDocument(rootNote.id, rootNote)
         children.forEach { mockDocument(it.id, null) }
         every { NoteStore.getDescendantIds(rootNote.id) } returns children.map { it.id }.toSet()
@@ -542,12 +542,12 @@ class NoteRepositoryTest {
 
     @Test
     fun `saveNoteWithChildren skips all merge writes when nothing changed`() = runTest {
-        val rootNote = Note(id = "note_1", content = "Parent", containedNotes = listOf("c1"))
-        val unchangedChild = Note(
+        val rootNote = NoteBranch(id = "note_1", content = "Parent", children = listOf("c1"))
+        val unchangedChild = NoteBranch(
             id = "c1",
             content = "Untouched",
-            parentNoteId = "note_1",
-            rootNoteId = "note_1",
+            parentId = "note_1",
+            rootId = "note_1",
         )
         setupStore(rootNote, unchangedChild)
         val batch = mockBatch()
@@ -564,10 +564,10 @@ class NoteRepositoryTest {
 
     @Test
     fun `saveNoteWithChildren writes only the changed child when one of many is edited`() = runTest {
-        val rootNote = Note(id = "note_1", content = "Parent", containedNotes = listOf("c1", "c2", "c3"))
-        val c1 = Note(id = "c1", content = "First", parentNoteId = "note_1", rootNoteId = "note_1")
-        val c2 = Note(id = "c2", content = "Second", parentNoteId = "note_1", rootNoteId = "note_1")
-        val c3 = Note(id = "c3", content = "Third", parentNoteId = "note_1", rootNoteId = "note_1")
+        val rootNote = NoteBranch(id = "note_1", content = "Parent", children = listOf("c1", "c2", "c3"))
+        val c1 = NoteBranch(id = "c1", content = "First", parentId = "note_1", rootId = "note_1")
+        val c2 = NoteBranch(id = "c2", content = "Second", parentId = "note_1", rootId = "note_1")
+        val c3 = NoteBranch(id = "c3", content = "Third", parentId = "note_1", rootId = "note_1")
         setupStore(rootNote, c1, c2, c3)
         val batch = mockBatch()
 
@@ -582,15 +582,15 @@ class NoteRepositoryTest {
             extraOpsBuilder = null, localBases = null,
         ).getOrThrow()
 
-        // Root: containedNotes still [c1,c2,c3] → skip. c1, c3: unchanged →
+        // Root: children still [c1,c2,c3] → skip. c1, c3: unchanged →
         // skip. c2: content differs → exactly one merge write.
         verify(exactly = 1) { batch.set(any(), any<Map<String, Any?>>(), any<SetOptions>()) }
     }
 
     @Test
     fun `saveNoteWithChildren writes root when content changes but skips unchanged child`() = runTest {
-        val rootNote = Note(id = "note_1", content = "Old parent", containedNotes = listOf("c1"))
-        val c1 = Note(id = "c1", content = "Untouched", parentNoteId = "note_1", rootNoteId = "note_1")
+        val rootNote = NoteBranch(id = "note_1", content = "Old parent", children = listOf("c1"))
+        val c1 = NoteBranch(id = "c1", content = "Untouched", parentId = "note_1", rootId = "note_1")
         setupStore(rootNote, c1)
         val batch = mockBatch()
 
@@ -604,12 +604,12 @@ class NoteRepositoryTest {
     }
 
     @Test
-    fun `saveNoteWithChildren writes root when containedNotes order changes`() = runTest {
-        // Reordering siblings flips the parent's containedNotes — root must
+    fun `saveNoteWithChildren writes root when children order changes`() = runTest {
+        // Reordering siblings flips the parent's children — root must
         // write even when neither child's content changed.
-        val rootNote = Note(id = "note_1", content = "Parent", containedNotes = listOf("a", "b"))
-        val a = Note(id = "a", content = "A", parentNoteId = "note_1", rootNoteId = "note_1")
-        val b = Note(id = "b", content = "B", parentNoteId = "note_1", rootNoteId = "note_1")
+        val rootNote = NoteBranch(id = "note_1", content = "Parent", children = listOf("a", "b"))
+        val a = NoteBranch(id = "a", content = "A", parentId = "note_1", rootId = "note_1")
+        val b = NoteBranch(id = "b", content = "B", parentId = "note_1", rootId = "note_1")
         setupStore(rootNote, a, b)
         val batch = mockBatch()
 
@@ -623,18 +623,18 @@ class NoteRepositoryTest {
             extraOpsBuilder = null, localBases = null,
         ).getOrThrow()
 
-        // Root: containedNotes flipped → write. a, b: unchanged → skip.
+        // Root: children flipped → write. a, b: unchanged → skip.
         verify(exactly = 1) { batch.set(any(), any<Map<String, Any?>>(), any<SetOptions>()) }
     }
 
     @Test
     fun `saveNoteWithChildren writes parent and child when child is reparented`() = runTest {
-        // Indenting B under A flips the root's containedNotes (drops B), A's
-        // containedNotes (gains B), and B's parentNoteId. All three must
+        // Indenting B under A flips the root's children (drops B), A's
+        // children (gains B), and B's parentId. All three must
         // write; nothing else exists to skip.
-        val rootNote = Note(id = "note_1", content = "Parent", containedNotes = listOf("a", "b"))
-        val a = Note(id = "a", content = "A", parentNoteId = "note_1", rootNoteId = "note_1")
-        val b = Note(id = "b", content = "B", parentNoteId = "note_1", rootNoteId = "note_1")
+        val rootNote = NoteBranch(id = "note_1", content = "Parent", children = listOf("a", "b"))
+        val a = NoteBranch(id = "a", content = "A", parentId = "note_1", rootId = "note_1")
+        val b = NoteBranch(id = "b", content = "B", parentId = "note_1", rootId = "note_1")
         setupStore(rootNote, a, b)
         val batch = mockBatch()
 
@@ -656,9 +656,9 @@ class NoteRepositoryTest {
         // A child whose existing doc carries state (e.g., a soft-deleted line
         // being restored) must always be written so the merge can reset state
         // to null. Without this guard the doc would stay marked deleted.
-        val rootNote = Note(id = "note_1", content = "Parent", containedNotes = listOf("c1"))
-        val deletedChild = Note(
-            id = "c1", content = "Same", parentNoteId = "note_1", rootNoteId = "note_1",
+        val rootNote = NoteBranch(id = "note_1", content = "Parent", children = listOf("c1"))
+        val deletedChild = NoteBranch(
+            id = "c1", content = "Same", parentId = "note_1", rootId = "note_1",
             state = "deleted",
         )
         setupStore(rootNote, deletedChild)
@@ -674,12 +674,12 @@ class NoteRepositoryTest {
     }
 
     @Test
-    fun `saveNoteWithChildren writes child whose existing parentNoteId differs`() = runTest {
+    fun `saveNoteWithChildren writes child whose existing parentId differs`() = runTest {
         // Existing doc claims a different parent than the editor places it
         // under — must write to reconcile.
-        val rootNote = Note(id = "note_1", content = "Parent", containedNotes = listOf("c1"))
-        val orphan = Note(
-            id = "c1", content = "Same", parentNoteId = "stranger", rootNoteId = "note_1",
+        val rootNote = NoteBranch(id = "note_1", content = "Parent", children = listOf("c1"))
+        val orphan = NoteBranch(
+            id = "c1", content = "Same", parentId = "stranger", rootId = "note_1",
         )
         setupStore(rootNote, orphan)
         val batch = mockBatch()
@@ -696,12 +696,12 @@ class NoteRepositoryTest {
     @Test
     fun `saveNoteWithChildren soft-deletes removed child without clearing parent refs`() = runTest {
         // The deleted-section view distinguishes deleted parent notes (no
-        // parentNoteId) from removed child lines (parentNoteId set). Clearing
+        // parentId) from removed child lines (parentId set). Clearing
         // those fields here would make the child indistinguishable from a
         // top-level deletion and surface it incorrectly.
-        val rootNote = Note(id = "note_1", content = "Parent", containedNotes = listOf("c1"))
-        val child = Note(
-            id = "c1", content = "Doomed", parentNoteId = "note_1", rootNoteId = "note_1",
+        val rootNote = NoteBranch(id = "note_1", content = "Parent", children = listOf("c1"))
+        val child = NoteBranch(
+            id = "c1", content = "Doomed", parentId = "note_1", rootId = "note_1",
         )
         setupStore(rootNote, child)
         val batch = mockBatch()
@@ -730,15 +730,15 @@ class NoteRepositoryTest {
 
     // endregion
 
-    // region 3-way containedNotes merge (Phase 4)
+    // region 3-way children merge (Phase 4)
 
     @Test
-    fun `saveNoteWithChildren integrates concurrent root-level addition into containedNotes`() = runTest {
+    fun `saveNoteWithChildren integrates concurrent root-level addition into children`() = runTest {
         // Editor saw [c1] (localBase). Other client added c2 since. We add c3.
         // Save lands [c1, c3, c2] — local then remote-only at end.
-        val root = Note(id = "note_1", containedNotes = listOf("c1", "c2"))
-        val c1 = Note(id = "c1", content = "first", parentNoteId = "note_1", rootNoteId = "note_1")
-        val c2 = Note(id = "c2", content = "concurrent", parentNoteId = "note_1", rootNoteId = "note_1")
+        val root = NoteBranch(id = "note_1", children = listOf("c1", "c2"))
+        val c1 = NoteBranch(id = "c1", content = "first", parentId = "note_1", rootId = "note_1")
+        val c2 = NoteBranch(id = "c2", content = "concurrent", parentId = "note_1", rootId = "note_1")
         every { NoteStore.getNoteById("note_1") } returns root
         every { NoteStore.getRawNoteById("note_1") } returns root
         every { NoteStore.getRawNoteById("c1") } returns c1
@@ -759,7 +759,7 @@ class NoteRepositoryTest {
             listOf(
                 NoteLine("parent", "note_1"),
                 NoteLine("\tfirst", "c1"),
-                NoteLine("\tour-add", NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)),
+                NoteLine("\tour-add", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
             ),
             extraOpsBuilder = null,
             localBases = mapOf("note_1" to listOf("c1")),
@@ -774,16 +774,16 @@ class NoteRepositoryTest {
     fun `saveNoteWithChildren does not soft-delete a concurrently-added subtree`() = runTest {
         // Other client added c2 + c2a since localBase=[c1]. Our save must not
         // soft-delete them just because they aren't in our trackedLines.
-        val root = Note(id = "note_1", containedNotes = listOf("c1", "c2"))
-        val c1 = Note(id = "c1", content = "first", parentNoteId = "note_1", rootNoteId = "note_1")
-        val c2 = Note(
+        val root = NoteBranch(id = "note_1", children = listOf("c1", "c2"))
+        val c1 = NoteBranch(id = "c1", content = "first", parentId = "note_1", rootId = "note_1")
+        val c2 = NoteBranch(
             id = "c2", content = "concurrent root",
-            parentNoteId = "note_1", rootNoteId = "note_1",
-            containedNotes = listOf("c2a"),
+            parentId = "note_1", rootId = "note_1",
+            children = listOf("c2a"),
         )
-        val c2a = Note(
+        val c2a = NoteBranch(
             id = "c2a", content = "concurrent child",
-            parentNoteId = "c2", rootNoteId = "note_1",
+            parentId = "c2", rootId = "note_1",
         )
         every { NoteStore.getNoteById("note_1") } returns root
         every { NoteStore.getRawNoteById("note_1") } returns root
@@ -818,8 +818,8 @@ class NoteRepositoryTest {
         // Editor saw [c1, c2]. Other client removed c1 (remote = [c2]).
         // Our save lands [c2] — remote removal honored even though local
         // still passed c1 in trackedLines.
-        val root = Note(id = "note_1", containedNotes = listOf("c2"))
-        val c2 = Note(id = "c2", content = "kept", parentNoteId = "note_1", rootNoteId = "note_1")
+        val root = NoteBranch(id = "note_1", children = listOf("c2"))
+        val c2 = NoteBranch(id = "c2", content = "kept", parentId = "note_1", rootId = "note_1")
         every { NoteStore.getNoteById("note_1") } returns root
         every { NoteStore.getRawNoteById("note_1") } returns root
         every { NoteStore.getRawNoteById("c2") } returns c2
@@ -851,16 +851,16 @@ class NoteRepositoryTest {
     @Test
     fun `saveNoteWithChildren merges concurrent additions to a deeply-nested descendant`() = runTest {
         // Tree at session start: note_1 → c1 → [g1]. Other client added g2
-        // under c1 (remote c1.containedNotes = [g1, g2]). User adds g3 locally.
+        // under c1 (remote c1.children = [g1, g2]). User adds g3 locally.
         // localBases anchors c1 at [g1], so c1's write should merge to
         // [g1, g3, g2] — not just overwrite to [g1, g3] as the legacy path did.
-        val root = Note(id = "note_1", containedNotes = listOf("c1"))
-        val c1 = Note(
-            id = "c1", content = "mid", parentNoteId = "note_1", rootNoteId = "note_1",
-            containedNotes = listOf("g1", "g2"),
+        val root = NoteBranch(id = "note_1", children = listOf("c1"))
+        val c1 = NoteBranch(
+            id = "c1", content = "mid", parentId = "note_1", rootId = "note_1",
+            children = listOf("g1", "g2"),
         )
-        val g1 = Note(id = "g1", content = "g1", parentNoteId = "c1", rootNoteId = "note_1")
-        val g2 = Note(id = "g2", content = "g2-concurrent", parentNoteId = "c1", rootNoteId = "note_1")
+        val g1 = NoteBranch(id = "g1", content = "g1", parentId = "c1", rootId = "note_1")
+        val g2 = NoteBranch(id = "g2", content = "g2-concurrent", parentId = "c1", rootId = "note_1")
         every { NoteStore.getNoteById("note_1") } returns root
         every { NoteStore.getRawNoteById("note_1") } returns root
         every { NoteStore.getRawNoteById("c1") } returns c1
@@ -885,7 +885,7 @@ class NoteRepositoryTest {
                 NoteLine("parent", "note_1"),
                 NoteLine("\tmid", "c1"),
                 NoteLine("\t\tg1", "g1"),
-                NoteLine("\t\tour-add", NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)),
+                NoteLine("\t\tour-add", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
             ),
             extraOpsBuilder = null,
             localBases = mapOf("note_1" to listOf("c1"), "c1" to listOf("g1")),
@@ -904,18 +904,18 @@ class NoteRepositoryTest {
         // descendantBase for c1 = [g1]. Remote added g2 (with grandchild g2a)
         // under c1. Without per-descendant survivor extension, the save would
         // soft-delete g2 + g2a since they aren't in our trackedLines.
-        val root = Note(id = "note_1", containedNotes = listOf("c1"))
-        val c1 = Note(
-            id = "c1", content = "mid", parentNoteId = "note_1", rootNoteId = "note_1",
-            containedNotes = listOf("g1", "g2"),
+        val root = NoteBranch(id = "note_1", children = listOf("c1"))
+        val c1 = NoteBranch(
+            id = "c1", content = "mid", parentId = "note_1", rootId = "note_1",
+            children = listOf("g1", "g2"),
         )
-        val g1 = Note(id = "g1", content = "g1", parentNoteId = "c1", rootNoteId = "note_1")
-        val g2 = Note(
+        val g1 = NoteBranch(id = "g1", content = "g1", parentId = "c1", rootId = "note_1")
+        val g2 = NoteBranch(
             id = "g2", content = "g2-concurrent",
-            parentNoteId = "c1", rootNoteId = "note_1",
-            containedNotes = listOf("g2a"),
+            parentId = "c1", rootId = "note_1",
+            children = listOf("g2a"),
         )
-        val g2a = Note(id = "g2a", content = "g2a-concurrent", parentNoteId = "g2", rootNoteId = "note_1")
+        val g2a = NoteBranch(id = "g2a", content = "g2a-concurrent", parentId = "g2", rootId = "note_1")
         every { NoteStore.getNoteById("note_1") } returns root
         every { NoteStore.getRawNoteById("note_1") } returns root
         every { NoteStore.getRawNoteById("c1") } returns c1
@@ -957,12 +957,12 @@ class NoteRepositoryTest {
     @Test
     fun `saveNoteWithChildren writes through with no merge for descendants added during this session`() = runTest {
         // c1 was created during the session, so localBases doesn't have
-        // it. Its containedNotes write should be the local list with no merge
-        // and no containedNotesBase stamp — same as the legacy descendant path.
-        val root = Note(id = "note_1", containedNotes = listOf("c1"))
-        val c1 = Note(
-            id = "c1", content = "mid", parentNoteId = "note_1", rootNoteId = "note_1",
-            containedNotes = emptyList(),
+        // it. Its children write should be the local list with no merge
+        // and no childrenBase stamp — same as the legacy descendant path.
+        val root = NoteBranch(id = "note_1", children = listOf("c1"))
+        val c1 = NoteBranch(
+            id = "c1", content = "mid", parentId = "note_1", rootId = "note_1",
+            children = emptyList(),
         )
         every { NoteStore.getNoteById("note_1") } returns root
         every { NoteStore.getRawNoteById("note_1") } returns root
@@ -982,7 +982,7 @@ class NoteRepositoryTest {
             listOf(
                 NoteLine("parent", "note_1"),
                 NoteLine("\tmid", "c1"),
-                NoteLine("\t\tnew-grandchild", NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)),
+                NoteLine("\t\tnew-grandchild", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
             ),
             extraOpsBuilder = null,
             // c1 NOT in localBases (only the root) — no anchor for it.
@@ -991,9 +991,9 @@ class NoteRepositoryTest {
 
         val c1Write = capturedData.first { it["content"] == "mid" }
         assertEquals(listOf("g1"), c1Write["containedNotes"])
-        // No base recorded → no containedNotesBase stamped on this write.
+        // No base recorded → no childrenBase stamped on this write.
         assertFalse(
-            "expected containedNotesBase to be absent, got: $c1Write",
+            "expected childrenBase to be absent, got: $c1Write",
             c1Write.containsKey("containedNotesBase"),
         )
     }
@@ -1014,10 +1014,10 @@ class NoteRepositoryTest {
 
     @Test
     fun `saveMultipleNotes combines writes from multiple notes into a single batch commit`() = runTest {
-        val r1 = Note(id = "r1", content = "Old r1", containedNotes = listOf("c1"))
-        val c1 = Note(id = "c1", content = "a", parentNoteId = "r1", rootNoteId = "r1")
-        val r2 = Note(id = "r2", content = "Old r2", containedNotes = listOf("c2"))
-        val c2 = Note(id = "c2", content = "b", parentNoteId = "r2", rootNoteId = "r2")
+        val r1 = NoteBranch(id = "r1", content = "Old r1", children = listOf("c1"))
+        val c1 = NoteBranch(id = "c1", content = "a", parentId = "r1", rootId = "r1")
+        val r2 = NoteBranch(id = "r2", content = "Old r2", children = listOf("c2"))
+        val c2 = NoteBranch(id = "c2", content = "b", parentId = "r2", rootId = "r2")
         every { NoteStore.getRawNoteById("r1") } returns r1
         every { NoteStore.getRawNoteById("c1") } returns c1
         every { NoteStore.getRawNoteById("r2") } returns r2
@@ -1050,12 +1050,12 @@ class NoteRepositoryTest {
     fun `saveMultipleNotes rolls back all notes when one item trips the content-drop guard`() = runTest {
         // r1 has 4 declared children, save sends only 1 → trips guard.
         // r2 is benign. The whole batch must abort before commit.
-        val r1 = Note(id = "r1", content = "Old r1", containedNotes = listOf("a", "b", "c", "d"))
-        val a = Note(id = "a", content = "A", parentNoteId = "r1", rootNoteId = "r1")
-        val b = Note(id = "b", content = "B", parentNoteId = "r1", rootNoteId = "r1")
-        val c = Note(id = "c", content = "C", parentNoteId = "r1", rootNoteId = "r1")
-        val d = Note(id = "d", content = "D", parentNoteId = "r1", rootNoteId = "r1")
-        val r2 = Note(id = "r2", content = "Old r2", containedNotes = emptyList())
+        val r1 = NoteBranch(id = "r1", content = "Old r1", children = listOf("a", "b", "c", "d"))
+        val a = NoteBranch(id = "a", content = "A", parentId = "r1", rootId = "r1")
+        val b = NoteBranch(id = "b", content = "B", parentId = "r1", rootId = "r1")
+        val c = NoteBranch(id = "c", content = "C", parentId = "r1", rootId = "r1")
+        val d = NoteBranch(id = "d", content = "D", parentId = "r1", rootId = "r1")
+        val r2 = NoteBranch(id = "r2", content = "Old r2", children = emptyList())
         every { NoteStore.getRawNoteById("r1") } returns r1
         every { NoteStore.getNoteById("r1") } returns r1
         every { NoteStore.getRawNoteById("r2") } returns r2
@@ -1095,8 +1095,8 @@ class NoteRepositoryTest {
         // Editor cut c1 from note_1; pendingCuts has c1. note_1's save no
         // longer references c1. Without Phase 5 c1 would be soft-deleted —
         // and the destination's revive would race the delete.
-        val root = Note(id = "note_1", containedNotes = listOf("c1"))
-        val c1 = Note(id = "c1", content = "cut me", parentNoteId = "note_1", rootNoteId = "note_1")
+        val root = NoteBranch(id = "note_1", children = listOf("c1"))
+        val c1 = NoteBranch(id = "c1", content = "cut me", parentId = "note_1", rootId = "note_1")
         every { NoteStore.getNoteById("note_1") } returns root
         every { NoteStore.getRawNoteById("note_1") } returns root
         every { NoteStore.getRawNoteById("c1") } returns c1
@@ -1130,9 +1130,9 @@ class NoteRepositoryTest {
         // Both notes save in the atomic batch: source drops c1 (without
         // soft-delete), dest includes c1 in trackedLines (revives state=null).
         // buildCutDeleteOps sees c1 in note_2's survivingIds → no cut-delete.
-        val root1 = Note(id = "note_1", containedNotes = listOf("c1"))
-        val root2 = Note(id = "note_2", containedNotes = emptyList())
-        val c1 = Note(id = "c1", content = "moved", parentNoteId = "note_1", rootNoteId = "note_1")
+        val root1 = NoteBranch(id = "note_1", children = listOf("c1"))
+        val root2 = NoteBranch(id = "note_2", children = emptyList())
+        val c1 = NoteBranch(id = "c1", content = "moved", parentId = "note_1", rootId = "note_1")
         every { NoteStore.getNoteById("note_1") } returns root1
         every { NoteStore.getRawNoteById("note_1") } returns root1
         every { NoteStore.getNoteById("note_2") } returns root2
@@ -1161,8 +1161,8 @@ class NoteRepositoryTest {
         ).getOrThrow()
 
         // c1 should be revived (state=null, parent=note_2). No cut-delete write.
-        // c1's revive write is identified by parentNoteId=note_2 (only c1
-        // gets that — root notes don't carry parentNoteId in the merge map).
+        // c1's revive write is identified by parentId=note_2 (only c1
+        // gets that — root notes don't carry parentId in the merge map).
         val cutDelete = captured.find { it["state"] == "cut-delete" }
         assertNull("expected no cut-delete write, got: $cutDelete", cutDelete)
         val revive = captured.find { it["parentNoteId"] == "note_2" }
@@ -1171,10 +1171,10 @@ class NoteRepositoryTest {
         assertEquals("moved", revive["content"])
 
         // Phase 3 D4 verification: only one note should claim c1 in
-        // containedNotes. Source (note_1) drops c1 via 3-way merge (base had
+        // children. Source (note_1) drops c1 via 3-way merge (base had
         // c1, local now doesn't, remote still does → result excludes c1).
         // Destination (note_2) adds c1. Anything else would be the
-        // duplicate-id-in-containedNotes bug the catalog agent flagged.
+        // duplicate-id-in-children bug the catalog agent flagged.
         val note1Write = captured.find { it["content"] == "note 1" }
         val note2Write = captured.find { it["content"] == "note 2" }
         assertNotNull("expected note_1 write", note1Write)
@@ -1185,13 +1185,13 @@ class NoteRepositoryTest {
         val note2Contained = note2Write!!["containedNotes"] as? List<String>
         if (note1Contained != null) {
             assertFalse(
-                "note_1.containedNotes must drop c1; got $note1Contained",
+                "note_1.children must drop c1; got $note1Contained",
                 note1Contained.contains("c1"),
             )
         }
         assertNotNull("note_2 write must include containedNotes", note2Contained)
         assertTrue(
-            "note_2.containedNotes must include c1; got $note2Contained",
+            "note_2.children must include c1; got $note2Contained",
             note2Contained!!.contains("c1"),
         )
     }
@@ -1202,8 +1202,8 @@ class NoteRepositoryTest {
 
     @Test
     fun `restoreCutDeletedNotes flips state=null per id`() = runTest {
-        val c1 = Note(id = "c1", content = "a", state = "cut-delete", parentNoteId = "r", rootNoteId = "r")
-        val c2 = Note(id = "c2", content = "b", state = "cut-delete", parentNoteId = "r", rootNoteId = "r")
+        val c1 = NoteBranch(id = "c1", content = "a", state = "cut-delete", parentId = "r", rootId = "r")
+        val c2 = NoteBranch(id = "c2", content = "b", state = "cut-delete", parentId = "r", rootId = "r")
         every { NoteStore.getRawNoteById("c1") } returns c1
         every { NoteStore.getRawNoteById("c2") } returns c2
         mockDocument("c1", c1)
@@ -1296,14 +1296,14 @@ class NoteRepositoryTest {
     // region Tree-Format Load Tests
 
     /**
-     * Helper to mock the rootNoteId tree query to return actual descendants.
+     * Helper to mock the rootId tree query to return actual descendants.
      * Call AFTER mockEmptyTreeQuery to override the default.
      */
-    private fun mockTreeQuery(rootId: String, descendants: List<Pair<String, Note>>) {
+    private fun mockTreeQuery(rootId: String, descendants: List<Pair<String, NoteBranch>>) {
         val docSnapshots = descendants.map { (id, note) ->
             mockk<QueryDocumentSnapshot> {
                 every { this@mockk.id } returns id
-                every { toObject(Note::class.java) } returns note
+                every { toObject(NoteBranch::class.java) } returns note
             }
         }
         val querySnapshot = mockk<QuerySnapshot> {
@@ -1321,14 +1321,14 @@ class NoteRepositoryTest {
 
     @Test
     fun `loadNoteWithChildren loads flat children via tree query - new format`() = runTest {
-        mockDocument("root", Note(
+        mockDocument("root", NoteBranch(
             id = "root",
             content = "Root",
-            containedNotes = listOf("c1", "c2")
+            children = listOf("c1", "c2")
         ))
         mockTreeQuery("root", listOf(
-            "c1" to Note(id = "c1", content = "Child 1", containedNotes = emptyList(), parentNoteId = "root", rootNoteId = "root"),
-            "c2" to Note(id = "c2", content = "Child 2", containedNotes = emptyList(), parentNoteId = "root", rootNoteId = "root"),
+            "c1" to NoteBranch(id = "c1", content = "Child 1", children = emptyList(), parentId = "root", rootId = "root"),
+            "c2" to NoteBranch(id = "c2", content = "Child 2", children = emptyList(), parentId = "root", rootId = "root"),
         ))
 
         val lines = repository.loadNoteWithChildren("root").getOrThrow().lines
@@ -1343,14 +1343,14 @@ class NoteRepositoryTest {
 
     @Test
     fun `loadNoteWithChildren loads nested tree - new format`() = runTest {
-        mockDocument("root", Note(
+        mockDocument("root", NoteBranch(
             id = "root",
             content = "Root",
-            containedNotes = listOf("a")
+            children = listOf("a")
         ))
         mockTreeQuery("root", listOf(
-            "a" to Note(id = "a", content = "A", containedNotes = listOf("b"), parentNoteId = "root", rootNoteId = "root"),
-            "b" to Note(id = "b", content = "B", containedNotes = emptyList(), parentNoteId = "a", rootNoteId = "root"),
+            "a" to NoteBranch(id = "a", content = "A", children = listOf("b"), parentId = "root", rootId = "root"),
+            "b" to NoteBranch(id = "b", content = "B", children = emptyList(), parentId = "a", rootId = "root"),
         ))
 
         val lines = repository.loadNoteWithChildren("root").getOrThrow().lines
@@ -1363,14 +1363,14 @@ class NoteRepositoryTest {
 
     @Test
     fun `loadNoteWithChildren filters deleted descendants in tree query`() = runTest {
-        mockDocument("root", Note(
+        mockDocument("root", NoteBranch(
             id = "root",
             content = "Root",
-            containedNotes = listOf("c1", "c2")
+            children = listOf("c1", "c2")
         ))
         mockTreeQuery("root", listOf(
-            "c1" to Note(id = "c1", content = "Alive", containedNotes = emptyList(), parentNoteId = "root", rootNoteId = "root"),
-            "c2" to Note(id = "c2", content = "Dead", containedNotes = emptyList(), parentNoteId = "root", rootNoteId = "root", state = "deleted"),
+            "c1" to NoteBranch(id = "c1", content = "Alive", children = emptyList(), parentId = "root", rootId = "root"),
+            "c2" to NoteBranch(id = "c2", content = "Dead", children = emptyList(), parentId = "root", rootId = "root", state = "deleted"),
         ))
 
         val lines = repository.loadNoteWithChildren("root").getOrThrow().lines
@@ -1382,17 +1382,17 @@ class NoteRepositoryTest {
 
     @Test
     fun `loadNoteWithChildren drops orphan refs and appends strays`() = runTest {
-        // Partial-sync / corrupted-data scenario: root's containedNotes names a
+        // Partial-sync / corrupted-data scenario: root's children names a
         // child that the descendants query didn't return, and a different child
-        // is linked by parentNoteId but missing from containedNotes.
-        mockDocument("root", Note(
+        // is linked by parentId but missing from children.
+        mockDocument("root", NoteBranch(
             id = "root",
             content = "Root",
-            containedNotes = listOf("c1", "missing")
+            children = listOf("c1", "missing")
         ))
         mockTreeQuery("root", listOf(
-            "c1" to Note(id = "c1", content = "Declared", parentNoteId = "root", rootNoteId = "root"),
-            "s" to Note(id = "s", content = "Stray", parentNoteId = "root", rootNoteId = "root"),
+            "c1" to NoteBranch(id = "c1", content = "Declared", parentId = "root", rootId = "root"),
+            "s" to NoteBranch(id = "s", content = "Stray", parentId = "root", rootId = "root"),
         ))
 
         val lines = repository.loadNoteWithChildren("root").getOrThrow().lines
@@ -1406,30 +1406,30 @@ class NoteRepositoryTest {
         val docs = listOf(
             mockk<QueryDocumentSnapshot> {
                 every { id } returns "root"
-                every { toObject(Note::class.java) } returns Note(
+                every { toObject(NoteBranch::class.java) } returns NoteBranch(
                     id = "root",
                     content = "Root",
-                    containedNotes = listOf("a")
+                    children = listOf("a")
                 )
             },
             mockk<QueryDocumentSnapshot> {
                 every { id } returns "a"
-                every { toObject(Note::class.java) } returns Note(
+                every { toObject(NoteBranch::class.java) } returns NoteBranch(
                     id = "a",
                     content = "A",
-                    containedNotes = listOf("b"),
-                    parentNoteId = "root",
-                    rootNoteId = "root"
+                    children = listOf("b"),
+                    parentId = "root",
+                    rootId = "root"
                 )
             },
             mockk<QueryDocumentSnapshot> {
                 every { id } returns "b"
-                every { toObject(Note::class.java) } returns Note(
+                every { toObject(NoteBranch::class.java) } returns NoteBranch(
                     id = "b",
                     content = "B",
-                    containedNotes = emptyList(),
-                    parentNoteId = "a",
-                    rootNoteId = "root"
+                    children = emptyList(),
+                    parentId = "a",
+                    rootId = "root"
                 )
             }
         )
@@ -1463,8 +1463,8 @@ class NoteRepositoryTest {
             "root",
             listOf(
                 NoteLine("Root", "root"),
-                NoteLine("\tA", NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)),
-                NoteLine("\t\tB", NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)),
+                NoteLine("\tA", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
+                NoteLine("\t\tB", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
             ),
             extraOpsBuilder = null, localBases = null,
         ).getOrThrow()
@@ -1494,7 +1494,7 @@ class NoteRepositoryTest {
 
         val lines = mutableListOf(NoteLine("Root", "root"))
         for (i in 1..501) {
-            lines.add(NoteLine("\tChild $i", NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)))
+            lines.add(NoteLine("\tChild $i", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)))
         }
 
         val result = repository.saveNoteWithChildren("root", lines, extraOpsBuilder = null, localBases = null).getOrThrow()
@@ -1510,9 +1510,9 @@ class NoteRepositoryTest {
 
     @Test
     fun `softDeleteNote deletes root and descendants`() = runTest {
-        val root = Note(id = "note_1")
-        val c1 = Note(id = "child_1")
-        val c2 = Note(id = "child_2")
+        val root = NoteBranch(id = "note_1")
+        val c1 = NoteBranch(id = "child_1")
+        val c2 = NoteBranch(id = "child_2")
         every { NoteStore.getDescendantIds("note_1") } returns setOf("child_1", "child_2")
         every { NoteStore.getRawNoteById("note_1") } returns root
         every { NoteStore.getRawNoteById("child_1") } returns c1
@@ -1530,7 +1530,7 @@ class NoteRepositoryTest {
 
     @Test
     fun `softDeleteNote deletes only root when no descendants`() = runTest {
-        val root = Note(id = "note_1")
+        val root = NoteBranch(id = "note_1")
         every { NoteStore.getDescendantIds("note_1") } returns emptySet()
         every { NoteStore.getRawNoteById("note_1") } returns root
         val batch = mockBatch()
@@ -1545,9 +1545,9 @@ class NoteRepositoryTest {
 
     @Test
     fun `undeleteNote restores root and descendants`() = runTest {
-        val root = Note(id = "note_1", state = "deleted")
-        val c1 = Note(id = "child_1", state = "deleted")
-        val c2 = Note(id = "child_2", state = "deleted")
+        val root = NoteBranch(id = "note_1", state = "deleted")
+        val c1 = NoteBranch(id = "child_1", state = "deleted")
+        val c2 = NoteBranch(id = "child_2", state = "deleted")
         every { NoteStore.getAllDescendantIds("note_1") } returns setOf("child_1", "child_2")
         every { NoteStore.getRawNoteById("note_1") } returns root
         every { NoteStore.getRawNoteById("child_1") } returns c1
@@ -1591,7 +1591,7 @@ class NoteRepositoryTest {
         // descendants whose batchId matches the root's. A child deleted in
         // an earlier operation (different batchId) is NOT a member of this
         // restore batch and must stay deleted.
-        val root = Note(id = "note_1", state = "deleted", deletionBatchId = "whole-note_X")
+        val root = NoteBranch(id = "note_1", state = "deleted", deletionBatchId = "whole-note_X")
         // Firestore-authoritative root read (one extra read per restore;
         // intentional — see comment in NoteRepository.undeleteNote).
         mockDocument("note_1", root)
@@ -1604,7 +1604,7 @@ class NoteRepositoryTest {
         // buildStateChangeOps' presence guard reads NoteStore — supply
         // the same-batch entry so its op isn't silently dropped.
         every { NoteStore.getRawNoteById("note_1") } returns root
-        every { NoteStore.getRawNoteById("same_batch") } returns Note(
+        every { NoteStore.getRawNoteById("same_batch") } returns NoteBranch(
             id = "same_batch", state = "deleted", deletionBatchId = "whole-note_X",
         )
         val batch = mockBatch()
@@ -1632,13 +1632,13 @@ class NoteRepositoryTest {
         // Firestore has the just-committed truth (root + same_batch
         // DELETED with `whole-note_X`). `earlier` was deleted earlier with
         // a different batch.
-        val staleRoot = Note(id = "note_1", state = null, deletionBatchId = null)
-        val firestoreRoot = Note(id = "note_1", state = "deleted", deletionBatchId = "whole-note_X")
+        val staleRoot = NoteBranch(id = "note_1", state = null, deletionBatchId = null)
+        val firestoreRoot = NoteBranch(id = "note_1", state = "deleted", deletionBatchId = "whole-note_X")
         every { NoteStore.getRawNoteById("note_1") } returns staleRoot
-        every { NoteStore.getRawNoteById("earlier") } returns Note(
+        every { NoteStore.getRawNoteById("earlier") } returns NoteBranch(
             id = "earlier", state = "deleted", deletionBatchId = "selection-delete_Y",
         )
-        every { NoteStore.getRawNoteById("same_batch") } returns Note(
+        every { NoteStore.getRawNoteById("same_batch") } returns NoteBranch(
             id = "same_batch", state = null, deletionBatchId = null, // stale
         )
         // The Firestore reads return the AUTHORITATIVE post-softDelete state.

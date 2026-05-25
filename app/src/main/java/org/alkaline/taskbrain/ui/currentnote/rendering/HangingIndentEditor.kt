@@ -140,7 +140,7 @@ fun HangingIndentEditor(
     // The earlier code had a `remember(text) { if (state.text != text) state.updateFromText(text) }`
     // trap. That trap fired on every recomposition where the parent's `text` prop differed
     // from `state.text`, calling the lossy `updateFromText`. When `state.lines` happened to be
-    // empty or stale at that moment, every line was reconstructed with empty noteIds — the root
+    // empty or stale at that moment, every line was reconstructed with empty branchIds — the root
     // of the content-drop bug observed in production.
     //
     // The state-of-truth flows in one direction only: state → onTextChange → parent. Every place
@@ -871,7 +871,7 @@ private fun resolveViewLineAtY(
 }
 
 private fun resolveToLastLine(
-    note: org.alkaline.taskbrain.data.Note,
+    note: org.alkaline.taskbrain.data.NoteBranch,
     inlineEditState: InlineEditState
 ): ViewLineResolution? {
     val session = inlineEditState.viewSessions[note.id] ?: return null

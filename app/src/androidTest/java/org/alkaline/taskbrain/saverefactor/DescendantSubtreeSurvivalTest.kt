@@ -40,24 +40,24 @@ class DescendantSubtreeSurvivalTest {
         val uid = FirebaseAuth.getInstance().currentUser!!.uid
         val rootId = repo().createMultiLineNote("R\n\tmid\n\t\tg1").getOrThrow()
         waitForListener(rootId)
-        val midId = NoteStore.getRawNoteById(rootId)!!.containedNotes.single()
-        val g1 = NoteStore.getRawNoteById(midId)!!.containedNotes.single()
+        val midId = NoteStore.getRawNoteById(rootId)!!.children.single()
+        val g1 = NoteStore.getRawNoteById(midId)!!.children.single()
 
         // Other client adds g2 under mid, with g2a as a grandchild.
         val g2 = "ext_${UUID.randomUUID()}"
         val g2a = "ext_${UUID.randomUUID()}"
         writeAsOtherClient(
             noteId = g2a, userId = uid, content = "g2a",
-            parentNoteId = g2, rootNoteId = rootId,
+            parentId = g2, rootId = rootId,
         )
         writeAsOtherClient(
             noteId = g2, userId = uid, content = "g2",
-            parentNoteId = midId, rootNoteId = rootId,
-            containedNotes = listOf(g2a),
+            parentId = midId, rootId = rootId,
+            children = listOf(g2a),
         )
         otherClientAppendChild(parentId = midId, childId = g2)
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(midId)?.containedNotes?.contains(g2) == true
+            NoteStore.getRawNoteById(midId)?.children?.contains(g2) == true
         }
 
         // Primary saves an unrelated edit. localBases for mid = [g1].

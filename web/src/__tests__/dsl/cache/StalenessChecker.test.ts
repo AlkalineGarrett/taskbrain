@@ -6,25 +6,25 @@ import { EMPTY_METADATA_HASHES } from '../../../dsl/cache/MetadataHasher'
 import { computePathHash, computeExistenceHash, computeModifiedHash, computeAllNamesHash } from '../../../dsl/cache/MetadataHasher'
 import { hashFirstLine, hashNonFirstLine } from '../../../dsl/cache/ContentHasher'
 import { numberVal } from '../../../dsl/runtime/DslValue'
-import type { Note } from '../../../data/Note'
+import type { NoteBranch } from '../../../data/Note'
 import { Timestamp } from 'firebase/firestore'
 
-function makeNote(id: string, content = 'Note content', path = `path/${id}`): Note {
+function makeNote(id: string, content = 'NoteBranch content', path = `path/${id}`): NoteBranch {
   return {
     id,
     userId: 'user1',
-    parentNoteId: null,
+    parentId: null,
     content,
     createdAt: Timestamp.fromMillis(1000),
     updatedAt: Timestamp.fromMillis(2000),
     tags: [],
-    containedNotes: [],
+    children: [],
     state: null,
     path,
-    rootNoteId: null,
+    rootId: null,
     showCompleted: true,
     onceCache: {},
-    containedNotesBase: null,
+    childrenBase: null,
     deletionBatchId: null,
   }
 }
@@ -123,7 +123,7 @@ describe('StalenessChecker', () => {
       const contentHashes = new Map([['a', { firstLineHash: hashFirstLine(note.content), nonFirstLineHash: null }]])
       const cached = cachedResultSuccess(numberVal(1), deps, contentHashes)
 
-      // Note 'a' is gone
+      // NoteBranch 'a' is gone
       const modified = [makeNote('b', 'Other')]
       expect(isStale(cached, modified)).toBe(true)
     })

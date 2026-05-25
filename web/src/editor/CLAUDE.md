@@ -4,6 +4,7 @@ Editor state (`EditorState`), the controller (`EditorController`) that owns all 
 
 ## Cross-platform principles (load these too)
 
+@docs/note-types.md
 @docs/undo-redo-architecture.md
 @docs/editor-callback-intent-vs-notification.md
 @docs/live-cross-platform-sync.md

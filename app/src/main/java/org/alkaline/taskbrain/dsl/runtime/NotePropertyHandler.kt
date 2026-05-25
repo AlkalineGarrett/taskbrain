@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl.runtime
 
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.runtime.values.DateTimeVal
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.values.NoteVal
@@ -17,8 +17,8 @@ import java.time.ZoneId
  * - `name`: String - First line of content
  * - `created`: DateTime - Creation timestamp
  * - `modified`: DateTime - Last modification timestamp
- * - `up`: Note - Parent note (1 level up)
- * - `root`: Note - Root ancestor (top-level note with no parent)
+ * - `up`: NoteBranch - Parent note (1 level up)
+ * - `root`: NoteBranch - Root ancestor (top-level note with no parent)
  *
  * Writable properties:
  * - `path`: String - Unique path identifier
@@ -96,7 +96,7 @@ object NotePropertyHandler {
      * Navigate up the note hierarchy by the specified number of levels.
      * Returns UndefinedVal if the requested ancestor doesn't exist.
      */
-    internal fun getUp(note: Note, levels: Int, env: Environment): DslValue {
+    internal fun getUp(note: NoteBranch, levels: Int, env: Environment): DslValue {
         if (levels == 0) return NoteVal(note)
         val parent = env.getParentNote(note) ?: return UndefinedVal
         return if (levels == 1) {

@@ -11,8 +11,8 @@ import { useActiveEditorSession } from '@/hooks/useActiveEditorSession'
 function makeParent() {
   const state = new EditorState()
   state.initFromNoteLines([
-    { text: 'Parent line 1', noteIds: [] },
-    { text: 'Parent line 2', noteIds: [] },
+    { text: 'Parent line 1', branchIds: [] },
+    { text: 'Parent line 2', branchIds: [] },
   ])
   const controller = new EditorController(state)
   return { state, controller }

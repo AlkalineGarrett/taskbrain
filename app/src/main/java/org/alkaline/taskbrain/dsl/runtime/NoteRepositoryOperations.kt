@@ -5,7 +5,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 import org.alkaline.taskbrain.data.FirestoreUsage
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.data.UserDocSignal
 
@@ -24,10 +24,10 @@ class NoteRepositoryOperations(
     private val notesCollection get() = db.collection("notes")
 
     /**
-     * Convert a Firestore document to a Note, setting the id from the document.
+     * Convert a Firestore document to a NoteBranch, setting the id from the document.
      */
-    private fun com.google.firebase.firestore.DocumentSnapshot.toNote(): Note? =
-        toObject(Note::class.java)?.copy(id = id)
+    private fun com.google.firebase.firestore.DocumentSnapshot.toNote(): NoteBranch? =
+        toObject(NoteBranch::class.java)?.copy(id = id)
 
     /**
      * Update specific fields on a note and return the updated note.
@@ -37,7 +37,7 @@ class NoteRepositoryOperations(
         noteId: String,
         content: String? = null,
         path: String? = null
-    ): Note {
+    ): NoteBranch {
         val updates = buildMap<String, Any> {
             content?.let { put("content", it) }
             path?.let { put("path", it) }
@@ -56,7 +56,7 @@ class NoteRepositoryOperations(
         )
     }
 
-    override suspend fun createNote(path: String, content: String): Note {
+    override suspend fun createNote(path: String, content: String): NoteBranch {
         // Check if path already exists
         if (noteExistsAtPath(path)) {
             throw NoteOperationException("Note already exists at path: $path")
@@ -75,7 +75,7 @@ class NoteRepositoryOperations(
         UserDocSignal.bump(db, userId, UserDocSignal.Channel.NOTES)
 
         // Return the created note
-        return Note(
+        return NoteBranch(
             id = noteRef.id,
             userId = userId,
             path = path,
@@ -85,14 +85,14 @@ class NoteRepositoryOperations(
         )
     }
 
-    override suspend fun getNoteById(noteId: String): Note? {
+    override suspend fun getNoteById(noteId: String): NoteBranch? {
         NoteStore.getRawNoteById(noteId)?.let { return it }
         val doc = notesCollection.document(noteId).get().await()
         FirestoreUsage.recordRead("dsl.getNoteById", FirestoreUsage.ReadType.DOC_GET)
         return if (doc.exists()) doc.toNote() else null
     }
 
-    override suspend fun findByPath(path: String): Note? {
+    override suspend fun findByPath(path: String): NoteBranch? {
         NoteStore.getNoteByPath(path)?.let { return it }
         val query = notesCollection
             .whereEqualTo("userId", userId)
@@ -108,7 +108,7 @@ class NoteRepositoryOperations(
     override suspend fun noteExistsAtPath(path: String): Boolean =
         findByPath(path) != null
 
-    override suspend fun updatePath(noteId: String, newPath: String): Note {
+    override suspend fun updatePath(noteId: String, newPath: String): NoteBranch {
         // Check if new path is already taken by another note
         val existingAtPath = findByPath(newPath)
         if (existingAtPath != null && existingAtPath.id != noteId) {
@@ -118,11 +118,11 @@ class NoteRepositoryOperations(
         return updateAndFetch(noteId, path = newPath)
     }
 
-    override suspend fun updateContent(noteId: String, newContent: String): Note {
+    override suspend fun updateContent(noteId: String, newContent: String): NoteBranch {
         return updateAndFetch(noteId, content = newContent)
     }
 
-    override suspend fun appendToNote(noteId: String, text: String): Note {
+    override suspend fun appendToNote(noteId: String, text: String): NoteBranch {
         // Get current content
         val note = getNoteById(noteId)
             ?: throw NoteOperationException("Note not found: $noteId")

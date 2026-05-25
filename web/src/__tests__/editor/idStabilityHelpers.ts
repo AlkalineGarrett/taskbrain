@@ -1,10 +1,10 @@
 import { EditorState } from '../../editor/EditorState'
 import { EditorController } from '../../editor/EditorController'
-import { isSentinelNoteId, isRealNoteId } from '../../data/NoteIdSentinel'
+import { isSentinelBranchId, isRealBranchId } from '../../data/BranchIdSentinel'
 
 /**
  * Phase 3 line-id stability torture-test helpers. The goal: given any
- * line-mutation op, take a snapshot of every line's noteIds before, run the
+ * line-mutation op, take a snapshot of every line's branchIds before, run the
  * op, take a snapshot after, and assert which ids must be preserved, which
  * may be deleted, and what new sentinels are acceptable.
  *
@@ -13,9 +13,9 @@ import { isSentinelNoteId, isRealNoteId } from '../../data/NoteIdSentinel'
  */
 
 export interface IdSnapshot {
-  /** noteIds[0] (head id) per line, undefined if a line has empty noteIds. */
+  /** branchIds[0] (head id) per line, undefined if a line has empty branchIds. */
   head: (string | undefined)[]
-  /** Full noteIds arrays per line, cloned (so mutations don't pollute the snapshot). */
+  /** Full branchIds arrays per line, cloned (so mutations don't pollute the snapshot). */
   all: string[][]
   /** Every real (non-sentinel) noteId reachable from any line, head or trailing. */
   realIds: Set<string>
@@ -24,15 +24,15 @@ export interface IdSnapshot {
 }
 
 export function snapshotIds(state: EditorState): IdSnapshot {
-  const head = state.lines.map((l) => l.noteIds[0])
-  const all = state.lines.map((l) => [...l.noteIds])
+  const head = state.lines.map((l) => l.branchIds[0])
+  const all = state.lines.map((l) => [...l.branchIds])
   const realIds = new Set<string>()
   const sentinels = new Set<string>()
   for (const ids of all) {
     for (const id of ids) {
       if (id == null) continue
-      if (isSentinelNoteId(id)) sentinels.add(id)
-      else if (isRealNoteId(id)) realIds.add(id)
+      if (isSentinelBranchId(id)) sentinels.add(id)
+      else if (isRealBranchId(id)) realIds.add(id)
     }
   }
   return { head, all, realIds, sentinels }
@@ -135,9 +135,9 @@ export function expectHeadIdMoved(
   }
 }
 
-/** Convenience: build a state + controller from {text, noteIds} entries. */
+/** Convenience: build a state + controller from {text, branchIds} entries. */
 export function controllerWith(
-  ...entries: Array<{ text: string; noteIds: string[] }>
+  ...entries: Array<{ text: string; branchIds: string[] }>
 ): EditorController {
   const state = new EditorState()
   state.initFromNoteLines(entries)

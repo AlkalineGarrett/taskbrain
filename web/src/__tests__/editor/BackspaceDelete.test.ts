@@ -101,30 +101,30 @@ describe('deleteBackward at beginning of line', () => {
     expect(state.lines[0]!.text).toBe(`\t${BULLET}Hello`)
   })
 
-  it('merges noteIds when deleting empty previous line', () => {
+  it('merges branchIds when deleting empty previous line', () => {
     const { controller, state } = controllerWithLines('', 'Content')
-    state.lines[0]!.noteIds = ['noteA']
-    state.lines[1]!.noteIds = ['noteB']
+    state.lines[0]!.branchIds = ['noteA']
+    state.lines[1]!.branchIds = ['noteB']
     state.focusedLineIndex = 1
     state.lines[1]!.updateFull('Content', 0)
 
     controller.deleteBackward(1)
 
-    // Current line (with content) is kept; it should have merged noteIds
-    expect(state.lines[0]!.noteIds).toEqual(['noteB', 'noteA'])
+    // Current line (with content) is kept; it should have merged branchIds
+    expect(state.lines[0]!.branchIds).toEqual(['noteB', 'noteA'])
   })
 
-  it('merges noteIds when deleting current empty line', () => {
+  it('merges branchIds when deleting current empty line', () => {
     const { controller, state } = controllerWithLines(`\t${BULLET}`, '')
-    state.lines[0]!.noteIds = ['noteA']
-    state.lines[1]!.noteIds = ['noteB']
+    state.lines[0]!.branchIds = ['noteA']
+    state.lines[1]!.branchIds = ['noteB']
     state.focusedLineIndex = 1
     state.lines[1]!.updateFull('', 0)
 
     controller.deleteBackward(1)
 
     // Previous line is kept
-    expect(state.lines[0]!.noteIds).toEqual(['noteA', 'noteB'])
+    expect(state.lines[0]!.branchIds).toEqual(['noteA', 'noteB'])
   })
 
   it('skips hidden lines to find merge target', () => {
@@ -163,18 +163,18 @@ describe('deleteBackward at beginning of line', () => {
     expect(state.lines[0]!.text).toBe(`\t${BULLET}FirstSecond`)
   })
 
-  it('merges noteIds when both have content (mergeToPreviousLine path)', () => {
+  it('merges branchIds when both have content (mergeToPreviousLine path)', () => {
     const { controller, state } = controllerWithLines('Previous', 'Current')
-    state.lines[0]!.noteIds = ['noteA']
-    state.lines[1]!.noteIds = ['noteB']
+    state.lines[0]!.branchIds = ['noteA']
+    state.lines[1]!.branchIds = ['noteB']
     state.focusedLineIndex = 1
     state.lines[1]!.updateFull('Current', 0)
 
     controller.deleteBackward(1)
 
     // mergeToPreviousLine: mergeNoteIds(previous, current)
-    // previous has more content -> its noteIds first
-    expect(state.lines[0]!.noteIds).toEqual(['noteA', 'noteB'])
+    // previous has more content -> its branchIds first
+    expect(state.lines[0]!.branchIds).toEqual(['noteA', 'noteB'])
   })
 
   it('preserves remaining lines after merge', () => {
@@ -260,17 +260,17 @@ describe('deleteForward (mergeNextLine)', () => {
     expect(state.lines[0]!.cursorPosition).toBe(5)
   })
 
-  it('merges noteIds on delete forward', () => {
+  it('merges branchIds on delete forward', () => {
     const { controller, state } = controllerWithLines('LongerFirst', 'Second')
-    state.lines[0]!.noteIds = ['noteA']
-    state.lines[1]!.noteIds = ['noteB']
+    state.lines[0]!.branchIds = ['noteA']
+    state.lines[1]!.branchIds = ['noteB']
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull('LongerFirst', 'LongerFirst'.length)
 
     controller.deleteForward(0)
 
-    // currentLine has more content, so its noteIds come first
-    expect(state.lines[0]!.noteIds).toEqual(['noteA', 'noteB'])
+    // currentLine has more content, so its branchIds come first
+    expect(state.lines[0]!.branchIds).toEqual(['noteA', 'noteB'])
   })
 
   it('strips prefix when both lines have prefixes', () => {

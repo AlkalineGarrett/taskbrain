@@ -135,17 +135,17 @@ class TabStateTest {
     }
 
     @Test
-    fun `extractDisplayText returns New Note for empty content`() {
+    fun `extractDisplayText returns New NoteBranch for empty content`() {
         assertEquals("New Note", TabState.extractDisplayText(""))
     }
 
     @Test
-    fun `extractDisplayText returns New Note for whitespace-only content`() {
+    fun `extractDisplayText returns New NoteBranch for whitespace-only content`() {
         assertEquals("New Note", TabState.extractDisplayText("   "))
     }
 
     @Test
-    fun `extractDisplayText returns New Note for alarm-symbol-only content`() {
+    fun `extractDisplayText returns New NoteBranch for alarm-symbol-only content`() {
         assertEquals("New Note", TabState.extractDisplayText("⏰"))
     }
 }

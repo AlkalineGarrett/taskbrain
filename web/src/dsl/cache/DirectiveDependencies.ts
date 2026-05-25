@@ -2,9 +2,9 @@
  * Tracks what data a directive depends on for cache invalidation.
  */
 export interface DirectiveDependencies {
-  /** Note IDs where first line (name) was accessed */
+  /** NoteBranch IDs where first line (name) was accessed */
   firstLineNotes: Set<string>
-  /** Note IDs where content beyond first line was accessed */
+  /** NoteBranch IDs where content beyond first line was accessed */
   nonFirstLineNotes: Set<string>
 
   /** Depends on note paths */

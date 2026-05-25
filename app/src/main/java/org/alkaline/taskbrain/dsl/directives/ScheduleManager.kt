@@ -13,7 +13,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.dsl.language.Lexer
@@ -219,7 +219,7 @@ object ScheduleManager {
      * @return The schedule ID if a schedule was registered, null otherwise
      */
     suspend fun registerScheduleFromDirective(
-        note: Note,
+        note: NoteBranch,
         directiveSource: String
     ): String? {
         Log.d(TAG, "Checking directive for schedule: $directiveSource")
@@ -278,7 +278,7 @@ object ScheduleManager {
      * @param note The note to scan
      * @return List of registered schedule IDs
      */
-    suspend fun registerSchedulesFromNote(note: Note): List<String> {
+    suspend fun registerSchedulesFromNote(note: NoteBranch): List<String> {
         val directives = DirectiveFinder.findDirectives(note.content)
         val registeredIds = mutableListOf<String>()
 
@@ -481,9 +481,9 @@ object ScheduleManager {
         }
 
         // Get unique note IDs for note name lookup
-        val noteIds = scheduleMap.values.map { it.noteId }.distinct().filter { it.isNotBlank() }
+        val branchIds = scheduleMap.values.map { it.noteId }.distinct().filter { it.isNotBlank() }
         val noteNameMap = mutableMapOf<String, String>()
-        for (noteId in noteIds) {
+        for (noteId in branchIds) {
             val note = NoteStore.getNoteOrLoad(noteId, noteRepository)
             note?.let {
                 val firstName = it.content.lines().firstOrNull()?.trim() ?: ""

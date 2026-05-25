@@ -152,7 +152,7 @@ describe('parseAllDirectiveLocations', () => {
 })
 
 describe('parseAllDirectiveLocations with lineNoteIds', () => {
-  it('assigns noteIds from lineNoteIds', () => {
+  it('assigns branchIds from lineNoteIds', () => {
     const content = 'Line [a]\nLine [b]\nLine [c]'
     const lineNoteIds = ['note1', 'note2', undefined]
     const result = parseAllDirectiveLocations(content, lineNoteIds)

@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote.util
 
-import org.alkaline.taskbrain.data.NoteIdSentinel
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.ui.currentnote.LineState
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelection
 import org.alkaline.taskbrain.ui.currentnote.selection.SelectionCoordinates
@@ -66,7 +66,7 @@ object PasteHandler {
                 applyStructuredPaste(lines, focusedLineIndex, selection, trimmed)
         }
 
-        // Recover noteIds from cut lines for any pasted lines that have none
+        // Recover branchIds from cut lines for any pasted lines that have none
         if (cutLines != null) {
             recoverCutNoteIds(result.lines, cutLines)
         }
@@ -104,7 +104,7 @@ object PasteHandler {
             val sMax = selection.max.coerceIn(0, fullText.length)
             val newText = fullText.substring(0, sMin) + text + fullText.substring(sMax)
             val cursorPos = sMin + text.length
-            val oldNoteIds = lines.map { it.noteIds }
+            val oldNoteIds = lines.map { it.branchIds }
             val oldContents = lines.map { it.text }
             val rebuilt = rebuildWithNoteIds(newText, oldContents, oldNoteIds)
             val (lineIdx, localOff) = SelectionCoordinates.getLineAndLocalOffset(rebuilt, cursorPos)
@@ -112,7 +112,7 @@ object PasteHandler {
             return PasteResult(rebuilt, lineIdx, localOff)
         }
 
-        val newLines = lines.map { LineState(it.text, it.cursorPosition, it.noteIds) }
+        val newLines = lines.map { LineState(it.text, it.cursorPosition, it.branchIds) }
         val line = newLines.getOrNull(focusedLineIndex)
             ?: return PasteResult(newLines, focusedLineIndex, 0)
         val cursor = line.cursorPosition
@@ -141,9 +141,9 @@ object PasteHandler {
         val deletedLines = lines.subList(startLine, endLine + 1)
         val pastedTexts = parsed.map { it.toLineText() }
 
-        // Content-match noteIds from deleted lines to pasted lines
+        // Content-match branchIds from deleted lines to pasted lines
         val oldContents = deletedLines.map { it.text }
-        val oldNoteIds = deletedLines.map { it.noteIds }
+        val oldNoteIds = deletedLines.map { it.branchIds }
         val pastedLines = rebuildWithNoteIds(pastedTexts.joinToString("\n"), oldContents, oldNoteIds)
 
         val newLines = before + pastedLines + after
@@ -166,7 +166,7 @@ object PasteHandler {
             val bullet = p.bullet.ifEmpty { destBullet }
             LineState(
                 ParsedLine(newIndent, bullet, p.content).toLineText(),
-                noteIds = listOf(NoteIdSentinel.new(NoteIdSentinel.Origin.PASTE)),
+                branchIds = listOf(BranchIdSentinel.new(BranchIdSentinel.Origin.PASTE)),
             )
         }
     }
@@ -237,14 +237,14 @@ object PasteHandler {
         val pastedLines = buildMergedPastedLines(destLine, parsed)
 
         // Identity flow mirrors EditorState.insertTextAt: leading keeps
-        // destLine's noteIds; trailing gets a SPLIT sentinel when leading also
-        // exists, else inherits its source line's noteIds.
+        // destLine's branchIds; trailing gets a SPLIT sentinel when leading also
+        // exists, else inherits its source line's branchIds.
         val result = mutableListOf<LineState>()
         result.addAll(beforeLines)
 
         val hasLeadingContent = leadingContent.isNotEmpty()
         if (hasLeadingContent) {
-            result.add(LineState(leadingText, noteIds = destLine.noteIds))
+            result.add(LineState(leadingText, branchIds = destLine.branchIds))
         }
 
         result.addAll(pastedLines)
@@ -255,9 +255,9 @@ object PasteHandler {
         // or prefix-only (e.g. bare "☐ ") have nothing worth preserving — the pasted
         // content replaces them.
         if (hasTrailingContent) {
-            val trailingNoteIds = if (!hasLeadingContent) trailingSourceLine.noteIds
-                else listOf(NoteIdSentinel.new(NoteIdSentinel.Origin.SPLIT))
-            result.add(LineState(trailingPrefix + trailingContent, noteIds = trailingNoteIds))
+            val trailingNoteIds = if (!hasLeadingContent) trailingSourceLine.branchIds
+                else listOf(BranchIdSentinel.new(BranchIdSentinel.Origin.SPLIT))
+            result.add(LineState(trailingPrefix + trailingContent, branchIds = trailingNoteIds))
         }
 
         result.addAll(afterLines)
@@ -270,31 +270,31 @@ object PasteHandler {
     }
 
     /**
-     * Recovers noteIds from cut lines onto pasted lines that have no noteIds.
+     * Recovers branchIds from cut lines onto pasted lines that have no branchIds.
      * Matches by content (excluding prefix) so indent changes from paste don't prevent recovery.
      */
     private fun recoverCutNoteIds(resultLines: List<LineState>, cutLines: List<LineState>) {
         val contentToNoteIds = mutableMapOf<String, MutableList<List<String>>>()
         for (cl in cutLines) {
-            if (cl.noteIds.isEmpty()) continue
+            if (cl.branchIds.isEmpty()) continue
             val content = cl.text.drop(LineState.extractPrefix(cl.text).length)
-            contentToNoteIds.getOrPut(content) { mutableListOf() }.add(cl.noteIds)
+            contentToNoteIds.getOrPut(content) { mutableListOf() }.add(cl.branchIds)
         }
 
         for (line in resultLines) {
             // Sentinels are placeholders that should be replaced by cut ids,
-            // same as empty noteIds. Only skip lines with a real doc id already.
-            if (NoteIdSentinel.isRealNoteId(line.noteIds.firstOrNull())) continue
+            // same as empty branchIds. Only skip lines with a real doc id already.
+            if (BranchIdSentinel.isRealBranchId(line.branchIds.firstOrNull())) continue
             val content = line.text.drop(LineState.extractPrefix(line.text).length)
             val entries = contentToNoteIds[content]
             if (entries != null && entries.isNotEmpty()) {
-                line.noteIds = entries.removeAt(0)
+                line.branchIds = entries.removeAt(0)
             }
         }
     }
 
     /**
-     * Rebuilds LineState objects from text, preserving noteIds via content matching.
+     * Rebuilds LineState objects from text, preserving branchIds via content matching.
      */
     private fun rebuildWithNoteIds(
         newText: String,
@@ -308,19 +308,19 @@ object PasteHandler {
         val oldConsumed = BooleanArray(oldContents.size)
 
         return newText.split('\n').mapIndexed { index, lineText ->
-            var noteIds = emptyList<String>()
+            var branchIds = emptyList<String>()
             val indices = contentToIndices[lineText]
             if (!indices.isNullOrEmpty()) {
                 val oldIdx = indices.removeAt(0)
-                noteIds = oldNoteIds[oldIdx]
+                branchIds = oldNoteIds[oldIdx]
                 oldConsumed[oldIdx] = true
             } else if (index < oldNoteIds.size && !oldConsumed[index]) {
-                noteIds = oldNoteIds[index]
+                branchIds = oldNoteIds[index]
                 oldConsumed[index] = true
             }
             // If content-match didn't find a prior id, stamp a PASTE sentinel
             // so save-time attribution can trace this back to the paste path.
-            val finalIds = noteIds.ifEmpty { listOf(NoteIdSentinel.new(NoteIdSentinel.Origin.PASTE)) }
+            val finalIds = branchIds.ifEmpty { listOf(BranchIdSentinel.new(BranchIdSentinel.Origin.PASTE)) }
             LineState(lineText, lineText.length, finalIds)
         }
     }

@@ -16,10 +16,10 @@ import { linesFromContent } from './inlineEditSessionTestHelpers'
 function createParentEditor(): { state: EditorState; controller: EditorController } {
   const state = new EditorState()
   const noteLines = [
-    { text: 'Line 1', noteIds: [] },
-    { text: 'Line 2', noteIds: [] },
-    { text: 'Line 3', noteIds: [] },
-    { text: '', noteIds: [] },
+    { text: 'Line 1', branchIds: [] },
+    { text: 'Line 2', branchIds: [] },
+    { text: 'Line 3', branchIds: [] },
+    { text: '', branchIds: [] },
   ]
   state.initFromNoteLines(noteLines)
   return { state, controller: new EditorController(state) }

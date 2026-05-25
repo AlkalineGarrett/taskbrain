@@ -8,7 +8,7 @@ import {
 
 /**
  * Phase 3 torture tests for **identity-PRESERVING** ops. Each test:
- *   1. Snapshots noteIds before.
+ *   1. Snapshots branchIds before.
  *   2. Runs the op.
  *   3. Asserts every real id is preserved exactly (no removed, no added,
  *      no new sentinels).
@@ -23,35 +23,35 @@ describe('id stability — identity-preserving ops', () => {
   describe('text edit', () => {
     it('preserves head id when content is changed in place', () => {
       const c = controllerWith(
-        { text: 'parent', noteIds: ['parent_id'] },
-        { text: 'child A', noteIds: ['child_a_id'] },
-        { text: 'child B', noteIds: ['child_b_id'] },
+        { text: 'parent', branchIds: ['parent_id'] },
+        { text: 'child A', branchIds: ['child_a_id'] },
+        { text: 'child B', branchIds: ['child_b_id'] },
       )
       const before = snapshotIds(c.state)
       c.updateLineContent(1, 'child A — edited', 'child A — edited'.length)
       const after = snapshotIds(c.state)
       expectStrictlyPreserved(before, after, 'text edit')
-      expect(c.state.lines[1]!.noteIds).toEqual(['child_a_id'])
+      expect(c.state.lines[1]!.branchIds).toEqual(['child_a_id'])
     })
 
     it('preserves head id when content is cleared to empty string', () => {
       const c = controllerWith(
-        { text: 'parent', noteIds: ['parent_id'] },
-        { text: 'a real line', noteIds: ['line_id'] },
+        { text: 'parent', branchIds: ['parent_id'] },
+        { text: 'a real line', branchIds: ['line_id'] },
       )
       const before = snapshotIds(c.state)
       c.updateLineContent(1, '', 0)
       const after = snapshotIds(c.state)
       expectStrictlyPreserved(before, after, 'text edit to empty')
-      expect(c.state.lines[1]!.noteIds).toEqual(['line_id'])
+      expect(c.state.lines[1]!.branchIds).toEqual(['line_id'])
     })
   })
 
   describe('indent / unindent', () => {
     it('indent preserves head id', () => {
       const c = controllerWith(
-        { text: 'parent', noteIds: ['parent_id'] },
-        { text: 'child', noteIds: ['child_id'] },
+        { text: 'parent', branchIds: ['parent_id'] },
+        { text: 'child', branchIds: ['child_id'] },
       )
       c.state.focusedLineIndex = 1
       c.state.lines[1]!.updateFull('child', 'child'.length)
@@ -60,13 +60,13 @@ describe('id stability — identity-preserving ops', () => {
       const after = snapshotIds(c.state)
       expectStrictlyPreserved(before, after, 'indent')
       expect(c.state.lines[1]!.text).toBe('\tchild')
-      expect(c.state.lines[1]!.noteIds).toEqual(['child_id'])
+      expect(c.state.lines[1]!.branchIds).toEqual(['child_id'])
     })
 
     it('unindent preserves head id', () => {
       const c = controllerWith(
-        { text: 'parent', noteIds: ['parent_id'] },
-        { text: '\tchild', noteIds: ['child_id'] },
+        { text: 'parent', branchIds: ['parent_id'] },
+        { text: '\tchild', branchIds: ['child_id'] },
       )
       c.state.focusedLineIndex = 1
       c.state.lines[1]!.updateFull('\tchild', '\tchild'.length)
@@ -75,13 +75,13 @@ describe('id stability — identity-preserving ops', () => {
       const after = snapshotIds(c.state)
       expectStrictlyPreserved(before, after, 'unindent')
       expect(c.state.lines[1]!.text).toBe('child')
-      expect(c.state.lines[1]!.noteIds).toEqual(['child_id'])
+      expect(c.state.lines[1]!.branchIds).toEqual(['child_id'])
     })
 
-    it('repeated indent does not perturb noteIds', () => {
+    it('repeated indent does not perturb branchIds', () => {
       const c = controllerWith(
-        { text: 'p', noteIds: ['p_id'] },
-        { text: 'c', noteIds: ['c_id'] },
+        { text: 'p', branchIds: ['p_id'] },
+        { text: 'c', branchIds: ['c_id'] },
       )
       c.state.focusedLineIndex = 1
       c.state.lines[1]!.updateFull('c', 1)
@@ -98,9 +98,9 @@ describe('id stability — identity-preserving ops', () => {
   describe('move up / move down', () => {
     it('move up swaps the head ids of the moved and target indices', () => {
       const c = controllerWith(
-        { text: 'parent', noteIds: ['p_id'] },
-        { text: 'first', noteIds: ['first_id'] },
-        { text: 'second', noteIds: ['second_id'] },
+        { text: 'parent', branchIds: ['p_id'] },
+        { text: 'first', branchIds: ['first_id'] },
+        { text: 'second', branchIds: ['second_id'] },
       )
       c.state.focusedLineIndex = 2
       c.state.lines[2]!.updateFull('second', 0)
@@ -117,9 +117,9 @@ describe('id stability — identity-preserving ops', () => {
 
     it('move down swaps the head ids of the moved and target indices', () => {
       const c = controllerWith(
-        { text: 'parent', noteIds: ['p_id'] },
-        { text: 'first', noteIds: ['first_id'] },
-        { text: 'second', noteIds: ['second_id'] },
+        { text: 'parent', branchIds: ['p_id'] },
+        { text: 'first', branchIds: ['first_id'] },
+        { text: 'second', branchIds: ['second_id'] },
       )
       c.state.focusedLineIndex = 1
       c.state.lines[1]!.updateFull('first', 0)
@@ -136,8 +136,8 @@ describe('id stability — identity-preserving ops', () => {
 
     it('move up at top is a no-op (no id mutation either way)', () => {
       const c = controllerWith(
-        { text: 'parent', noteIds: ['p_id'] },
-        { text: 'first', noteIds: ['first_id'] },
+        { text: 'parent', branchIds: ['p_id'] },
+        { text: 'first', branchIds: ['first_id'] },
       )
       c.state.focusedLineIndex = 1
       c.state.lines[1]!.updateFull('first', 0)
@@ -155,8 +155,8 @@ describe('id stability — identity-preserving ops', () => {
   describe('toggle bullet / checkbox', () => {
     it('toggleBullet preserves head id', () => {
       const c = controllerWith(
-        { text: 'parent', noteIds: ['p_id'] },
-        { text: 'task', noteIds: ['task_id'] },
+        { text: 'parent', branchIds: ['p_id'] },
+        { text: 'task', branchIds: ['task_id'] },
       )
       c.state.focusedLineIndex = 1
       c.state.lines[1]!.updateFull('task', 0)
@@ -164,13 +164,13 @@ describe('id stability — identity-preserving ops', () => {
       c.toggleBullet()
       const after = snapshotIds(c.state)
       expectStrictlyPreserved(before, after, 'toggle bullet')
-      expect(c.state.lines[1]!.noteIds).toEqual(['task_id'])
+      expect(c.state.lines[1]!.branchIds).toEqual(['task_id'])
     })
 
     it('toggleCheckbox preserves head id', () => {
       const c = controllerWith(
-        { text: 'parent', noteIds: ['p_id'] },
-        { text: 'task', noteIds: ['task_id'] },
+        { text: 'parent', branchIds: ['p_id'] },
+        { text: 'task', branchIds: ['task_id'] },
       )
       c.state.focusedLineIndex = 1
       c.state.lines[1]!.updateFull('task', 0)
@@ -178,7 +178,7 @@ describe('id stability — identity-preserving ops', () => {
       c.toggleCheckbox()
       const after = snapshotIds(c.state)
       expectStrictlyPreserved(before, after, 'toggle checkbox')
-      expect(c.state.lines[1]!.noteIds).toEqual(['task_id'])
+      expect(c.state.lines[1]!.branchIds).toEqual(['task_id'])
     })
   })
 
@@ -188,10 +188,10 @@ describe('id stability — identity-preserving ops', () => {
       // first sibling. Recycle moves it past the next two same-state
       // same-indent siblings to the end of the run.
       const c = controllerWith(
-        { text: 'parent', noteIds: ['p_id'] },
-        { text: 'first', noteIds: ['first_id'] },
-        { text: 'second', noteIds: ['second_id'] },
-        { text: 'third', noteIds: ['third_id'] },
+        { text: 'parent', branchIds: ['p_id'] },
+        { text: 'first', branchIds: ['first_id'] },
+        { text: 'second', branchIds: ['second_id'] },
+        { text: 'third', branchIds: ['third_id'] },
       )
       c.state.focusedLineIndex = 1
       c.state.lines[1]!.updateFull('first', 0)
@@ -215,10 +215,10 @@ describe('id stability — identity-preserving ops', () => {
       // Mix: incomplete a, completed b, incomplete c. After sort:
       // incomplete a, incomplete c, completed b.
       const c = controllerWith(
-        { text: 'parent', noteIds: ['p_id'] },
-        { text: 'a', noteIds: ['a_id'] },
-        { text: '☑ b', noteIds: ['b_id'] },
-        { text: 'c', noteIds: ['c_id'] },
+        { text: 'parent', branchIds: ['p_id'] },
+        { text: 'a', branchIds: ['a_id'] },
+        { text: '☑ b', branchIds: ['b_id'] },
+        { text: 'c', branchIds: ['c_id'] },
       )
       const before = snapshotIds(c.state)
       const moved = c.sortCompletedToBottom()

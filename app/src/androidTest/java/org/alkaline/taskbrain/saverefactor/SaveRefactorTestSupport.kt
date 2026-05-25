@@ -106,17 +106,17 @@ internal object SaveRefactorTestSupport {
         noteId: String,
         userId: String,
         content: String,
-        parentNoteId: String? = null,
-        rootNoteId: String? = null,
-        containedNotes: List<String> = emptyList(),
+        parentId: String? = null,
+        rootId: String? = null,
+        children: List<String> = emptyList(),
         state: String? = null,
     ) {
         val data = HashMap<String, Any?>().apply {
             put("userId", userId)
             put("content", content)
-            put("parentNoteId", parentNoteId)
-            put("rootNoteId", rootNoteId)
-            put("containedNotes", containedNotes)
+            put("parentNoteId", parentId)
+            put("rootNoteId", rootId)
+            put("containedNotes", children)
             if (state != null) put("state", state)
             put("createdAt", FieldValue.serverTimestamp())
             put("updatedAt", FieldValue.serverTimestamp())
@@ -126,7 +126,7 @@ internal object SaveRefactorTestSupport {
     }
 
     /**
-     * Append [childId] to [parentId]'s `containedNotes` directly via
+     * Append [childId] to [parentId]'s `children` directly via
      * Firestore.update. Pairs with [writeAsOtherClient] when the test
      * needs to simulate "second client added a child to an existing
      * parent". Bumps the notes signal for the same reason

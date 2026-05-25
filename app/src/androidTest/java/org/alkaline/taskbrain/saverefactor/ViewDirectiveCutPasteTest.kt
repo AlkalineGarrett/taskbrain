@@ -104,7 +104,7 @@ class ViewDirectiveCutPasteTest {
             rawA2["state"],
         )
 
-        // A's containedNotes loses a2; C's gains it at the top.
+        // A's children loses a2; C's gains it at the top.
         @Suppress("UNCHECKED_CAST")
         val aContained = readRawNote(aId)!!["containedNotes"] as List<String>
         assertEquals(listOf(a1Id), aContained)

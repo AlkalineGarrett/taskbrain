@@ -30,11 +30,11 @@ class NoteStoreOwnEchoIncrementalTest {
         UnconfinedTestDispatcher(),
     ) {
         val noteId = "test-note-${UUID.randomUUID()}"
-        val note = Note(
+        val note = NoteBranch(
             id = noteId,
             userId = "u1",
             content = "marker-content",
-            containedNotes = emptyList(),
+            children = emptyList(),
         )
 
         // Subscribe BEFORE emission — `_changedNoteIds` is replay=0, so

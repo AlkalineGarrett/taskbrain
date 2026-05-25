@@ -4,7 +4,7 @@ import { EditorState } from '@/editor/EditorState'
 import { EditorController } from '@/editor/EditorController'
 import { useDirectiveMutations } from '@/hooks/useDirectiveMutations'
 import { MutationType, type NoteMutation } from '@/dsl/runtime/NoteMutation'
-import { isSentinelNoteId, originOfSentinel } from '@/data/NoteIdSentinel'
+import { isSentinelBranchId, originOfSentinel } from '@/data/BranchIdSentinel'
 import { note } from '../factories'
 
 const updateNoteSpy = vi.fn()
@@ -17,8 +17,8 @@ vi.mock('@/data/NoteStore', () => ({
 function makeEditor() {
   const state = new EditorState()
   state.initFromNoteLines([
-    { text: 'old title', noteIds: ['real-1'] },
-    { text: 'child line', noteIds: ['real-2'] },
+    { text: 'old title', branchIds: ['real-1'] },
+    { text: 'child line', branchIds: ['real-2'] },
   ])
   const controller = new EditorController(state)
   return { state, controller }
@@ -44,7 +44,7 @@ describe('useDirectiveMutations', () => {
 
   it('CONTENT_CHANGED on the current note updates line 0 in place, preserving subsequent line ids', () => {
     const { state, controller } = makeEditor()
-    const originalChildIds = state.lines[1]!.noteIds
+    const originalChildIds = state.lines[1]!.branchIds
     const mutations: NoteMutation[] = [
       {
         noteId: 'current',
@@ -55,8 +55,8 @@ describe('useDirectiveMutations', () => {
     renderHook(() => useDirectiveMutations('current', state, controller, mutations))
 
     expect(state.lines[0]!.text).toBe('new title')
-    // Critical: line 1's noteIds must be preserved.
-    expect(state.lines[1]!.noteIds).toEqual(originalChildIds)
+    // Critical: line 1's branchIds must be preserved.
+    expect(state.lines[1]!.branchIds).toEqual(originalChildIds)
   })
 
   it('CONTENT_APPENDED appends new lines tagged with a directive sentinel', () => {
@@ -76,14 +76,14 @@ describe('useDirectiveMutations', () => {
     const lastTwo = state.lines.slice(-2)
     expect(lastTwo.map(l => l.text)).toEqual(['appended A', 'appended B'])
     for (const l of lastTwo) {
-      expect(isSentinelNoteId(l.noteIds[0])).toBe(true)
-      expect(originOfSentinel(l.noteIds[0]!)).toBe('directive')
+      expect(isSentinelBranchId(l.branchIds[0])).toBe(true)
+      expect(originOfSentinel(l.branchIds[0]!)).toBe('directive')
     }
   })
 
   it('PATH_CHANGED on the current note does not touch editor lines', () => {
     const { state, controller } = makeEditor()
-    const before = state.lines.map(l => ({ text: l.text, ids: [...l.noteIds] }))
+    const before = state.lines.map(l => ({ text: l.text, ids: [...l.branchIds] }))
     const mutations: NoteMutation[] = [
       {
         noteId: 'current',
@@ -93,7 +93,7 @@ describe('useDirectiveMutations', () => {
     ]
     renderHook(() => useDirectiveMutations('current', state, controller, mutations))
 
-    const after = state.lines.map(l => ({ text: l.text, ids: [...l.noteIds] }))
+    const after = state.lines.map(l => ({ text: l.text, ids: [...l.branchIds] }))
     expect(after).toEqual(before)
   })
 

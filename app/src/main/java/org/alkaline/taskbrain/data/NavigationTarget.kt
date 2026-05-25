@@ -15,16 +15,16 @@ class InvalidNavigationTargetException(message: String, val noteId: String) : Ru
  * root is missing or soft-deleted — both are user-visible "broken link"
  * conditions, so callers should surface the error rather than no-op.
  *
- * Every descendant stores [Note.rootNoteId] directly, so this is a constant
+ * Every descendant stores [NoteBranch.rootId] directly, so this is a constant
  * pair of map lookups rather than a parent-chain walk.
  */
-fun resolveNavigationTarget(noteId: String, lookup: (String) -> Note?): NavigationTarget {
+fun resolveNavigationTarget(noteId: String, lookup: (String) -> NoteBranch?): NavigationTarget {
     val target = lookup(noteId)
         ?: throw InvalidNavigationTargetException("Invalid note reference: $noteId", noteId)
     if (!isLive(target.state)) {
         throw InvalidNavigationTargetException("Reference to deleted note: $noteId", noteId)
     }
-    val rootId = target.rootNoteId ?: target.id
+    val rootId = target.rootId ?: target.id
     if (rootId == noteId) return NavigationTarget(rootId, noteId)
     val root = lookup(rootId)
         ?: throw InvalidNavigationTargetException("Reference root missing: $rootId (target $noteId)", noteId)

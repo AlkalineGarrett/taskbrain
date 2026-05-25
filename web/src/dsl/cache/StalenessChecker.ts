@@ -1,4 +1,4 @@
-import type { Note } from '@/data/Note'
+import type { NoteBranch } from '@/data/Note'
 import type { CachedDirectiveResult } from './CachedDirectiveResult'
 import { shouldRetryError } from './CachedDirectiveResult'
 import { hashFirstLine, hashNonFirstLine, hashField } from './ContentHasher'
@@ -10,8 +10,8 @@ import { resolveHierarchyPath } from './HierarchyResolver'
  */
 export function shouldReExecute(
   cached: CachedDirectiveResult,
-  currentNotes: Note[],
-  currentNote: Note | null = null,
+  currentNotes: NoteBranch[],
+  currentNote: NoteBranch | null = null,
 ): boolean {
   if (shouldRetryError(cached)) return true
   return isStale(cached, currentNotes, currentNote)
@@ -22,8 +22,8 @@ export function shouldReExecute(
  */
 export function isStale(
   cached: CachedDirectiveResult,
-  currentNotes: Note[],
-  currentNote: Note | null = null,
+  currentNotes: NoteBranch[],
+  currentNote: NoteBranch | null = null,
 ): boolean {
   const deps = cached.dependencies
   const cachedHashes = cached.metadataHashes

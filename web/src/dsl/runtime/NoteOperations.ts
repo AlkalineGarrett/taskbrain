@@ -1,4 +1,4 @@
-import type { Note } from '@/data/Note'
+import type { NoteBranch } from '@/data/Note'
 
 /**
  * Interface for note mutation operations in the DSL.
@@ -6,13 +6,13 @@ import type { Note } from '@/data/Note'
  * direct dependency on the repository, enabling easier testing.
  */
 export interface NoteOperations {
-  createNote(path: string, content: string): Promise<Note>
-  getNoteById(noteId: string): Promise<Note | null>
-  findByPath(path: string): Promise<Note | null>
+  createNote(path: string, content: string): Promise<NoteBranch>
+  getNoteById(noteId: string): Promise<NoteBranch | null>
+  findByPath(path: string): Promise<NoteBranch | null>
   noteExistsAtPath(path: string): Promise<boolean>
-  updatePath(noteId: string, newPath: string): Promise<Note>
-  updateContent(noteId: string, newContent: string): Promise<Note>
-  appendToNote(noteId: string, text: string): Promise<Note>
+  updatePath(noteId: string, newPath: string): Promise<NoteBranch>
+  updateContent(noteId: string, newContent: string): Promise<NoteBranch>
+  appendToNote(noteId: string, text: string): Promise<NoteBranch>
 }
 
 export class NoteOperationException extends Error {

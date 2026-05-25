@@ -98,8 +98,8 @@ class EditorPipelineSaveTest {
     fun indent_reparentsLineFromRootToPreviousSibling() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\tc1\n\tc2").getOrThrow()
         waitForListener(rootId)
-        val c1 = NoteStore.getRawNoteById(rootId)!!.containedNotes[0]
-        val c2 = NoteStore.getRawNoteById(rootId)!!.containedNotes[1]
+        val c1 = NoteStore.getRawNoteById(rootId)!!.children[0]
+        val c2 = NoteStore.getRawNoteById(rootId)!!.children[1]
 
         val session = openSession(rootId)
         // Reconstruction is depth-asymmetric: direct children of the root
@@ -118,27 +118,27 @@ class EditorPipelineSaveTest {
         assertEquals(rootId, readRawNote(c2)!!["rootNoteId"])
         @Suppress("UNCHECKED_CAST")
         assertEquals(
-            "rootId.containedNotes drops c2 (now a grandchild via c1)",
+            "rootId.children drops c2 (now a grandchild via c1)",
             listOf(c1), readRawNote(rootId)!!["containedNotes"] as List<String>,
         )
         @Suppress("UNCHECKED_CAST")
         assertEquals(
-            "c1.containedNotes gains c2",
+            "c1.children gains c2",
             listOf(c2), readRawNote(c1)!!["containedNotes"] as List<String>,
         )
     }
 
     /**
      * `EditorController.unindent()` on a grandchild promotes it to a
-     * sibling of its parent. Wire state must show parentNoteId flipping
+     * sibling of its parent. Wire state must show parentId flipping
      * back to the root.
      */
     @Test
     fun unindent_promotesGrandchildToRootChild() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\tc1\n\t\tg1").getOrThrow()
         waitForListener(rootId)
-        val c1 = NoteStore.getRawNoteById(rootId)!!.containedNotes.single()
-        val g1 = NoteStore.getRawNoteById(c1)!!.containedNotes.single()
+        val c1 = NoteStore.getRawNoteById(rootId)!!.children.single()
+        val g1 = NoteStore.getRawNoteById(c1)!!.children.single()
 
         val session = openSession(rootId)
         // Reconstruction depth-asymmetric: c1 (depth-0 child) → "c1",
@@ -154,12 +154,12 @@ class EditorPipelineSaveTest {
         assertEquals("g1 reparented to root", rootId, readRawNote(g1)!!["parentNoteId"])
         @Suppress("UNCHECKED_CAST")
         assertEquals(
-            "rootId.containedNotes now has c1 + g1",
+            "rootId.children now has c1 + g1",
             listOf(c1, g1), readRawNote(rootId)!!["containedNotes"] as List<String>,
         )
         @Suppress("UNCHECKED_CAST")
         assertEquals(
-            "c1.containedNotes loses g1",
+            "c1.children loses g1",
             emptyList<String>(), readRawNote(c1)!!["containedNotes"] as List<String>,
         )
     }
@@ -173,7 +173,7 @@ class EditorPipelineSaveTest {
     fun paste_createsNewLine_underCorrectParent() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\tc1").getOrThrow()
         waitForListener(rootId)
-        val c1 = NoteStore.getRawNoteById(rootId)!!.containedNotes.single()
+        val c1 = NoteStore.getRawNoteById(rootId)!!.children.single()
 
         val session = openSession(rootId)
         // Cursor at end of c1's line. Pasting a line-terminated chunk
@@ -198,7 +198,7 @@ class EditorPipelineSaveTest {
         @Suppress("UNCHECKED_CAST")
         val rootContained = readRawNote(rootId)!!["containedNotes"] as List<String>
         assertEquals(
-            "root.containedNotes preserves paste order: pasted line first, then c1",
+            "root.children preserves paste order: pasted line first, then c1",
             2, rootContained.size,
         )
         assertEquals("pasted line is the first child", "new-pasted-line",
@@ -216,8 +216,8 @@ class EditorPipelineSaveTest {
     fun cutAndPaste_sameSession_preservesNoteId() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\tmovable\n\tstatic").getOrThrow()
         waitForListener(rootId)
-        val movable = NoteStore.getRawNoteById(rootId)!!.containedNotes[0]
-        val static = NoteStore.getRawNoteById(rootId)!!.containedNotes[1]
+        val movable = NoteStore.getRawNoteById(rootId)!!.children[0]
+        val static = NoteStore.getRawNoteById(rootId)!!.children[1]
 
         val session = openSession(rootId)
         // Reconstruction returns root's children without tab prefix
@@ -257,7 +257,7 @@ class EditorPipelineSaveTest {
             "pasted line preserves the cut line's noteId — sharedCutLines path " +
                 "OR cross-save tryReclaim must recover it; a sentinel here means " +
                 "the editor allocated a fresh doc and parked the original",
-            movable, session.editorState.lines[movedLineIdx].noteIds.firstOrNull(),
+            movable, session.editorState.lines[movedLineIdx].branchIds.firstOrNull(),
         )
 
         savePipeline(session)

@@ -37,8 +37,8 @@ class SoftDeleteUndeleteTest {
     fun softDeleteThenUndelete_treeFullyRestored() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\tc1\n\t\tg1").getOrThrow()
         waitForListener(rootId)
-        val c1 = NoteStore.getRawNoteById(rootId)!!.containedNotes.single()
-        val g1 = NoteStore.getRawNoteById(c1)!!.containedNotes.single()
+        val c1 = NoteStore.getRawNoteById(rootId)!!.children.single()
+        val g1 = NoteStore.getRawNoteById(c1)!!.children.single()
 
         repo().softDeleteNote(rootId).getOrThrow()
         waitFor(timeoutMs = 5_000) {
@@ -51,7 +51,7 @@ class SoftDeleteUndeleteTest {
         waitFor(timeoutMs = 5_000) {
             NoteStore.getRawNoteById(rootId)?.state == NoteState.DELETED
         }
-        // Note: getNoteLinesById returns lines as long as the root exists,
+        // NoteBranch: getNoteLinesById returns lines as long as the root exists,
         // even if state=deleted — the deletion filter is in the top-level
         // notes list (filterTopLevelNotes), not the descendant walk. Verify
         // the doc state explicitly.

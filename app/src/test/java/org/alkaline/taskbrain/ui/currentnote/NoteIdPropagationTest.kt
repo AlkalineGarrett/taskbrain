@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote
 
-import org.alkaline.taskbrain.data.NoteIdSentinel
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelection
 import org.alkaline.taskbrain.ui.currentnote.util.ClipboardParser
 import org.alkaline.taskbrain.ui.currentnote.util.PasteHandler
@@ -10,7 +10,7 @@ import org.junit.Test
 
 /** True iff the line has no real Firestore id — either empty or only sentinels. */
 private fun LineState.hasNoRealNoteId(): Boolean =
-    noteIds.isEmpty() || noteIds.all { NoteIdSentinel.isSentinel(it) }
+    branchIds.isEmpty() || branchIds.all { BranchIdSentinel.isSentinel(it) }
 
 /**
  * Tests for noteId propagation through editor operations.
@@ -18,24 +18,24 @@ private fun LineState.hasNoRealNoteId(): Boolean =
  */
 class NoteIdPropagationTest {
 
-    // ==================== LineState noteIds ====================
+    // ==================== LineState branchIds ====================
 
     @Test
-    fun `LineState preserves noteIds from constructor`() {
-        val line = LineState("Hello", noteIds = listOf("note1"))
-        assertEquals(listOf("note1"), line.noteIds)
+    fun `LineState preserves branchIds from constructor`() {
+        val line = LineState("Hello", branchIds = listOf("note1"))
+        assertEquals(listOf("note1"), line.branchIds)
     }
 
     @Test
-    fun `LineState defaults to empty noteIds`() {
+    fun `LineState defaults to empty branchIds`() {
         val line = LineState("Hello")
-        assertTrue(line.noteIds.isEmpty())
+        assertTrue(line.branchIds.isEmpty())
     }
 
     @Test
-    fun `LineState preserves multiple noteIds`() {
-        val line = LineState("Hello", noteIds = listOf("note1", "note2"))
-        assertEquals(listOf("note1", "note2"), line.noteIds)
+    fun `LineState preserves multiple branchIds`() {
+        val line = LineState("Hello", branchIds = listOf("note1", "note2"))
+        assertEquals(listOf("note1", "note2"), line.branchIds)
     }
 
     // ==================== EditorState.initFromNoteLines ====================
@@ -54,7 +54,7 @@ class NoteIdPropagationTest {
     }
 
     @Test
-    fun `initFromNoteLines sets noteIds on each line`() {
+    fun `initFromNoteLines sets branchIds on each line`() {
         val state = EditorState()
         state.initFromNoteLines(listOf(
             "First line" to listOf("note1"),
@@ -63,15 +63,15 @@ class NoteIdPropagationTest {
         ))
 
         assertEquals(3, state.lines.size)
-        assertEquals(listOf("note1"), state.lines[0].noteIds)
-        assertEquals(listOf("note2"), state.lines[1].noteIds)
-        assertTrue(state.lines[2].noteIds.isEmpty())
+        assertEquals(listOf("note1"), state.lines[0].branchIds)
+        assertEquals(listOf("note2"), state.lines[1].branchIds)
+        assertTrue(state.lines[2].branchIds.isEmpty())
     }
 
     // ==================== Split line propagation ====================
 
     @Test
-    fun `splitLine gives noteIds to the longer fragment when splitting in middle`() {
+    fun `splitLine gives branchIds to the longer fragment when splitting in middle`() {
         val state = EditorState()
         val controller = EditorController(state)
         state.initFromNoteLines(listOf(
@@ -88,8 +88,8 @@ class NoteIdPropagationTest {
         // " World" (6 chars) > "Hello" (5 chars), so after half gets the real id;
         // the shorter "Hello" side gets a SPLIT sentinel (save allocates a fresh doc).
         assertTrue(state.lines[0].hasNoRealNoteId())
-        assertEquals("split", NoteIdSentinel.originOf(state.lines[0].noteIds.firstOrNull()))
-        assertEquals(listOf("note1"), state.lines[1].noteIds)
+        assertEquals("split", BranchIdSentinel.originOf(state.lines[0].branchIds.firstOrNull()))
+        assertEquals(listOf("note1"), state.lines[1].branchIds)
     }
 
     @Test
@@ -106,13 +106,13 @@ class NoteIdPropagationTest {
         controller.splitLine(0)
 
         assertEquals("Hello", state.lines[0].text)
-        assertEquals(listOf("note1"), state.lines[0].noteIds)
+        assertEquals(listOf("note1"), state.lines[0].branchIds)
         // Empty lines are first-class docs now: the new empty half gets a
         // TYPED sentinel (Enter at edge is fresh-typing, not a true split) so
         // save allocates a fresh doc for it.
         assertTrue(state.lines[1].hasNoRealNoteId())
-        assertEquals(1, state.lines[1].noteIds.size)
-        assertEquals("typed", NoteIdSentinel.originOf(state.lines[1].noteIds[0]))
+        assertEquals(1, state.lines[1].branchIds.size)
+        assertEquals("typed", BranchIdSentinel.originOf(state.lines[1].branchIds[0]))
     }
 
     @Test
@@ -132,11 +132,11 @@ class NoteIdPropagationTest {
         // fresh-typing, not a true split) so save allocates a fresh doc for it.
         assertEquals("", state.lines[0].text)
         assertTrue(state.lines[0].hasNoRealNoteId())
-        assertEquals(1, state.lines[0].noteIds.size)
-        assertEquals("typed", NoteIdSentinel.originOf(state.lines[0].noteIds[0]))
+        assertEquals(1, state.lines[0].branchIds.size)
+        assertEquals("typed", BranchIdSentinel.originOf(state.lines[0].branchIds[0]))
         // New line has the content, should keep the original noteId
         assertEquals("Hello", state.lines[1].text)
-        assertEquals(listOf("note1"), state.lines[1].noteIds)
+        assertEquals(listOf("note1"), state.lines[1].branchIds)
     }
 
     @Test
@@ -152,9 +152,9 @@ class NoteIdPropagationTest {
 
         controller.splitLine(0)
 
-        assertEquals(listOf("note1"), state.lines[0].noteIds)
+        assertEquals(listOf("note1"), state.lines[0].branchIds)
         assertTrue(state.lines[1].hasNoRealNoteId())
-        assertEquals(1, state.lines[1].noteIds.size)
+        assertEquals(1, state.lines[1].branchIds.size)
     }
 
     @Test
@@ -173,9 +173,9 @@ class NoteIdPropagationTest {
         // Original line has just prefix (no content) — gets a SPLIT sentinel
         // so save allocates a fresh doc for the empty content half.
         assertTrue(state.lines[0].hasNoRealNoteId())
-        assertEquals(1, state.lines[0].noteIds.size)
-        // New line has the content, should keep noteIds
-        assertEquals(listOf("note1"), state.lines[1].noteIds)
+        assertEquals(1, state.lines[0].branchIds.size)
+        // New line has the content, should keep branchIds
+        assertEquals(listOf("note1"), state.lines[1].branchIds)
     }
 
     // ==================== updateLineContent newline (IME path) ====================
@@ -193,10 +193,10 @@ class NoteIdPropagationTest {
         controller.updateLineContent(0, "Hello\n", 6)
 
         assertEquals("Hello", state.lines[0].content)
-        assertEquals(listOf("note1"), state.lines[0].noteIds)
+        assertEquals(listOf("note1"), state.lines[0].branchIds)
         // Empty halves get a SPLIT sentinel under the new empty-line-as-doc model.
         assertTrue(state.lines[1].hasNoRealNoteId())
-        assertEquals(1, state.lines[1].noteIds.size)
+        assertEquals(1, state.lines[1].branchIds.size)
     }
 
     @Test
@@ -214,13 +214,13 @@ class NoteIdPropagationTest {
         assertEquals("", state.lines[0].content)
         // Empty halves get a SPLIT sentinel under the new empty-line-as-doc model.
         assertTrue(state.lines[0].hasNoRealNoteId())
-        assertEquals(1, state.lines[0].noteIds.size)
+        assertEquals(1, state.lines[0].branchIds.size)
         assertEquals("Hello", state.lines[1].content)
-        assertEquals(listOf("note1"), state.lines[1].noteIds)
+        assertEquals(listOf("note1"), state.lines[1].branchIds)
     }
 
     @Test
-    fun `updateLineContent gives noteIds to the longer fragment when newline in middle`() {
+    fun `updateLineContent gives branchIds to the longer fragment when newline in middle`() {
         val state = EditorState()
         val controller = EditorController(state)
         state.initFromNoteLines(listOf(
@@ -233,7 +233,7 @@ class NoteIdPropagationTest {
 
         // "Hello" (5 chars) = "World" (5 chars), so before half gets the real
         // id; the other side gets a SPLIT sentinel.
-        assertEquals(listOf("note1"), state.lines[0].noteIds)
+        assertEquals(listOf("note1"), state.lines[0].branchIds)
         assertTrue(state.lines[1].hasNoRealNoteId())
     }
 
@@ -251,12 +251,12 @@ class NoteIdPropagationTest {
 
         controller.updateLineContent(1, "T", 1)
 
-        assertEquals(1, state.lines[1].noteIds.size)
-        assertEquals("typed", NoteIdSentinel.originOf(state.lines[1].noteIds[0]))
+        assertEquals(1, state.lines[1].branchIds.size)
+        assertEquals("typed", BranchIdSentinel.originOf(state.lines[1].branchIds[0]))
     }
 
     @Test
-    fun `updateLineContent does not change noteIds when line already has an id`() {
+    fun `updateLineContent does not change branchIds when line already has an id`() {
         val state = EditorState()
         val controller = EditorController(state)
         state.initFromNoteLines(listOf(
@@ -268,22 +268,22 @@ class NoteIdPropagationTest {
 
         controller.updateLineContent(1, "Hello!", 6)
 
-        assertEquals(listOf("childId"), state.lines[1].noteIds)
+        assertEquals(listOf("childId"), state.lines[1].branchIds)
     }
 
     @Test
     fun `updateLineContent does not stamp sentinel on root line 0`() {
         val state = EditorState()
         val controller = EditorController(state)
-        // Brand-new note: root line has no parentNoteId yet, no noteIds.
+        // Brand-new note: root line has no parentId yet, no branchIds.
         state.initFromNoteLines(listOf("" to emptyList()))
         state.focusedLineIndex = 0
 
         controller.updateLineContent(0, "First content", 13)
 
         // Line 0 stays id-less so the save path can allocate a fresh root doc
-        // (or so toNoteLines can stamp the eventual parentNoteId).
-        assertTrue(state.lines[0].noteIds.isEmpty())
+        // (or so toNoteLines can stamp the eventual parentId).
+        assertTrue(state.lines[0].branchIds.isEmpty())
     }
 
     @Test
@@ -299,13 +299,13 @@ class NoteIdPropagationTest {
         // Some IME paths fire updateLineContent with the unchanged empty content.
         controller.updateLineContent(1, "", 0)
 
-        assertTrue(state.lines[1].noteIds.isEmpty())
+        assertTrue(state.lines[1].branchIds.isEmpty())
     }
 
     // ==================== Merge line propagation ====================
 
     @Test
-    fun `mergeToPreviousLine combines noteIds in text order`() {
+    fun `mergeToPreviousLine combines branchIds in text order`() {
         val state = EditorState()
         val controller = EditorController(state)
         state.initFromNoteLines(listOf(
@@ -319,12 +319,12 @@ class NoteIdPropagationTest {
         controller.mergeToPreviousLine(1)
 
         assertEquals("ShortMuch longer content", state.lines[0].text)
-        // noteIds follow text order: previous line (noteA) first
-        assertEquals(listOf("noteA", "noteB"), state.lines[0].noteIds)
+        // branchIds follow text order: previous line (noteA) first
+        assertEquals(listOf("noteA", "noteB"), state.lines[0].branchIds)
     }
 
     @Test
-    fun `mergeNextLine combines noteIds, longer content first`() {
+    fun `mergeNextLine combines branchIds, longer content first`() {
         val state = EditorState()
         val controller = EditorController(state)
         state.initFromNoteLines(listOf(
@@ -339,11 +339,11 @@ class NoteIdPropagationTest {
 
         assertEquals("Long first line hereShort", state.lines[0].text)
         // noteA had longer content, so it should be first (primary)
-        assertEquals(listOf("noteA", "noteB"), state.lines[0].noteIds)
+        assertEquals(listOf("noteA", "noteB"), state.lines[0].branchIds)
     }
 
     @Test
-    fun `mergeNextLine deduplicates shared noteIds`() {
+    fun `mergeNextLine deduplicates shared branchIds`() {
         val state = EditorState()
         val controller = EditorController(state)
         state.initFromNoteLines(listOf(
@@ -355,14 +355,14 @@ class NoteIdPropagationTest {
 
         controller.mergeNextLine(0)
 
-        // lineA's noteIds come first (text order); 'shared' appears once
-        assertEquals(listOf("shared", "noteA", "noteB"), state.lines[0].noteIds)
+        // lineA's branchIds come first (text order); 'shared' appears once
+        assertEquals(listOf("shared", "noteA", "noteB"), state.lines[0].branchIds)
     }
 
     // ==================== Merge→split round-trip (noteId distribution) ====================
 
     @Test
-    fun `backspace merge then enter restores original noteIds`() {
+    fun `backspace merge then enter restores original branchIds`() {
         val state = EditorState()
         val controller = EditorController(state)
         state.initFromNoteLines(listOf(
@@ -375,7 +375,7 @@ class NoteIdPropagationTest {
 
         controller.mergeToPreviousLine(1)
         assertEquals("HelloWorld", state.lines[0].text)
-        assertEquals(listOf("noteA", "noteB"), state.lines[0].noteIds)
+        assertEquals(listOf("noteA", "noteB"), state.lines[0].branchIds)
 
         // Split at the original boundary (after "Hello")
         // Save and restore metadata around cursor positioning (updateFull clears it)
@@ -384,8 +384,8 @@ class NoteIdPropagationTest {
         state.lines[0].noteIdContentLengths = savedLengths
         controller.splitLine(0)
 
-        assertEquals(listOf("noteA"), state.lines[0].noteIds)
-        assertEquals(listOf("noteB"), state.lines[1].noteIds)
+        assertEquals(listOf("noteA"), state.lines[0].branchIds)
+        assertEquals(listOf("noteB"), state.lines[1].branchIds)
     }
 
     @Test
@@ -409,8 +409,8 @@ class NoteIdPropagationTest {
         state.lines[0].noteIdContentLengths = savedLengths2
         controller.splitLine(0)
 
-        assertEquals(listOf("noteA"), state.lines[0].noteIds)
-        assertEquals(listOf("noteB"), state.lines[1].noteIds)
+        assertEquals(listOf("noteA"), state.lines[0].branchIds)
+        assertEquals(listOf("noteB"), state.lines[1].branchIds)
     }
 
     @Test
@@ -435,14 +435,14 @@ class NoteIdPropagationTest {
         state.lines[0].noteIdContentLengths = savedLengths3
         controller.splitLine(0)
 
-        assertEquals(listOf("noteA"), state.lines[0].noteIds)
-        assertEquals(listOf("noteB"), state.lines[1].noteIds)
+        assertEquals(listOf("noteA"), state.lines[0].branchIds)
+        assertEquals(listOf("noteB"), state.lines[1].branchIds)
     }
 
     // ==================== Move lines propagation ====================
 
     @Test
-    fun `moveLinesInternal preserves noteIds when moving down`() {
+    fun `moveLinesInternal preserves branchIds when moving down`() {
         val state = EditorState()
         state.initFromNoteLines(listOf(
             "Line A" to listOf("noteA"),
@@ -456,13 +456,13 @@ class NoteIdPropagationTest {
         assertEquals("Line B", state.lines[0].text)
         assertEquals("Line A", state.lines[1].text)
         assertEquals("Line C", state.lines[2].text)
-        assertEquals(listOf("noteB"), state.lines[0].noteIds)
-        assertEquals(listOf("noteA"), state.lines[1].noteIds)
-        assertEquals(listOf("noteC"), state.lines[2].noteIds)
+        assertEquals(listOf("noteB"), state.lines[0].branchIds)
+        assertEquals(listOf("noteA"), state.lines[1].branchIds)
+        assertEquals(listOf("noteC"), state.lines[2].branchIds)
     }
 
     @Test
-    fun `moveLinesInternal preserves noteIds when moving up`() {
+    fun `moveLinesInternal preserves branchIds when moving up`() {
         val state = EditorState()
         state.initFromNoteLines(listOf(
             "Line A" to listOf("noteA"),
@@ -476,13 +476,13 @@ class NoteIdPropagationTest {
         assertEquals("Line C", state.lines[0].text)
         assertEquals("Line A", state.lines[1].text)
         assertEquals("Line B", state.lines[2].text)
-        assertEquals(listOf("noteC"), state.lines[0].noteIds)
-        assertEquals(listOf("noteA"), state.lines[1].noteIds)
-        assertEquals(listOf("noteB"), state.lines[2].noteIds)
+        assertEquals(listOf("noteC"), state.lines[0].branchIds)
+        assertEquals(listOf("noteA"), state.lines[1].branchIds)
+        assertEquals(listOf("noteB"), state.lines[2].branchIds)
     }
 
     @Test
-    fun `moveLinesInternal preserves noteIds when moving a range`() {
+    fun `moveLinesInternal preserves branchIds when moving a range`() {
         val state = EditorState()
         state.initFromNoteLines(listOf(
             "Line A" to listOf("noteA"),
@@ -498,104 +498,104 @@ class NoteIdPropagationTest {
         assertEquals("Line A", state.lines[1].text)
         assertEquals("Line B", state.lines[2].text)
         assertEquals("Line D", state.lines[3].text)
-        assertEquals(listOf("noteC"), state.lines[0].noteIds)
-        assertEquals(listOf("noteA"), state.lines[1].noteIds)
-        assertEquals(listOf("noteB"), state.lines[2].noteIds)
-        assertEquals(listOf("noteD"), state.lines[3].noteIds)
+        assertEquals(listOf("noteC"), state.lines[0].branchIds)
+        assertEquals(listOf("noteA"), state.lines[1].branchIds)
+        assertEquals(listOf("noteB"), state.lines[2].branchIds)
+        assertEquals(listOf("noteD"), state.lines[3].branchIds)
     }
 
-    // ==================== Full-line paste preserves noteIds ====================
+    // ==================== Full-line paste preserves branchIds ====================
 
     @Test
-    fun `full-line paste inherits noteIds from deleted lines via content match`() {
+    fun `full-line paste inherits branchIds from deleted lines via content match`() {
         val lines = listOf(
-            LineState("Line A", noteIds = listOf("noteA")),
-            LineState("Line B", noteIds = listOf("noteB")),
-            LineState("Line C", noteIds = listOf("noteC")),
+            LineState("Line A", branchIds = listOf("noteA")),
+            LineState("Line B", branchIds = listOf("noteB")),
+            LineState("Line C", branchIds = listOf("noteC")),
         )
         // Full-line select lines A and B
         val selection = EditorSelection(0, "Line A\nLine B\n".length)
         val parsed = ClipboardParser.parseInternal("Line A\nLine B")
         val result = PasteHandler.execute(lines, 0, selection, parsed)
 
-        assertEquals(listOf("noteA"), result.lines[0].noteIds)
-        assertEquals(listOf("noteB"), result.lines[1].noteIds)
-        assertEquals(listOf("noteC"), result.lines[2].noteIds)
+        assertEquals(listOf("noteA"), result.lines[0].branchIds)
+        assertEquals(listOf("noteB"), result.lines[1].branchIds)
+        assertEquals(listOf("noteC"), result.lines[2].branchIds)
     }
 
     @Test
     fun `full-line paste uses positional fallback for modified content`() {
         val lines = listOf(
-            LineState("Original A", noteIds = listOf("noteA")),
-            LineState("Original B", noteIds = listOf("noteB")),
-            LineState("Line C", noteIds = listOf("noteC")),
+            LineState("Original A", branchIds = listOf("noteA")),
+            LineState("Original B", branchIds = listOf("noteB")),
+            LineState("Line C", branchIds = listOf("noteC")),
         )
         val selection = EditorSelection(0, "Original A\nOriginal B\n".length)
         val parsed = ClipboardParser.parseInternal("Modified A\nModified B")
         val result = PasteHandler.execute(lines, 0, selection, parsed)
 
-        assertEquals(listOf("noteA"), result.lines[0].noteIds)
-        assertEquals(listOf("noteB"), result.lines[1].noteIds)
-        assertEquals(listOf("noteC"), result.lines[2].noteIds)
+        assertEquals(listOf("noteA"), result.lines[0].branchIds)
+        assertEquals(listOf("noteB"), result.lines[1].branchIds)
+        assertEquals(listOf("noteC"), result.lines[2].branchIds)
     }
 
     @Test
-    fun `full-line paste gives empty noteIds to extra pasted lines`() {
+    fun `full-line paste gives empty branchIds to extra pasted lines`() {
         val lines = listOf(
-            LineState("Line A", noteIds = listOf("noteA")),
-            LineState("Line B", noteIds = listOf("noteB")),
+            LineState("Line A", branchIds = listOf("noteA")),
+            LineState("Line B", branchIds = listOf("noteB")),
         )
         // Select only Line A
         val selection = EditorSelection(0, "Line A\n".length)
         val parsed = ClipboardParser.parseInternal("New 1\nNew 2")
         val result = PasteHandler.execute(lines, 0, selection, parsed)
 
-        assertEquals(listOf("noteA"), result.lines[0].noteIds)
+        assertEquals(listOf("noteA"), result.lines[0].branchIds)
         assertTrue(result.lines[1].hasNoRealNoteId())
-        assertEquals("paste", NoteIdSentinel.originOf(result.lines[1].noteIds.firstOrNull()))
-        assertEquals(listOf("noteB"), result.lines[2].noteIds)
+        assertEquals("paste", BranchIdSentinel.originOf(result.lines[1].branchIds.firstOrNull()))
+        assertEquals(listOf("noteB"), result.lines[2].branchIds)
     }
 
-    // ==================== Cut-paste recovers noteIds ====================
+    // ==================== Cut-paste recovers branchIds ====================
 
     @Test
-    fun `cut then paste to different location recovers noteIds`() {
+    fun `cut then paste to different location recovers branchIds`() {
         // Simulates: cut Line B (with noteB) → paste after Line C
         val lines = listOf(
-            LineState("Line A", noteIds = listOf("noteA")),
-            LineState("Line C", noteIds = listOf("noteC")),
+            LineState("Line A", branchIds = listOf("noteA")),
+            LineState("Line C", branchIds = listOf("noteC")),
             LineState(""),
         )
 
         val parsed = ClipboardParser.parseInternal("Line B")
-        val cutLines = listOf(LineState("Line B", noteIds = listOf("noteB")))
+        val cutLines = listOf(LineState("Line B", branchIds = listOf("noteB")))
         val result = PasteHandler.execute(lines, 2, EditorSelection.None, parsed, cutLines)
 
-        assertEquals(listOf("noteA"), result.lines[0].noteIds)
-        assertEquals(listOf("noteC"), result.lines[1].noteIds)
+        assertEquals(listOf("noteA"), result.lines[0].branchIds)
+        assertEquals(listOf("noteC"), result.lines[1].branchIds)
         val pastedLine = result.lines.first { it.text.contains("Line B") }
-        assertEquals(listOf("noteB"), pastedLine.noteIds)
+        assertEquals(listOf("noteB"), pastedLine.branchIds)
     }
 
     @Test
-    fun `cut then paste with indent change recovers noteIds`() {
+    fun `cut then paste with indent change recovers branchIds`() {
         val lines = listOf(
-            LineState("Line A", noteIds = listOf("noteA")),
+            LineState("Line A", branchIds = listOf("noteA")),
             LineState(""),
         )
 
         val parsed = ClipboardParser.parseInternal("\t- Item 1")
-        val cutLines = listOf(LineState("\t\t- Item 1", noteIds = listOf("noteItem")))
+        val cutLines = listOf(LineState("\t\t- Item 1", branchIds = listOf("noteItem")))
         val result = PasteHandler.execute(lines, 1, EditorSelection.None, parsed, cutLines)
 
         val pastedLine = result.lines.first { it.text.contains("Item 1") }
-        assertEquals(listOf("noteItem"), pastedLine.noteIds)
+        assertEquals(listOf("noteItem"), pastedLine.branchIds)
     }
 
-    // ==================== Undo/Redo preserves noteIds ====================
+    // ==================== Undo/Redo preserves branchIds ====================
 
     @Test
-    fun `undo restores noteIds`() {
+    fun `undo restores branchIds`() {
         val state = EditorState()
         val controller = EditorController(state)
         state.initFromNoteLines(listOf(
@@ -613,12 +613,12 @@ class NoteIdPropagationTest {
         controller.undo()
 
         assertEquals("Line A", state.lines[0].text)
-        assertEquals(listOf("noteA"), state.lines[0].noteIds)
-        assertEquals(listOf("noteB"), state.lines[1].noteIds)
+        assertEquals(listOf("noteA"), state.lines[0].branchIds)
+        assertEquals(listOf("noteB"), state.lines[1].branchIds)
     }
 
     @Test
-    fun `redo restores noteIds`() {
+    fun `redo restores branchIds`() {
         val state = EditorState()
         val controller = EditorController(state)
         state.initFromNoteLines(listOf(
@@ -637,13 +637,13 @@ class NoteIdPropagationTest {
         controller.redo()
 
         assertEquals("Modified A", state.lines[0].text)
-        assertEquals(listOf("noteA"), state.lines[0].noteIds)
+        assertEquals(listOf("noteA"), state.lines[0].branchIds)
     }
 
-    // ==================== Delete selection preserves noteIds ====================
+    // ==================== Delete selection preserves branchIds ====================
 
     @Test
-    fun `deleteSelection preserves noteIds on surviving lines`() {
+    fun `deleteSelection preserves branchIds on surviving lines`() {
         val state = EditorState()
         val controller = EditorController(state)
         state.initFromNoteLines(listOf(
@@ -661,17 +661,17 @@ class NoteIdPropagationTest {
         assertEquals(2, state.lines.size)
         assertEquals("Line A", state.lines[0].text)
         assertEquals("Line C", state.lines[1].text)
-        assertEquals(listOf("noteA"), state.lines[0].noteIds)
-        assertEquals(listOf("noteC"), state.lines[1].noteIds)
+        assertEquals(listOf("noteA"), state.lines[0].branchIds)
+        assertEquals(listOf("noteC"), state.lines[1].branchIds)
     }
 
-    // ==================== Cut then paste replaces with same noteIds ====================
+    // ==================== Cut then paste replaces with same branchIds ====================
 
     @Test
-    fun `cut then full-line paste replaces with same noteIds`() {
+    fun `cut then full-line paste replaces with same branchIds`() {
         val lines = listOf(
-            LineState("Line A", noteIds = listOf("noteA")),
-            LineState("Line D", noteIds = listOf("noteD")),
+            LineState("Line A", branchIds = listOf("noteA")),
+            LineState("Line D", branchIds = listOf("noteD")),
         )
 
         // Full-line select Line D, paste Line B and Line C over it
@@ -680,10 +680,10 @@ class NoteIdPropagationTest {
         val result = PasteHandler.execute(lines, 1, selection, parsed)
 
         assertEquals("Line A", result.lines[0].text)
-        assertEquals(listOf("noteA"), result.lines[0].noteIds)
+        assertEquals(listOf("noteA"), result.lines[0].branchIds)
         // Line B gets noteD via positional fallback
         assertEquals("Line B", result.lines[1].text)
-        assertEquals(listOf("noteD"), result.lines[1].noteIds)
+        assertEquals(listOf("noteD"), result.lines[1].branchIds)
         // Line C is extra — no deleted line to match; paste stamps a sentinel.
         assertEquals("Line C", result.lines[2].text)
         assertTrue(result.lines[2].hasNoRealNoteId())
@@ -708,7 +708,7 @@ class NoteIdPropagationTest {
 
         // Longer fragment (" World") keeps the noteId; shorter side gets a sentinel.
         assertTrue(state.lines[0].hasNoRealNoteId())
-        assertEquals(listOf("note1"), state.lines[1].noteIds)
+        assertEquals(listOf("note1"), state.lines[1].branchIds)
 
         // Merge them back
         state.focusedLineIndex = 1
@@ -716,7 +716,7 @@ class NoteIdPropagationTest {
         controller.mergeToPreviousLine(1)
 
         assertEquals("Hello World", state.lines[0].text)
-        assertEquals(listOf("note1"), state.lines[0].noteIds)
+        assertEquals(listOf("note1"), state.lines[0].branchIds)
     }
 
     @Test
@@ -733,6 +733,6 @@ class NoteIdPropagationTest {
 
         assertEquals(listOf("Task 3", "Task 1", "Task 2"), state.lines.map { it.text })
         assertEquals(listOf(listOf("note3"), listOf("note1"), listOf("note2")),
-            state.lines.map { it.noteIds })
+            state.lines.map { it.branchIds })
     }
 }

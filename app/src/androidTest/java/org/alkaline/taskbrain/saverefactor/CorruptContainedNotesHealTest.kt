@@ -21,18 +21,18 @@ import org.junit.BeforeClass
 import org.junit.Test
 
 /**
- * IT-CH — heal Firestore-corrupt `containedNotes` via the Fix-button save.
+ * IT-CH — heal Firestore-corrupt `children` via the Fix-button save.
  *
- * Real-world surfaced bug: a note's `containedNotes` list contained an
- * orphan ref (a doc id whose actual `parentNoteId` pointed elsewhere)
+ * Real-world surfaced bug: a note's `children` list contained an
+ * orphan ref (a doc id whose actual `parentId` pointed elsewhere)
  * — leftover from pre-fix cross-paste corruption. Reconstruction
  * filtered the orphan out and flagged the note as needing fix; clicking
- * Fix should write a healed `containedNotes` back to Firestore.
+ * Fix should write a healed `children` back to Firestore.
  *
  * The existing tests verify successful save flows produce correct
  * output, but none start from a deliberately-corrupt remote state.
  * This test models that scenario directly: poison the parent's
- * `containedNotes` via a raw Firestore write, wait for the listener,
+ * `children` via a raw Firestore write, wait for the listener,
  * then drive the editor's save pipeline (the same call shape `saveAll`
  * uses when `needsFix=true`) and assert the orphan is dropped — both
  * in the resulting trackedLines and in the Firestore wire state.
@@ -49,8 +49,8 @@ class CorruptContainedNotesHealTest {
     fun resetStore() = runBlocking { SaveRefactorTestSupport.resetNoteStoreAndAwaitLoaded() }
 
     /**
-     * Poison the root's `containedNotes` with an id that exists in
-     * Firestore but whose `parentNoteId` points elsewhere (the exact
+     * Poison the root's `children` with an id that exists in
+     * Firestore but whose `parentId` points elsewhere (the exact
      * shape of the user's broken note). Then drive the save pipeline
      * via `prepareInlineEditTrackedLines` + `saveNoteWithChildren`
      * (mirroring `useSaveCoordinator.saveAll` when `needsFix=true`)
@@ -62,10 +62,10 @@ class CorruptContainedNotesHealTest {
         val rootId = repo().createMultiLineNote("R\n\tc1\n\tc2").getOrThrow()
         val foreignId = repo().createMultiLineNote("FOREIGN").getOrThrow()
         waitForListener(rootId); waitForListener(foreignId)
-        val c1 = NoteStore.getRawNoteById(rootId)!!.containedNotes[0]
-        val c2 = NoteStore.getRawNoteById(rootId)!!.containedNotes[1]
+        val c1 = NoteStore.getRawNoteById(rootId)!!.children[0]
+        val c2 = NoteStore.getRawNoteById(rootId)!!.children[1]
 
-        // Poison: insert foreignId into rootId.containedNotes via a raw
+        // Poison: insert foreignId into rootId.children via a raw
         // Firestore write — simulating a pre-fix corruption where some
         // earlier broken save wrote an orphan ref. foreignId itself stays
         // parented to its own root, never touched.
@@ -77,7 +77,7 @@ class CorruptContainedNotesHealTest {
         ).await()
         bumpNotesSignalAsCurrentUser()
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(rootId)?.containedNotes == listOf(c1, c2, foreignId)
+            NoteStore.getRawNoteById(rootId)?.children == listOf(c1, c2, foreignId)
         }
 
         // Reconstruction filters the orphan out (it's mis-parented). The

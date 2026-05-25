@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStore
@@ -90,7 +90,7 @@ class NoteDirectiveManager(
     private var pendingOnceCacheEntries: Map<String, Map<String, Any?>>? = null
     private var pendingOnceCacheNoteId: String? = null
 
-    // Note operations for DSL mutations
+    // NoteBranch operations for DSL mutations
     // Use injected provider for testing, or create from Firebase for production
     private val noteOperations: NoteRepositoryOperations?
         get() {
@@ -487,7 +487,7 @@ class NoteDirectiveManager(
      * Executes a button directive's action.
      * Called when user clicks a button rendered from a ButtonVal.
      *
-     * Note: The buttonVal passed here has a placeholder lambda (lambdas can't be serialized).
+     * NoteBranch: The buttonVal passed here has a placeholder lambda (lambdas can't be serialized).
      * We need to re-parse the source text to get the real lambda for execution.
      *
      * @param directiveKey Directive key (e.g., "noteId:15")
@@ -701,7 +701,7 @@ class NoteDirectiveManager(
     fun isInlineEditSessionActive(): Boolean = editSessionManager.isEditSessionActive()
 
     /**
-     * Saves an inline edit session using editor-tracked noteIds directly.
+     * Saves an inline edit session using editor-tracked branchIds directly.
      * Sorts completed checkboxes to bottom first, then passes tracked lines
      * to [NoteRepository.saveNoteWithChildren] (same path as the main editor).
      *
@@ -818,7 +818,7 @@ class NoteDirectiveManager(
      * Falls back to content-based matching when no [InlineEditSession] is available.
      *
      * Prefer [saveInlineEditSession] when an [InlineEditSession] is available,
-     * as it uses editor-tracked noteIds and handles sorting.
+     * as it uses editor-tracked branchIds and handles sorting.
      */
     fun saveInlineNoteContent(
         noteId: String,
@@ -1006,7 +1006,7 @@ class NoteDirectiveManager(
         }
     }
 
-    private suspend fun ensureNotesLoaded(): List<Note> {
+    private suspend fun ensureNotesLoaded(): List<NoteBranch> {
         NoteStore.ensureLoaded()
         return NoteStore.notes.value
     }

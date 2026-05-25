@@ -1,7 +1,7 @@
 package org.alkaline.taskbrain.testutil
 
 import com.google.firebase.Timestamp
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.runtime.NoteOperations
 import java.util.Date
 
@@ -11,11 +11,11 @@ import java.util.Date
  * Provides tracking of all operations performed for assertions in tests.
  */
 class MockNoteOperations : NoteOperations {
-    private val notes = mutableMapOf<String, Note>()
+    private val notes = mutableMapOf<String, NoteBranch>()
     private var idCounter = 1
 
     // Tracking for assertions
-    val createdNotes = mutableListOf<Note>()
+    val createdNotes = mutableListOf<NoteBranch>()
     val updatedPaths = mutableListOf<Pair<String, String>>()  // (noteId, newPath)
     val updatedContents = mutableListOf<Pair<String, String>>()  // (noteId, newContent)
     val appendedTexts = mutableListOf<Pair<String, String>>()  // (noteId, text)
@@ -23,7 +23,7 @@ class MockNoteOperations : NoteOperations {
     /**
      * Add a note to the mock store. Useful for setting up test fixtures.
      */
-    fun addNote(note: Note) {
+    fun addNote(note: NoteBranch) {
         notes[note.id] = note
     }
 
@@ -44,8 +44,8 @@ class MockNoteOperations : NoteOperations {
         notes.clear()
     }
 
-    override suspend fun createNote(path: String, content: String): Note {
-        val note = Note(
+    override suspend fun createNote(path: String, content: String): NoteBranch {
+        val note = NoteBranch(
             id = "new-note-${idCounter++}",
             userId = "test-user",
             path = path,
@@ -57,15 +57,15 @@ class MockNoteOperations : NoteOperations {
         return note
     }
 
-    override suspend fun getNoteById(noteId: String): Note? = notes[noteId]
+    override suspend fun getNoteById(noteId: String): NoteBranch? = notes[noteId]
 
-    override suspend fun findByPath(path: String): Note? =
+    override suspend fun findByPath(path: String): NoteBranch? =
         notes.values.find { it.path == path }
 
     override suspend fun noteExistsAtPath(path: String): Boolean =
         notes.values.any { it.path == path }
 
-    override suspend fun updatePath(noteId: String, newPath: String): Note {
+    override suspend fun updatePath(noteId: String, newPath: String): NoteBranch {
         val note = notes[noteId] ?: throw RuntimeException("Note not found: $noteId")
         val updated = note.copy(path = newPath)
         notes[noteId] = updated
@@ -73,7 +73,7 @@ class MockNoteOperations : NoteOperations {
         return updated
     }
 
-    override suspend fun updateContent(noteId: String, newContent: String): Note {
+    override suspend fun updateContent(noteId: String, newContent: String): NoteBranch {
         val note = notes[noteId] ?: throw RuntimeException("Note not found: $noteId")
         val updated = note.copy(content = newContent)
         notes[noteId] = updated
@@ -81,7 +81,7 @@ class MockNoteOperations : NoteOperations {
         return updated
     }
 
-    override suspend fun appendToNote(noteId: String, text: String): Note {
+    override suspend fun appendToNote(noteId: String, text: String): NoteBranch {
         val note = notes[noteId] ?: throw RuntimeException("Note not found: $noteId")
         val newContent = if (note.content.isEmpty()) text else "${note.content}\n$text"
         val updated = note.copy(content = newContent)

@@ -1,6 +1,6 @@
 import type { NoteLine } from '@/data/Note'
 import { noteStore } from '@/data/NoteStore'
-import { isSentinelNoteId } from '@/data/NoteIdSentinel'
+import { isSentinelBranchId } from '@/data/BranchIdSentinel'
 import { EditorState } from './EditorState'
 import { EditorController } from './EditorController'
 import { UndoManager } from './UndoManager'
@@ -27,14 +27,14 @@ export class InlineEditSession {
    *
    * **Shape contract**: this MUST be the multi-line joined content, the
    * same shape as `editorState.text` and as `noteStore.getNoteById(id).content`
-   * (the reconstructed Note). NEVER set this to
+   * (the reconstructed NoteBranch). NEVER set this to
    * `noteStore.getRawNoteById(id).content`, which is the first-line-only
    * Firestore field — that asymmetry was the 581c5a1 regression. See
    * `InlineSessionManager.test.ts` for the invariants that pin this.
    */
   private originalContent: string
   /**
-   * `containedNotes` snapshots captured at session start, keyed by id for
+   * `children` snapshots captured at session start, keyed by id for
    * the root and every live descendant. Anchors the 3-way merge in
    * NoteRepository.planSave at every depth. Refreshed after each save via
    * [refreshLocalBase].
@@ -51,7 +51,7 @@ export class InlineEditSession {
     const texts: string[] = new Array(lines.length)
     const editorLines = lines.map((l, i) => {
       texts[i] = l.content
-      return { text: l.content, noteIds: [l.noteId] }
+      return { text: l.content, branchIds: [l.noteId] }
     })
     this.originalContent = texts.join('\n')
     this.editorState.initFromNoteLines(editorLines)
@@ -115,13 +115,13 @@ export class InlineEditSession {
   }
 
   /**
-   * Per-line head noteIds, parallel to `getText()`'s lines. The head id
+   * Per-line head branchIds, parallel to `getText()`'s lines. The head id
    * is what `matchLinesToIds` Phase 0 uses to detect foreign-tree paste
    * lines (carrying the source session's real id) and preserve them
    * through save instead of re-allocating a fresh doc.
    */
   getEditorNoteIds(): (string | null)[] {
-    return this.editorState.lines.map((l) => l.noteIds[0] ?? null)
+    return this.editorState.lines.map((l) => l.branchIds[0] ?? null)
   }
 
   /**
@@ -131,7 +131,7 @@ export class InlineEditSession {
   getTrackedLines(): NoteLine[] {
     const lines = this.editorState.lines
     const contentLines = lines.map(l => l.text)
-    const lineNoteIds = lines.map(l => l.noteIds)
+    const lineNoteIds = lines.map(l => l.branchIds)
     const tracked = resolveNoteIds(contentLines, lineNoteIds)
 
     // Ensure first line always maps to the parent noteId
@@ -153,7 +153,7 @@ export class InlineEditSession {
     const sentinelToReal = new Map<string, string>()
     for (const [lineIndex, realId] of createdIds) {
       const tracked = trackedLines[lineIndex]
-      if (tracked && isSentinelNoteId(tracked.noteId)) {
+      if (tracked && isSentinelBranchId(tracked.noteId)) {
         sentinelToReal.set(tracked.noteId, realId)
       }
     }

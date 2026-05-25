@@ -5,18 +5,18 @@ import {
   filterAndSortNotes,
   filterAndSortDeletedNotes,
 } from '../../data/NoteFilteringUtils'
-import type { Note } from '../../data/Note'
+import type { NoteBranch } from '../../data/Note'
 import { note } from '../factories'
 
 function ts(millis: number) {
-  return { toMillis: () => millis } as Note['updatedAt']
+  return { toMillis: () => millis } as NoteBranch['updatedAt']
 }
 
 describe('filterTopLevelNotes', () => {
   it('excludes child notes', () => {
     const notes = [
       note({ id: 'note_1' }),
-      note({ id: 'note_2', parentNoteId: 'parent_1' }),
+      note({ id: 'note_2', parentId: 'parent_1' }),
       note({ id: 'note_3' }),
     ]
     const filtered = filterTopLevelNotes(notes)
@@ -36,7 +36,7 @@ describe('filterTopLevelNotes', () => {
   it('excludes both children and deleted', () => {
     const notes = [
       note({ id: 'note_1' }),
-      note({ id: 'note_2', parentNoteId: 'parent_1' }),
+      note({ id: 'note_2', parentId: 'parent_1' }),
       note({ id: 'note_3', state: 'deleted' }),
       note({ id: 'note_4' }),
     ]
@@ -77,7 +77,7 @@ describe('filterAndSortNotes', () => {
     const now = Date.now()
     const notes = [
       note({ id: 'oldest', updatedAt: ts(now - 10000) }),
-      note({ id: 'child', parentNoteId: 'parent', updatedAt: ts(now) }),
+      note({ id: 'child', parentId: 'parent', updatedAt: ts(now) }),
       note({ id: 'deleted', state: 'deleted', updatedAt: ts(now) }),
       note({ id: 'newest', updatedAt: ts(now) }),
       note({ id: 'middle', updatedAt: ts(now - 5000) }),
@@ -88,7 +88,7 @@ describe('filterAndSortNotes', () => {
 
   it('returns empty when all filtered', () => {
     const notes = [
-      note({ id: 'child', parentNoteId: 'parent_1' }),
+      note({ id: 'child', parentId: 'parent_1' }),
       note({ id: 'deleted', state: 'deleted' }),
     ]
     expect(filterAndSortNotes(notes)).toEqual([])
@@ -105,12 +105,12 @@ describe('filterAndSortDeletedNotes', () => {
     expect(filterAndSortDeletedNotes(notes).map((n) => n.id)).toEqual(['gone'])
   })
 
-  it('excludes deleted child lines (parentNoteId set)', () => {
-    // Removed child lines keep parentNoteId on soft-delete so the deleted-section
+  it('excludes deleted child lines (parentId set)', () => {
+    // Removed child lines keep parentId on soft-delete so the deleted-section
     // view doesn't surface them — only deleted parent notes should appear.
     const notes = [
       note({ id: 'parent_gone', state: 'deleted' }),
-      note({ id: 'child_gone', state: 'deleted', parentNoteId: 'some_parent' }),
+      note({ id: 'child_gone', state: 'deleted', parentId: 'some_parent' }),
     ]
     expect(filterAndSortDeletedNotes(notes).map((n) => n.id)).toEqual(['parent_gone'])
   })

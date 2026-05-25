@@ -83,7 +83,7 @@ class SelectionCoordinator(
                 inlineEditState?.activateExistingSession(session)
             }
         }
-        // Note: we no longer call endSession() when switching to parent.
+        // NoteBranch: we no longer call endSession() when switching to parent.
         // Sessions are eagerly created and persist until note navigation.
     }
 

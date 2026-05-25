@@ -68,7 +68,7 @@ describe('Parser', () => {
     })
 
     it('captures position with leading whitespace', () => {
-      // Note: the lexer skips whitespace, but the Parser captures position from the LBRACKET token
+      // NoteBranch: the lexer skips whitespace, but the Parser captures position from the LBRACKET token
       const d = parse('  [foo]')
       expect(d.startPosition).toBe(2)
       expect(d.sourceText).toBe('[foo]')

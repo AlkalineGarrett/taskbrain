@@ -66,6 +66,14 @@ Master list of code-quality issues identified in the codebase audit (2026-04-26)
   - Added `util/DateTimeUtils.kt` top-level `formatTimeOfDay(context, Date)` and `formatTimeOfDay(context, hour, minute)` helpers; `AlarmStageRow.kt`, `DateTimePicker.kt`, and `service/AlarmUtils.kt` now use them.
   - Promoted `MINUTE_MS`/`HOUR_MS` to top-level `const` in `util/DateTimeUtils.kt`. `AlarmStageRow.kt` imports them; `RelativeUnit` (`RecurrenceConfigSection.kt`) and `AlarmUtils.calculateSnoozeEndTime` adopt them too. Other inline `60 * 1000L` sites (`ScheduleAlarmReceiver`, `ScheduleWorker`, `Alarm`, `EditSessionManager`, `CacheLogger`) deferred.
 
+## High severity (added 2026-05-25)
+
+- [ ] **16. Note schema rename — `Note` → three coherent types.**
+  - **Target schema**: [`docs/note-types.md`](note-types.md) (authoritative reference for the three-type model and identity convention)
+  - **Execution plan**: [`docs/note-types-migration-plan.md`](note-types-migration-plan.md) (file inventory, non-mechanical spots, verification checklists, commit boundaries)
+  - **Triggered by**: 581c5a1 content-drop post-mortem
+  - **Status**: Landing 3 (docs) done 2026-05-25. Landings 1 and 2 (code) not started — see migration plan for the runbook.
+
 ---
 
 ## Notes

@@ -8,7 +8,7 @@ package org.alkaline.taskbrain.dsl.language
  * Adds star (*) and dot-dot (..) for pattern quantifiers.
  * Adds semicolon (;) for statement separation.
  *
- * Note: Strings have no escape sequences (mobile-friendly design).
+ * NoteBranch: Strings have no escape sequences (mobile-friendly design).
  * Special characters like quotes and newlines are inserted using
  * constants (qt, nl, tab, ret) with the string() function.
  */

@@ -197,19 +197,19 @@ class EditorControllerTest {
     }
 
     @Test
-    fun `sortCompletedToBottom permutes noteIds alongside text`() {
+    fun `sortCompletedToBottom permutes branchIds alongside text`() {
         val state = EditorState()
         val controller = EditorController(state)
         state.initFromText("Title\n${LinePrefixes.CHECKBOX_CHECKED}done\n${LinePrefixes.CHECKBOX_UNCHECKED}todo")
-        state.lines[0].noteIds = listOf("title-id")
-        state.lines[1].noteIds = listOf("done-id")
-        state.lines[2].noteIds = listOf("todo-id")
+        state.lines[0].branchIds = listOf("title-id")
+        state.lines[1].branchIds = listOf("done-id")
+        state.lines[2].branchIds = listOf("todo-id")
 
         controller.sortCompletedToBottom()
 
-        assertEquals(listOf("title-id"), state.lines[0].noteIds)
-        assertEquals(listOf("todo-id"), state.lines[1].noteIds)
-        assertEquals(listOf("done-id"), state.lines[2].noteIds)
+        assertEquals(listOf("title-id"), state.lines[0].branchIds)
+        assertEquals(listOf("todo-id"), state.lines[1].branchIds)
+        assertEquals(listOf("done-id"), state.lines[2].branchIds)
     }
 
     @Test

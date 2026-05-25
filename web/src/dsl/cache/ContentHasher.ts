@@ -1,4 +1,4 @@
-import type { Note } from '@/data/Note'
+import type { NoteBranch } from '@/data/Note'
 import { NoteField } from './DirectiveDependencies'
 
 /**
@@ -35,7 +35,7 @@ export function hashNonFirstLine(content: string): string {
   return simpleHash(nonFirstLines)
 }
 
-export function hashField(note: Note, field: NoteField): string {
+export function hashField(note: NoteBranch, field: NoteField): string {
   let value: string
   switch (field) {
     case NoteField.NAME:
@@ -55,7 +55,7 @@ export function hashField(note: Note, field: NoteField): string {
 }
 
 export function computeContentHashes(
-  note: Note,
+  note: NoteBranch,
   needsFirstLine: boolean,
   needsNonFirstLine: boolean,
 ): ContentHashes {

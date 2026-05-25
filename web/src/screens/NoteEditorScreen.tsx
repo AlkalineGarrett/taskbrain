@@ -5,7 +5,7 @@ import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
 import { noteStore } from '@/data/NoteStore'
 import { isLive, NoteState } from '@/data/NoteState'
 import { NoteRepository } from '@/data/NoteRepository'
-import { isSentinelNoteId } from '@/data/NoteIdSentinel'
+import { isSentinelBranchId } from '@/data/BranchIdSentinel'
 import { useAllNotes, useNoteStoreError } from '@/hooks/useNoteStore'
 import { NoteRepositoryOperations } from '@/dsl/runtime/NoteRepositoryOperations'
 import { useEditor } from '@/hooks/useEditor'
@@ -71,7 +71,7 @@ function lineViewState(
 ): LineViewState {
   const line = editorState.lines[lineIndex]
   if (!line) return { viewEntries: [], isPureViewHost: false }
-  const segments = segmentLine(line.text, line.effectiveId, directiveResults, line.noteIds[0])
+  const segments = segmentLine(line.text, line.effectiveId, directiveResults, line.branchIds[0])
   const viewEntries: Array<{ viewVal: ViewVal; segmentKey: string }> = []
   let pure = true
   let sawViewDirective = false
@@ -265,7 +265,7 @@ export function NoteEditorScreen() {
   useEffect(() => {
     if (!targetLineId) return
     if (loading || loadedNoteId !== urlNoteId) return
-    const idx = editorState.lines.findIndex((l) => l.noteIds.includes(targetLineId))
+    const idx = editorState.lines.findIndex((l) => l.branchIds.includes(targetLineId))
     if (idx < 0) {
       // Lines not yet reconstructed at this loadedNoteId transition, or
       // the target isn't in this tree. Clear so the param doesn't linger.
@@ -297,10 +297,10 @@ export function NoteEditorScreen() {
   const handleCopyReferenceLine = () => {
     const state = activeController.state
     const line = state.lines[state.focusedLineIndex]
-    const headId = line?.noteIds[0]
+    const headId = line?.branchIds[0]
     if (!headId) return
     let realId = headId
-    if (isSentinelNoteId(headId)) {
+    if (isSentinelBranchId(headId)) {
       realId = new NoteRepository(getDb(), auth).allocateNewNoteId()
       state.replaceSentinelIds(new Map([[headId, realId]]))
     }
@@ -410,7 +410,7 @@ export function NoteEditorScreen() {
               key={`ph-${i}`}
               count={item.count}
               indentLevel={item.indentLevel}
-              noteIdText={Array.from({ length: item.count }, (_, j) => editorState.lines[item.startIndex + j]?.noteIds ?? []).flat().join(', ')}
+              noteIdText={Array.from({ length: item.count }, (_, j) => editorState.lines[item.startIndex + j]?.branchIds ?? []).flat().join(', ')}
               isSelected={editorState.hasSelection && (() => {
                 const [selFirst, selLast] = editorState.getSelectedLineRange()
                 return item.startIndex <= selLast && item.endIndex >= selFirst
@@ -438,7 +438,7 @@ export function NoteEditorScreen() {
             // down, exactly mirroring how non-host directive lines
             // behave when their chip is clicked.
             const hideRow = isPureViewHost && !isEditingThisLine
-            const parentNoteIdText = editorState.lines[item.realIndex]?.noteIds.join(', ') ?? ''
+            const parentNoteIdText = editorState.lines[item.realIndex]?.branchIds.join(', ') ?? ''
             return (
               <Fragment key={item.realIndex}>
                 {!hideRow && (

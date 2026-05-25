@@ -7,15 +7,15 @@ import android.util.Log
  *
  * Inline editing support.
  *
- * When a user edits content within a view (e.g., editing Note B while viewing Note A),
+ * When a user edits content within a view (e.g., editing NoteBranch B while viewing NoteBranch A),
  * this context tracks the edit to suppress cache invalidation for the originating note,
  * preventing UI flicker during editing.
  */
 data class EditContext(
-    /** The note whose content is being edited (e.g., Note B) */
+    /** The note whose content is being edited (e.g., NoteBranch B) */
     val editedNoteId: String,
 
-    /** The note where the user initiated the edit (e.g., Note A containing the view) */
+    /** The note where the user initiated the edit (e.g., NoteBranch A containing the view) */
     val originatingNoteId: String,
 
     /** Timestamp when the edit session started */
@@ -52,16 +52,16 @@ data class EditContext(
  * Reason for a cache invalidation.
  */
 enum class InvalidationReason {
-    /** Note content changed */
+    /** NoteBranch content changed */
     CONTENT_CHANGED,
 
-    /** Note was deleted */
+    /** NoteBranch was deleted */
     NOTE_DELETED,
 
-    /** Note was created */
+    /** NoteBranch was created */
     NOTE_CREATED,
 
-    /** Note metadata changed (path, etc.) */
+    /** NoteBranch metadata changed (path, etc.) */
     METADATA_CHANGED,
 
     /** External refresh requested */
@@ -100,10 +100,10 @@ data class PendingInvalidation(
  * ```kotlin
  * val manager = EditSessionManager(cacheManager)
  *
- * // When user starts editing Note B from Note A's view
+ * // When user starts editing NoteBranch B from NoteBranch A's view
  * manager.startEditSession(editedNoteId = "B", originatingNoteId = "A")
  *
- * // During editing, invalidations for Note A are suppressed
+ * // During editing, invalidations for NoteBranch A are suppressed
  * manager.shouldSuppressInvalidation("A")  // returns true
  * manager.shouldSuppressInvalidation("X")  // returns false
  *
@@ -339,7 +339,7 @@ class EditAwareCacheManager(
      * even if it would normally be stale.
      *
      * @param directiveKey Cache key for the directive
-     * @param noteId Note containing the directive
+     * @param noteId NoteBranch containing the directive
      * @param currentNotes All current notes
      * @param currentNote The note containing this directive
      * @return Cached result if valid or suppressed, null otherwise
@@ -347,8 +347,8 @@ class EditAwareCacheManager(
     fun getIfValidOrSuppressed(
         directiveKey: String,
         noteId: String,
-        currentNotes: List<org.alkaline.taskbrain.data.Note>,
-        currentNote: org.alkaline.taskbrain.data.Note?
+        currentNotes: List<org.alkaline.taskbrain.data.NoteBranch>,
+        currentNote: org.alkaline.taskbrain.data.NoteBranch?
     ): CachedDirectiveResult? {
         if (editSessionManager.shouldSuppressInvalidation(noteId)) {
             return cacheManager.get(directiveKey, noteId)

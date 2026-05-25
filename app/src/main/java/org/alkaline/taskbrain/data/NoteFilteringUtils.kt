@@ -18,54 +18,54 @@ object NoteFilteringUtils {
     private const val VIEW_HALF_LIFE_MS = 14L * 24L * 60L * 60L * 1000L
     private const val MS_PER_DAY = 24L * 60L * 60L * 1000L
 
-    fun filterTopLevelNotes(notes: List<Note>): List<Note> {
-        return notes.filter { note -> note.parentNoteId == null && isLive(note.state) }
+    fun filterTopLevelNotes(notes: List<NoteBranch>): List<NoteBranch> {
+        return notes.filter { note -> note.parentId == null && isLive(note.state) }
     }
 
-    fun sortByUpdatedAtDescending(notes: List<Note>): List<Note> {
+    fun sortByUpdatedAtDescending(notes: List<NoteBranch>): List<NoteBranch> {
         return notes.sortedByDescending { it.updatedAt }
     }
 
     /** Falls back to updatedAt when a note has no recorded view. */
-    fun sortByLastAccessedAtDescending(notes: List<Note>, stats: Map<String, NoteStats>): List<Note> {
+    fun sortByLastAccessedAtDescending(notes: List<NoteBranch>, stats: Map<String, NoteStats>): List<NoteBranch> {
         return notes.sortedByDescending { stats[it.id]?.lastAccessedAt ?: it.updatedAt }
     }
 
     /** Sum of `exp(-Δt/τ)` over each viewed day. Higher = more recent + frequent. */
-    fun sortByDecayedScoreDescending(notes: List<Note>, stats: Map<String, NoteStats>, nowMs: Long): List<Note> {
+    fun sortByDecayedScoreDescending(notes: List<NoteBranch>, stats: Map<String, NoteStats>, nowMs: Long): List<NoteBranch> {
         return sortByPrecomputedScore(notes) { decayedScore(stats[it.id], nowMs) }
     }
 
     /** daysViewed × ln(1 + daysSinceFirstView). Rewards sustained, long-running access. */
-    fun sortByConsistencyDescending(notes: List<Note>, stats: Map<String, NoteStats>, nowMs: Long): List<Note> {
+    fun sortByConsistencyDescending(notes: List<NoteBranch>, stats: Map<String, NoteStats>, nowMs: Long): List<NoteBranch> {
         return sortByPrecomputedScore(notes) { consistencyScore(stats[it.id], nowMs) }
     }
 
     /** Empty first lines sort to the end so named notes lead the list. */
-    fun sortByFirstLineAlphabetical(notes: List<Note>): List<Note> {
+    fun sortByFirstLineAlphabetical(notes: List<NoteBranch>): List<NoteBranch> {
         return notes.sortedWith(
-            compareBy<Note> { it.firstLine().isEmpty() }
+            compareBy<NoteBranch> { it.firstLine().isEmpty() }
                 .thenBy(String.CASE_INSENSITIVE_ORDER) { it.firstLine() }
         )
     }
 
-    private inline fun sortByPrecomputedScore(notes: List<Note>, score: (Note) -> Double): List<Note> {
+    private inline fun sortByPrecomputedScore(notes: List<NoteBranch>, score: (NoteBranch) -> Double): List<NoteBranch> {
         return notes
             .map { it to score(it) }
             .sortedByDescending { it.second }
             .map { it.first }
     }
 
-    fun filterAndSortNotes(notes: List<Note>): List<Note> {
+    fun filterAndSortNotes(notes: List<NoteBranch>): List<NoteBranch> {
         return sortByUpdatedAtDescending(filterTopLevelNotes(notes))
     }
 
     fun filterAndSortNotesByMode(
-        notes: List<Note>,
+        notes: List<NoteBranch>,
         stats: Map<String, NoteStats>,
         mode: NoteSortMode,
         nowMs: Long,
-    ): List<Note> {
+    ): List<NoteBranch> {
         val filtered = filterTopLevelNotes(notes)
         return when (mode) {
             NoteSortMode.RECENT -> sortByLastAccessedAtDescending(filtered, stats)
@@ -75,13 +75,13 @@ object NoteFilteringUtils {
         }
     }
 
-    fun filterDeletedNotes(notes: List<Note>): List<Note> {
+    fun filterDeletedNotes(notes: List<NoteBranch>): List<NoteBranch> {
         return notes.filter { note ->
-            note.parentNoteId == null && note.state == NoteState.DELETED
+            note.parentId == null && note.state == NoteState.DELETED
         }
     }
 
-    fun filterAndSortDeletedNotes(notes: List<Note>): List<Note> {
+    fun filterAndSortDeletedNotes(notes: List<NoteBranch>): List<NoteBranch> {
         return sortByUpdatedAtDescending(filterDeletedNotes(notes))
     }
 

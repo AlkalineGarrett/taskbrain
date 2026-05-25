@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl.cache
 
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.runtime.values.NumberVal
 import org.junit.Assert.*
 import org.junit.Before
@@ -97,7 +97,7 @@ class ErrorCachingTest {
     // region StalenessChecker.shouldReExecute
 
     private val testNotes = listOf(
-        Note(id = "1", content = "Test note", path = "test")
+        NoteBranch(id = "1", content = "Test note", path = "test")
     )
 
     @Test

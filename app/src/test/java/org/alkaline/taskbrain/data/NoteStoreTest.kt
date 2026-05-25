@@ -105,9 +105,9 @@ class NoteStoreTest {
 
     @Test
     fun `getNoteLinesById returns lines for a fully-loaded tree`() {
-        val root = Note(id = "root", content = "Root", containedNotes = listOf("c1", "c2"))
-        val c1 = Note(id = "c1", content = "Child 1", parentNoteId = "root", rootNoteId = "root")
-        val c2 = Note(id = "c2", content = "Child 2", parentNoteId = "root", rootNoteId = "root")
+        val root = NoteBranch(id = "root", content = "Root", children = listOf("c1", "c2"))
+        val c1 = NoteBranch(id = "c1", content = "Child 1", parentId = "root", rootId = "root")
+        val c2 = NoteBranch(id = "c2", content = "Child 2", parentId = "root", rootId = "root")
         NoteStore.applyDeltaForTest(listOf(root, c1, c2))
 
         val lines = NoteStore.getNoteLinesById("root")
@@ -124,8 +124,8 @@ class NoteStoreTest {
 
     @Test
     fun `getNoteLinesById returns null when a declared child is missing from rawNotes`() {
-        val root = Note(id = "root", content = "Root", containedNotes = listOf("c1", "c2"))
-        val c1 = Note(id = "c1", content = "Child 1", parentNoteId = "root", rootNoteId = "root")
+        val root = NoteBranch(id = "root", content = "Root", children = listOf("c1", "c2"))
+        val c1 = NoteBranch(id = "c1", content = "Child 1", parentId = "root", rootId = "root")
         // c2 declared but never delivered — mid-pull race or orphan id.
         NoteStore.applyDeltaForTest(listOf(root, c1))
 
@@ -135,8 +135,8 @@ class NoteStoreTest {
 
     @Test
     fun `getNoteLinesById returns null when a stray child is appended`() {
-        val root = Note(id = "root", content = "Root", containedNotes = emptyList())
-        val stray = Note(id = "s", content = "Stray", parentNoteId = "root", rootNoteId = "root")
+        val root = NoteBranch(id = "root", content = "Root", children = emptyList())
+        val stray = NoteBranch(id = "s", content = "Stray", parentId = "root", rootId = "root")
         NoteStore.applyDeltaForTest(listOf(root, stray))
 
         org.junit.Assert.assertNull(NoteStore.getNoteLinesById("root"))
@@ -165,9 +165,9 @@ class NoteStoreTest {
 
     @Test
     fun `getRawNoteById content is first line only (Firestore field semantics)`() {
-        val root = Note(id = "root", content = "First line only", containedNotes = listOf("c1", "c2"))
-        val c1 = Note(id = "c1", content = "second line", parentNoteId = "root", rootNoteId = "root")
-        val c2 = Note(id = "c2", content = "third line", parentNoteId = "root", rootNoteId = "root")
+        val root = NoteBranch(id = "root", content = "First line only", children = listOf("c1", "c2"))
+        val c1 = NoteBranch(id = "c1", content = "second line", parentId = "root", rootId = "root")
+        val c2 = NoteBranch(id = "c2", content = "third line", parentId = "root", rootId = "root")
         NoteStore.applyDeltaForTest(listOf(root, c1, c2))
 
         val raw = NoteStore.getRawNoteById("root")
@@ -181,9 +181,9 @@ class NoteStoreTest {
 
     @Test
     fun `getNoteById content is the full reconstructed multi-line content`() {
-        val root = Note(id = "root", content = "First line only", containedNotes = listOf("c1", "c2"))
-        val c1 = Note(id = "c1", content = "second line", parentNoteId = "root", rootNoteId = "root")
-        val c2 = Note(id = "c2", content = "third line", parentNoteId = "root", rootNoteId = "root")
+        val root = NoteBranch(id = "root", content = "First line only", children = listOf("c1", "c2"))
+        val c1 = NoteBranch(id = "c1", content = "second line", parentId = "root", rootId = "root")
+        val c2 = NoteBranch(id = "c2", content = "third line", parentId = "root", rootId = "root")
         NoteStore.applyDeltaForTest(listOf(root, c1, c2))
 
         val reconstructed = NoteStore.getNoteById("root")
@@ -202,8 +202,8 @@ class NoteStoreTest {
         // code that depended on the difference is now broken, or (b) the
         // test setup got simplified to a single-line note that masks the
         // distinction. Either way, the divergence is load-bearing.
-        val root = Note(id = "root", content = "alpha", containedNotes = listOf("c1"))
-        val c1 = Note(id = "c1", content = "beta", parentNoteId = "root", rootNoteId = "root")
+        val root = NoteBranch(id = "root", content = "alpha", children = listOf("c1"))
+        val c1 = NoteBranch(id = "c1", content = "beta", parentId = "root", rootId = "root")
         NoteStore.applyDeltaForTest(listOf(root, c1))
 
         val raw = NoteStore.getRawNoteById("root")?.content

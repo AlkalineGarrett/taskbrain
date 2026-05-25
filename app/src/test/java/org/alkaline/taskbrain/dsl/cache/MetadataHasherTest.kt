@@ -1,7 +1,7 @@
 package org.alkaline.taskbrain.dsl.cache
 
 import com.google.firebase.Timestamp
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -168,7 +168,7 @@ class MetadataHasherTest {
         id: String,
         path: String,
         updatedAt: Timestamp? = null
-    ) = Note(
+    ) = NoteBranch(
         id = id,
         path = path,
         updatedAt = updatedAt

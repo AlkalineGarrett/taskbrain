@@ -1,12 +1,12 @@
 package org.alkaline.taskbrain.data
 
 /**
- * Lifecycle states for a Note document.
+ * Lifecycle states for a NoteBranch document.
  *
  * - [ACTIVE]: the note is part of a live tree (no `state` field, or `state == null`).
  *   Stored as `null` in Firestore — the absence of a state field is the active state.
  * - [DELETED]: soft-deleted. Excluded from reconstruction and tree queries.
- * - [CUT_DELETE]: a doc that was cut from its parent's `containedNotes` and is
+ * - [CUT_DELETE]: a doc that was cut from its parent's `children` and is
  *   parked awaiting paste. Excluded from reconstruction (so the parent renders
  *   as if the line is gone), but distinguishable from a hard soft-delete so a
  *   subsequent paste can resurrect it under a new parent. Swept to [DELETED]

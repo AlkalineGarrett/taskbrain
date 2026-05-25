@@ -4,7 +4,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.EmulatorTestSupport
-import org.alkaline.taskbrain.data.NoteIdSentinel
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.forgetListenerSnapshot
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.repo
@@ -51,9 +51,9 @@ class LoadNoteLinesAwaitTest {
         // Descendants must carry real ids — never sentinels, never the
         // (now-impossible) null.
         assertTrue("descendant 1 must have a real id, got ${lines[1].noteId}",
-            !NoteIdSentinel.isSentinel(lines[1].noteId))
+            !BranchIdSentinel.isSentinel(lines[1].noteId))
         assertTrue("descendant 2 must have a real id, got ${lines[2].noteId}",
-            !NoteIdSentinel.isSentinel(lines[2].noteId))
+            !BranchIdSentinel.isSentinel(lines[2].noteId))
     }
 
     /**
@@ -78,7 +78,7 @@ class LoadNoteLinesAwaitTest {
         assertEquals(2, lines.size)
         assertEquals(rootId, lines[0].noteId)
         assertNotNull(lines[1].noteId)
-        assertTrue(!NoteIdSentinel.isSentinel(lines[1].noteId))
+        assertTrue(!BranchIdSentinel.isSentinel(lines[1].noteId))
     }
 
     /**
@@ -98,12 +98,12 @@ class LoadNoteLinesAwaitTest {
         // accidentally allocate fresh ids due to a missed echo.
         waitFor(timeoutMs = 5_000) {
             val lines = NoteStore.getNoteLinesById(rootId)
-            lines != null && lines.size == 2 && !NoteIdSentinel.isSentinel(lines[1].noteId)
+            lines != null && lines.size == 2 && !BranchIdSentinel.isSentinel(lines[1].noteId)
         }
     }
 
     /**
-     * Mid-pull NoteStore (some `containedNotes` ids missing from rawNotes)
+     * Mid-pull NoteStore (some `children` ids missing from rawNotes)
      * must bypass and read Firestore — covers both entry points.
      */
     @Test
@@ -121,7 +121,7 @@ class LoadNoteLinesAwaitTest {
         NoteStore.applyDeltaForTest(listOf(rootNote, c1Note))
 
         val raw = NoteStore.getRawNoteById(rootId)!!
-        assertTrue(raw.containedNotes.contains(c2Id))
+        assertTrue(raw.children.contains(c2Id))
         assertEquals(null, NoteStore.getRawNoteById(c2Id))
 
         val linesA = repo().loadNoteLinesAwait(rootId).getOrThrow()

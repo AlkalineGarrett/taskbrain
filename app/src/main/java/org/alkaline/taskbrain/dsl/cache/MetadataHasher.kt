@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl.cache
 
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.util.Sha256Hasher
 
 /**
@@ -42,14 +42,14 @@ object MetadataHasher {
      * Uses list's identity hash code (reference equality) to ensure
      * cached values are only returned when the EXACT same list object is passed.
      */
-    private fun computeNotesIdentity(notes: List<Note>): Int {
+    private fun computeNotesIdentity(notes: List<NoteBranch>): Int {
         return System.identityHashCode(notes)
     }
 
     /**
      * Get a cached hash if the cache is valid for the given notes list.
      */
-    private fun getCachedHash(notes: List<Note>, type: MetadataHashType): String? {
+    private fun getCachedHash(notes: List<NoteBranch>, type: MetadataHashType): String? {
         val cached = cachedHashes ?: return null
         if (cached.notesIdentity != computeNotesIdentity(notes)) return null
         return cached.hashes[type]
@@ -58,7 +58,7 @@ object MetadataHasher {
     /**
      * Store a computed hash in the cache.
      */
-    private fun cacheHash(notes: List<Note>, type: MetadataHashType, hash: String) {
+    private fun cacheHash(notes: List<NoteBranch>, type: MetadataHashType, hash: String) {
         val identity = computeNotesIdentity(notes)
         val cached = cachedHashes?.takeIf { it.notesIdentity == identity }
             ?: CachedHashes(notesIdentity = identity)
@@ -70,7 +70,7 @@ object MetadataHasher {
      * Compute a hash with caching support.
      */
     private inline fun computeWithCache(
-        notes: List<Note>,
+        notes: List<NoteBranch>,
         type: MetadataHashType,
         compute: () -> String
     ): String {
@@ -91,7 +91,7 @@ object MetadataHasher {
     /**
      * Compute hash of all note paths.
      */
-    fun computePathHash(notes: List<Note>): String = computeWithCache(notes, MetadataHashType.PATH) {
+    fun computePathHash(notes: List<NoteBranch>): String = computeWithCache(notes, MetadataHashType.PATH) {
         val values = notes.sortedBy { it.id }.map { "${it.id}:${it.path}" }
         Sha256Hasher.hash(values.joinToString("\n"))
     }
@@ -99,7 +99,7 @@ object MetadataHasher {
     /**
      * Compute hash of all modified timestamps.
      */
-    fun computeModifiedHash(notes: List<Note>): String = computeWithCache(notes, MetadataHashType.MODIFIED) {
+    fun computeModifiedHash(notes: List<NoteBranch>): String = computeWithCache(notes, MetadataHashType.MODIFIED) {
         val values = notes.sortedBy { it.id }.map { note ->
             val timestamp = note.updatedAt?.toDate()?.time ?: 0L
             "${note.id}:$timestamp"
@@ -110,7 +110,7 @@ object MetadataHasher {
     /**
      * Compute hash of all created timestamps.
      */
-    fun computeCreatedHash(notes: List<Note>): String = computeWithCache(notes, MetadataHashType.CREATED) {
+    fun computeCreatedHash(notes: List<NoteBranch>): String = computeWithCache(notes, MetadataHashType.CREATED) {
         val values = notes.sortedBy { it.id }.map { note ->
             val timestamp = note.createdAt?.toDate()?.time ?: 0L
             "${note.id}:$timestamp"
@@ -122,7 +122,7 @@ object MetadataHasher {
      * Compute hash of note IDs (for existence check).
      * Used to detect note creation/deletion.
      */
-    fun computeExistenceHash(notes: List<Note>): String = computeWithCache(notes, MetadataHashType.EXISTENCE) {
+    fun computeExistenceHash(notes: List<NoteBranch>): String = computeWithCache(notes, MetadataHashType.EXISTENCE) {
         val sortedIds = notes.map { it.id }.sorted()
         Sha256Hasher.hash(sortedIds.joinToString("\n"))
     }
@@ -131,7 +131,7 @@ object MetadataHasher {
      * Compute hash of all note names (first lines).
      * Used for find(name: ...) which checks all note names.
      */
-    fun computeAllNamesHash(notes: List<Note>): String = computeWithCache(notes, MetadataHashType.ALL_NAMES) {
+    fun computeAllNamesHash(notes: List<NoteBranch>): String = computeWithCache(notes, MetadataHashType.ALL_NAMES) {
         val values = notes.sortedBy { it.id }.map { note ->
             val firstLine = note.content.lines().firstOrNull() ?: ""
             "${note.id}:$firstLine"
@@ -144,7 +144,7 @@ object MetadataHasher {
      * Only computes hashes for fields that are needed.
      * Uses cached values when available.
      */
-    fun computeHashes(notes: List<Note>, deps: DirectiveDependencies): MetadataHashes {
+    fun computeHashes(notes: List<NoteBranch>, deps: DirectiveDependencies): MetadataHashes {
         return MetadataHashes(
             pathHash = if (deps.dependsOnPath) computePathHash(notes) else null,
             modifiedHash = if (deps.dependsOnModified) computeModifiedHash(notes) else null,

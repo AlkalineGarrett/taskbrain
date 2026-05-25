@@ -5,7 +5,7 @@ import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.values.ListVal
 import org.alkaline.taskbrain.dsl.runtime.values.NoteVal
 import org.alkaline.taskbrain.dsl.runtime.values.NumberVal
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.language.Lexer
 import org.alkaline.taskbrain.dsl.language.Parser
 import org.alkaline.taskbrain.testutil.MockNoteOperations
@@ -15,7 +15,7 @@ import org.junit.Test
 import java.util.Date
 
 /**
- * Tests for Note Mutation functionality.
+ * Tests for NoteBranch Mutation functionality.
  *
  * Tests cover:
  * - Variable assignment: [x: 5]
@@ -38,8 +38,8 @@ class NoteMutationTest {
 
     private fun execute(
         source: String,
-        notes: List<Note>? = null,
-        currentNote: Note? = null,
+        notes: List<NoteBranch>? = null,
+        currentNote: NoteBranch? = null,
         noteOps: NoteOperations? = mockOps
     ): DslValue {
         val tokens = Lexer(source).tokenize()
@@ -54,7 +54,7 @@ class NoteMutationTest {
 
     // region Sample notes
 
-    private val testNote = Note(
+    private val testNote = NoteBranch(
         id = "test-note-1",
         userId = "user1",
         path = "journal/2026-01-25",
@@ -270,7 +270,7 @@ class NoteMutationTest {
 
     @Test
     fun `new throws error when path exists`() {
-        mockOps.addNote(Note(id = "existing", path = "test/path", content = ""))
+        mockOps.addNote(NoteBranch(id = "existing", path = "test/path", content = ""))
 
         try {
             execute("[new(path: \"test/path\")]")
@@ -306,7 +306,7 @@ class NoteMutationTest {
 
     @Test
     fun `maybe_new returns existing note`() {
-        val existingNote = Note(id = "existing", userId = "user1", path = "test/path", content = "Existing content")
+        val existingNote = NoteBranch(id = "existing", userId = "user1", path = "test/path", content = "Existing content")
         mockOps.addNote(existingNote)
 
         val result = execute("[maybe_new(path: \"test/path\", maybe_content: \"New content\")]")
@@ -376,8 +376,8 @@ class NoteMutationTest {
     @Test
     fun `find notes and access properties`() {
         val notes = listOf(
-            Note(id = "n1", userId = "u1", path = "2026-01-25", content = "Journal 1"),
-            Note(id = "n2", userId = "u1", path = "2026-01-26", content = "Journal 2")
+            NoteBranch(id = "n1", userId = "u1", path = "2026-01-25", content = "Journal 1"),
+            NoteBranch(id = "n2", userId = "u1", path = "2026-01-26", content = "Journal 2")
         )
 
         val result = execute(

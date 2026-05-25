@@ -226,7 +226,7 @@ object DirectiveSegmenter {
                     val isLinkResult = resultValue is LinkVal
                     val linkNoteId = (resultValue as? LinkVal)?.noteId
                     // Extract alarm IDs directly from source text — immune to
-                    // result cache key mismatches caused by stale noteIds.
+                    // result cache key mismatches caused by stale branchIds.
                     val alarmId = DirectiveSegment.Directive.alarmIdFromSource(segment.sourceText)
                     val recurringAlarmId = DirectiveSegment.Directive.recurringAlarmIdFromSource(segment.sourceText)
 

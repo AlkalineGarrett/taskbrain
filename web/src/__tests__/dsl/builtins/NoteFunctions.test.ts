@@ -291,8 +291,8 @@ describe('NoteFunctions', () => {
     })
 
     it('should create view with multiple notes', () => {
-      const note1 = makeNote({ id: 'n1', path: 'a', content: 'Note A' })
-      const note2 = makeNote({ id: 'n2', path: 'b', content: 'Note B' })
+      const note1 = makeNote({ id: 'n1', path: 'a', content: 'NoteBranch A' })
+      const note2 = makeNote({ id: 'n2', path: 'b', content: 'NoteBranch B' })
       const env = Environment.withNotes([note1, note2])
       const result = execute('[view(find())]', env) as ViewVal
       expect(result.kind).toBe('ViewVal')
@@ -300,8 +300,8 @@ describe('NoteFunctions', () => {
     })
 
     it('should create view with sorted notes', () => {
-      const note1 = makeNote({ id: 'n1', path: 'b', content: 'Note B' })
-      const note2 = makeNote({ id: 'n2', path: 'a', content: 'Note A' })
+      const note1 = makeNote({ id: 'n1', path: 'b', content: 'NoteBranch B' })
+      const note2 = makeNote({ id: 'n2', path: 'a', content: 'NoteBranch A' })
       const env = Environment.withNotes([note1, note2])
       const result = execute('[view(sort(find()))]', env) as ViewVal
       expect(result.kind).toBe('ViewVal')

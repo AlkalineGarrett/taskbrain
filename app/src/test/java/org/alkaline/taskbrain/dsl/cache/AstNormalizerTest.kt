@@ -202,7 +202,7 @@ class AstNormalizerTest {
     fun `func with bracket arg equivalent to func with paren arg`() {
         // func[x] is syntactic sugar for func([x])
         // These should parse to the same AST and produce the same cache key
-        // Note: The parser transforms func[x] to func([x]) at parse time
+        // NoteBranch: The parser transforms func[x] to func([x]) at parse time
         val key1 = cacheKey("[sort[i.path]]")
         val key2 = cacheKey("[sort([i.path])]")
         assertEquals(key1, key2)

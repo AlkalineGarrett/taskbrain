@@ -76,11 +76,11 @@ export class UndoManager {
     return this.redoStack.length > 0
   }
 
-  private captureSnapshot(lines: { text: string; noteIds?: string[] }[], focusedLineIndex: number): UndoSnapshot {
-    const focusedLine = lines[focusedLineIndex] as { text: string; cursorPosition: number; noteIds?: string[] } | undefined
+  private captureSnapshot(lines: { text: string; branchIds?: string[] }[], focusedLineIndex: number): UndoSnapshot {
+    const focusedLine = lines[focusedLineIndex] as { text: string; cursorPosition: number; branchIds?: string[] } | undefined
     return {
       lineContents: lines.map((l) => l.text),
-      lineNoteIds: lines.map((l) => l.noteIds ?? []),
+      lineNoteIds: lines.map((l) => l.branchIds ?? []),
       focusedLineIndex,
       cursorPosition: focusedLine?.cursorPosition ?? 0,
     }

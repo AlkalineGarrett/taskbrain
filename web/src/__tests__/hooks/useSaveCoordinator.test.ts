@@ -215,7 +215,7 @@ describe('useSaveCoordinator', () => {
   // The structural save path (post-D1) passes those ids through
   // saveMultipleNotes' trackedLines verbatim — no Phase 0 detection needed
   // because the structural path doesn't content-match in the first place.
-  it('passes the editor per-line noteIds through saveMultipleNotes (cross-session paste)', async () => {
+  it('passes the editor per-line branchIds through saveMultipleNotes (cross-session paste)', async () => {
     const sessionManager = new InlineSessionManager()
     await sessionManager.ensureSessions(
       [note({ id: 'sessB', content: 'b root\nb child' })],
@@ -226,7 +226,7 @@ describe('useSaveCoordinator', () => {
     )
     const session = sessionManager.getSession('sessB')!
     // Simulate a cross-session paste: a line carrying a foreign real id.
-    session.editorState.lines[1]!.noteIds = ['cut_from_sessA']
+    session.editorState.lines[1]!.branchIds = ['cut_from_sessA']
     session.editorState.lines[1]!.updateFull('pasted line', 11)
     getNoteByIdSpy.mockImplementation((id: string) => note({ id, content: 'old' }))
 

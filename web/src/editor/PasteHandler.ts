@@ -8,7 +8,7 @@ import {
 import { getLineStartOffset, getLineAndLocalOffset } from './SelectionCoordinates'
 import { type ParsedLine, parsedLineHasPrefix, buildLineText } from './ClipboardParser'
 import { performSimilarityMatching } from './ContentSimilarity'
-import { newSentinelNoteId, isRealNoteId } from '@/data/NoteIdSentinel'
+import { newSentinelBranchId, isRealBranchId } from '@/data/BranchIdSentinel'
 
 export interface PasteResult {
   lines: LineState[]
@@ -84,7 +84,7 @@ export function executePaste(
     result = applyStructuredPaste(lines, focusedLineIndex, selection, trimmed)
   }
 
-  // Recover noteIds from cut lines for any pasted lines that have none
+  // Recover branchIds from cut lines for any pasted lines that have none
   if (cutLines && cutLines.length > 0) {
     recoverCutNoteIds(result.lines, cutLines)
   }
@@ -101,14 +101,14 @@ function applySingleLinePaste(
   text: string,
 ): PasteResult {
   // Work on fresh LineState copies so callers don't observe our in-place mutations.
-  const newLines = lines.map(l => new LineState(l.text, l.cursorPosition, l.noteIds))
+  const newLines = lines.map(l => new LineState(l.text, l.cursorPosition, l.branchIds))
 
   if (hasSel(selection)) {
     // Surgical replace: delete the selected range across `newLines` and splice
     // `text` at the start. Merges startLine's prefix + text + endLine's suffix
-    // onto startLine, preserving startLine's noteIds. Replaces a prior round-
+    // onto startLine, preserving startLine's branchIds. Replaces a prior round-
     // trip (lines→text→lines via rebuildWithNoteIds) that matched by content
-    // and silently dropped noteIds on non-exact matches.
+    // and silently dropped branchIds on non-exact matches.
     const [startLine, startLocal] = getLineAndLocalOffset(newLines, selMin(selection))
     const [endLine, endLocal] = getLineAndLocalOffset(newLines, selMax(selection))
     const startLineState = newLines[startLine]!
@@ -121,10 +121,10 @@ function applySingleLinePaste(
 
     // Mirror EditorState.replaceRangeSurgical's edge-id handling: if startLine's
     // content was fully consumed by the selection and no text is being inserted,
-    // the surviving line is effectively endLine — adopt its noteIds.
+    // the surviving line is effectively endLine — adopt its branchIds.
     const takeEndIds = startLine !== endLine && startLocal === 0 && text === ''
     startLineState.updateFull(newText, newCursor)
-    if (takeEndIds) startLineState.noteIds = endLineState.noteIds
+    if (takeEndIds) startLineState.branchIds = endLineState.branchIds
 
     if (endLine > startLine) newLines.splice(startLine + 1, endLine - startLine)
     return { lines: newLines, cursorLineIndex: startLine, cursorPosition: newCursor }
@@ -160,7 +160,7 @@ function applyFullLineReplace(
   const deletedLines = lines.slice(startLine, endLine + 1)
   const pastedTexts = parsed.map(p => buildLineText(p))
 
-  // Content-match noteIds from deleted lines to pasted lines
+  // Content-match branchIds from deleted lines to pasted lines
   const pastedLines = rebuildWithNoteIds(pastedTexts, deletedLines)
 
   const newLines = [...before, ...pastedLines, ...after]
@@ -185,7 +185,7 @@ function buildMergedPastedLines(destLine: LineState, parsed: ParsedLine[]): Line
     return new LineState(
       buildLineText({ indent: newIndent, bullet, content: p.content }),
       undefined,
-      [newSentinelNoteId('paste')],
+      [newSentinelBranchId('paste')],
     )
   })
 }
@@ -256,15 +256,15 @@ function applyStructuredPaste(
 
   const pastedLines = buildMergedPastedLines(destLine, parsed)
 
-  // Identity flow mirrors insertTextAt: leading keeps destLine's noteIds;
+  // Identity flow mirrors insertTextAt: leading keeps destLine's branchIds;
   // trailing gets a SPLIT sentinel when leading also exists, else inherits its
-  // source line's noteIds.
+  // source line's branchIds.
   const result: LineState[] = [...beforeLines]
 
   // Leading half (text before cursor on the destination line)
   const hasLeadingContent = leadingContent.length > 0
   if (hasLeadingContent) {
-    result.push(new LineState(leadingText, undefined, destLine.noteIds))
+    result.push(new LineState(leadingText, undefined, destLine.branchIds))
   }
 
   // Pasted lines
@@ -281,8 +281,8 @@ function applyStructuredPaste(
   if (hasTrailingContent) {
     const trailingLine = trailingPrefix + trailingContent
     const trailingNoteIds = !hasLeadingContent
-      ? trailingSourceLine.noteIds
-      : [newSentinelNoteId('split')]
+      ? trailingSourceLine.branchIds
+      : [newSentinelBranchId('split')]
     result.push(new LineState(trailingLine, undefined, trailingNoteIds))
   }
 
@@ -298,33 +298,33 @@ function applyStructuredPaste(
 }
 
 /**
- * Recovers noteIds from cut lines onto pasted lines that have no noteIds.
+ * Recovers branchIds from cut lines onto pasted lines that have no branchIds.
  * Matches by content (excluding prefix) so indent changes from paste don't prevent recovery.
  */
 function recoverCutNoteIds(resultLines: LineState[], cutLines: LineState[]): void {
-  // Build a map from content (prefix-stripped) to noteIds from cut lines
+  // Build a map from content (prefix-stripped) to branchIds from cut lines
   const contentToNoteIds = new Map<string, string[][]>()
   for (const cl of cutLines) {
-    if (cl.noteIds.length === 0) continue
+    if (cl.branchIds.length === 0) continue
     const content = cl.text.substring(extractPrefix(cl.text).length)
     const entries = contentToNoteIds.get(content)
-    if (entries) entries.push(cl.noteIds)
-    else contentToNoteIds.set(content, [cl.noteIds])
+    if (entries) entries.push(cl.branchIds)
+    else contentToNoteIds.set(content, [cl.branchIds])
   }
 
   for (const line of resultLines) {
     // Sentinels are placeholders that should be replaced by cut ids, same as
-    // empty noteIds. Only skip lines with a real doc id already.
-    if (isRealNoteId(line.noteIds[0])) continue
+    // empty branchIds. Only skip lines with a real doc id already.
+    if (isRealBranchId(line.branchIds[0])) continue
     const content = line.text.substring(extractPrefix(line.text).length)
     const entries = contentToNoteIds.get(content)
     if (entries && entries.length > 0) {
-      line.noteIds = entries.shift()!
+      line.branchIds = entries.shift()!
     }
   }
 }
 
-/** Rebuilds LineState array from new texts, matching noteIds from old lines via content matching. */
+/** Rebuilds LineState array from new texts, matching branchIds from old lines via content matching. */
 function rebuildWithNoteIds(newTexts: string[], oldLines: LineState[]): LineState[] {
   const contentToOldIndices = new Map<string, number[]>()
   oldLines.forEach((line, index) => {
@@ -341,7 +341,7 @@ function rebuildWithNoteIds(newTexts: string[], oldLines: LineState[]): LineStat
     const indices = contentToOldIndices.get(text)
     if (indices && indices.length > 0) {
       const oldIdx = indices.shift()!
-      matchedNoteIds[index] = oldLines[oldIdx]!.noteIds
+      matchedNoteIds[index] = oldLines[oldIdx]!.branchIds
       oldConsumed[oldIdx] = true
     }
   })
@@ -353,7 +353,7 @@ function rebuildWithNoteIds(newTexts: string[], oldLines: LineState[]): LineStat
     (idx) => oldLines[idx]!.text,
     (idx) => newTexts[idx]!,
     (oldIdx, newIdx) => {
-      matchedNoteIds[newIdx] = oldLines[oldIdx]!.noteIds
+      matchedNoteIds[newIdx] = oldLines[oldIdx]!.branchIds
       oldConsumed[oldIdx] = true
     },
   )
@@ -361,7 +361,7 @@ function rebuildWithNoteIds(newTexts: string[], oldLines: LineState[]): LineStat
   return newTexts.map((t, i) => {
     // If content-match didn't find a prior id, stamp a PASTE sentinel so
     // save-time attribution can trace this back to the paste path.
-    const ids = matchedNoteIds[i] ?? [newSentinelNoteId('paste')]
+    const ids = matchedNoteIds[i] ?? [newSentinelBranchId('paste')]
     return new LineState(t, undefined, ids)
   })
 }

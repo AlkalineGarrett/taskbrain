@@ -109,7 +109,7 @@ internal fun ControlledLineView(
     }
 
     // Build display text info to map between source and display coordinates
-    val lineNoteId = lineState.noteIds.firstOrNull()
+    val lineNoteId = lineState.branchIds.firstOrNull()
     val displayResult = remember(content, directiveResults, lineNoteId) {
         DirectiveSegmenter.buildDisplayText(content, directiveResults, lineNoteId)
     }

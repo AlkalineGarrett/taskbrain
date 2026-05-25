@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { LineState } from '../../editor/LineState'
-import { isSentinelNoteId, originOfSentinel, isRealNoteId } from '../../data/NoteIdSentinel'
+import { isSentinelBranchId, originOfSentinel, isRealBranchId } from '../../data/BranchIdSentinel'
 import {
   controllerWith,
   snapshotIds,
@@ -28,8 +28,8 @@ describe('id stability — identity-allocating ops', () => {
   describe('Enter at end (TYPED sentinel)', () => {
     it('splits at end of content: original id stays, new line gets TYPED sentinel', () => {
       const c = controllerWith(
-        { text: 'parent', noteIds: ['parent_id'] },
-        { text: 'Hello', noteIds: ['hello_id'] },
+        { text: 'parent', branchIds: ['parent_id'] },
+        { text: 'Hello', branchIds: ['hello_id'] },
       )
       c.state.focusedLineIndex = 1
       c.state.lines[1]!.updateFull('Hello', 'Hello'.length)
@@ -40,10 +40,10 @@ describe('id stability — identity-allocating ops', () => {
       // No real ids removed; no real ids added.
       expectIdSetMatches(before, after, { opName: 'Enter at end' })
       // Original line keeps its real id.
-      expect(c.state.lines[1]!.noteIds).toEqual(['hello_id'])
+      expect(c.state.lines[1]!.branchIds).toEqual(['hello_id'])
       // New empty line at index 2 carries a TYPED sentinel.
-      const newHead = c.state.lines[2]!.noteIds[0]!
-      expect(isSentinelNoteId(newHead)).toBe(true)
+      const newHead = c.state.lines[2]!.branchIds[0]!
+      expect(isSentinelBranchId(newHead)).toBe(true)
       expect(originOfSentinel(newHead)).toBe('typed')
       // The new sentinel must not alias an existing real id.
       expect(before.realIds.has(newHead)).toBe(false)
@@ -53,8 +53,8 @@ describe('id stability — identity-allocating ops', () => {
   describe('Enter mid-line (SPLIT sentinel)', () => {
     it('mid-line split: longer half keeps original id, shorter gets SPLIT sentinel', () => {
       const c = controllerWith(
-        { text: 'parent', noteIds: ['parent_id'] },
-        { text: 'Hello World', noteIds: ['line_id'] },
+        { text: 'parent', branchIds: ['parent_id'] },
+        { text: 'Hello World', branchIds: ['line_id'] },
       )
       c.state.focusedLineIndex = 1
       c.state.lines[1]!.updateFull('Hello World', 5) // cursor after "Hello"
@@ -66,18 +66,18 @@ describe('id stability — identity-allocating ops', () => {
       // " World" (6 chars) > "Hello" (5 chars), so " World" inherits.
       expect(c.state.lines[1]!.text).toBe('Hello')
       expect(c.state.lines[2]!.text).toBe(' World')
-      expect(c.state.lines[2]!.noteIds).toEqual(['line_id'])
+      expect(c.state.lines[2]!.branchIds).toEqual(['line_id'])
       // "Hello" side gets a SPLIT sentinel.
-      const shortHead = c.state.lines[1]!.noteIds[0]!
-      expect(isSentinelNoteId(shortHead)).toBe(true)
+      const shortHead = c.state.lines[1]!.branchIds[0]!
+      expect(isSentinelBranchId(shortHead)).toBe(true)
       expect(originOfSentinel(shortHead)).toBe('split')
       expect(before.realIds.has(shortHead)).toBe(false)
     })
 
     it('mid-line split with equal-length halves: BEFORE side wins by tiebreaker', () => {
       const c = controllerWith(
-        { text: 'parent', noteIds: ['parent_id'] },
-        { text: 'AB', noteIds: ['line_id'] },
+        { text: 'parent', branchIds: ['parent_id'] },
+        { text: 'AB', branchIds: ['line_id'] },
       )
       c.state.focusedLineIndex = 1
       c.state.lines[1]!.updateFull('AB', 1) // cursor between A and B
@@ -86,9 +86,9 @@ describe('id stability — identity-allocating ops', () => {
       expect(c.state.lines[1]!.text).toBe('A')
       expect(c.state.lines[2]!.text).toBe('B')
       // beforeContentLen >= afterContentLen → before wins
-      expect(c.state.lines[1]!.noteIds).toEqual(['line_id'])
-      const newHead = c.state.lines[2]!.noteIds[0]!
-      expect(isSentinelNoteId(newHead)).toBe(true)
+      expect(c.state.lines[1]!.branchIds).toEqual(['line_id'])
+      const newHead = c.state.lines[2]!.branchIds[0]!
+      expect(isSentinelBranchId(newHead)).toBe(true)
       expect(originOfSentinel(newHead)).toBe('split')
     })
   })
@@ -96,8 +96,8 @@ describe('id stability — identity-allocating ops', () => {
   describe('Paste (PASTE sentinel; no alias to existing siblings)', () => {
     it('paste of new content allocates PASTE sentinels for each new line', () => {
       const c = controllerWith(
-        { text: 'parent', noteIds: ['parent_id'] },
-        { text: 'existing line', noteIds: ['existing_id'] },
+        { text: 'parent', branchIds: ['parent_id'] },
+        { text: 'existing line', branchIds: ['existing_id'] },
       )
       c.state.focusedLineIndex = 1
       c.state.lines[1]!.updateFull('existing line', 'existing line'.length)
@@ -119,8 +119,8 @@ describe('id stability — identity-allocating ops', () => {
       // Important: pasted-with-same-content lines must get fresh sentinels,
       // not be content-matched to the existing sibling.
       const c = controllerWith(
-        { text: 'parent', noteIds: ['parent_id'] },
-        { text: 'duplicate', noteIds: ['original_id'] },
+        { text: 'parent', branchIds: ['parent_id'] },
+        { text: 'duplicate', branchIds: ['original_id'] },
       )
       c.state.focusedLineIndex = 1
       c.state.lines[1]!.updateFull('duplicate', 'duplicate'.length)
@@ -128,11 +128,11 @@ describe('id stability — identity-allocating ops', () => {
 
       // The pasted "duplicate" line gets a sentinel — NOT a reference to
       // 'original_id'. Two distinct lines, two distinct ids.
-      const pastedHead = c.state.lines[2]!.noteIds[0]!
+      const pastedHead = c.state.lines[2]!.branchIds[0]!
       expect(pastedHead).not.toBe('original_id')
-      expect(isSentinelNoteId(pastedHead) || isRealNoteId(pastedHead)).toBe(true)
+      expect(isSentinelBranchId(pastedHead) || isRealBranchId(pastedHead)).toBe(true)
       // If it's a sentinel (the expected case), it must not be 'original_id'.
-      if (isSentinelNoteId(pastedHead)) {
+      if (isSentinelBranchId(pastedHead)) {
         expect(pastedHead).not.toBe('original_id')
       }
     })
@@ -141,8 +141,8 @@ describe('id stability — identity-allocating ops', () => {
   describe('sentinel uniqueness across repeated allocations', () => {
     it('multiple splits in a session produce distinct sentinels (no collision)', () => {
       const c = controllerWith(
-        { text: 'parent', noteIds: ['parent_id'] },
-        { text: 'Hello World', noteIds: ['line_id'] },
+        { text: 'parent', branchIds: ['parent_id'] },
+        { text: 'Hello World', branchIds: ['line_id'] },
       )
       const collected = new Set<string>()
       for (let i = 0; i < 5; i++) {
@@ -151,8 +151,8 @@ describe('id stability — identity-allocating ops', () => {
         c.splitLine(1)
         // After split, lines[1] and lines[2] exist. Collect both heads.
         for (const l of c.state.lines.slice(1, 3)) {
-          const head = l.noteIds[0]
-          if (head && isSentinelNoteId(head)) collected.add(head)
+          const head = l.branchIds[0]
+          if (head && isSentinelBranchId(head)) collected.add(head)
         }
       }
       // All collected sentinels must be unique strings (no two splits
@@ -168,13 +168,13 @@ describe('id stability — identity-allocating ops', () => {
   })
 
   describe('first-line-forced-override (silent identity mutation, documented)', () => {
-    it('updateFromText forces line 0 to the parent noteId even if its raw noteIds had something else', () => {
+    it('updateFromText forces line 0 to the parent noteId even if its raw branchIds had something else', () => {
       // This is the documented (and slightly surprising) behavior of the
       // main editor's load path: the first line is the note's own id.
       // A sentinel or unrelated id on line 0 is silently replaced.
       const c = controllerWith(
-        { text: 'original parent text', noteIds: ['parent_id'] },
-        { text: 'child', noteIds: ['child_id'] },
+        { text: 'original parent text', branchIds: ['parent_id'] },
+        { text: 'child', branchIds: ['child_id'] },
       )
       const before = snapshotIds(c.state)
       // Replace via updateFromText (the load-roundtrip path).
@@ -191,16 +191,16 @@ describe('id stability — identity-allocating ops', () => {
     })
   })
 
-  describe('LineState noteIds defaults', () => {
-    it('a new LineState with no noteIds argument starts with empty noteIds[] (not a sentinel)', () => {
+  describe('LineState branchIds defaults', () => {
+    it('a new LineState with no branchIds argument starts with empty branchIds[] (not a sentinel)', () => {
       const line = new LineState('Hello')
-      expect(line.noteIds).toEqual([])
+      expect(line.branchIds).toEqual([])
     })
 
     it('a LineState constructed with a sentinel preserves it verbatim', () => {
       const sentinel = '@typed_abc1234567'
       const line = new LineState('Hello', undefined, [sentinel])
-      expect(line.noteIds).toEqual([sentinel])
+      expect(line.branchIds).toEqual([sentinel])
     })
   })
 })

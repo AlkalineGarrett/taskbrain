@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote
 
-import org.alkaline.taskbrain.data.NoteIdSentinel
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
@@ -8,12 +8,12 @@ import org.junit.Test
 
 /**
  * Tests for the resolveNoteIds package-level function.
- * Verifies save-time deduplication of noteIds after splits, merges, and pastes.
+ * Verifies save-time deduplication of branchIds after splits, merges, and pastes.
  */
 class ResolveNoteIdsTest {
 
     @Test
-    fun `unique noteIds pass through unchanged`() {
+    fun `unique branchIds pass through unchanged`() {
         val result = resolveNoteIds(
             contentLines = listOf("Line A", "Line B", "Line C"),
             lineNoteIds = listOf(listOf("id1"), listOf("id2"), listOf("id3"))
@@ -25,19 +25,19 @@ class ResolveNoteIdsTest {
     }
 
     @Test
-    fun `lines without noteIds get null`() {
+    fun `lines without branchIds get null`() {
         val result = resolveNoteIds(
             contentLines = listOf("Line A", "New line", "Line C"),
             lineNoteIds = listOf(listOf("id1"), emptyList(), listOf("id3"))
         )
 
         assertEquals("id1", result[0].noteId)
-        assertTrue("expected sentinel: result[1].noteId", NoteIdSentinel.isSentinel(result[1].noteId))
+        assertTrue("expected sentinel: result[1].noteId", BranchIdSentinel.isSentinel(result[1].noteId))
         assertEquals("id3", result[2].noteId)
     }
 
     @Test
-    fun `duplicate noteIds resolved by longest content`() {
+    fun `duplicate branchIds resolved by longest content`() {
         // After a split: "Hello World" -> "Hello" + " World"
         // Both claim "id1", but " World" has more content (excluding prefix)
         val result = resolveNoteIds(
@@ -45,12 +45,12 @@ class ResolveNoteIdsTest {
             lineNoteIds = listOf(listOf("id1"), listOf("id1"))
         )
 
-        assertTrue("expected sentinel: result[0].noteId", NoteIdSentinel.isSentinel(result[0].noteId)) // shorter content loses
+        assertTrue("expected sentinel: result[0].noteId", BranchIdSentinel.isSentinel(result[0].noteId)) // shorter content loses
         assertEquals("id1", result[1].noteId) // longer content wins
     }
 
     @Test
-    fun `duplicate noteIds with prefix - content length excludes prefix`() {
+    fun `duplicate branchIds with prefix - content length excludes prefix`() {
         // Tab-indented line has less actual content but more total chars
         val result = resolveNoteIds(
             contentLines = listOf("\tShort", "Much longer content here"),
@@ -59,13 +59,13 @@ class ResolveNoteIdsTest {
 
         // "\tShort" has content "Short" (5 chars)
         // "Much longer content here" has content "Much longer content here" (24 chars)
-        assertTrue("expected sentinel: result[0].noteId", NoteIdSentinel.isSentinel(result[0].noteId))
+        assertTrue("expected sentinel: result[0].noteId", BranchIdSentinel.isSentinel(result[0].noteId))
         assertEquals("id1", result[1].noteId)
     }
 
     @Test
-    fun `merge noteIds - first (primary) noteId is used`() {
-        // After merging lines with noteIds ["idA", "idB"], primary is "idA"
+    fun `merge branchIds - first (primary) noteId is used`() {
+        // After merging lines with branchIds ["idA", "idB"], primary is "idA"
         val result = resolveNoteIds(
             contentLines = listOf("Merged content"),
             lineNoteIds = listOf(listOf("idA", "idB"))
@@ -75,7 +75,7 @@ class ResolveNoteIdsTest {
     }
 
     @Test
-    fun `merge noteIds deduplicated when same primary appears on multiple lines`() {
+    fun `merge branchIds deduplicated when same primary appears on multiple lines`() {
         // Line 0 merged from ["idA", "idB"], line 1 also claims "idA"
         // Line 0 has longer content, so it wins "idA"
         val result = resolveNoteIds(
@@ -84,7 +84,7 @@ class ResolveNoteIdsTest {
         )
 
         assertEquals("idA", result[0].noteId) // longer content wins
-        assertTrue("expected sentinel: result[1].noteId", NoteIdSentinel.isSentinel(result[1].noteId)) // lost the claim
+        assertTrue("expected sentinel: result[1].noteId", BranchIdSentinel.isSentinel(result[1].noteId)) // lost the claim
     }
 
     @Test
@@ -101,8 +101,8 @@ class ResolveNoteIdsTest {
         )
 
         assertEquals("id1", result[0].noteId)
-        assertTrue("expected sentinel: result[1].noteId", NoteIdSentinel.isSentinel(result[1].noteId))
-        assertTrue("expected sentinel: result[2].noteId", NoteIdSentinel.isSentinel(result[2].noteId))
+        assertTrue("expected sentinel: result[1].noteId", BranchIdSentinel.isSentinel(result[1].noteId))
+        assertTrue("expected sentinel: result[2].noteId", BranchIdSentinel.isSentinel(result[2].noteId))
     }
 
     @Test
@@ -117,15 +117,15 @@ class ResolveNoteIdsTest {
     }
 
     @Test
-    fun `all lines with empty noteIds all get null`() {
+    fun `all lines with empty branchIds all get null`() {
         val result = resolveNoteIds(
             contentLines = listOf("A", "B", "C"),
             lineNoteIds = listOf(emptyList(), emptyList(), emptyList())
         )
 
-        assertTrue("expected sentinel: result[0].noteId", NoteIdSentinel.isSentinel(result[0].noteId))
-        assertTrue("expected sentinel: result[1].noteId", NoteIdSentinel.isSentinel(result[1].noteId))
-        assertTrue("expected sentinel: result[2].noteId", NoteIdSentinel.isSentinel(result[2].noteId))
+        assertTrue("expected sentinel: result[0].noteId", BranchIdSentinel.isSentinel(result[0].noteId))
+        assertTrue("expected sentinel: result[1].noteId", BranchIdSentinel.isSentinel(result[1].noteId))
+        assertTrue("expected sentinel: result[2].noteId", BranchIdSentinel.isSentinel(result[2].noteId))
     }
 
     @Test

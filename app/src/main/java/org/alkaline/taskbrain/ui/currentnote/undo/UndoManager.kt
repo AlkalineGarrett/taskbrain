@@ -94,7 +94,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
             lineContents = state.lines.map { it.text },
             focusedLineIndex = state.focusedLineIndex,
             cursorPosition = focusedLine?.cursorPosition ?: 0,
-            lineNoteIds = state.lines.map { it.noteIds }
+            lineNoteIds = state.lines.map { it.branchIds }
         )
     }
 
@@ -391,7 +391,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
             undoStack.removeAt(0)
         }
         notifyStateChanged()
-        // Note: Redo stack clearing is handled by callers, not here,
+        // NoteBranch: Redo stack clearing is handled by callers, not here,
         // because redo() also uses pushUndo but should not clear redo.
         if (!suppressCallbacks) onEntryPushed?.invoke()
     }
@@ -409,7 +409,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
 
     /**
      * Resets all history. Call when loading a new note.
-     * Note: This also clears the baseline. Call setBaseline() after loading
+     * NoteBranch: This also clears the baseline. Call setBaseline() after loading
      * the note content to establish a new floor.
      */
     fun reset() {

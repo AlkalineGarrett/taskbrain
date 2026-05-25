@@ -6,7 +6,7 @@
  * after a line split.
  */
 
-import { newSentinelNoteId } from '@/data/NoteIdSentinel'
+import { newSentinelBranchId } from '@/data/BranchIdSentinel'
 
 /**
  * Returns the proportion of oldContent that appears in newContent,
@@ -92,16 +92,16 @@ export function performSimilarityMatching(
 }
 
 /**
- * Determines which half of a split line should keep the noteIds.
+ * Determines which half of a split line should keep the branchIds.
  *
  * When noteIdContentLengths is available (from a prior merge), each noteId is assigned
  * to the half that contains more of its original content. This correctly distributes
- * noteIds back to their original lines after a merge–split round-trip.
+ * branchIds back to their original lines after a merge–split round-trip.
  *
  * @returns [beforeNoteIds, afterNoteIds]
  */
-export function splitNoteIds(
-  noteIds: string[],
+export function splitBranchIds(
+  branchIds: string[],
   beforeContentLen: number,
   afterContentLen: number,
   beforeHasContent: boolean,
@@ -110,12 +110,12 @@ export function splitNoteIds(
 ): [string[], string[]] {
   let before: string[]
   let after: string[]
-  if (!beforeHasContent && afterHasContent) { before = []; after = noteIds }
-  else if (beforeHasContent && !afterHasContent) { before = noteIds; after = [] }
-  else if (noteIds.length > 1 && noteIdContentLengths.length === noteIds.length) {
-    [before, after] = distributeNoteIdsByOverlap(noteIds, beforeContentLen, noteIdContentLengths)
-  } else if (beforeContentLen >= afterContentLen) { before = noteIds; after = [] }
-  else { before = []; after = noteIds }
+  if (!beforeHasContent && afterHasContent) { before = []; after = branchIds }
+  else if (beforeHasContent && !afterHasContent) { before = branchIds; after = [] }
+  else if (branchIds.length > 1 && noteIdContentLengths.length === branchIds.length) {
+    [before, after] = distributeNoteIdsByOverlap(branchIds, beforeContentLen, noteIdContentLengths)
+  } else if (beforeContentLen >= afterContentLen) { before = branchIds; after = [] }
+  else { before = []; after = branchIds }
   // Sentinel origin distinguishes "Enter at line edge created a fresh empty
   // line" (typed) from "true mid-line split where one fragment had no id to
   // inherit" (split). The empty-content half is fresh; the content-bearing
@@ -128,11 +128,11 @@ export function splitNoteIds(
 
 function stampSentinelIfNeeded(ids: string[], hasContent: boolean): string[] {
   if (ids.length > 0) return ids
-  return [newSentinelNoteId(hasContent ? 'split' : 'typed')]
+  return [newSentinelBranchId(hasContent ? 'split' : 'typed')]
 }
 
 function distributeNoteIdsByOverlap(
-  noteIds: string[],
+  branchIds: string[],
   splitPos: number,
   contentLengths: number[],
 ): [string[], string[]] {
@@ -140,16 +140,16 @@ function distributeNoteIdsByOverlap(
   const afterIds: string[] = []
   let offset = 0
 
-  for (let i = 0; i < noteIds.length; i++) {
+  for (let i = 0; i < branchIds.length; i++) {
     const len = contentLengths[i]!
     const end = offset + len
     const overlapBefore = Math.max(0, Math.min(end, splitPos) - offset)
     const overlapAfter = Math.max(0, end - Math.max(offset, splitPos))
 
     if (overlapBefore >= overlapAfter) {
-      beforeIds.push(noteIds[i]!)
+      beforeIds.push(branchIds[i]!)
     } else {
-      afterIds.push(noteIds[i]!)
+      afterIds.push(branchIds[i]!)
     }
     offset = end
   }

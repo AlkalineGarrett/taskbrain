@@ -1,7 +1,7 @@
 package org.alkaline.taskbrain.dsl.runtime.values
 
 import com.google.firebase.Timestamp
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 
 /**
  * A view value representing inline note content.
@@ -20,7 +20,7 @@ import org.alkaline.taskbrain.data.Note
  *        If null, falls back to raw note content (for backward compatibility).
  */
 data class ViewVal(
-    val notes: List<Note>,
+    val notes: List<NoteBranch>,
     val renderedContents: List<String>? = null
 ) : DslValue() {
     override val typeName: String = "view"
@@ -72,7 +72,7 @@ data class ViewVal(
                 val createdAtMillis = noteMap["createdAt"] as? Long
                 val updatedAtMillis = noteMap["updatedAt"] as? Long
 
-                Note(
+                NoteBranch(
                     id = noteMap["id"] as? String ?: "",
                     userId = noteMap["userId"] as? String ?: "",
                     path = noteMap["path"] as? String ?: "",

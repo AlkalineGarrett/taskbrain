@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote
 
-import org.alkaline.taskbrain.data.NoteIdSentinel
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -38,13 +38,13 @@ class MoveSelectionToTest {
 
         val alphaIdx = state.lines.indexOfFirst { it.text == "alpha" }
         assert(alphaIdx >= 0) { "alpha line lost: ${state.lines.map { it.text }}" }
-        assertEquals("REAL_A", state.lines[alphaIdx].noteIds.firstOrNull())
+        assertEquals("REAL_A", state.lines[alphaIdx].branchIds.firstOrNull())
 
         assertFalse(
             "no line should carry a sentinel after a pure move " +
-                "(noteIds: ${state.lines.map { it.noteIds }})",
+                "(branchIds: ${state.lines.map { it.branchIds }})",
             state.lines.any { line ->
-                line.noteIds.any { NoteIdSentinel.isSentinel(it) }
+                line.branchIds.any { BranchIdSentinel.isSentinel(it) }
             },
         )
         assertEquals(
@@ -63,20 +63,20 @@ class MoveSelectionToTest {
         val alphaStart = state.getLineStartOffset(1)
         val betaEnd = state.getLineStartOffset(2) + state.lines[2].text.length
         state.setSelection(alphaStart, betaEnd)
-        val originalIds = state.lines.map { it.noteIds.firstOrNull() }
+        val originalIds = state.lines.map { it.branchIds.firstOrNull() }
 
         controller.moveSelectionTo(alphaStart + 2)
 
-        assertEquals(originalIds, state.lines.map { it.noteIds.firstOrNull() })
+        assertEquals(originalIds, state.lines.map { it.branchIds.firstOrNull() })
         assertEquals(listOf("root", "alpha", "beta"), state.lines.map { it.text })
     }
 
     @Test
     fun `move is no-op without a selection`() {
         val (state, controller) = seed("root" to "R", "alpha" to "A")
-        val before = state.lines.map { it.text to it.noteIds.firstOrNull() }
+        val before = state.lines.map { it.text to it.branchIds.firstOrNull() }
         controller.moveSelectionTo(0)
-        val after = state.lines.map { it.text to it.noteIds.firstOrNull() }
+        val after = state.lines.map { it.text to it.branchIds.firstOrNull() }
         assertEquals(before, after)
     }
 }

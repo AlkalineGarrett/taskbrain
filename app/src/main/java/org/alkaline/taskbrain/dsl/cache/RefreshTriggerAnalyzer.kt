@@ -230,7 +230,7 @@ object RefreshTriggerAnalyzer {
 
     /**
      * Extract a string literal from an expression, resolving variables if needed.
-     * Note: In Mindl, bare identifiers are parsed as CallExpr, not VariableRef,
+     * NoteBranch: In Mindl, bare identifiers are parsed as CallExpr, not VariableRef,
      * so we need to handle zero-arg CallExpr as potential variable references.
      */
     private fun extractLiteral(expr: Expression, variables: Map<String, Expression>): String? {

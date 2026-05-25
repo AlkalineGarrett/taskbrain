@@ -49,7 +49,7 @@ class ConcurrentEditsTest {
     fun differentLineEdits_bothSurvive() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\ta1\n\ta2").getOrThrow()
         waitForListener(rootId)
-        val children = NoteStore.getRawNoteById(rootId)!!.containedNotes
+        val children = NoteStore.getRawNoteById(rootId)!!.children
         val (a1, a2) = children[0] to children[1]
 
         // Client B (simulated) edits a2 directly.
@@ -89,7 +89,7 @@ class ConcurrentEditsTest {
     fun sameLineEdits_lastWriterWinsOnContent() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\ta1").getOrThrow()
         waitForListener(rootId)
-        val a1 = NoteStore.getRawNoteById(rootId)!!.containedNotes.single()
+        val a1 = NoteStore.getRawNoteById(rootId)!!.children.single()
 
         // Client B writes "B-version" first.
         firestore().collection("notes").document(a1).update(
@@ -118,14 +118,14 @@ class ConcurrentEditsTest {
     /**
      * IT-C3 — Client A reorders [a1, a2] → [a2, a1]; Client B edits a1's
      * content concurrently. Final state: A's reorder + B's content edit
-     * (A's save overwrites root.containedNotes; B's update doesn't touch
-     * containedNotes; both compose correctly).
+     * (A's save overwrites root.children; B's update doesn't touch
+     * children; both compose correctly).
      */
     @Test
     fun reorderVsContentEdit_orderAndContentBothPreserved() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\ta1\n\ta2").getOrThrow()
         waitForListener(rootId)
-        val children = NoteStore.getRawNoteById(rootId)!!.containedNotes
+        val children = NoteStore.getRawNoteById(rootId)!!.children
         val (a1, a2) = children[0] to children[1]
 
         // Client B edits a1's content (no order change).
@@ -173,7 +173,7 @@ class ConcurrentEditsTest {
     fun differentLineEdits_throughEditorReloadAndSave_bothSurvive() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\ta1\n\ta2").getOrThrow()
         waitForListener(rootId)
-        val children = NoteStore.getRawNoteById(rootId)!!.containedNotes
+        val children = NoteStore.getRawNoteById(rootId)!!.children
         val (a1, a2) = children[0] to children[1]
 
         firestore().collection("notes").document(a2).update(
@@ -216,11 +216,11 @@ class ConcurrentEditsTest {
 
     /**
      * IT-C4 — Client A reparents x under c1; Client B reparents x under
-     * c2. Last writer wins on x's `parentNoteId`. The wire-level
-     * inconsistency where c2.containedNotes still lists x (B's write)
+     * c2. Last writer wins on x's `parentId`. The wire-level
+     * inconsistency where c2.children still lists x (B's write)
      * IS expected — see the "move-vs-move" entry in
      * `docs/save-refactor-followups.md`. Reconstruction resolves it by
-     * dropping the orphan ref on c2 (because x.parentNoteId points
+     * dropping the orphan ref on c2 (because x.parentId points
      * elsewhere). This test pins both: A's write wins on x, AND
      * `loadNoteLinesAwait` returns a tree with x under c1 only.
      */
@@ -228,12 +228,12 @@ class ConcurrentEditsTest {
     fun contradictoryReparents_lastWriterWinsAndReconstructionResolves() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\tc1\n\tc2\n\tx").getOrThrow()
         waitForListener(rootId)
-        val rootContained = NoteStore.getRawNoteById(rootId)!!.containedNotes
+        val rootContained = NoteStore.getRawNoteById(rootId)!!.children
         val (c1, c2, x) = Triple(rootContained[0], rootContained[1], rootContained[2])
 
         // Client B reparents x under c2 first (direct write; not via repo).
-        // Update x's parentNoteId, drop x from root's containedNotes, add to
-        // c2's containedNotes.
+        // Update x's parentId, drop x from root's children, add to
+        // c2's children.
         firestore().collection("notes").document(x).update(
             mapOf(
                 "parentNoteId" to c2,
@@ -254,7 +254,7 @@ class ConcurrentEditsTest {
         ).await()
         bumpNotesSignalAsCurrentUser()
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(x)?.parentNoteId == c2
+            NoteStore.getRawNoteById(x)?.parentId == c2
         }
 
         // Client A: save tree where x is now under c1 (via Tab indent into c1).
@@ -274,16 +274,16 @@ class ConcurrentEditsTest {
             ),
         ).getOrThrow()
 
-        // Last writer wins on x's parentNoteId.
+        // Last writer wins on x's parentId.
         assertEquals(c1, readRawNote(x)!!["parentNoteId"])
         // c1 contains x.
         @Suppress("UNCHECKED_CAST")
         val c1Final = readRawNote(c1)!!["containedNotes"] as List<String>
         assertTrue("c1 owns x", c1Final.contains(x))
-        // The wire's c2.containedNotes still has x (B's write that A's
+        // The wire's c2.children still has x (B's write that A's
         // save didn't touch). This is the documented move-vs-move
         // limitation. Reconstruction resolves it by dropping the orphan
-        // ref because x.parentNoteId no longer points at c2.
+        // ref because x.parentId no longer points at c2.
         val reloaded = repo().loadNoteLinesAwait(rootId).getOrThrow()
         val xPositions = reloaded.indices.filter { reloaded[it].noteId == x }
         assertEquals(

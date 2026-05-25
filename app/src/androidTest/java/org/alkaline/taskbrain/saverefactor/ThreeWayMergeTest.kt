@@ -4,7 +4,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.EmulatorTestSupport
-import org.alkaline.taskbrain.data.NoteIdSentinel
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.firestore
@@ -22,7 +22,7 @@ import org.junit.Test
 import java.util.UUID
 
 /**
- * Phase 4 + 9 — root and per-descendant 3-way merge of `containedNotes`
+ * Phase 4 + 9 — root and per-descendant 3-way merge of `children`
  * under simulated concurrency.
  *
  * IT-4a — concurrent root-level additions both survive.
@@ -50,25 +50,25 @@ class ThreeWayMergeTest {
         val uid = FirebaseAuth.getInstance().currentUser!!.uid
         val rootId = repo().createMultiLineNote("R\n\tc1").getOrThrow()
         waitForListener(rootId)
-        val c1 = NoteStore.getRawNoteById(rootId)!!.containedNotes.single()
+        val c1 = NoteStore.getRawNoteById(rootId)!!.children.single()
 
         // Simulate "another client" adding c2 under root.
         val c2 = "external_${UUID.randomUUID()}"
         writeAsOtherClient(
             noteId = c2, userId = uid, content = "c2 from other",
-            parentNoteId = rootId, rootNoteId = rootId,
+            parentId = rootId, rootId = rootId,
         )
         otherClientAppendChild(parentId = rootId, childId = c2)
         // Wait for the listener to deliver the external write so our
         // localBases are still the captured pre-conflict snapshot.
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(rootId)?.containedNotes?.contains(c2) == true
+            NoteStore.getRawNoteById(rootId)?.children?.contains(c2) == true
         }
 
         // Primary saves with the captured base [c1] and a new line c3.
         // Sentinel allocates fresh; planSave's 3-way merge folds the
-        // remote-only c2 back into the final containedNotes.
-        val c3Sentinel = NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)
+        // remote-only c2 back into the final children.
+        val c3Sentinel = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
         repo().saveNoteWithChildren(
             rootId,
             listOf(
@@ -101,24 +101,24 @@ class ThreeWayMergeTest {
         val rootId = repo().createMultiLineNote("R\n\tmid\n\t\tg1").getOrThrow()
         waitForListener(rootId)
         val rootNote = NoteStore.getRawNoteById(rootId)!!
-        val midId = rootNote.containedNotes.single()
-        val g1 = NoteStore.getRawNoteById(midId)!!.containedNotes.single()
+        val midId = rootNote.children.single()
+        val g1 = NoteStore.getRawNoteById(midId)!!.children.single()
 
         // Other client adds g2 under mid.
         val g2 = "external_${UUID.randomUUID()}"
         writeAsOtherClient(
             noteId = g2, userId = uid, content = "g2 from other",
-            parentNoteId = midId, rootNoteId = rootId,
+            parentId = midId, rootId = rootId,
         )
         otherClientAppendChild(parentId = midId, childId = g2)
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(midId)?.containedNotes?.contains(g2) == true
+            NoteStore.getRawNoteById(midId)?.children?.contains(g2) == true
         }
 
         // Primary saves with the captured per-descendant base for mid =
         // [g1] and adds g3 locally. Per-descendant merge in Phase 9
         // folds in remote-only g2.
-        val g3Sentinel = NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)
+        val g3Sentinel = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
         repo().saveNoteWithChildren(
             rootId,
             listOf(
@@ -158,16 +158,16 @@ class ThreeWayMergeTest {
         val uid = FirebaseAuth.getInstance().currentUser!!.uid
         val rootId = repo().createMultiLineNote("R\n\tc1").getOrThrow()
         waitForListener(rootId)
-        val c1 = NoteStore.getRawNoteById(rootId)!!.containedNotes.single()
+        val c1 = NoteStore.getRawNoteById(rootId)!!.children.single()
 
         val c2 = "external_${UUID.randomUUID()}"
         writeAsOtherClient(
             noteId = c2, userId = uid, content = "c2 from other",
-            parentNoteId = rootId, rootNoteId = rootId,
+            parentId = rootId, rootId = rootId,
         )
         otherClientAppendChild(parentId = rootId, childId = c2)
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(rootId)?.containedNotes?.contains(c2) == true
+            NoteStore.getRawNoteById(rootId)?.children?.contains(c2) == true
         }
 
         // Editor view AFTER the listener-driven external-change reload —

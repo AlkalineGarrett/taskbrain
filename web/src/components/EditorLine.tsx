@@ -161,7 +161,7 @@ export function EditorLine({
   const lineHasDirectives = directiveResults && hasDirectives(content)
   const showDirectiveChips = lineHasDirectives && !isFocused
 
-  const noteIdText = line.noteIds.join(', ')
+  const noteIdText = line.branchIds.join(', ')
 
   return (
     <div className={`${styles.line} ${isFocused ? styles.focused : ''}`}>
@@ -193,7 +193,7 @@ export function EditorLine({
           <DirectiveLineContent
             content={content}
             lineId={line.effectiveId}
-            lineNoteId={line.noteIds[0]}
+            lineNoteId={line.branchIds[0]}
             results={directiveResults}
             onDirectiveEdit={onDirectiveEdit}
             onDirectiveRefresh={onDirectiveRefresh}

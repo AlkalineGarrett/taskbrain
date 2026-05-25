@@ -70,7 +70,7 @@ describe('EditorController cut', () => {
     expect(ctrl.cutSelection()).toBeNull()
   })
 
-  it('preserves noteIds when pasting into a different controller instance', () => {
+  it('preserves branchIds when pasting into a different controller instance', () => {
     // Simulate cut from one embedded note editor
     const source = new EditorState()
     source.lines = [
@@ -90,11 +90,11 @@ describe('EditorController cut', () => {
     const destCtrl = new EditorController(dest)
     destCtrl.paste('line A\nline B')
 
-    // The pasted lines should recover noteIds from the cut
+    // The pasted lines should recover branchIds from the cut
     const pastedA = destCtrl.state.lines.find(l => l.text === 'line A')
     const pastedB = destCtrl.state.lines.find(l => l.text === 'line B')
-    expect(pastedA?.noteIds).toEqual(['noteA'])
-    expect(pastedB?.noteIds).toEqual(['noteB'])
+    expect(pastedA?.branchIds).toEqual(['noteA'])
+    expect(pastedB?.branchIds).toEqual(['noteB'])
   })
 
   it('shared cut lines are consumed on paste (single use)', () => {
@@ -111,7 +111,7 @@ describe('EditorController cut', () => {
     dest1.focusedLineIndex = 0
     const destCtrl1 = new EditorController(dest1)
     destCtrl1.paste('line A')
-    expect(destCtrl1.state.lines.find(l => l.text === 'line A')?.noteIds).toEqual(['noteA'])
+    expect(destCtrl1.state.lines.find(l => l.text === 'line A')?.branchIds).toEqual(['noteA'])
 
     // Second paste has no cut lines to recover from
     const dest2 = new EditorState()
@@ -119,7 +119,7 @@ describe('EditorController cut', () => {
     dest2.focusedLineIndex = 0
     const destCtrl2 = new EditorController(dest2)
     destCtrl2.paste('line A')
-    expect(destCtrl2.state.lines.find(l => l.text === 'line A')?.noteIds).toEqual([])
+    expect(destCtrl2.state.lines.find(l => l.text === 'line A')?.branchIds).toEqual([])
   })
 })
 
@@ -170,7 +170,7 @@ describe('EditorController gutter cut → paste at position 0', () => {
 })
 
 describe('EditorController moveSelectionAcrossEditors', () => {
-  it('preserves noteIds when moving lines into a different editor', () => {
+  it('preserves branchIds when moving lines into a different editor', () => {
     const source = new EditorState()
     source.lines = [
       new LineState('Title', undefined, ['srcRoot']),
@@ -198,8 +198,8 @@ describe('EditorController moveSelectionAcrossEditors', () => {
     expect(source.lines.find(l => l.text === 'line B')).toBeUndefined()
     const movedA = dest.lines.find(l => l.text === 'line A')
     const movedB = dest.lines.find(l => l.text === 'line B')
-    expect(movedA?.noteIds).toEqual(['noteA'])
-    expect(movedB?.noteIds).toEqual(['noteB'])
+    expect(movedA?.branchIds).toEqual(['noteA'])
+    expect(movedB?.branchIds).toEqual(['noteB'])
   })
 
   it('falls back to in-editor move when target is the same controller', () => {
@@ -219,7 +219,7 @@ describe('EditorController moveSelectionAcrossEditors', () => {
     ctrl.moveSelectionAcrossEditors(ctrl, after)
 
     const movedA = state.lines.find(l => l.text === 'line A')
-    expect(movedA?.noteIds).toEqual(['noteA'])
+    expect(movedA?.branchIds).toEqual(['noteA'])
   })
 
   it('no-op when source has no selection', () => {
@@ -506,46 +506,46 @@ describe('EditorController toggleCheckbox tracks recentlyCheckedIndices for all 
 
 describe('EditorController sortCompletedToBottom noteId reordering', () => {
   function controllerWithNoteIds(
-    lines: { text: string; noteIds: string[] }[],
+    lines: { text: string; branchIds: string[] }[],
   ): EditorController {
     const state = new EditorState()
-    state.lines = lines.map((l) => new LineState(l.text, undefined, l.noteIds))
+    state.lines = lines.map((l) => new LineState(l.text, undefined, l.branchIds))
     state.focusedLineIndex = 0
     return new EditorController(state)
   }
 
-  it('noteIds follow their text when sorted', () => {
+  it('branchIds follow their text when sorted', () => {
     const ctrl = controllerWithNoteIds([
-      { text: 'Title', noteIds: ['id-title'] },
-      { text: '☑ Done', noteIds: ['id-done'] },
-      { text: '☐ Active', noteIds: ['id-active'] },
+      { text: 'Title', branchIds: ['id-title'] },
+      { text: '☑ Done', branchIds: ['id-done'] },
+      { text: '☐ Active', branchIds: ['id-active'] },
     ])
     ctrl.sortCompletedToBottom()
     expect(ctrl.state.lines.map((l) => l.text)).toEqual(['Title', '☐ Active', '☑ Done'])
-    expect(ctrl.state.lines.map((l) => l.noteIds)).toEqual([['id-title'], ['id-active'], ['id-done']])
+    expect(ctrl.state.lines.map((l) => l.branchIds)).toEqual([['id-title'], ['id-active'], ['id-done']])
   })
 
-  it('noteIds follow subtrees when sorted', () => {
+  it('branchIds follow subtrees when sorted', () => {
     const ctrl = controllerWithNoteIds([
-      { text: 'Title', noteIds: ['id-title'] },
-      { text: '☑ Done', noteIds: ['id-done'] },
-      { text: '\tChild of done', noteIds: ['id-child'] },
-      { text: '☐ Active', noteIds: ['id-active'] },
+      { text: 'Title', branchIds: ['id-title'] },
+      { text: '☑ Done', branchIds: ['id-done'] },
+      { text: '\tChild of done', branchIds: ['id-child'] },
+      { text: '☐ Active', branchIds: ['id-active'] },
     ])
     ctrl.sortCompletedToBottom()
     expect(ctrl.state.lines.map((l) => l.text)).toEqual([
       'Title', '☐ Active', '☑ Done', '\tChild of done',
     ])
-    expect(ctrl.state.lines.map((l) => l.noteIds)).toEqual([
+    expect(ctrl.state.lines.map((l) => l.branchIds)).toEqual([
       ['id-title'], ['id-active'], ['id-done'], ['id-child'],
     ])
   })
 
   it('noteIdContentLengths follow their text when sorted', () => {
     const ctrl = controllerWithNoteIds([
-      { text: 'Title', noteIds: ['id-title'] },
-      { text: '☑ Done', noteIds: ['id-done'] },
-      { text: '☐ Active', noteIds: ['id-active'] },
+      { text: 'Title', branchIds: ['id-title'] },
+      { text: '☑ Done', branchIds: ['id-done'] },
+      { text: '☐ Active', branchIds: ['id-active'] },
     ])
     ctrl.state.lines[1]!.noteIdContentLengths = [4]
     ctrl.state.lines[2]!.noteIdContentLengths = [6]
@@ -554,15 +554,15 @@ describe('EditorController sortCompletedToBottom noteId reordering', () => {
     expect(ctrl.state.lines[2]!.noteIdContentLengths).toEqual([4]) // Done's lengths
   })
 
-  it('returns false and preserves noteIds when no reordering needed', () => {
+  it('returns false and preserves branchIds when no reordering needed', () => {
     const ctrl = controllerWithNoteIds([
-      { text: 'Title', noteIds: ['id-title'] },
-      { text: '☐ Active', noteIds: ['id-active'] },
-      { text: '☑ Done', noteIds: ['id-done'] },
+      { text: 'Title', branchIds: ['id-title'] },
+      { text: '☐ Active', branchIds: ['id-active'] },
+      { text: '☑ Done', branchIds: ['id-done'] },
     ])
     const result = ctrl.sortCompletedToBottom()
     expect(result).toBe(false)
-    expect(ctrl.state.lines.map((l) => l.noteIds)).toEqual([
+    expect(ctrl.state.lines.map((l) => l.branchIds)).toEqual([
       ['id-title'], ['id-active'], ['id-done'],
     ])
   })

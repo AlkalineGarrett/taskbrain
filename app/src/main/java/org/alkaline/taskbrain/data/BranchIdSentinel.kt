@@ -3,7 +3,7 @@ package org.alkaline.taskbrain.data
 import java.util.UUID
 
 /**
- * Placeholder noteIds attached to lines that don't yet have a Firestore doc.
+ * Placeholder branchIds attached to lines that don't yet have a Firestore doc.
  *
  * A plain `null` noteId is ambiguous — it can mean "new line the user just typed"
  * (expected) or "some lossy path dropped the id" (bug). Sentinel ids disambiguate:
@@ -23,7 +23,7 @@ import java.util.UUID
  * The prefix is `@`, which never appears in Firestore's auto-generated doc ids
  * (alphanumeric only), so sentinels are trivially distinguishable at runtime.
  */
-object NoteIdSentinel {
+object BranchIdSentinel {
     const val PREFIX = "@"
 
     enum class Origin(val code: String) {
@@ -47,7 +47,7 @@ object NoteIdSentinel {
      * True iff [id] is a real Firestore doc id (non-null and not a sentinel).
      * Use this to decide whether a line already maps to an existing doc.
      */
-    fun isRealNoteId(id: String?): Boolean = id != null && !id.startsWith(PREFIX)
+    fun isRealBranchId(id: String?): Boolean = id != null && !id.startsWith(PREFIX)
 
     /** Return the origin code (e.g., "paste") for a sentinel id, or null if the id is real. */
     fun originOf(id: String?): String? {

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import type { Note } from '@/data/Note'
+import type { NoteBranch } from '@/data/Note'
 
 const { useNotesSpy, useSearchSpy, navigateSpy } = vi.hoisted(() => ({
   useNotesSpy: vi.fn(),
@@ -28,24 +28,24 @@ vi.mock('react-router-dom', () => ({
 
 import { NoteListScreen } from '@/screens/NoteListScreen'
 
-function makeNote(overrides: Partial<Note> & { id: string; content: string }): Note {
+function makeNote(overrides: Partial<NoteBranch> & { id: string; content: string }): NoteBranch {
   return {
     id: overrides.id,
     userId: 'user',
     content: overrides.content,
-    parentNoteId: null,
-    rootNoteId: null,
-    containedNotes: [],
+    parentId: null,
+    rootId: null,
+    children: [],
     state: overrides.state ?? null,
     showCompleted: true,
     createdAt: null,
     updatedAt: null,
     path: '',
     onceCache: {},
-    containedNotesBase: null,
+    childrenBase: null,
     deletionBatchId: null,
     tags: [],
-  } as Note
+  } as NoteBranch
 }
 
 describe('NoteListScreen', () => {

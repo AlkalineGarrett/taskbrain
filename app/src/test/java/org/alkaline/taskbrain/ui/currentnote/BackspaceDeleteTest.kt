@@ -112,31 +112,31 @@ class BackspaceDeleteTest {
     }
 
     @Test
-    fun `backspace merges noteIds when deleting empty previous`() {
+    fun `backspace merges branchIds when deleting empty previous`() {
         val (ctrl, state) = controllerWithLines("", "Content")
-        state.lines[0].noteIds = listOf("noteA")
-        state.lines[1].noteIds = listOf("noteB")
+        state.lines[0].branchIds = listOf("noteA")
+        state.lines[1].branchIds = listOf("noteB")
         state.focusedLineIndex = 1
         state.lines[1].updateFull("Content", 0)
 
         ctrl.deleteBackward(1)
 
-        // Current line (with content) kept; noteIds merged with current first
-        assertEquals(listOf("noteB", "noteA"), state.lines[0].noteIds)
+        // Current line (with content) kept; branchIds merged with current first
+        assertEquals(listOf("noteB", "noteA"), state.lines[0].branchIds)
     }
 
     @Test
-    fun `backspace merges noteIds when deleting current empty`() {
+    fun `backspace merges branchIds when deleting current empty`() {
         val (ctrl, state) = controllerWithLines("\t${BULLET}", "")
-        state.lines[0].noteIds = listOf("noteA")
-        state.lines[1].noteIds = listOf("noteB")
+        state.lines[0].branchIds = listOf("noteA")
+        state.lines[1].branchIds = listOf("noteB")
         state.focusedLineIndex = 1
         state.lines[1].updateFull("", 0)
 
         ctrl.deleteBackward(1)
 
         // Previous line kept
-        assertEquals(listOf("noteA", "noteB"), state.lines[0].noteIds)
+        assertEquals(listOf("noteA", "noteB"), state.lines[0].branchIds)
     }
 
     @Test
@@ -179,17 +179,17 @@ class BackspaceDeleteTest {
     }
 
     @Test
-    fun `backspace merges noteIds when both have content`() {
+    fun `backspace merges branchIds when both have content`() {
         val (ctrl, state) = controllerWithLines("Previous", "Current")
-        state.lines[0].noteIds = listOf("noteA")
-        state.lines[1].noteIds = listOf("noteB")
+        state.lines[0].branchIds = listOf("noteA")
+        state.lines[1].branchIds = listOf("noteB")
         state.focusedLineIndex = 1
         state.lines[1].updateFull("Current", 0)
 
         ctrl.deleteBackward(1)
 
         // mergeToPreviousLine: mergeNoteIds(previous, current)
-        assertEquals(listOf("noteA", "noteB"), state.lines[0].noteIds)
+        assertEquals(listOf("noteA", "noteB"), state.lines[0].branchIds)
     }
 
     @Test
@@ -281,17 +281,17 @@ class BackspaceDeleteTest {
     }
 
     @Test
-    fun `delete forward merges noteIds`() {
+    fun `delete forward merges branchIds`() {
         val (ctrl, state) = controllerWithLines("LongerFirst", "Second")
-        state.lines[0].noteIds = listOf("noteA")
-        state.lines[1].noteIds = listOf("noteB")
+        state.lines[0].branchIds = listOf("noteA")
+        state.lines[1].branchIds = listOf("noteB")
         state.focusedLineIndex = 0
         state.lines[0].updateFull("LongerFirst", "LongerFirst".length)
 
         ctrl.deleteForward(0)
 
-        // currentLine has more content, so its noteIds come first
-        assertEquals(listOf("noteA", "noteB"), state.lines[0].noteIds)
+        // currentLine has more content, so its branchIds come first
+        assertEquals(listOf("noteA", "noteB"), state.lines[0].branchIds)
     }
 
     @Test

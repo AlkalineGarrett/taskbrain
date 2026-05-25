@@ -1,5 +1,7 @@
 # Main editor ↔ inline editor (parity & follow-ups)
 
+> **Vocabulary note.** This doc uses the legacy vocabulary (`Note.content`, `rawNotes`, `noteId`). See [`note-types.md`](note-types.md) for the target three-type model (`Note` / `NoteBranch` / `NoteLine`) and rename map. The "Partial-tree defense" entry below specifically discusses the asymmetry between raw and reconstructed views — in target vocabulary, that's `NoteBranch` (raw) vs `Note` (reconstructed).
+
 The canonical list of behaviors that differ between the **main editor** (a note's primary editing surface, rendered via `HangingIndentEditor` inside `NoteEditorBody`) and the **inline editor** (a note rendered editable inside another note's `[view(...)]` directive, via `InlineNoteEditor` inside `ViewDirectiveContent.EditableViewNoteSection`).
 
 The default expectation is **convergence**: both surfaces share `EditorState` + `EditorController`, the same `ControlledLineView`, the same `UnifiedUndoManager`, and the same save batching path (`saveMultipleNotes` with `session.getTrackedLines()`). Anything that diverges should appear here, marked either **by design** (don't propose parity work) or as an **open follow-up** (parity intended, not yet implemented).

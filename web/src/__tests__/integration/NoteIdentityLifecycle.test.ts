@@ -28,7 +28,7 @@ class FakeNoteRepository {
   async loadNoteWithChildren(noteId: string): Promise<NoteLine[]> {
     const stored = this.notes.get(noteId)
     if (!stored || stored.length === 0) {
-      return [{ content: '', noteId }]
+      return [{ content: '', noteId: noteId }]
     }
     return [...stored]
   }
@@ -41,7 +41,7 @@ class FakeNoteRepository {
 
     // Ensure first line has the parent noteId
     if (linesToSave.length > 0 && linesToSave[0]!.noteId !== noteId) {
-      linesToSave[0] = { ...linesToSave[0]!, noteId }
+      linesToSave[0] = { ...linesToSave[0]!, noteId: noteId }
     }
 
     // Allocate IDs for every descendant line that lacks a real one — null
@@ -108,7 +108,7 @@ async function simulateLoad(
 // ==================== Tests ====================
 
 describe('load → save round-trip preserves identity', () => {
-  it('save and reload preserves noteIds for unchanged content', async () => {
+  it('save and reload preserves branchIds for unchanged content', async () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
       { content: 'Parent line', noteId: 'root' },
@@ -140,7 +140,7 @@ describe('load → save round-trip preserves identity', () => {
     const { tracked, state } = await simulateLoad(repo, 'root')
 
     // Add a new line
-    state.lines.splice(1, 0, { text: '\tNew child', cursorPosition: 0, noteIds: [] } as any)
+    state.lines.splice(1, 0, { text: '\tNew child', cursorPosition: 0, branchIds: [] } as any)
     // Fix: create proper LineState
     const { LineState } = await import('../../editor/LineState')
     state.lines[1] = new LineState('\tNew child')
@@ -161,7 +161,7 @@ describe('load → save round-trip preserves identity', () => {
 })
 
 describe('edit operations preserve identity through save cycle', () => {
-  it('reordering lines preserves noteIds after save', async () => {
+  it('reordering lines preserves branchIds after save', async () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
       { content: 'Parent', noteId: 'root' },
@@ -177,7 +177,7 @@ describe('edit operations preserve identity through save cycle', () => {
     state.moveLinesInternal(3, 3, 1)
 
     expect(state.lines[1]!.text).toBe('\tTask C')
-    expect(state.lines[1]!.noteIds).toEqual(['taskC'])
+    expect(state.lines[1]!.branchIds).toEqual(['taskC'])
 
     // Save
     await simulateSave(repo, 'root', state, tracked)
@@ -232,9 +232,9 @@ describe('edit operations preserve identity through save cycle', () => {
     // shorter fragment gets a SPLIT sentinel.
     expect(state.lines[1]!.text).toBe('\tHello')
     expect(state.lines[2]!.text).toBe('\t World')
-    expect(state.lines[1]!.noteIds.length).toBe(1)
-    expect(state.lines[1]!.noteIds[0]).toMatch(/^@split_/)
-    expect(state.lines[2]!.noteIds).toEqual(['task1'])
+    expect(state.lines[1]!.branchIds.length).toBe(1)
+    expect(state.lines[1]!.branchIds[0]).toMatch(/^@split_/)
+    expect(state.lines[2]!.branchIds).toEqual(['task1'])
 
     // Save — matchLinesToIds uses similarity-based matching
     await simulateSave(repo, 'root', state, tracked)
@@ -264,9 +264,9 @@ describe('edit operations preserve identity through save cycle', () => {
     controller.mergeToPreviousLine(2)
 
     // Merged line should have noteA first (longer content)
-    // Note: merge appends content (prefix stripped) of merged line
+    // NoteBranch: merge appends content (prefix stripped) of merged line
     expect(state.lines[1]!.text).toBe('\tFirst partSecond')
-    expect(state.lines[1]!.noteIds).toEqual(['noteA', 'noteB'])
+    expect(state.lines[1]!.branchIds).toEqual(['noteA', 'noteB'])
 
     // Save
     await simulateSave(repo, 'root', state, tracked)
@@ -305,7 +305,7 @@ describe('edit operations preserve identity through save cycle', () => {
 })
 
 describe('multi-save cycles maintain stable identity', () => {
-  it('multiple edits and saves keep noteIds stable', async () => {
+  it('multiple edits and saves keep branchIds stable', async () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
       { content: 'Parent', noteId: 'root' },
@@ -362,7 +362,7 @@ describe('multi-save cycles maintain stable identity', () => {
     // Undo
     controller.undo()
     expect(state.lines[1]!.text).toBe('\tTask A')
-    expect(state.lines[1]!.noteIds).toEqual(['taskA'])
+    expect(state.lines[1]!.branchIds).toEqual(['taskA'])
 
     // Save after undo — should preserve original noteId
     await simulateSave(repo, 'root', state, tracked)
@@ -373,8 +373,8 @@ describe('multi-save cycles maintain stable identity', () => {
   })
 })
 
-describe('cross-platform parity: noteIds in editor match save output', () => {
-  it('editor noteIds align with matchLinesToIds output', async () => {
+describe('cross-platform parity: branchIds in editor match save output', () => {
+  it('editor branchIds align with matchLinesToIds output', async () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
       { content: 'Parent', noteId: 'root' },
@@ -388,10 +388,10 @@ describe('cross-platform parity: noteIds in editor match save output', () => {
     // Reorder: move line 3 to position 1
     state.moveLinesInternal(3, 3, 1)
 
-    // Editor should have noteIds reordered
-    expect(state.lines[1]!.noteIds).toEqual(['id3'])
-    expect(state.lines[2]!.noteIds).toEqual(['id1'])
-    expect(state.lines[3]!.noteIds).toEqual(['id2'])
+    // Editor should have branchIds reordered
+    expect(state.lines[1]!.branchIds).toEqual(['id3'])
+    expect(state.lines[2]!.branchIds).toEqual(['id1'])
+    expect(state.lines[3]!.branchIds).toEqual(['id2'])
 
     // matchLinesToIds should produce the same mapping
     const currentTexts = state.lines.map((l) => l.text)
@@ -402,7 +402,7 @@ describe('cross-platform parity: noteIds in editor match save output', () => {
     expect(matched[3]!.noteId).toBe('id2')
   })
 
-  it('editor noteIds survive full round-trip: load → move → save → reload → verify', async () => {
+  it('editor branchIds survive full round-trip: load → move → save → reload → verify', async () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
       { content: 'Root note', noteId: 'root' },
@@ -421,12 +421,12 @@ describe('cross-platform parity: noteIds in editor match save output', () => {
     const lines = session2.state.lines
 
     expect(lines[0]!.text).toBe('Root note')
-    expect(lines[0]!.noteIds).toEqual(['root'])
+    expect(lines[0]!.branchIds).toEqual(['root'])
     expect(lines[1]!.text).toBe('\tGamma')
-    expect(lines[1]!.noteIds).toEqual(['gamma'])
+    expect(lines[1]!.branchIds).toEqual(['gamma'])
     expect(lines[2]!.text).toBe('\tAlpha')
-    expect(lines[2]!.noteIds).toEqual(['alpha'])
+    expect(lines[2]!.branchIds).toEqual(['alpha'])
     expect(lines[3]!.text).toBe('\tBeta')
-    expect(lines[3]!.noteIds).toEqual(['beta'])
+    expect(lines[3]!.branchIds).toEqual(['beta'])
   })
 })

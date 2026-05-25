@@ -71,14 +71,14 @@ class EmbeddedNotePasteUndoFlowTest {
                 noteId = directiveLineId,
                 userId = uid,
                 content = "[view find(name: pattern(\"$embeddedTag\" any*(0..)))]",
-                parentNoteId = parentId,
-                rootNoteId = parentId,
+                parentId = parentId,
+                rootId = parentId,
             )
             writeAsOtherClient(
                 noteId = parentId,
                 userId = uid,
                 content = title,
-                containedNotes = listOf(directiveLineId),
+                children = listOf(directiveLineId),
             )
         }
 

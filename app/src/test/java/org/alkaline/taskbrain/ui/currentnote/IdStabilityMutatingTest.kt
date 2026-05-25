@@ -4,7 +4,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import io.mockk.mockk
 import org.alkaline.taskbrain.data.DeletionSource
-import org.alkaline.taskbrain.data.NoteIdSentinel
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStore
@@ -72,11 +72,11 @@ class IdStabilityMutatingTest {
         // Survivor is "firstsecond" at index 1; its head is first_id.
         assertEquals(2, c.state.lines.size)
         assertEquals("firstsecond", c.state.lines[1].text)
-        assertEquals("first_id", c.state.lines[1].noteIds[0])
+        assertEquals("first_id", c.state.lines[1].branchIds[0])
 
         // second_id is no longer in any head, but should be tracked for
         // soft-delete and not silently lost.
-        val survivorTrailing = c.state.lines[1].noteIds.drop(1)
+        val survivorTrailing = c.state.lines[1].branchIds.drop(1)
         val pending = c.consumePendingSoftDeletes()
         val inHistory = "second_id" in survivorTrailing
         val inPending = "second_id" in pending.keys
@@ -108,7 +108,7 @@ class IdStabilityMutatingTest {
 
         assertEquals(2, c.state.lines.size)
         assertEquals("content", c.state.lines[1].text)
-        assertEquals("content_id", c.state.lines[1].noteIds[0])
+        assertEquals("content_id", c.state.lines[1].branchIds[0])
         // empty_id should be in pendingSoftDeletes
         val pending = c.consumePendingSoftDeletes()
         assertTrue("empty_id missing from pendingSoftDeletes", pending.containsKey("empty_id"))
@@ -118,10 +118,10 @@ class IdStabilityMutatingTest {
     // ==================== matchLinesToIds first-line forced override ====================
 
     @Test
-    fun `matchLinesToIds always assigns parentNoteId to line 0, even if editorNoteIds provides a different real id`() {
+    fun `matchLinesToIds always assigns parentId to line 0, even if editorNoteIds provides a different real id`() {
         // Step 4 D7 fix: Android now matches web — the first-line forced
         // override is applied AFTER Phase 0, so a foreign id on line 0 is
-        // silently dropped and parentNoteId wins. A foreign id on line 0
+        // silently dropped and parentId wins. A foreign id on line 0
         // would otherwise swap the inline-edited note's own root content
         // to a different doc on the next save. See catalog Section C
         // "first-line forced override" and Step 4 D7.
@@ -137,7 +137,7 @@ class IdStabilityMutatingTest {
     }
 
     @Test
-    fun `matchLinesToIds enforces parentNoteId on line 0 even when existingLines is empty`() {
+    fun `matchLinesToIds enforces parentId on line 0 even when existingLines is empty`() {
         // The existingLines-empty branch has its own line-0 logic; verify
         // the fix covers it too.
         val result = repo().matchLinesToIds(
@@ -251,7 +251,7 @@ class IdStabilityMutatingTest {
         val resolved = result[1].noteId
         assertTrue(
             "expected orig_id (similarity) or sentinel, got $resolved",
-            resolved == "orig_id" || NoteIdSentinel.isSentinel(resolved),
+            resolved == "orig_id" || BranchIdSentinel.isSentinel(resolved),
         )
     }
 
@@ -272,8 +272,8 @@ class IdStabilityMutatingTest {
         assertEquals("root_id", result[0].noteId)
         assertEquals("existing_id", result[1].noteId)
         // result[2] is past existingLines → fresh sentinel.
-        assertTrue(NoteIdSentinel.isSentinel(result[2].noteId))
-        assertEquals("typed", NoteIdSentinel.originOf(result[2].noteId))
+        assertTrue(BranchIdSentinel.isSentinel(result[2].noteId))
+        assertEquals("typed", BranchIdSentinel.originOf(result[2].noteId))
     }
 
     @Test
@@ -327,7 +327,7 @@ class IdStabilityMutatingTest {
         val editorNoteIds = listOf<String?>(
             null,
             null,
-            NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED),
+            BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED),
         )
         val result = repo().matchLinesToIds(
             "root_id",
@@ -339,7 +339,7 @@ class IdStabilityMutatingTest {
         assertEquals("dup_id", result[1].noteId)
         // The KEY assertion: result[2] is a sentinel, NOT dup_id.
         assertNotEquals("dup_id", result[2].noteId)
-        assertTrue(NoteIdSentinel.isSentinel(result[2].noteId))
+        assertTrue(BranchIdSentinel.isSentinel(result[2].noteId))
     }
 
     // ==================== Save round-trip via initFromNoteLines (echo path) ====================
@@ -401,7 +401,7 @@ class IdStabilityMutatingTest {
         // Longer content wins the real id.
         assertEquals("shared_real_id", result[1].noteId)
         // Loser gets a fresh `split` sentinel — not a positional reassignment.
-        assertTrue(NoteIdSentinel.isSentinel(result[0].noteId))
+        assertTrue(BranchIdSentinel.isSentinel(result[0].noteId))
     }
 
     @Test
@@ -415,7 +415,7 @@ class IdStabilityMutatingTest {
         assertEquals("real_a", result[0].noteId)
         assertEquals("real_c", result[2].noteId)
         // Middle line had no id; resolveNoteIds gives it a `split` sentinel.
-        assertTrue(NoteIdSentinel.isSentinel(result[1].noteId))
+        assertTrue(BranchIdSentinel.isSentinel(result[1].noteId))
     }
 
     @Test
@@ -424,7 +424,7 @@ class IdStabilityMutatingTest {
         // the real id. The post-save apply must use the sentinel id as the
         // key, so even if more lines are inserted before applyResult runs,
         // the mapping still goes to the correct line.
-        val sentinelId = NoteIdSentinel.new(NoteIdSentinel.Origin.TYPED)
+        val sentinelId = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
         val contentLines = listOf("parent line", "new line")
         val lineNoteIds = listOf(listOf("parent_real"), listOf(sentinelId))
         val result = resolveNoteIds(contentLines, lineNoteIds)
@@ -447,9 +447,9 @@ class IdStabilityMutatingTest {
                 "child B" to listOf("child_b_real"),
             )
         )
-        assertEquals("parent_real", state.lines[0].noteIds[0])
-        assertEquals("child_a_real", state.lines[1].noteIds[0])
-        assertEquals("child_b_real", state.lines[2].noteIds[0])
+        assertEquals("parent_real", state.lines[0].branchIds[0])
+        assertEquals("child_a_real", state.lines[1].branchIds[0])
+        assertEquals("child_b_real", state.lines[2].branchIds[0])
     }
 
     @Test
@@ -480,7 +480,7 @@ class IdStabilityMutatingTest {
         )
         // Cursor follows 'b' by noteId, not by old index 2.
         assertEquals(3, state.focusedLineIndex)
-        assertEquals("b_real", state.lines[3].noteIds[0])
+        assertEquals("b_real", state.lines[3].branchIds[0])
     }
 
     @Test
@@ -525,10 +525,10 @@ class IdStabilityMutatingTest {
         c.state.lines[1].updateFull("existing", "existing".length)
         c.paste("\nfresh content")
         // Pasted line head must be a sentinel (no NoteStore reclaim available).
-        val pastedHead = c.state.lines[2].noteIds[0]
+        val pastedHead = c.state.lines[2].branchIds[0]
         assertTrue(
             "expected sentinel after paste with no reclaim, got $pastedHead",
-            NoteIdSentinel.isSentinel(pastedHead),
+            BranchIdSentinel.isSentinel(pastedHead),
         )
         // And it must not alias the existing sibling's id.
         assertFalse(pastedHead == "existing_id")

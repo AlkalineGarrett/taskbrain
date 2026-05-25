@@ -1,5 +1,5 @@
 /**
- * Placeholder noteIds attached to lines that don't yet have a Firestore doc.
+ * Placeholder branchIds attached to lines that don't yet have a Firestore doc.
  *
  * A plain `null` noteId is ambiguous — it can mean "new line the user just typed"
  * (expected) or "some lossy path dropped the id" (bug). Sentinel ids disambiguate:
@@ -20,9 +20,9 @@
  * (alphanumeric only), so sentinels are trivially distinguishable at runtime.
  */
 
-export const NOTE_ID_SENTINEL_PREFIX = '@'
+export const BRANCH_ID_SENTINEL_PREFIX = '@'
 
-export type NoteIdSentinelOrigin =
+export type BranchIdSentinelOrigin =
   | 'typed'
   | 'paste'
   | 'split'
@@ -32,27 +32,27 @@ export type NoteIdSentinelOrigin =
   | 'recover'
 
 /** Create a fresh sentinel noteId tagged with the given origin. */
-export function newSentinelNoteId(origin: NoteIdSentinelOrigin): string {
+export function newSentinelBranchId(origin: BranchIdSentinelOrigin): string {
   const token = (crypto.randomUUID?.() ?? fallbackUuid()).replace(/-/g, '').slice(0, 10)
-  return `${NOTE_ID_SENTINEL_PREFIX}${origin}_${token}`
+  return `${BRANCH_ID_SENTINEL_PREFIX}${origin}_${token}`
 }
 
-export function isSentinelNoteId(id: string | null | undefined): boolean {
-  return typeof id === 'string' && id.startsWith(NOTE_ID_SENTINEL_PREFIX)
+export function isSentinelBranchId(id: string | null | undefined): boolean {
+  return typeof id === 'string' && id.startsWith(BRANCH_ID_SENTINEL_PREFIX)
 }
 
 /**
  * True iff `id` is a real Firestore doc id (non-null/undefined and not a sentinel).
  * Use this to decide whether a line already maps to an existing doc.
  */
-export function isRealNoteId(id: string | null | undefined): boolean {
-  return typeof id === 'string' && !id.startsWith(NOTE_ID_SENTINEL_PREFIX)
+export function isRealBranchId(id: string | null | undefined): boolean {
+  return typeof id === 'string' && !id.startsWith(BRANCH_ID_SENTINEL_PREFIX)
 }
 
 /** Return the origin code (e.g. "paste") for a sentinel id, or null if the id is real. */
 export function originOfSentinel(id: string | null | undefined): string | null {
-  if (!id || !id.startsWith(NOTE_ID_SENTINEL_PREFIX)) return null
-  const rest = id.slice(NOTE_ID_SENTINEL_PREFIX.length)
+  if (!id || !id.startsWith(BRANCH_ID_SENTINEL_PREFIX)) return null
+  const rest = id.slice(BRANCH_ID_SENTINEL_PREFIX.length)
   const underscore = rest.indexOf('_')
   return underscore >= 0 ? rest.slice(0, underscore) : null
 }

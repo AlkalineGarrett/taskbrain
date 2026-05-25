@@ -17,7 +17,7 @@ data class ContentSnippet(
 )
 
 data class NoteSearchResult(
-    val note: Note,
+    val note: NoteBranch,
     val nameMatches: List<SearchMatch>,
     val contentSnippets: List<ContentSnippet>,
 )
@@ -28,7 +28,7 @@ object NoteSearchUtils {
     private const val CONTEXT_LINES = 2
 
     fun searchNotes(
-        notes: List<Note>,
+        notes: List<NoteBranch>,
         query: String,
         searchByName: Boolean,
         searchByContent: Boolean,
@@ -41,7 +41,7 @@ object NoteSearchUtils {
         val deletedResults = mutableListOf<NoteSearchResult>()
 
         for (note in notes) {
-            if (note.parentNoteId != null) continue
+            if (note.parentId != null) continue
 
             val lines = note.content.split("\n")
             val nameMatches = if (searchByName) findMatches(lines.firstOrNull() ?: "", query, 0) else emptyList()

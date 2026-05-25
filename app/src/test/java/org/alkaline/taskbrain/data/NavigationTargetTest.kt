@@ -6,30 +6,30 @@ import org.junit.Test
 
 class NavigationTargetTest {
 
-    private fun lookupOf(vararg notes: Note): (String) -> Note? {
+    private fun lookupOf(vararg notes: NoteBranch): (String) -> NoteBranch? {
         val map = notes.associateBy { it.id }
         return { id -> map[id] }
     }
 
     @Test
     fun `top-level note returns itself as root`() {
-        val root = Note(id = "root", rootNoteId = null)
+        val root = NoteBranch(id = "root", rootId = null)
         val target = resolveNavigationTarget("root", lookupOf(root))
         assertEquals(NavigationTarget(rootId = "root", targetId = "root"), target)
     }
 
     @Test
     fun `descendant returns parent root`() {
-        val root = Note(id = "root")
-        val child = Note(id = "child", rootNoteId = "root")
+        val root = NoteBranch(id = "root")
+        val child = NoteBranch(id = "child", rootId = "root")
         val target = resolveNavigationTarget("child", lookupOf(root, child))
         assertEquals(NavigationTarget(rootId = "root", targetId = "child"), target)
     }
 
     @Test
     fun `deep descendant returns top-level root`() {
-        val root = Note(id = "root")
-        val grandchild = Note(id = "gc", rootNoteId = "root")
+        val root = NoteBranch(id = "root")
+        val grandchild = NoteBranch(id = "gc", rootId = "root")
         val target = resolveNavigationTarget("gc", lookupOf(root, grandchild))
         assertEquals(NavigationTarget(rootId = "root", targetId = "gc"), target)
     }
@@ -45,7 +45,7 @@ class NavigationTargetTest {
 
     @Test
     fun `soft-deleted target raises`() {
-        val deleted = Note(id = "d", state = NoteState.DELETED)
+        val deleted = NoteBranch(id = "d", state = NoteState.DELETED)
         val ex = assertThrows(InvalidNavigationTargetException::class.java) {
             resolveNavigationTarget("d", lookupOf(deleted))
         }
@@ -54,7 +54,7 @@ class NavigationTargetTest {
 
     @Test
     fun `missing root raises`() {
-        val child = Note(id = "child", rootNoteId = "ghost")
+        val child = NoteBranch(id = "child", rootId = "ghost")
         val ex = assertThrows(InvalidNavigationTargetException::class.java) {
             resolveNavigationTarget("child", lookupOf(child))
         }
@@ -63,8 +63,8 @@ class NavigationTargetTest {
 
     @Test
     fun `soft-deleted root raises`() {
-        val ghostRoot = Note(id = "ghost", state = NoteState.DELETED)
-        val child = Note(id = "child", rootNoteId = "ghost")
+        val ghostRoot = NoteBranch(id = "ghost", state = NoteState.DELETED)
+        val child = NoteBranch(id = "child", rootId = "ghost")
         val ex = assertThrows(InvalidNavigationTargetException::class.java) {
             resolveNavigationTarget("child", lookupOf(ghostRoot, child))
         }
@@ -73,7 +73,7 @@ class NavigationTargetTest {
 
     @Test
     fun `cut-delete state counts as not live`() {
-        val cut = Note(id = "cut", state = NoteState.CUT_DELETE)
+        val cut = NoteBranch(id = "cut", state = NoteState.CUT_DELETE)
         assertThrows(InvalidNavigationTargetException::class.java) {
             resolveNavigationTarget("cut", lookupOf(cut))
         }

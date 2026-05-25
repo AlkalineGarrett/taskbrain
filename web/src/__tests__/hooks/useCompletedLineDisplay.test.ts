@@ -9,11 +9,11 @@ function makeEditor() {
   // Index 0 (title) is never hidden — keep open lines at 0. The hidden-line
   // detector matches a leading checked-checkbox glyph (☑) after tabs.
   state.initFromNoteLines([
-    { text: 'Title', noteIds: [] },
-    { text: '☑ done one', noteIds: [] },
-    { text: 'open one', noteIds: [] },
-    { text: '☑ done two', noteIds: [] },
-    { text: 'open two', noteIds: [] },
+    { text: 'Title', branchIds: [] },
+    { text: '☑ done one', branchIds: [] },
+    { text: 'open one', branchIds: [] },
+    { text: '☑ done two', branchIds: [] },
+    { text: 'open two', branchIds: [] },
   ])
   const controller = new EditorController(state)
   return { state, controller }

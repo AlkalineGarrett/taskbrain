@@ -46,7 +46,7 @@ data class PatternVal(
 
         /**
          * Create a PatternVal from a regex string (for deserialization).
-         * Note: We lose the original element structure, but retain matching functionality.
+         * NoteBranch: We lose the original element structure, but retain matching functionality.
          */
         fun fromRegexString(regexString: String): PatternVal {
             return PatternVal(emptyList(), Regex(regexString))

@@ -5,8 +5,8 @@ import * as LP from './LinePrefixes'
 import { parseClipboardContent } from './ClipboardParser'
 import { sortCompletedToBottomIndexed } from './CompletedLineUtils'
 import { executePaste } from './PasteHandler'
-import { splitNoteIds } from './ContentSimilarity'
-import { isSentinelNoteId, isRealNoteId } from '@/data/NoteIdSentinel'
+import { splitBranchIds } from './ContentSimilarity'
+import { isSentinelBranchId, isRealBranchId } from '@/data/BranchIdSentinel'
 import { noteStore } from '@/data/NoteStore'
 import { DeletionSource } from '@/data/DeletionSource'
 
@@ -31,15 +31,15 @@ export interface MoveButtonState {
 }
 
 // Shared across all EditorController instances so cut in one embedded note
-// can recover noteIds when pasted into a different embedded note.
+// can recover branchIds when pasted into a different embedded note.
 let sharedCutLines: LineState[] = []
 
-/** Snapshot of the current line selection's text + noteIds, for use as
+/** Snapshot of the current line selection's text + branchIds, for use as
  *  cutLines/movedLines in PasteHandler.recoverCutNoteIds. */
 function snapshotSelectedLineStates(state: EditorState): LineState[] {
   const [first, last] = state.getSelectedLineRange()
   return state.lines.slice(first, last + 1)
-    .map(l => new LineState(l.text, undefined, [...l.noteIds]))
+    .map(l => new LineState(l.text, undefined, [...l.branchIds]))
 }
 
 /** Park each cut line's real noteId in NoteStore's reclaim buffer so the
@@ -47,8 +47,8 @@ function snapshotSelectedLineStates(state: EditorState): LineState[] {
  *  tab-stripped so paste at any indent level can match. */
 function parkCutIdsForReclaim(cutLines: LineState[]): void {
   for (const line of cutLines) {
-    const id = line.noteIds[0]
-    if (id != null && isRealNoteId(id)) {
+    const id = line.branchIds[0]
+    if (id != null && isRealBranchId(id)) {
       noteStore.recordCut(id, line.text.replace(/^\t+/, ''))
     }
   }
@@ -59,15 +59,15 @@ function parkCutIdsForReclaim(cutLines: LineState[]): void {
  *  cross-save reclaim any pasted line still carrying a sentinel head. */
 function reclaimRecoveredCutIds(cutLines: LineState[], pastedLines: LineState[]): void {
   for (const cl of cutLines) {
-    const id = cl.noteIds[0]
-    if (id != null && isRealNoteId(id)) noteStore.clearPendingCut(id)
+    const id = cl.branchIds[0]
+    if (id != null && isRealBranchId(id)) noteStore.clearPendingCut(id)
   }
   for (const line of pastedLines) {
-    const head = line.noteIds[0]
-    if (head != null && isSentinelNoteId(head)) {
+    const head = line.branchIds[0]
+    if (head != null && isSentinelBranchId(head)) {
       const stripped = line.text.replace(/^\t+/, '')
       const reclaimed = noteStore.tryReclaim(stripped)
-      if (reclaimed != null) line.noteIds = [reclaimed]
+      if (reclaimed != null) line.branchIds = [reclaimed]
     }
   }
 }
@@ -125,9 +125,9 @@ export class EditorController {
     this.pendingSoftDeletes.clear()
   }
 
-  private recordRemoval(noteIds: Iterable<string>, source: DeletionSource): void {
-    for (const id of noteIds) {
-      if (isRealNoteId(id)) this.pendingSoftDeletes.set(id, source)
+  private recordRemoval(branchIds: Iterable<string>, source: DeletionSource): void {
+    for (const id of branchIds) {
+      if (isRealBranchId(id)) this.pendingSoftDeletes.set(id, source)
     }
   }
 
@@ -139,7 +139,7 @@ export class EditorController {
     const last = Math.min(rangeEnd, this.state.lines.length - 1)
     if (rangeStart < 0 || last < rangeStart) return
     for (let i = rangeStart; i <= last; i++) {
-      this.recordRemoval(this.state.lines[i]!.noteIds, source)
+      this.recordRemoval(this.state.lines[i]!.branchIds, source)
     }
   }
 
@@ -195,14 +195,14 @@ export class EditorController {
 
   private restoreFromSnapshot(snapshot: UndoSnapshot): void {
     // Phase 3 D3: snapshot corruption (lineContents and lineNoteIds disagreeing
-    // on length) silently turned missing noteIds into empty arrays, dropping
+    // on length) silently turned missing branchIds into empty arrays, dropping
     // line identity on undo. Per `feedback_surface_errors`, fail loud instead.
     if (snapshot.lineContents.length !== snapshot.lineNoteIds.length) {
       throw new Error(
         `restoreFromSnapshot: undo snapshot is corrupt — ` +
         `lineContents.length=${snapshot.lineContents.length} ` +
         `!= lineNoteIds.length=${snapshot.lineNoteIds.length}. ` +
-        `Lines would lose their noteIds.`,
+        `Lines would lose their branchIds.`,
       )
     }
     this.state.lines = snapshot.lineContents.map((t, i) =>
@@ -544,13 +544,13 @@ export class EditorController {
     const permutation = sortCompletedToBottomIndexed(currentTexts)
     const sorted = permutation.map((origIdx) => currentTexts[origIdx]!)
     if (sorted.every((t, i) => t === currentTexts[i])) return false
-    const oldNoteIds = this.state.lines.map((l) => [...l.noteIds])
+    const oldNoteIds = this.state.lines.map((l) => [...l.branchIds])
     const oldContentLengths = this.state.lines.map((l) => [...l.noteIdContentLengths])
     this.executeOperation(OperationType.SORT_COMPLETED, () => {
       this.state.lines.forEach((line, i) => {
         const origIndex = permutation[i]!
         line.updateFull(sorted[i]!, Math.min(line.cursorPosition, sorted[i]!.length))
-        line.noteIds = oldNoteIds[origIndex]!
+        line.branchIds = oldNoteIds[origIndex]!
         line.noteIdContentLengths = oldContentLengths[origIndex]!
       })
       this.state.notifyChange()
@@ -620,7 +620,7 @@ export class EditorController {
   /**
    * Move the current selection from this editor into another editor at the
    * given target offset. Behaves like cut+paste between two notes: the moved
-   * lines retain their original noteIds via PasteHandler.recoverCutNoteIds,
+   * lines retain their original branchIds via PasteHandler.recoverCutNoteIds,
    * and source's save is taught (via NoteStore.recordCut) not to soft-delete
    * those ids. Two undo entries are recorded — one per editor — coordinated
    * by UnifiedUndoManager so the user reverts with two presses (or one when
@@ -734,15 +734,15 @@ export class EditorController {
 
       if (previousHasContent) {
         // Previous line has content: merge current content into it
-        this.recordRemoval(line.noteIds, DeletionSource.BACKSPACE_MERGE)
+        this.recordRemoval(line.branchIds, DeletionSource.BACKSPACE_MERGE)
         this.mergeToPreviousLine(lineIndex, target)
       } else if (currentHasContent) {
         // Current has content, previous is empty: delete previous line, keep current
-        this.recordRemoval(previousLine.noteIds, DeletionSource.BACKSPACE_MERGE)
+        this.recordRemoval(previousLine.branchIds, DeletionSource.BACKSPACE_MERGE)
         this.deleteLineAndMergeIds(line, previousLine, target, target)
       } else {
         // Neither has content: keep previous, delete current
-        this.recordRemoval(line.noteIds, DeletionSource.BACKSPACE_MERGE)
+        this.recordRemoval(line.branchIds, DeletionSource.BACKSPACE_MERGE)
         this.deleteLineAndMergeIds(previousLine, line, lineIndex, target)
       }
       return
@@ -779,15 +779,15 @@ export class EditorController {
 
       if (currentHasContent) {
         // Current line has content: merge next content into it
-        this.recordRemoval(nextLine.noteIds, DeletionSource.DELETE_MERGE)
+        this.recordRemoval(nextLine.branchIds, DeletionSource.DELETE_MERGE)
         this.mergeNextLine(lineIndex, target)
       } else if (nextHasContent) {
         // Next has content, current is empty: delete current, keep next (preserves next's prefix)
-        this.recordRemoval(line.noteIds, DeletionSource.DELETE_MERGE)
+        this.recordRemoval(line.branchIds, DeletionSource.DELETE_MERGE)
         this.deleteLineAndMergeIds(nextLine, line, lineIndex, lineIndex)
       } else {
         // Neither has content: keep current, delete next
-        this.recordRemoval(nextLine.noteIds, DeletionSource.DELETE_MERGE)
+        this.recordRemoval(nextLine.branchIds, DeletionSource.DELETE_MERGE)
         this.deleteLineAndMergeIds(line, nextLine, target, lineIndex)
       }
       return
@@ -811,13 +811,13 @@ export class EditorController {
     lineIndex: number,
     newLineContent: string,
     currentPrefix: string,
-    noteIds: string[] = [],
+    branchIds: string[] = [],
     preserveChecked = false,
   ): void {
     const newLinePrefix = this.getNewLinePrefix(currentPrefix, preserveChecked)
     const newLineText = newLinePrefix + newLineContent
     const newLineCursor = newLinePrefix.length
-    this.state.lines.splice(lineIndex + 1, 0, new LineState(newLineText, newLineCursor, noteIds))
+    this.state.lines.splice(lineIndex + 1, 0, new LineState(newLineText, newLineCursor, branchIds))
     this.state.focusedLineIndex = lineIndex + 1
     this.state.requestFocusUpdate()
     this.state.notifyChange()
@@ -836,11 +836,11 @@ export class EditorController {
       // the new line. Whole content goes to the after-line.
       const beforeText = line.text.substring(0, cursor)
       const afterText = line.text.substring(cursor)
-      const [currentNoteIds, newNoteIds] = splitNoteIds(
-        line.noteIds, 0, afterText.length, false, afterText.length > 0, line.noteIdContentLengths,
+      const [currentNoteIds, newNoteIds] = splitBranchIds(
+        line.branchIds, 0, afterText.length, false, afterText.length > 0, line.noteIdContentLengths,
       )
       line.updateFull(beforeText, beforeText.length)
-      line.noteIds = currentNoteIds
+      line.branchIds = currentNoteIds
       this.state.lines.splice(lineIndex + 1, 0, new LineState(afterText, 0, newNoteIds))
       this.state.focusedLineIndex = lineIndex + 1
       this.state.requestFocusUpdate()
@@ -865,8 +865,8 @@ export class EditorController {
   /**
    * Splits a line at a content boundary: writes [beforeContent] to the existing line
    * (preserving prefix), inserts a new line below with [afterContent] and a continued
-   * prefix (per [preserveCheckedAfter]), and distributes noteIds across the split.
-   * splitNoteIds stamps a sentinel on any side without an id — SPLIT for
+   * prefix (per [preserveCheckedAfter]), and distributes branchIds across the split.
+   * splitBranchIds stamps a sentinel on any side without an id — SPLIT for
    * content-bearing halves, TYPED for fresh empty halves (Enter at edge).
    *
    * Caller must wrap with prepareForStructuralChange / continueAfterStructuralChange
@@ -879,19 +879,19 @@ export class EditorController {
     afterContent: string,
     preserveCheckedAfter: boolean,
   ): void {
-    const [currentNoteIds, newNoteIds] = splitNoteIds(
-      line.noteIds,
+    const [currentNoteIds, newNoteIds] = splitBranchIds(
+      line.branchIds,
       beforeContent.length, afterContent.length,
       beforeContent.length > 0, afterContent.length > 0,
       line.noteIdContentLengths,
     )
     line.updateContent(beforeContent, beforeContent.length)
-    line.noteIds = currentNoteIds
+    line.branchIds = currentNoteIds
     this.createNewLineWithPrefix(lineIndex, afterContent, line.prefix, newNoteIds, preserveCheckedAfter)
   }
 
   /**
-   * Deletes a line and transfers its noteIds to the surviving line.
+   * Deletes a line and transfers its branchIds to the surviving line.
    * Used by deleteBackward when one or both lines have no content.
    */
   private deleteLineAndMergeIds(
@@ -901,7 +901,7 @@ export class EditorController {
     this.undoManager.captureStateBeforeChange(this.state.lines, this.state.focusedLineIndex)
     this.state.clearSelection()
     const merged = mergeNoteIds(survivor, other)
-    survivor.noteIds = merged.noteIds
+    survivor.branchIds = merged.branchIds
     survivor.noteIdContentLengths = merged.contentLengths
     this.state.lines.splice(removeIndex, 1)
     this.state.focusedLineIndex = focusIndex
@@ -924,7 +924,7 @@ export class EditorController {
     const merged = mergeNoteIds(previousLine, currentLine)
     const previousLength = previousLine.text.length
     previousLine.updateFull(previousLine.text + currentLine.content, previousLength)
-    previousLine.noteIds = merged.noteIds
+    previousLine.branchIds = merged.branchIds
     previousLine.noteIdContentLengths = merged.contentLengths
     this.state.lines.splice(lineIndex, 1)
     this.state.focusedLineIndex = prevIdx
@@ -948,7 +948,7 @@ export class EditorController {
     const merged = mergeNoteIds(currentLine, nextLine)
     const currentLength = currentLine.text.length
     currentLine.updateFull(currentLine.text + nextLine.content, currentLength)
-    currentLine.noteIds = merged.noteIds
+    currentLine.branchIds = merged.branchIds
     currentLine.noteIdContentLengths = merged.contentLengths
     this.state.lines.splice(nextIdx, 1)
     this.state.requestFocusUpdate()
@@ -1129,29 +1129,29 @@ export class EditorController {
 }
 
 interface MergedNoteIds {
-  noteIds: string[]
+  branchIds: string[]
   contentLengths: number[]
 }
 
 /**
- * Combines noteIds from two lines being merged, in text order (lineA first),
+ * Combines branchIds from two lines being merged, in text order (lineA first),
  * and records per-noteId content lengths for correct distribution on re-split.
  */
 function mergeNoteIds(lineA: LineState, lineB: LineState): MergedNoteIds {
-  const combined = [...new Set([...lineA.noteIds, ...lineB.noteIds])]
+  const combined = [...new Set([...lineA.branchIds, ...lineB.branchIds])]
   const contentLengths = [...buildMergedContentLengths(lineA), ...buildMergedContentLengths(lineB)]
   // A sentinel is a "needs a fresh doc" marker. If the merge brings in a real
   // id alongside a sentinel, the real id wins and the sentinel is dropped.
-  const hasReal = combined.some(id => !isSentinelNoteId(id))
-  if (!hasReal) return { noteIds: combined, contentLengths }
+  const hasReal = combined.some(id => !isSentinelBranchId(id))
+  if (!hasReal) return { branchIds: combined, contentLengths }
   const alignedLengths = contentLengths.length === combined.length
     ? combined
         .map((id, i): [string, number] => [id, contentLengths[i]!])
-        .filter(([id]) => !isSentinelNoteId(id))
+        .filter(([id]) => !isSentinelBranchId(id))
         .map(([, len]) => len)
     : contentLengths
   return {
-    noteIds: combined.filter(id => !isSentinelNoteId(id)),
+    branchIds: combined.filter(id => !isSentinelBranchId(id)),
     contentLengths: alignedLengths,
   }
 }
@@ -1162,10 +1162,10 @@ function mergeNoteIds(lineA: LineState, lineB: LineState): MergedNoteIds {
  * Otherwise creates a single entry spanning the full content.
  */
 function buildMergedContentLengths(line: LineState): number[] {
-  if (line.noteIdContentLengths.length > 0 && line.noteIdContentLengths.length === line.noteIds.length) {
+  if (line.noteIdContentLengths.length > 0 && line.noteIdContentLengths.length === line.branchIds.length) {
     return line.noteIdContentLengths
   }
-  return line.noteIds.length > 0 ? [line.content.length] : []
+  return line.branchIds.length > 0 ? [line.content.length] : []
 }
 
 /**

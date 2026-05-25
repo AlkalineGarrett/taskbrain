@@ -45,8 +45,8 @@ class AtomicBatchSaveTest {
         val rId1 = repo().createMultiLineNote("r1\n\tchild1").getOrThrow()
         val rId2 = repo().createMultiLineNote("r2\n\tchild2").getOrThrow()
         waitForListener(rId1); waitForListener(rId2)
-        val c1 = NoteStore.getRawNoteById(rId1)!!.containedNotes.single()
-        val c2 = NoteStore.getRawNoteById(rId2)!!.containedNotes.single()
+        val c1 = NoteStore.getRawNoteById(rId1)!!.children.single()
+        val c2 = NoteStore.getRawNoteById(rId2)!!.children.single()
 
         // Edit both root content AND child content so every doc is written
         // (skip-detection skips unchanged docs).
@@ -81,7 +81,7 @@ class AtomicBatchSaveTest {
         val r1 = repo().createMultiLineNote("r1\n\tA\n\tB\n\tC\n\tD").getOrThrow()
         val r2 = repo().createMultiLineNote("r2-original").getOrThrow()
         waitForListener(r1); waitForListener(r2)
-        val originalR1Children = NoteStore.getRawNoteById(r1)!!.containedNotes.toList()
+        val originalR1Children = NoteStore.getRawNoteById(r1)!!.children.toList()
         assertEquals(4, originalR1Children.size)
         val firstChildId = originalR1Children.first()
 

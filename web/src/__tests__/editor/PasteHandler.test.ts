@@ -264,10 +264,10 @@ describe('noteId preservation across paste', () => {
     ])
 
     expect(lineTexts(result.lines)).toEqual(['• he', '☐ one', '☐ two', '• llo'])
-    expect(result.lines[0]!.noteIds).toEqual(['note_1'])
-    expect(result.lines[1]!.noteIds[0]).toMatch(/^@paste_/)
-    expect(result.lines[2]!.noteIds[0]).toMatch(/^@paste_/)
-    expect(result.lines[3]!.noteIds[0]).toMatch(/^@split_/)
+    expect(result.lines[0]!.branchIds).toEqual(['note_1'])
+    expect(result.lines[1]!.branchIds[0]).toMatch(/^@paste_/)
+    expect(result.lines[2]!.branchIds[0]).toMatch(/^@paste_/)
+    expect(result.lines[3]!.branchIds[0]).toMatch(/^@split_/)
   })
 
   it('paste at start of content keeps destLine noteId on trailing half', () => {
@@ -281,10 +281,10 @@ describe('noteId preservation across paste', () => {
     ])
 
     expect(lineTexts(result.lines)).toEqual(['☐ one', '☐ two', '• hello'])
-    expect(result.lines[2]!.noteIds).toEqual(['note_1'])
+    expect(result.lines[2]!.branchIds).toEqual(['note_1'])
   })
 
-  it('single-line paste with selection preserves startLine noteIds', () => {
+  it('single-line paste with selection preserves startLine branchIds', () => {
     const ls = [
       new LineState('alpha', undefined, ['note_1']),
       new LineState('beta', undefined, ['note_2']),
@@ -293,7 +293,7 @@ describe('noteId preservation across paste', () => {
     // line 0 = "alpha" (0..5); newline at 5; line 1 = "beta" (6..10)
     const result = executePaste(ls, 0, sel(2, 8), [parsed(0, '', 'MID')])
     expect(lineTexts(result.lines)).toEqual(['alMIDta'])
-    expect(result.lines[0]!.noteIds).toEqual(['note_1'])
+    expect(result.lines[0]!.branchIds).toEqual(['note_1'])
   })
 
   it('line-terminated paste before an existing bullet line keeps its noteId', () => {
@@ -319,7 +319,7 @@ describe('noteId preservation across paste', () => {
       '• ',
     ])
     // The surviving "• " line keeps its real noteId — no null-id at save time.
-    expect(result.lines[4]!.noteIds).toEqual(['child_2'])
+    expect(result.lines[4]!.branchIds).toEqual(['child_2'])
   })
 })
 
@@ -336,8 +336,8 @@ describe('full-line cut-paste at position 0 (end-to-end with parser)', () => {
     const result = executePaste(ls, 1, SELECTION_NONE, parsedLines, cutLines)
 
     expect(lineTexts(result.lines)).toEqual(['title', '☐ cut task', '• existing'])
-    expect(result.lines[1]!.noteIds).toEqual(['noteA'])
-    expect(result.lines[2]!.noteIds).toEqual(['noteB'])
+    expect(result.lines[1]!.branchIds).toEqual(['noteA'])
+    expect(result.lines[2]!.branchIds).toEqual(['noteB'])
   })
 
   it('plain text with trailing newline inserts as line, not inline', () => {
@@ -353,7 +353,7 @@ describe('full-line cut-paste at position 0 (end-to-end with parser)', () => {
 
     // Structured paste adopts destination bullet for unprefixed content (Rule 1)
     expect(lineTexts(result.lines)).toEqual(['title', '• snacks', '• existing'])
-    expect(result.lines[2]!.noteIds).toEqual(['noteB'])
+    expect(result.lines[2]!.branchIds).toEqual(['noteB'])
   })
 
   it('plain text without trailing newline merges inline', () => {

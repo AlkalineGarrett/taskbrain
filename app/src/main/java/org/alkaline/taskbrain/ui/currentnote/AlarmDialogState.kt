@@ -16,7 +16,7 @@ import org.alkaline.taskbrain.ui.currentnote.components.AlarmDialogMode
  * State holder for the alarm config dialog. Mixes saveable scalars (line content,
  * IDs, mode) with non-saveable transient references (the resolved Alarm and the
  * inline session) — recreation surrogates for the non-saveables are persisted as
- * IDs/noteIds and re-resolved by [rememberAlarmDialogState] after Activity recreation.
+ * IDs/branchIds and re-resolved by [rememberAlarmDialogState] after Activity recreation.
  */
 @Stable
 class AlarmDialogState internal constructor(

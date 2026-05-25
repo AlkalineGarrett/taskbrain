@@ -186,7 +186,7 @@ export function buildDisplayText(
         isButton: resultValue?.kind === 'ButtonVal',
         isAlarm: resultValue?.kind === 'AlarmVal' || synthesizedAlarmId != null || synthesizedRecurringId != null,
         // Always extract alarm ID from source text — immune to result cache
-        // key mismatches caused by stale noteIds after line reordering.
+        // key mismatches caused by stale branchIds after line reordering.
         alarmId: synthesizedAlarmId ?? (resultValue?.kind === 'AlarmVal' ? resultValue.alarmId : undefined),
         recurringAlarmId: synthesizedRecurringId,
       })

@@ -8,7 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
-import org.alkaline.taskbrain.data.NoteIdSentinel
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.ui.currentnote.move.MoveExecutor
 import org.alkaline.taskbrain.ui.currentnote.move.MoveTargetFinder
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelection
@@ -24,7 +24,7 @@ class EditorState {
     var focusedLineIndex by mutableIntStateOf(0)
         internal set
 
-    var parentNoteId: String = ""
+    var parentId: String = ""
         internal set
 
     var selection by mutableStateOf(EditorSelection.None)
@@ -165,7 +165,7 @@ class EditorState {
      * Internal: Use EditorController.deleteSelectionWithUndo() for proper undo handling.
      *
      * Surgical implementation: only the lines actually touched by the selection are
-     * modified. Lines fully outside the selection keep their LineState (and noteIds)
+     * modified. Lines fully outside the selection keep their LineState (and branchIds)
      * untouched — no lossy text matching needed. See [removeSelectedRange] for details.
      */
     internal fun deleteSelectionInternal(): Int {
@@ -197,8 +197,8 @@ class EditorState {
      *
      * Surgical implementation: same as [deleteSelectionInternal] for the deletion phase,
      * then inserts the replacement at the cursor. Lines outside the selection are not
-     * touched and keep their noteIds. The inserted lines (between any newlines in the
-     * replacement) get empty noteIds, since they are new content. See [removeSelectedRange]
+     * touched and keep their branchIds. The inserted lines (between any newlines in the
+     * replacement) get empty branchIds, since they are new content. See [removeSelectedRange]
      * and [insertTextAt] for details.
      */
     internal fun replaceSelectionInternal(replacement: String): Int {
@@ -249,16 +249,16 @@ class EditorState {
      * from the line list, mutating only the affected lines.
      *
      * Lines fully outside the range are not touched (their `LineState`s — including
-     * `noteIds` — are preserved by reference). The start line is shrunk to its prefix
+     * `branchIds` — are preserved by reference). The start line is shrunk to its prefix
      * portion (and merged with the end line's suffix portion, if any), and lines in
      * `(startLineIdx..endLineIdx]` are removed.
      *
      * NoteId policy after merge:
-     * - If the surviving content comes entirely from the start line, keep its noteIds.
+     * - If the surviving content comes entirely from the start line, keep its branchIds.
      * - If the surviving content comes entirely from the end line (start prefix is empty
-     *   and end suffix is non-empty), inherit the end line's noteIds.
-     * - If the surviving content is empty, keep the start line's noteIds.
-     * - Mixed (both prefixes have content), keep the start line's noteIds — the end
+     *   and end suffix is non-empty), inherit the end line's branchIds.
+     * - If the surviving content is empty, keep the start line's branchIds.
+     * - Mixed (both prefixes have content), keep the start line's branchIds — the end
      *   line's noteId is dropped because the surviving line "is" the start line.
      */
     private fun removeSelectedRange(
@@ -281,11 +281,11 @@ class EditorState {
         val endPart = endLine.text.substring(endLocalOffset.coerceAtMost(endLine.text.length))
         val newStartText = startPart + endPart
         val newNoteIds = when {
-            startPart.isEmpty() && endPart.isNotEmpty() -> endLine.noteIds
-            else -> startLine.noteIds
+            startPart.isEmpty() && endPart.isNotEmpty() -> endLine.branchIds
+            else -> startLine.branchIds
         }
         startLine.updateFull(newStartText, startLocalOffset)
-        startLine.noteIds = newNoteIds
+        startLine.branchIds = newNoteIds
 
         // Remove lines (startLineIdx, endLineIdx] in reverse so indices stay valid.
         for (i in endLineIdx downTo startLineIdx + 1) {
@@ -301,8 +301,8 @@ class EditorState {
      * replacements split the target line at the cursor, with the first replacement
      * line appended to the prefix portion and the last replacement line prepended to
      * the suffix portion. Newly created lines (everything between the first and last
-     * replacement line) get empty `noteIds` — they are new content. The original line's
-     * `noteIds` are preserved on the line containing its prefix portion.
+     * replacement line) get empty `branchIds` — they are new content. The original line's
+     * `branchIds` are preserved on the line containing its prefix portion.
      */
     private fun insertTextAt(
         lineIdx: Int,
@@ -324,10 +324,10 @@ class EditorState {
         val prefix = line.text.substring(0, localOffset)
         val suffix = line.text.substring(localOffset)
 
-        // Original line keeps its noteIds and gets `prefix + first replacement line`.
+        // Original line keeps its branchIds and gets `prefix + first replacement line`.
         val firstNewText = prefix + replacementLines.first()
         line.updateFull(firstNewText, firstNewText.length)
-        // line.noteIds intentionally unchanged.
+        // line.branchIds intentionally unchanged.
 
         // Middle replacement lines are new content — stamp SURGICAL sentinels so
         // the save layer can attribute fresh-doc allocations to this path.
@@ -335,7 +335,7 @@ class EditorState {
         for (i in 1 until replacementLines.size - 1) {
             lines.add(insertAt, LineState(
                 replacementLines[i], replacementLines[i].length,
-                listOf(NoteIdSentinel.new(NoteIdSentinel.Origin.SURGICAL)),
+                listOf(BranchIdSentinel.new(BranchIdSentinel.Origin.SURGICAL)),
             ))
             insertAt++
         }
@@ -347,7 +347,7 @@ class EditorState {
         // (we mutated it in place above), so the tail here is new content.
         lines.add(insertAt, LineState(
             lastLineText, lastReplacement.length,
-            listOf(NoteIdSentinel.new(NoteIdSentinel.Origin.SURGICAL)),
+            listOf(BranchIdSentinel.new(BranchIdSentinel.Origin.SURGICAL)),
         ))
 
         return insertAt to lastReplacement.length
@@ -658,15 +658,15 @@ class EditorState {
     //
     // These are the safe replacement for `editorState.text.replace(...) → updateFromText(...)`,
     // which used to round-trip the entire editor through lossy text matching. Each helper
-    // modifies only the lines that actually change and preserves noteIds on every other line.
+    // modifies only the lines that actually change and preserves branchIds on every other line.
     // =========================================================================
 
     /**
-     * Replaces the first line's full text with [newContent], preserving its noteIds.
+     * Replaces the first line's full text with [newContent], preserving its branchIds.
      *
      * If [newContent] contains newlines, the additional lines are inserted as new
      * `LineState`s right after the first line, pushing existing content down. The newly
-     * inserted lines get empty noteIds — they will be allocated fresh ids on save.
+     * inserted lines get empty branchIds — they will be allocated fresh ids on save.
      *
      * Use for directive `CONTENT_CHANGED` mutations that update the host note's title /
      * first line from a directive runtime.
@@ -676,24 +676,24 @@ class EditorState {
         if (lines.isEmpty()) {
             // Defensive: shouldn't happen because EditorState always starts with a single
             // empty LineState, but seed the editor with the new content if it does.
-            // The first new line gets parentNoteId (if known) so save still attaches the
+            // The first new line gets parentId (if known) so save still attaches the
             // parent doc; subsequent lines get DIRECTIVE sentinels (allocated fresh on save).
-            val firstIds = if (parentNoteId.isNotEmpty()) listOf(parentNoteId) else emptyList()
+            val firstIds = if (parentId.isNotEmpty()) listOf(parentId) else emptyList()
             lines.add(LineState(newLines[0], newLines[0].length, firstIds))
             for (i in 1 until newLines.size) {
                 lines.add(LineState(newLines[i], newLines[i].length, listOf(
-                    NoteIdSentinel.new(NoteIdSentinel.Origin.DIRECTIVE)
+                    BranchIdSentinel.new(BranchIdSentinel.Origin.DIRECTIVE)
                 )))
             }
             notifyChange()
             return
         }
-        // Mutate line 0 in place — noteIds preserved.
+        // Mutate line 0 in place — branchIds preserved.
         lines[0].updateFull(newLines[0], newLines[0].length)
         // Insert any additional lines from the new content right after line 0.
         for (i in 1 until newLines.size) {
             lines.add(i, LineState(newLines[i], newLines[i].length, listOf(
-                NoteIdSentinel.new(NoteIdSentinel.Origin.DIRECTIVE)
+                BranchIdSentinel.new(BranchIdSentinel.Origin.DIRECTIVE)
             )))
         }
         notifyChange()
@@ -703,7 +703,7 @@ class EditorState {
      * Appends [content] to the editor as one or more new lines.
      *
      * If [content] contains newlines, each segment becomes its own `LineState`. All
-     * appended lines get empty noteIds — they are new content and will be allocated
+     * appended lines get empty branchIds — they are new content and will be allocated
      * fresh ids on save. Existing lines are not touched.
      *
      * Mirrors the behavior of `userContent + "\n" + content` followed by reload, but
@@ -713,7 +713,7 @@ class EditorState {
         val newLines = content.split("\n")
         for (line in newLines) {
             lines.add(LineState(line, line.length, listOf(
-                NoteIdSentinel.new(NoteIdSentinel.Origin.DIRECTIVE)
+                BranchIdSentinel.new(BranchIdSentinel.Origin.DIRECTIVE)
             )))
         }
         notifyChange()
@@ -722,7 +722,7 @@ class EditorState {
     /**
      * Replaces every occurrence of [oldDirective] with [newDirective] across all lines,
      * modifying each affected line in place. Lines that don't contain [oldDirective] are
-     * not touched and keep their `LineState` (and `noteIds`) untouched.
+     * not touched and keep their `LineState` (and `branchIds`) untouched.
      *
      * Use for directive type-switches (e.g. `[alarm("id")] → [recurringAlarm("recId")]`)
      * and for the redo-of-alarm-create id patch path.
@@ -740,7 +740,7 @@ class EditorState {
     }
 
     /**
-     * Initializes the editor from note lines with their associated noteIds.
+     * Initializes the editor from note lines with their associated branchIds.
      * Used when loading a note from Firestore.
      *
      * @param preserveCursor If true, attempts to restore the cursor to the same
@@ -763,18 +763,18 @@ class EditorState {
     ) {
         // Capture cursor state before clearing
         val prevLineIndex = focusedLineIndex
-        val prevNoteId = lines.getOrNull(prevLineIndex)?.noteIds?.firstOrNull()
+        val prevNoteId = lines.getOrNull(prevLineIndex)?.branchIds?.firstOrNull()
         val prevCursorPos = lines.getOrNull(prevLineIndex)?.cursorPosition ?: 0
 
-        parentNoteId = noteLines.firstOrNull()?.second?.firstOrNull() ?: ""
+        parentId = noteLines.firstOrNull()?.second?.firstOrNull() ?: ""
         lines.clear()
-        noteLines.forEach { (text, noteIds) ->
-            lines.add(LineState(text, text.length, noteIds))
+        noteLines.forEach { (text, branchIds) ->
+            lines.add(LineState(text, text.length, branchIds))
         }
 
         if (preserveCursor && prevNoteId != null) {
             // Find the line with the same noteId
-            val restoredIndex = lines.indexOfFirst { it.noteIds.firstOrNull() == prevNoteId }
+            val restoredIndex = lines.indexOfFirst { it.branchIds.firstOrNull() == prevNoteId }
             if (restoredIndex >= 0) {
                 focusedLineIndex = restoredIndex
                 lines[restoredIndex].moveCursor(prevCursorPos)
@@ -797,9 +797,9 @@ class EditorState {
     internal fun replaceSentinelIds(sentinelToReal: Map<String, String>) {
         if (sentinelToReal.isEmpty()) return
         for (line in lines) {
-            val head = line.noteIds.firstOrNull() ?: continue
+            val head = line.branchIds.firstOrNull() ?: continue
             val realId = sentinelToReal[head] ?: continue
-            line.noteIds = listOf(realId)
+            line.branchIds = listOf(realId)
         }
     }
 
@@ -833,28 +833,28 @@ class EditorState {
      *
      * This is the canonical "build save shape from the editor" function. Save callers
      * should always go through here rather than zipping `text` and
-     * `lines.map { it.noteIds }` separately, which is fragile when content and noteIds
+     * `lines.map { it.branchIds }` separately, which is fragile when content and branchIds
      * drift apart.
      *
      * Behavior:
-     * - Resolves duplicate noteIds via [resolveNoteIds] (longest-content wins)
-     * - Enforces [parentNoteId] as the primary id of line 0
-     * - Logs a warning if [parentNoteId] is empty (line 0 will not get its parent id)
+     * - Resolves duplicate branchIds via [resolveNoteIds] (longest-content wins)
+     * - Enforces [parentId] as the primary id of line 0
+     * - Logs a warning if [parentId] is empty (line 0 will not get its parent id)
      *   or if many non-empty lines have no noteId (likely indicates corruption)
      */
     fun toNoteLines(): List<NoteLine> {
         val contentLines = lines.map { it.text }
-        val lineNoteIds = lines.map { it.noteIds }
+        val lineNoteIds = lines.map { it.branchIds }
         val tracked = resolveNoteIds(contentLines, lineNoteIds).toMutableList()
 
-        if (parentNoteId.isNotEmpty() && tracked.isNotEmpty() && tracked[0].noteId != parentNoteId) {
-            tracked[0] = tracked[0].copy(noteId = parentNoteId)
+        if (parentId.isNotEmpty() && tracked.isNotEmpty() && tracked[0].noteId != parentId) {
+            tracked[0] = tracked[0].copy(noteId = parentId)
         }
 
-        if (parentNoteId.isEmpty() && tracked.any { it.content.isNotEmpty() }) {
+        if (parentId.isEmpty() && tracked.any { it.content.isNotEmpty() }) {
             android.util.Log.w(
                 "LineReconciliation",
-                "EditorState.toNoteLines: parentNoteId is empty — line[0] will save with no parent id. " +
+                "EditorState.toNoteLines: parentId is empty — line[0] will save with no parent id. " +
                     "lines.size=${lines.size}"
             )
         }

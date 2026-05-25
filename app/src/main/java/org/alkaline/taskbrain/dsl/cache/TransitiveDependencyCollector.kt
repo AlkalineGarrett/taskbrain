@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl.cache
 
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 
 /**
@@ -282,8 +282,8 @@ object HierarchyDependencyResolver {
      */
     fun resolvePatterns(
         patterns: List<HierarchyAccessPattern>,
-        currentNote: Note,
-        allNotes: List<Note>
+        currentNote: NoteBranch,
+        allNotes: List<NoteBranch>
     ): List<HierarchyDependency> {
         return patterns.map { pattern ->
             resolvePattern(pattern, currentNote, allNotes)
@@ -295,8 +295,8 @@ object HierarchyDependencyResolver {
      */
     fun resolvePattern(
         pattern: HierarchyAccessPattern,
-        currentNote: Note,
-        allNotes: List<Note>
+        currentNote: NoteBranch,
+        allNotes: List<NoteBranch>
     ): HierarchyDependency {
         val resolvedNote = HierarchyResolver.resolve(pattern.path, currentNote, allNotes)
         val fieldHash = if (pattern.field != null && resolvedNote != null) {
@@ -319,7 +319,7 @@ object HierarchyDependencyResolver {
  */
 class CachedResultBuilder(
     private val dependencies: DirectiveDependencies,
-    private val allNotes: List<Note>
+    private val allNotes: List<NoteBranch>
 ) {
     /**
      * Build metadata hashes for the dependencies.

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { DeletionSource } from '../../data/DeletionSource'
 import { matchLinesToIds } from '../../data/NoteRepository'
-import { isSentinelNoteId, originOfSentinel } from '../../data/NoteIdSentinel'
+import { isSentinelBranchId, originOfSentinel } from '../../data/BranchIdSentinel'
 import { resolveNoteIds } from '../../editor/resolveNoteIds'
 import type { NoteLine } from '../../data/Note'
 import {
@@ -30,9 +30,9 @@ beforeEach(() => {
 describe('id stability — backspace-merge', () => {
   it('merging two content lines preserves the survivor id and records the merged-out id for soft-delete', () => {
     const c = controllerWith(
-      { text: 'parent', noteIds: ['parent_id'] },
-      { text: 'first', noteIds: ['first_id'] },
-      { text: 'second', noteIds: ['second_id'] },
+      { text: 'parent', branchIds: ['parent_id'] },
+      { text: 'first', branchIds: ['first_id'] },
+      { text: 'second', branchIds: ['second_id'] },
     )
     // Cursor at start of "second" → backspace merges into "first".
     c.state.focusedLineIndex = 2
@@ -44,13 +44,13 @@ describe('id stability — backspace-merge', () => {
     // Survivor is "firstsecond" at index 1; its head is first_id.
     expect(c.state.lines).toHaveLength(2)
     expect(c.state.lines[1]!.text).toBe('firstsecond')
-    expect(c.state.lines[1]!.noteIds[0]).toBe('first_id')
+    expect(c.state.lines[1]!.branchIds[0]).toBe('first_id')
 
     // second_id is no longer in any line's head, but should be tracked for
     // soft-delete and not silently lost. It might be in the survivor's
-    // trailing noteIds (merge-history) OR in pendingSoftDeletes. Either way,
+    // trailing branchIds (merge-history) OR in pendingSoftDeletes. Either way,
     // it's accounted for.
-    const survivorTrailing = c.state.lines[1]!.noteIds.slice(1)
+    const survivorTrailing = c.state.lines[1]!.branchIds.slice(1)
     const inHistory = survivorTrailing.includes('second_id')
     const inPending = [...c.consumePendingSoftDeletes().keys()].includes('second_id')
     expect(inHistory || inPending).toBe(true)
@@ -69,9 +69,9 @@ describe('id stability — backspace-merge', () => {
 
   it('merging content into an empty line: empty line is deleted, content keeps its id', () => {
     const c = controllerWith(
-      { text: 'parent', noteIds: ['parent_id'] },
-      { text: '', noteIds: ['empty_id'] },
-      { text: 'content', noteIds: ['content_id'] },
+      { text: 'parent', branchIds: ['parent_id'] },
+      { text: '', branchIds: ['empty_id'] },
+      { text: 'content', branchIds: ['content_id'] },
     )
     c.state.focusedLineIndex = 2
     c.state.lines[2]!.updateFull('content', 0)
@@ -79,7 +79,7 @@ describe('id stability — backspace-merge', () => {
 
     expect(c.state.lines).toHaveLength(2)
     expect(c.state.lines[1]!.text).toBe('content')
-    expect(c.state.lines[1]!.noteIds[0]).toBe('content_id')
+    expect(c.state.lines[1]!.branchIds[0]).toBe('content_id')
     // empty_id should be in pendingSoftDeletes
     const pending = c.consumePendingSoftDeletes()
     expect(pending.has('empty_id')).toBe(true)
@@ -88,7 +88,7 @@ describe('id stability — backspace-merge', () => {
 })
 
 describe('id stability — matchLinesToIds first-line forced override', () => {
-  it('always assigns parentNoteId to line 0, even if editorNoteIds provides a different real id', () => {
+  it('always assigns parentId to line 0, even if editorNoteIds provides a different real id', () => {
     const existing: NoteLine[] = [{ content: 'Old root', noteId: 'parent_real' }]
     // Pretend the editor passed a different real id for line 0 (foreign-paste scenario)
     const result = matchLinesToIds(
@@ -97,7 +97,7 @@ describe('id stability — matchLinesToIds first-line forced override', () => {
       ['New root'],
       ['foreign_id_from_another_tree'],
     )
-    // Line 0 is forced back to parentNoteId — the foreign id is silently dropped.
+    // Line 0 is forced back to parentId — the foreign id is silently dropped.
     // This is documented behavior; see catalog Section C "first-line forced override".
     expect(result[0]!.noteId).toBe('parent_real')
     expect(result[0]!.noteId).not.toBe('foreign_id_from_another_tree')
@@ -154,7 +154,7 @@ describe('id stability — matchLinesToIds content-matching divergence (KNOWN BU
   // saveNoteWithFullContent without editorNoteIds) still reach it.
   //
   // The function's lossy behavior is acceptable for those callers: they
-  // genuinely only have content + parentNoteId, no structural input.
+  // genuinely only have content + parentId, no structural input.
 
   it('KNOWN BUG: positional fallback assigns existing[i].noteId to a different-content line at position i', () => {
     // This is the headline bug from the audit. When content has diverged
@@ -206,7 +206,7 @@ describe('id stability — matchLinesToIds content-matching divergence (KNOWN BU
     expect(result[0]!.noteId).toBe('root_id')
     // Phase 2 (similarity) may match; if not, Phase 3 positional assigns.
     // Either way, the result keeps 'orig_id' rather than allocating fresh.
-    expect(result[1]!.noteId === 'orig_id' || isSentinelNoteId(result[1]!.noteId)).toBe(true)
+    expect(result[1]!.noteId === 'orig_id' || isSentinelBranchId(result[1]!.noteId)).toBe(true)
     // Document the current outcome — the test will need adjusting if
     // similarity threshold or matching logic changes.
   })
@@ -223,7 +223,7 @@ describe('id stability — matchLinesToIds correct behavior (no bug)', () => {
     expect(result[1]!.noteId).toBe('existing_id')
     // result[2] is at an index past existingLines, so Phase 3 positional
     // doesn't apply. It gets a fresh sentinel.
-    expect(isSentinelNoteId(result[2]!.noteId)).toBe(true)
+    expect(isSentinelBranchId(result[2]!.noteId)).toBe(true)
     expect(originOfSentinel(result[2]!.noteId)).toBe('typed')
   })
 
@@ -268,9 +268,9 @@ describe('id stability — Gap B fix: replaceSentinelIds matches by id, not inde
   it('inserting a line mid-save: prepare-time sentinels resolve to real ids correctly; new line keeps its sentinel', () => {
     // Prepare-time snapshot (what useEditor.prepareMainSaveItem would capture).
     const c = controllerWith(
-      { text: 'parent', noteIds: ['parent_id'] },
-      { text: 'B', noteIds: ['@typed_sentinel_b'] },
-      { text: 'C', noteIds: ['@typed_sentinel_c'] },
+      { text: 'parent', branchIds: ['parent_id'] },
+      { text: 'B', branchIds: ['@typed_sentinel_b'] },
+      { text: 'C', branchIds: ['@typed_sentinel_c'] },
     )
     const prepareTracked = [
       { content: 'parent', noteId: 'parent_id' },
@@ -285,7 +285,7 @@ describe('id stability — Gap B fix: replaceSentinelIds matches by id, not inde
     c.splitLine(0)
     // Now: lines = [parent, '':TYPED_x, B:@typed_sentinel_b, C:@typed_sentinel_c]
     expect(c.state.lines).toHaveLength(4)
-    const insertedSentinel = c.state.lines[1]!.noteIds[0]!
+    const insertedSentinel = c.state.lines[1]!.branchIds[0]!
     expect(insertedSentinel).toMatch(/^@typed_/)
 
     // Apply: the save allocated real ids for the original two sentinels.
@@ -298,39 +298,39 @@ describe('id stability — Gap B fix: replaceSentinelIds matches by id, not inde
 
     // Each original sentinel resolved to its real id, on whichever line
     // currently carries it — regardless of position shift.
-    expect(c.state.lines[0]!.noteIds[0]).toBe('parent_id')
-    expect(c.state.lines[1]!.noteIds[0]).toBe(insertedSentinel) // unchanged
-    expect(c.state.lines[2]!.noteIds[0]).toBe('real_b')
-    expect(c.state.lines[3]!.noteIds[0]).toBe('real_c')
+    expect(c.state.lines[0]!.branchIds[0]).toBe('parent_id')
+    expect(c.state.lines[1]!.branchIds[0]).toBe(insertedSentinel) // unchanged
+    expect(c.state.lines[2]!.branchIds[0]).toBe('real_b')
+    expect(c.state.lines[3]!.branchIds[0]).toBe('real_c')
 
     // No id appears twice.
-    const heads = c.state.lines.map((l) => l.noteIds[0]!)
+    const heads = c.state.lines.map((l) => l.branchIds[0]!)
     const uniqueHeads = new Set(heads)
     expect(uniqueHeads.size).toBe(heads.length)
   })
 
   it('replaceSentinelIds leaves lines with real ids untouched', () => {
     const c = controllerWith(
-      { text: 'parent', noteIds: ['parent_id'] },
-      { text: 'A', noteIds: ['real_a'] },
-      { text: 'B', noteIds: ['@typed_x'] },
+      { text: 'parent', branchIds: ['parent_id'] },
+      { text: 'A', branchIds: ['real_a'] },
+      { text: 'B', branchIds: ['@typed_x'] },
     )
-    const before = c.state.lines.map((l) => l.noteIds[0])
+    const before = c.state.lines.map((l) => l.branchIds[0])
     c.state.replaceSentinelIds(new Map([['@typed_x', 'real_b']]))
-    expect(c.state.lines[0]!.noteIds[0]).toBe('parent_id')
-    expect(c.state.lines[1]!.noteIds[0]).toBe('real_a') // unchanged
-    expect(c.state.lines[2]!.noteIds[0]).toBe('real_b') // replaced
+    expect(c.state.lines[0]!.branchIds[0]).toBe('parent_id')
+    expect(c.state.lines[1]!.branchIds[0]).toBe('real_a') // unchanged
+    expect(c.state.lines[2]!.branchIds[0]).toBe('real_b') // replaced
     expect(before[0]).toBe('parent_id')
   })
 
   it('replaceSentinelIds with empty map is a no-op', () => {
     const c = controllerWith(
-      { text: 'parent', noteIds: ['parent_id'] },
-      { text: 'A', noteIds: ['@typed_x'] },
+      { text: 'parent', branchIds: ['parent_id'] },
+      { text: 'A', branchIds: ['@typed_x'] },
     )
-    const before = c.state.lines.map((l) => l.noteIds[0])
+    const before = c.state.lines.map((l) => l.branchIds[0])
     c.state.replaceSentinelIds(new Map())
-    const after = c.state.lines.map((l) => l.noteIds[0])
+    const after = c.state.lines.map((l) => l.branchIds[0])
     expect(after).toEqual(before)
   })
 })
@@ -340,16 +340,16 @@ describe('id stability — D1 fix regression: inline-edit session preserves iden
   // routed through matchLinesToIds Phase 3 positional fallback, which
   // re-assigned the original line's id to whatever happened to be at the
   // same index — silent identity swap. After D1: session.getTrackedLines()
-  // produces NoteLine[] directly from LineState.noteIds via resolveNoteIds.
-  // Substantially edited lines KEEP their real id because LineState.noteIds[0]
+  // produces NoteLine[] directly from LineState.branchIds via resolveNoteIds.
+  // Substantially edited lines KEEP their real id because LineState.branchIds[0]
   // is the line's structural identity, not its content.
   it('substantially-edited line in a session retains its real id (no content match)', () => {
     // We use the EditorState directly (not InlineEditSession, which would
     // pull in NoteStore for snapshotLocalBases). The mechanism is the same
     // — resolveNoteIds operates on lineNoteIds[i], not on content match.
     const c = controllerWith(
-      { text: 'parent', noteIds: ['parent_real'] },
-      { text: 'Original text', noteIds: ['line_real'] },
+      { text: 'parent', branchIds: ['parent_real'] },
+      { text: 'Original text', branchIds: ['line_real'] },
     )
     // User edits the line substantially — no longer resembles original.
     c.state.focusedLineIndex = 1
@@ -360,7 +360,7 @@ describe('id stability — D1 fix regression: inline-edit session preserves iden
     const lines = c.state.lines
     const tracked = resolveNoteIds(
       lines.map((l) => l.text),
-      lines.map((l) => l.noteIds),
+      lines.map((l) => l.branchIds),
     )
     expect(tracked[0]!.noteId).toBe('parent_real')
     expect(tracked[1]!.noteId).toBe('line_real') // preserved despite content divergence
@@ -372,10 +372,10 @@ describe('id stability — main editor save round-trip via updateFromText (echo 
   // must not change real ids on lines whose content didn't change.
   it('reorder via updateFromText preserves all real ids', () => {
     const c = controllerWith(
-      { text: 'parent', noteIds: ['parent_id'] },
-      { text: 'A', noteIds: ['a_id'] },
-      { text: 'B', noteIds: ['b_id'] },
-      { text: 'C', noteIds: ['c_id'] },
+      { text: 'parent', branchIds: ['parent_id'] },
+      { text: 'A', branchIds: ['a_id'] },
+      { text: 'B', branchIds: ['b_id'] },
+      { text: 'C', branchIds: ['c_id'] },
     )
     const before = snapshotIds(c.state)
     c.state.updateFromText('parent\nC\nA\nB')
@@ -385,8 +385,8 @@ describe('id stability — main editor save round-trip via updateFromText (echo 
 
   it('no-op updateFromText is fully preserving', () => {
     const c = controllerWith(
-      { text: 'parent', noteIds: ['parent_id'] },
-      { text: 'child', noteIds: ['child_id'] },
+      { text: 'parent', branchIds: ['parent_id'] },
+      { text: 'child', branchIds: ['child_id'] },
     )
     const before = snapshotIds(c.state)
     c.state.updateFromText('parent\nchild')

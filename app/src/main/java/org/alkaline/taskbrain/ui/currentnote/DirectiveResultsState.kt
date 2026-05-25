@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
@@ -16,7 +16,7 @@ import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
  */
 class DirectiveResultsState(
     val directiveResults: Map<String, DirectiveResult>,
-    val viewNotes: List<Note>,
+    val viewNotes: List<NoteBranch>,
     val inlineEditState: InlineEditState,
 )
 
@@ -45,13 +45,13 @@ fun rememberDirectiveResultsAndSessions(
     onInvalidateCache: (String) -> Unit,
 ): DirectiveResultsState {
     // userContent is the joined-text projection of editorState.lines (which mutates
-    // in place — see CLAUDE.md). Every flow that changes a line's noteIds also
+    // in place — see CLAUDE.md). Every flow that changes a line's branchIds also
     // changes its text (line-tracker re-keys, directive replacements, save-assigned
     // ids → applied via the newlyAssignedNoteIds collector), so userContent is a
     // sufficient cache key. Don't add editorState.lines as a key — its array
     // reference is stable and would never invalidate.
     val lineNoteIds = remember(userContent) {
-        editorState.lines.map { it.noteIds.firstOrNull() }
+        editorState.lines.map { it.branchIds.firstOrNull() }
     }
     val directiveResults = remember(userContent, directiveCacheGeneration, displayedNoteId) {
         directiveManager.computeDirectiveResults(userContent, displayedNoteId, lineNoteIds)

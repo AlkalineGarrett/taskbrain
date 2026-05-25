@@ -9,25 +9,25 @@ import {
   EMPTY_METADATA_HASHES,
 } from '../../../dsl/cache/MetadataHasher'
 import { EMPTY_DEPENDENCIES } from '../../../dsl/cache/DirectiveDependencies'
-import type { Note } from '../../../data/Note'
+import type { NoteBranch } from '../../../data/Note'
 import { Timestamp } from 'firebase/firestore'
 
-function makeNote(id: string, overrides: Partial<Note> = {}): Note {
+function makeNote(id: string, overrides: Partial<NoteBranch> = {}): NoteBranch {
   return {
     id,
     userId: 'user1',
-    parentNoteId: null,
+    parentId: null,
     content: `Note ${id}\nBody`,
     createdAt: Timestamp.fromMillis(1000),
     updatedAt: Timestamp.fromMillis(2000),
     tags: [],
-    containedNotes: [],
+    children: [],
     state: null,
     path: `path/${id}`,
-    rootNoteId: null,
+    rootId: null,
     showCompleted: true,
     onceCache: {},
-    containedNotesBase: null,
+    childrenBase: null,
     deletionBatchId: null,
     ...overrides,
   }

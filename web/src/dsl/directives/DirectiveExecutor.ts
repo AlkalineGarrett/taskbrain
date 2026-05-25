@@ -1,4 +1,4 @@
-import type { Note } from '@/data/Note'
+import type { NoteBranch } from '@/data/Note'
 import type { NoteOperations } from '../runtime/NoteOperations'
 import type { NoteMutation } from '../runtime/NoteMutation'
 import type { DirectiveResult } from './DirectiveResult'
@@ -33,8 +33,8 @@ export interface DirectiveExecutionResult {
  */
 export function executeDirectiveWithMutations(
   sourceText: string,
-  notes: Note[],
-  currentNote: Note | null,
+  notes: NoteBranch[],
+  currentNote: NoteBranch | null,
   noteOperations?: NoteOperations,
   viewStack: string[] = [],
   onceCache?: OnceCache,
@@ -91,8 +91,8 @@ export function executeDirectiveWithMutations(
  */
 export function executeDirective(
   sourceText: string,
-  notes: Note[],
-  currentNote: Note | null,
+  notes: NoteBranch[],
+  currentNote: NoteBranch | null,
   noteOperations?: NoteOperations,
   viewStack: string[] = [],
 ): DirectiveResult {
@@ -110,8 +110,8 @@ export interface AllDirectivesResult {
  */
 export function executeAllDirectives(
   content: string,
-  notes: Note[],
-  currentNote: Note | null,
+  notes: NoteBranch[],
+  currentNote: NoteBranch | null,
   noteOperations?: NoteOperations,
   lineIds: string[] = [],
 ): AllDirectivesResult {

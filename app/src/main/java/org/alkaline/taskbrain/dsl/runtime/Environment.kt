@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl.runtime
 
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.values.NoteVal
 import java.time.LocalDateTime
@@ -81,7 +81,7 @@ class Environment private constructor(
      * Get the list of notes available for find() operations.
      * Searches up the parent chain if not set locally.
      */
-    fun getNotes(): List<Note>? = context.notes ?: parent?.getNotes()
+    fun getNotes(): List<NoteBranch>? = context.notes ?: parent?.getNotes()
 
     /**
      * Get the current note as a NoteVal for [.] reference.
@@ -93,7 +93,7 @@ class Environment private constructor(
      * Get the raw current note (without wrapping in NoteVal).
      * Used internally for environment propagation and view rendering.
      */
-    internal fun getCurrentNoteRaw(): Note? = context.currentNote ?: parent?.getCurrentNoteRaw()
+    internal fun getCurrentNoteRaw(): NoteBranch? = context.currentNote ?: parent?.getCurrentNoteRaw()
 
     /**
      * Get the note operations interface for performing mutations.
@@ -156,7 +156,7 @@ class Environment private constructor(
 
     // endregion
 
-    // region Line Note ID
+    // region Line NoteBranch ID
 
     /**
      * Get the noteId of the specific line containing the directive being executed.
@@ -256,7 +256,7 @@ class Environment private constructor(
      * Find a note by ID from the available notes.
      * Used for hierarchy navigation (.up, .root).
      */
-    fun getNoteById(noteId: String): Note? {
+    fun getNoteById(noteId: String): NoteBranch? {
         val notes = getNotes() ?: return null
         return indexNotesById(notes)[noteId]
     }
@@ -266,8 +266,8 @@ class Environment private constructor(
      * Returns null if the note has no parent or parent is not found.
      * Used for hierarchy navigation (.up).
      */
-    fun getParentNote(note: Note): Note? {
-        val parentId = note.parentNoteId ?: return null
+    fun getParentNote(note: NoteBranch): NoteBranch? {
+        val parentId = note.parentId ?: return null
         return getNoteById(parentId)
     }
 
@@ -320,21 +320,21 @@ class Environment private constructor(
 
         // Convenience factory methods for common use cases
 
-        fun withNotes(notes: List<Note>): Environment =
+        fun withNotes(notes: List<NoteBranch>): Environment =
             Environment(NoteContext(notes = notes))
 
-        fun withCurrentNote(currentNote: Note): Environment =
+        fun withCurrentNote(currentNote: NoteBranch): Environment =
             Environment(NoteContext(currentNote = currentNote))
 
-        fun withNotesAndCurrentNote(notes: List<Note>, currentNote: Note): Environment =
+        fun withNotesAndCurrentNote(notes: List<NoteBranch>, currentNote: NoteBranch): Environment =
             Environment(NoteContext(notes = notes, currentNote = currentNote))
 
         fun withNoteOperations(noteOperations: NoteOperations): Environment =
             Environment(NoteContext(noteOperations = noteOperations))
 
         fun withAll(
-            notes: List<Note>,
-            currentNote: Note,
+            notes: List<NoteBranch>,
+            currentNote: NoteBranch,
             noteOperations: NoteOperations
         ): Environment = Environment(NoteContext(notes = notes, currentNote = currentNote, noteOperations = noteOperations))
     }
@@ -343,9 +343,9 @@ class Environment private constructor(
 // Cache id→note maps keyed on the notes list. NoteStore returns the same
 // list reference until it rebuilds, so a WeakHashMap covers the common case
 // where a single page of directives all share one notes snapshot.
-private val notesByIdCache = java.util.WeakHashMap<List<Note>, Map<String, Note>>()
+private val notesByIdCache = java.util.WeakHashMap<List<NoteBranch>, Map<String, NoteBranch>>()
 
 @Synchronized
-private fun indexNotesById(notes: List<Note>): Map<String, Note> {
+private fun indexNotesById(notes: List<NoteBranch>): Map<String, NoteBranch> {
     return notesByIdCache.getOrPut(notes) { notes.associateBy { it.id } }
 }

@@ -36,7 +36,7 @@ import java.util.UUID
  *
  * What's pinned end-to-end here:
  *   - The directive evaluation pipeline (find → ViewVal → viewNotes)
- *     produces a Note whose `content` is the reconstructed multi-line
+ *     produces a NoteBranch whose `content` is the reconstructed multi-line
  *     content (not first-line-only).
  *   - Opening the host renders the multi-line child correctly inline
  *     (proves reconstruction + view directive eval work together).
@@ -90,30 +90,30 @@ class ViewDirectiveInlineSessionCleanFlowTest {
             // parent doc's `content` field is the first line only —
             // exactly the Firestore-stored shape that triggered Bug A.
             writeAsOtherClient(noteId = childLine1Id, userId = uid, content = secondLine,
-                parentNoteId = childParentId, rootNoteId = childParentId)
+                parentId = childParentId, rootId = childParentId)
             writeAsOtherClient(noteId = childLine2Id, userId = uid, content = thirdLine,
-                parentNoteId = childParentId, rootNoteId = childParentId)
+                parentId = childParentId, rootId = childParentId)
             writeAsOtherClient(noteId = childLine3Id, userId = uid, content = fourthLine,
-                parentNoteId = childParentId, rootNoteId = childParentId)
+                parentId = childParentId, rootId = childParentId)
             writeAsOtherClient(
                 noteId = childParentId,
                 userId = uid,
                 content = marker,
-                containedNotes = listOf(childLine1Id, childLine2Id, childLine3Id),
+                children = listOf(childLine1Id, childLine2Id, childLine3Id),
             )
 
             writeAsOtherClient(
                 noteId = directiveLineId,
                 userId = uid,
                 content = "[view find(name: pattern(\"$marker\"))]",
-                parentNoteId = hostId,
-                rootNoteId = hostId,
+                parentId = hostId,
+                rootId = hostId,
             )
             writeAsOtherClient(
                 noteId = hostId,
                 userId = uid,
                 content = title,
-                containedNotes = listOf(directiveLineId),
+                children = listOf(directiveLineId),
             )
         }
 

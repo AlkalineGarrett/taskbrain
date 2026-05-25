@@ -1,7 +1,7 @@
 package org.alkaline.taskbrain.dsl.language
 
 import com.google.firebase.Timestamp
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.runtime.values.BooleanVal
 import org.alkaline.taskbrain.dsl.runtime.values.DateVal
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
@@ -190,7 +190,7 @@ class LambdaTest {
 
     @Test
     fun `lambda can access property on bound parameter`() {
-        val note = Note(id = "1", path = "test/path", content = "Content")
+        val note = NoteBranch(id = "1", path = "test/path", content = "Content")
         val noteVal = NoteVal(note)
 
         val lambdaVal = execute("[[i.path]]") as LambdaVal
@@ -227,7 +227,7 @@ class LambdaTest {
 
     @Test
     fun `direct lambda invocation with property access`() {
-        val note = Note(id = "1", path = "test/path", content = "Content")
+        val note = NoteBranch(id = "1", path = "test/path", content = "Content")
         val env = Environment()
         env.define("n", NoteVal(note))
 
@@ -292,28 +292,28 @@ class LambdaTest {
     // region find with where: lambda tests
 
     private val testNotes = listOf(
-        Note(
+        NoteBranch(
             id = "note1",
             userId = "user1",
             path = "2026-01-15",
             content = "Journal entry for Jan 15",
             createdAt = Timestamp(Date())
         ),
-        Note(
+        NoteBranch(
             id = "note2",
             userId = "user1",
             path = "2026-01-16",
             content = "Journal entry for Jan 16",
             createdAt = Timestamp(Date())
         ),
-        Note(
+        NoteBranch(
             id = "note3",
             userId = "user1",
             path = "journal/2026-01-17",
             content = "Meeting notes",
             createdAt = Timestamp(Date())
         ),
-        Note(
+        NoteBranch(
             id = "note4",
             userId = "user1",
             path = "tasks/inbox",

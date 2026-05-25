@@ -1,14 +1,14 @@
 package org.alkaline.taskbrain.dsl.runtime.values
 
 import com.google.firebase.Timestamp
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.runtime.Arguments
 import org.alkaline.taskbrain.dsl.runtime.Environment
 import org.alkaline.taskbrain.dsl.runtime.NoteMethodHandler
 import org.alkaline.taskbrain.dsl.runtime.NotePropertyHandler
 
 /**
- * A note value, wrapping a Note object from the data layer.
+ * A note value, wrapping a NoteBranch object from the data layer.
  * Created by the find() function or note references.
  *
  * Basic NoteVal with serialization.
@@ -17,7 +17,7 @@ import org.alkaline.taskbrain.dsl.runtime.NotePropertyHandler
  *
  * Property access and method calls are delegated to [NotePropertyHandler] and [NoteMethodHandler].
  */
-data class NoteVal(val note: Note) : DslValue() {
+data class NoteVal(val note: NoteBranch) : DslValue() {
     override val typeName: String = "note"
 
     override fun toDisplayString(): String {
@@ -71,7 +71,7 @@ data class NoteVal(val note: Note) : DslValue() {
             val createdAtMillis = map["createdAt"] as? Long
             val updatedAtMillis = map["updatedAt"] as? Long
 
-            val note = Note(
+            val note = NoteBranch(
                 id = map["id"] as? String ?: "",
                 userId = map["userId"] as? String ?: "",
                 path = map["path"] as? String ?: "",

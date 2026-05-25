@@ -13,7 +13,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
@@ -47,7 +47,7 @@ class InlineEditSession(
      *
      * **Shape contract**: this MUST be the multi-line joined content, the
      * same shape as `editorState.text` and as `getNoteById(id).content`
-     * (the reconstructed Note). NEVER set this to
+     * (the reconstructed NoteBranch). NEVER set this to
      * `NoteStore.getRawNoteById(id).content`, which is the first-line-only
      * Firestore field — that asymmetry was the 581c5a1 regression.
      * See `InlineEditSessionTest` for the invariants that pin this.
@@ -56,7 +56,7 @@ class InlineEditSession(
         private set
 
     /**
-     * `containedNotes` snapshot captured at session start, keyed by id for
+     * `children` snapshot captured at session start, keyed by id for
      * the root and every live descendant. Anchors the 3-way merge in
      * [NoteRepository.planSaveNoteWithChildren] at every depth. Refreshed
      * after each save via [refreshLocalBase].
@@ -102,7 +102,7 @@ class InlineEditSession(
     fun getTrackedLines(): List<NoteLine> {
         val lines = editorState.lines
         val contentLines = lines.map { it.text }
-        val lineNoteIds = lines.map { it.noteIds }
+        val lineNoteIds = lines.map { it.branchIds }
         val tracked = resolveNoteIds(contentLines, lineNoteIds).toMutableList()
 
         // Ensure first line always maps to the parent noteId
@@ -113,13 +113,13 @@ class InlineEditSession(
     }
 
     /**
-     * Per-line head noteIds, parallel to `editorState.text`'s lines. The
+     * Per-line head branchIds, parallel to `editorState.text`'s lines. The
      * head id is what `matchLinesToIds` Phase 0 uses to detect foreign-tree
      * paste lines (carrying the source session's real id) and preserve
      * them through save instead of re-allocating a fresh doc.
      */
     fun getEditorNoteIds(): List<String?> =
-        editorState.lines.map { it.noteIds.firstOrNull() }
+        editorState.lines.map { it.branchIds.firstOrNull() }
 
     /**
      * The current content of the editor.
@@ -274,7 +274,7 @@ class InlineEditState {
      * initialized from structurally-valid (non-synth) lines.
      */
     suspend fun ensureSessionsForNotes(
-        notes: List<Note>,
+        notes: List<NoteBranch>,
         loadLines: suspend (String) -> List<NoteLine>,
     ): List<String> = coroutineScope {
         val toCreate = notes.filterNot { viewSessions.containsKey(it.id) }
@@ -295,7 +295,7 @@ class InlineEditState {
             // CRITICAL: originalContent MUST match the joined-lines form so
             // [InlineEditSession.isDirty] returns false on a freshly-loaded
             // session. Using `note.content` here would only capture the
-            // parent doc's first line for a view-found note whose Note came
+            // parent doc's first line for a view-found note whose NoteBranch came
             // from rawNotes — making every multi-line session permanently
             // dirty and saving 30+ no-op items on every save. See the
             // post-mortem for commit 581c5a1.

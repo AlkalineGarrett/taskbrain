@@ -5,7 +5,7 @@ import { Executor } from '../../../dsl/runtime/Executor'
 import { Environment } from '../../../dsl/runtime/Environment'
 import type { DslValue, NumberVal, StringVal } from '../../../dsl/runtime/DslValue'
 import type { NoteOperations } from '../../../dsl/runtime/NoteOperations'
-import type { Note } from '../../../data/Note'
+import type { NoteBranch } from '../../../data/Note'
 
 function execute(source: string, env?: Environment): DslValue {
   const tokens = new Lexer(source).tokenize()
@@ -24,39 +24,39 @@ async function executeAsync(source: string, env: Environment): Promise<DslValue>
   return result
 }
 
-function makeNote(overrides: Partial<Note> & { id: string }): Note {
+function makeNote(overrides: Partial<NoteBranch> & { id: string }): NoteBranch {
   return {
     userId: 'user1',
-    parentNoteId: null,
+    parentId: null,
     content: overrides.content ?? '',
     createdAt: null,
     updatedAt: null,
     tags: [],
-    containedNotes: [],
+    children: [],
     state: null,
     path: overrides.path ?? '',
-    rootNoteId: null,
+    rootId: null,
     showCompleted: true,
     onceCache: {},
-    containedNotesBase: null,
+    childrenBase: null,
     deletionBatchId: null,
     ...overrides,
   }
 }
 
-function createMockNoteOperations(notes: Note[] = []): NoteOperations {
+function createMockNoteOperations(notes: NoteBranch[] = []): NoteOperations {
   const noteMap = new Map(notes.map((n) => [n.id, { ...n }]))
 
   return {
-    createNote: vi.fn(async (path: string, content: string): Promise<Note> => {
+    createNote: vi.fn(async (path: string, content: string): Promise<NoteBranch> => {
       const note = makeNote({ id: `new-${Date.now()}`, path, content })
       noteMap.set(note.id, note)
       return note
     }),
-    getNoteById: vi.fn(async (noteId: string): Promise<Note | null> => {
+    getNoteById: vi.fn(async (noteId: string): Promise<NoteBranch | null> => {
       return noteMap.get(noteId) ?? null
     }),
-    findByPath: vi.fn(async (path: string): Promise<Note | null> => {
+    findByPath: vi.fn(async (path: string): Promise<NoteBranch | null> => {
       for (const note of noteMap.values()) {
         if (note.path === path) return note
       }
@@ -68,21 +68,21 @@ function createMockNoteOperations(notes: Note[] = []): NoteOperations {
       }
       return false
     }),
-    updatePath: vi.fn(async (noteId: string, newPath: string): Promise<Note> => {
+    updatePath: vi.fn(async (noteId: string, newPath: string): Promise<NoteBranch> => {
       const note = noteMap.get(noteId)
       if (!note) throw new Error(`Note not found: ${noteId}`)
       const updated = { ...note, path: newPath }
       noteMap.set(noteId, updated)
       return updated
     }),
-    updateContent: vi.fn(async (noteId: string, newContent: string): Promise<Note> => {
+    updateContent: vi.fn(async (noteId: string, newContent: string): Promise<NoteBranch> => {
       const note = noteMap.get(noteId)
       if (!note) throw new Error(`Note not found: ${noteId}`)
       const updated = { ...note, content: newContent }
       noteMap.set(noteId, updated)
       return updated
     }),
-    appendToNote: vi.fn(async (noteId: string, text: string): Promise<Note> => {
+    appendToNote: vi.fn(async (noteId: string, text: string): Promise<NoteBranch> => {
       const note = noteMap.get(noteId)
       if (!note) throw new Error(`Note not found: ${noteId}`)
       const updated = { ...note, content: note.content + '\n' + text }
@@ -275,12 +275,12 @@ describe('NoteMutation', () => {
     })
 
     it('should access note name via property', () => {
-      const note = makeNote({ id: 'n1', path: 'test', content: 'Note Title\nBody' })
+      const note = makeNote({ id: 'n1', path: 'test', content: 'NoteBranch Title\nBody' })
       const env = Environment.withNotesAndCurrentNote([note], note)
 
       const result = execute('[.name]', env)
       expect(result.kind).toBe('StringVal')
-      expect((result as StringVal).value).toBe('Note Title')
+      expect((result as StringVal).value).toBe('NoteBranch Title')
     })
 
     it('should access note id via property', () => {

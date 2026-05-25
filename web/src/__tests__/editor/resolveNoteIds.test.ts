@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { resolveNoteIds } from '../../editor/resolveNoteIds'
-import { isSentinelNoteId, originOfSentinel } from '../../data/NoteIdSentinel'
+import { isSentinelBranchId, originOfSentinel } from '../../data/BranchIdSentinel'
 
 describe('resolveNoteIds', () => {
-  it('passes through unique noteIds unchanged', () => {
+  it('passes through unique branchIds unchanged', () => {
     const result = resolveNoteIds(
       ['Line A', 'Line B', 'Line C'],
       [['id1'], ['id2'], ['id3']],
@@ -13,23 +13,23 @@ describe('resolveNoteIds', () => {
     expect(result[2]!.noteId).toBe('id3')
   })
 
-  it('gives a fresh split sentinel to lines without noteIds', () => {
+  it('gives a fresh split sentinel to lines without branchIds', () => {
     const result = resolveNoteIds(
       ['Line A', 'New line', 'Line C'],
       [['id1'], [], ['id3']],
     )
     expect(result[0]!.noteId).toBe('id1')
-    expect(isSentinelNoteId(result[1]!.noteId)).toBe(true)
+    expect(isSentinelBranchId(result[1]!.noteId)).toBe(true)
     expect(originOfSentinel(result[1]!.noteId)).toBe('split')
     expect(result[2]!.noteId).toBe('id3')
   })
 
-  it('resolves duplicate noteIds by longest content (loser becomes split sentinel)', () => {
+  it('resolves duplicate branchIds by longest content (loser becomes split sentinel)', () => {
     const result = resolveNoteIds(
       ['He', 'Hello World'],
       [['id1'], ['id1']],
     )
-    expect(isSentinelNoteId(result[0]!.noteId)).toBe(true)
+    expect(isSentinelBranchId(result[0]!.noteId)).toBe(true)
     expect(originOfSentinel(result[0]!.noteId)).toBe('split')
     expect(result[1]!.noteId).toBe('id1')
   })
@@ -41,7 +41,7 @@ describe('resolveNoteIds', () => {
     )
     // "\tShort" content = "Short" (5 chars)
     // "Much longer content here" content = 24 chars
-    expect(isSentinelNoteId(result[0]!.noteId)).toBe(true)
+    expect(isSentinelBranchId(result[0]!.noteId)).toBe(true)
     expect(result[1]!.noteId).toBe('id1')
   })
 
@@ -59,7 +59,7 @@ describe('resolveNoteIds', () => {
       [['idA', 'idB'], ['idA']],
     )
     expect(result[0]!.noteId).toBe('idA')
-    expect(isSentinelNoteId(result[1]!.noteId)).toBe(true)
+    expect(isSentinelBranchId(result[1]!.noteId)).toBe(true)
   })
 
   it('returns empty for empty inputs', () => {
@@ -73,8 +73,8 @@ describe('resolveNoteIds', () => {
       [['id1']],
     )
     expect(result[0]!.noteId).toBe('id1')
-    expect(isSentinelNoteId(result[1]!.noteId)).toBe(true)
-    expect(isSentinelNoteId(result[2]!.noteId)).toBe(true)
+    expect(isSentinelBranchId(result[1]!.noteId)).toBe(true)
+    expect(isSentinelBranchId(result[2]!.noteId)).toBe(true)
   })
 
   it('preserves content in output', () => {
@@ -86,10 +86,10 @@ describe('resolveNoteIds', () => {
     expect(result[1]!.content).toBe('Plain text')
   })
 
-  it('preserves noteIds through indentation changes', () => {
+  it('preserves branchIds through indentation changes', () => {
     // This is the key bug fix: indenting a line changes its text but
     // the editor preserves the noteId. The save should use the editor's
-    // noteIds, not re-match by content.
+    // branchIds, not re-match by content.
     const result = resolveNoteIds(
       ['\t☐ Todo 2'],  // indented version
       [['id1']],        // noteId preserved by editor

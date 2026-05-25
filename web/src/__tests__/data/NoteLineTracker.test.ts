@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { matchLinesToIds } from '../../data/NoteRepository'
 import type { NoteLine } from '../../data/Note'
-import { isSentinelNoteId } from '../../data/NoteIdSentinel'
+import { isSentinelBranchId } from '../../data/BranchIdSentinel'
 
 const parentId = 'parent_123'
 
@@ -24,7 +24,7 @@ function lines(...pairs: [string, string | null][]): FixtureLine[] {
 function unsentinelize(actual: NoteLine[]): FixtureLine[] {
   return actual.map((l) => ({
     content: l.content,
-    noteId: isSentinelNoteId(l.noteId) ? null : l.noteId,
+    noteId: isSentinelBranchId(l.noteId) ? null : l.noteId,
   }))
 }
 

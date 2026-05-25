@@ -1,7 +1,7 @@
 package org.alkaline.taskbrain.dsl.directives
 
 import android.util.Log
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.language.IdempotencyAnalyzer
 import org.alkaline.taskbrain.dsl.language.Lexer
 import org.alkaline.taskbrain.dsl.language.LexerException
@@ -140,8 +140,8 @@ object DirectiveFinder {
      */
     fun executeDirective(
         sourceText: String,
-        notes: List<Note>? = null,
-        currentNote: Note? = null,
+        notes: List<NoteBranch>? = null,
+        currentNote: NoteBranch? = null,
         noteOperations: NoteOperations? = null,
         viewStack: List<String> = emptyList(),
         cachedExecutor: CachedExecutorInterface? = null,
@@ -211,8 +211,8 @@ object DirectiveFinder {
      * Added cachedExecutor parameter for transitive dependency tracking.
      */
     private fun createEnvironment(
-        notes: List<Note>?,
-        currentNote: Note?,
+        notes: List<NoteBranch>?,
+        currentNote: NoteBranch?,
         noteOperations: NoteOperations?,
         viewStack: List<String> = emptyList(),
         cachedExecutor: CachedExecutorInterface? = null,
@@ -256,8 +256,8 @@ object DirectiveFinder {
     fun executeAllDirectives(
         content: String,
         lineId: String,
-        notes: List<Note>? = null,
-        currentNote: Note? = null
+        notes: List<NoteBranch>? = null,
+        currentNote: NoteBranch? = null
     ): Map<String, DirectiveResult> {
         return findDirectives(content).associate { found ->
             DirectiveResult.hashDirective(found.sourceText) to

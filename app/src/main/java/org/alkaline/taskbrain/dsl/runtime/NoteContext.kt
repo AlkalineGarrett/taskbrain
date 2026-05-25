@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl.runtime
 
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import java.time.LocalDateTime
 
 /**
@@ -22,8 +22,8 @@ interface CachedExecutorInterface {
      */
     fun executeCached(
         sourceText: String,
-        notes: List<Note>,
-        currentNote: Note?,
+        notes: List<NoteBranch>,
+        currentNote: NoteBranch?,
         noteOperations: NoteOperations? = null,
         viewStack: List<String> = emptyList()
     ): CachedExecutionResultInterface
@@ -69,8 +69,8 @@ interface CachedExecutionResultInterface {
  * Added cachedExecutor for transitive dependency tracking.
  */
 data class NoteContext(
-    val notes: List<Note>? = null,
-    val currentNote: Note? = null,
+    val notes: List<NoteBranch>? = null,
+    val currentNote: NoteBranch? = null,
     val noteOperations: NoteOperations? = null,
     val executor: Executor? = null,
     val viewStack: List<String> = emptyList(),

@@ -1,4 +1,4 @@
-import { toEditorLines, type Note, type NoteLine } from '@/data/Note'
+import { toEditorLines, type NoteBranch, type NoteLine } from '@/data/Note'
 import { noteStore } from '@/data/NoteStore'
 import { InlineEditSession } from './InlineEditSession'
 
@@ -19,12 +19,12 @@ export class InlineSessionManager {
    * if any new sessions were created.
    *
    * [loadLines] resolves a note's tracked lines (root + descendants with
-   * real noteIds) — typically backed by [NoteRepository.loadNoteLinesAwait],
+   * real branchIds) — typically backed by [NoteRepository.loadNoteLinesAwait],
    * which awaits the listener and falls back to a Firestore read so we
    * never initialize a session from synthesized null-id lines.
    */
   async ensureSessions(
-    notes: Note[],
+    notes: NoteBranch[],
     loadLines: (noteId: string) => Promise<NoteLine[]>,
   ): Promise<boolean> {
     const toCreate = notes.filter((n) => !this.sessions.has(n.id))

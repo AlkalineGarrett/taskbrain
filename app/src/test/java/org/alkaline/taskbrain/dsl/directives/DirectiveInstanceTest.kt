@@ -210,7 +210,7 @@ class DirectiveInstanceTest {
     }
 
     @Test
-    fun `parseAllDirectiveLocations assigns noteIds from lineNoteIds`() {
+    fun `parseAllDirectiveLocations assigns branchIds from lineNoteIds`() {
         val content = "Line [a]\nLine [b]\nLine [c]"
         val lineNoteIds = listOf("note1", "note2", null)
 

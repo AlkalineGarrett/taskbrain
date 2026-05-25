@@ -301,7 +301,7 @@ private fun computeGutterLineLayouts(
         // Add gap height for each expanded directive on this line
         val lineState = state.lines.getOrNull(index)
         val lineContent = lineState?.content ?: ""
-        val lineNoteId = lineState?.noteIds?.firstOrNull()
+        val lineNoteId = lineState?.branchIds?.firstOrNull()
         for (found in DirectiveFinder.findDirectives(lineContent)) {
             val hashKey = onceAwareKey(found.sourceText, lineNoteId)
             val directiveResult = directiveResults[hashKey]
@@ -506,7 +506,7 @@ private fun GutterContent(
         // Add gaps for expanded directive edit rows on this line
         val gutterLineState = state.lines.getOrNull(index)
         val lineContent = gutterLineState?.content ?: ""
-        val gutterLineNoteId = gutterLineState?.noteIds?.firstOrNull()
+        val gutterLineNoteId = gutterLineState?.branchIds?.firstOrNull()
         for (found in DirectiveFinder.findDirectives(lineContent)) {
             val hashKey = onceAwareKey(found.sourceText, gutterLineNoteId)
             val result = directiveResults[hashKey]
@@ -527,7 +527,7 @@ private fun GutterContent(
  * Uses measured layouts when available, falls back to line-count estimate.
  */
 internal fun computeNoteViewHeight(
-    note: org.alkaline.taskbrain.data.Note,
+    note: org.alkaline.taskbrain.data.NoteBranch,
     inlineEditState: org.alkaline.taskbrain.ui.currentnote.InlineEditState,
     defaultLineHeight: Float
 ): Float {
@@ -568,7 +568,7 @@ internal data class ViewLayoutMetrics(
  * Computes layout metrics (per-note heights, total height, centering gap) for a multi-note view.
  */
 internal fun computeViewLayoutMetrics(
-    viewNotes: List<org.alkaline.taskbrain.data.Note>,
+    viewNotes: List<org.alkaline.taskbrain.data.NoteBranch>,
     inlineEditState: org.alkaline.taskbrain.ui.currentnote.InlineEditState,
     parentLineHeight: Float,
     separatorHeightPx: Float,
@@ -586,10 +586,10 @@ internal fun findViewNotesForLine(
     lineIndex: Int,
     state: EditorState,
     directiveResults: Map<String, DirectiveResult>
-): List<org.alkaline.taskbrain.data.Note>? {
+): List<org.alkaline.taskbrain.data.NoteBranch>? {
     val lineState = state.lines.getOrNull(lineIndex) ?: return null
     val lineContent = lineState.content
-    val lineNoteId = lineState.noteIds.firstOrNull()
+    val lineNoteId = lineState.branchIds.firstOrNull()
     for (found in DirectiveFinder.findDirectives(lineContent)) {
         val key = onceAwareKey(found.sourceText, lineNoteId)
         val result = directiveResults[key]

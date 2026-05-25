@@ -65,7 +65,7 @@ class EditorContentState internal constructor(
  *
  * Initial values come from the in-memory tab cache (for unsaved edits) or
  * NoteStore (for clean notes). The [EditorState] is initialized via
- * `initFromNoteLines` so per-line noteIds and the parent noteId are populated on
+ * `initFromNoteLines` so per-line branchIds and the parent noteId are populated on
  * first composition — never via the lossy `updateFromText` path.
  */
 @Composable

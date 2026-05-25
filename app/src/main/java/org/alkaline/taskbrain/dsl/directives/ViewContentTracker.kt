@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl.directives
 
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 
 /**
  * Represents a range of content in a view that maps to a source note.
@@ -185,7 +185,7 @@ class ViewContentTracker {
          * @param notes The notes being viewed
          * @return A new ViewContentTracker with ranges for all notes
          */
-        fun buildFromNotes(notes: List<Note>): ViewContentTracker {
+        fun buildFromNotes(notes: List<NoteBranch>): ViewContentTracker {
             val tracker = ViewContentTracker()
             var currentOffset = 0
 

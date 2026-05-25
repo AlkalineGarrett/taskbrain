@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote.util
 
-import org.alkaline.taskbrain.data.NoteIdSentinel
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.ui.currentnote.LineState
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelection
 import org.junit.Assert.assertEquals
@@ -295,10 +295,10 @@ class PasteHandlerTest {
         ))
 
         assertEquals(listOf("• he", "☐ one", "☐ two", "• llo"), lineTexts(result.lines))
-        assertEquals(listOf("note_1"), result.lines[0].noteIds)
-        assertEquals("paste", NoteIdSentinel.originOf(result.lines[1].noteIds.firstOrNull()))
-        assertEquals("paste", NoteIdSentinel.originOf(result.lines[2].noteIds.firstOrNull()))
-        assertEquals("split", NoteIdSentinel.originOf(result.lines[3].noteIds.firstOrNull()))
+        assertEquals(listOf("note_1"), result.lines[0].branchIds)
+        assertEquals("paste", BranchIdSentinel.originOf(result.lines[1].branchIds.firstOrNull()))
+        assertEquals("paste", BranchIdSentinel.originOf(result.lines[2].branchIds.firstOrNull()))
+        assertEquals("split", BranchIdSentinel.originOf(result.lines[3].branchIds.firstOrNull()))
     }
 
     @Test
@@ -313,7 +313,7 @@ class PasteHandlerTest {
         ))
 
         assertEquals(listOf("☐ one", "☐ two", "• hello"), lineTexts(result.lines))
-        assertEquals(listOf("note_1"), result.lines[2].noteIds)
+        assertEquals(listOf("note_1"), result.lines[2].branchIds)
     }
 
     @Test
@@ -337,6 +337,6 @@ class PasteHandlerTest {
             lineTexts(result.lines)
         )
         // The surviving "• " line keeps its real noteId — no null-id at save time.
-        assertEquals(listOf("child_2"), result.lines[4].noteIds)
+        assertEquals(listOf("child_2"), result.lines[4].branchIds)
     }
 }

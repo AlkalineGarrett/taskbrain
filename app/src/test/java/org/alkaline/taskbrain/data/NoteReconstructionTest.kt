@@ -8,17 +8,17 @@ class NoteReconstructionTest {
     private fun note(
         id: String,
         content: String = "",
-        containedNotes: List<String> = emptyList(),
-        rootNoteId: String? = null,
-        parentNoteId: String? = null,
+        children: List<String> = emptyList(),
+        rootId: String? = null,
+        parentId: String? = null,
         state: String? = null,
         deletionBatchId: String? = null,
-    ) = Note(
+    ) = NoteBranch(
         id = id,
         content = content,
-        containedNotes = containedNotes,
-        rootNoteId = rootNoteId,
-        parentNoteId = parentNoteId,
+        children = children,
+        rootId = rootId,
+        parentId = parentId,
         state = state,
         deletionBatchId = deletionBatchId,
     )
@@ -36,9 +36,9 @@ class NoteReconstructionTest {
 
     @Test
     fun `rebuildAll - root with descendants reconstructs content`() {
-        val root = note("r", "Root", containedNotes = listOf("c1", "c2"))
-        val c1 = note("c1", "Child 1", rootNoteId = "r", parentNoteId = "r")
-        val c2 = note("c2", "Child 2", rootNoteId = "r", parentNoteId = "r")
+        val root = note("r", "Root", children = listOf("c1", "c2"))
+        val c1 = note("c1", "Child 1", rootId = "r", parentId = "r")
+        val c2 = note("c2", "Child 2", rootId = "r", parentId = "r")
         val rawNotes = mapOf("r" to root, "c1" to c1, "c2" to c2)
 
         val result = rebuildAllNotes(rawNotes)
@@ -63,7 +63,7 @@ class NoteReconstructionTest {
     @Test
     fun `rebuildAll - orphaned child excluded from top-level`() {
         val rawNotes = mapOf(
-            "c1" to note("c1", "Orphan", rootNoteId = "missing", parentNoteId = "missing"),
+            "c1" to note("c1", "Orphan", rootId = "missing", parentId = "missing"),
         )
         val result = rebuildAllNotes(rawNotes)
         assertEquals(0, result.notes.size)
@@ -87,10 +87,10 @@ class NoteReconstructionTest {
     }
 
     @Test
-    fun `rebuildAll - orphan refs in containedNotes are dropped and mark needsFix`() {
+    fun `rebuildAll - orphan refs in children are dropped and mark needsFix`() {
         // Parent refers to c1, c2, c3, but only c2 exists as a real child
-        val root = note("r", "Root", containedNotes = listOf("c1", "c2", "c3"))
-        val c2 = note("c2", "Only child", rootNoteId = "r", parentNoteId = "r")
+        val root = note("r", "Root", children = listOf("c1", "c2", "c3"))
+        val c2 = note("c2", "Only child", rootId = "r", parentId = "r")
         val rawNotes = mapOf("r" to root, "c2" to c2)
 
         val result = rebuildAllNotes(rawNotes)
@@ -100,11 +100,11 @@ class NoteReconstructionTest {
     }
 
     @Test
-    fun `rebuildAll - stray child linked via parentNoteId appended at end and marks needsFix`() {
-        // Parent doesn't know about c2, but c2 has parentNoteId = root
-        val root = note("r", "Root", containedNotes = listOf("c1"))
-        val c1 = note("c1", "Known", rootNoteId = "r", parentNoteId = "r")
-        val c2 = note("c2", "Stray", rootNoteId = "r", parentNoteId = "r")
+    fun `rebuildAll - stray child linked via parentId appended at end and marks needsFix`() {
+        // Parent doesn't know about c2, but c2 has parentId = root
+        val root = note("r", "Root", children = listOf("c1"))
+        val c1 = note("c1", "Known", rootId = "r", parentId = "r")
+        val c2 = note("c2", "Stray", rootId = "r", parentId = "r")
         val rawNotes = mapOf("r" to root, "c1" to c1, "c2" to c2)
 
         val result = rebuildAllNotes(rawNotes)
@@ -114,10 +114,10 @@ class NoteReconstructionTest {
 
     @Test
     fun `rebuildAll - all declared children missing but strays present reconstructs from strays`() {
-        // This is the user's scenario: containedNotes all orphaned, but parentNoteId links exist
-        val root = note("r", "Alarms (dupe)", containedNotes = listOf("orphan1", "orphan2"))
-        val real1 = note("real1", "Real one", parentNoteId = "r")
-        val real2 = note("real2", "Real two", parentNoteId = "r")
+        // This is the user's scenario: children all orphaned, but parentId links exist
+        val root = note("r", "Alarms (dupe)", children = listOf("orphan1", "orphan2"))
+        val real1 = note("real1", "Real one", parentId = "r")
+        val real2 = note("real2", "Real two", parentId = "r")
         val rawNotes = mapOf("r" to root, "real1" to real1, "real2" to real2)
 
         val result = rebuildAllNotes(rawNotes)
@@ -127,9 +127,9 @@ class NoteReconstructionTest {
 
     @Test
     fun `rebuildAll - deleted child dropped and marks needsFix`() {
-        val root = note("r", "Root", containedNotes = listOf("c1", "c2"))
-        val c1 = note("c1", "Live", parentNoteId = "r")
-        val c2 = note("c2", "Deleted", parentNoteId = "r", state = "deleted")
+        val root = note("r", "Root", children = listOf("c1", "c2"))
+        val c1 = note("c1", "Live", parentId = "r")
+        val c2 = note("c2", "Deleted", parentId = "r", state = "deleted")
         val rawNotes = mapOf("r" to root, "c1" to c1, "c2" to c2)
 
         val result = rebuildAllNotes(rawNotes)
@@ -143,9 +143,9 @@ class NoteReconstructionTest {
         // out of reconstructed trees the same way soft-deleted docs are.
         // The doc is still in Firestore and may be reclaimed by a later paste,
         // but until then the parent should render as if the line is gone.
-        val root = note("r", "Root", containedNotes = listOf("c1", "c2"))
-        val c1 = note("c1", "Live", parentNoteId = "r")
-        val cutChild = note("c2", "Parked for paste", parentNoteId = "r", state = "cut-delete")
+        val root = note("r", "Root", children = listOf("c1", "c2"))
+        val c1 = note("c1", "Live", parentId = "r")
+        val cutChild = note("c2", "Parked for paste", parentId = "r", state = "cut-delete")
         val rawNotes = mapOf("r" to root, "c1" to c1, "c2" to cutChild)
 
         val result = rebuildAllNotes(rawNotes)
@@ -154,10 +154,10 @@ class NoteReconstructionTest {
     }
 
     @Test
-    fun `rebuildAll - child with mismatched parentNoteId dropped from ref list`() {
-        // Parent claims c1, but c1's parentNoteId points elsewhere
-        val root = note("r", "Root", containedNotes = listOf("c1"))
-        val c1 = note("c1", "Not mine", parentNoteId = "someone-else")
+    fun `rebuildAll - child with mismatched parentId dropped from ref list`() {
+        // Parent claims c1, but c1's parentId points elsewhere
+        val root = note("r", "Root", children = listOf("c1"))
+        val c1 = note("c1", "Not mine", parentId = "someone-else")
         val rawNotes = mapOf("r" to root, "c1" to c1)
 
         val result = rebuildAllNotes(rawNotes)
@@ -167,9 +167,9 @@ class NoteReconstructionTest {
 
     @Test
     fun `rebuildAll - nested strays render at correct depth`() {
-        val root = note("r", "Root", containedNotes = listOf("c1"))
-        val c1 = note("c1", "Known", containedNotes = listOf(), parentNoteId = "r")
-        val grandchild = note("gc1", "Stray gc", parentNoteId = "c1")
+        val root = note("r", "Root", children = listOf("c1"))
+        val c1 = note("c1", "Known", children = listOf(), parentId = "r")
+        val grandchild = note("gc1", "Stray gc", parentId = "c1")
         val rawNotes = mapOf("r" to root, "c1" to c1, "gc1" to grandchild)
 
         val result = rebuildAllNotes(rawNotes)
@@ -238,7 +238,7 @@ class NoteReconstructionTest {
         val existing = listOf(note("a", "Alpha"), note("b", "Beta"))
         val rawNotes = mapOf(
             "a" to note("a", "Alpha"),
-            "b" to note("b", "Beta", parentNoteId = "a"),
+            "b" to note("b", "Beta", parentId = "a"),
         )
         val result = rebuildAffectedNotes(existing, setOf("b"), rawNotes)
         assertEquals(1, result.notes.size)
@@ -248,7 +248,7 @@ class NoteReconstructionTest {
     @Test
     fun `rebuildAffected - fix applied marks notesNeedingFix`() {
         val existing = listOf(note("r", "Old"))
-        val root = note("r", "New", containedNotes = listOf("orphan"))
+        val root = note("r", "New", children = listOf("orphan"))
         val rawNotes = mapOf("r" to root)
         val result = rebuildAffectedNotes(existing, setOf("r"), rawNotes)
         assertEquals("New", result.notes.find { it.id == "r" }!!.content)
@@ -257,7 +257,7 @@ class NoteReconstructionTest {
 
     // --- reconstructNoteContent ---
 
-    private fun childrenByParent(rawNotes: Map<String, Note>): Map<String, List<Note>> =
+    private fun childrenByParent(rawNotes: Map<String, NoteBranch>): Map<String, List<NoteBranch>> =
         indexChildrenByParent(rawNotes)
 
     @Test
@@ -271,9 +271,9 @@ class NoteReconstructionTest {
 
     @Test
     fun `reconstructContent - declared children in order`() {
-        val root = note("r", "Root", containedNotes = listOf("c1", "c2"))
-        val c1 = note("c1", "First", parentNoteId = "r")
-        val c2 = note("c2", "Second", parentNoteId = "r")
+        val root = note("r", "Root", children = listOf("c1", "c2"))
+        val c1 = note("c1", "First", parentId = "r")
+        val c2 = note("c2", "Second", parentId = "r")
         val raw = mapOf("r" to root, "c1" to c1, "c2" to c2)
         val (result, fixed) = reconstructNoteContent(root, raw, childrenByParent(raw))
         assertEquals("Root\nFirst\nSecond", result.content)
@@ -281,13 +281,13 @@ class NoteReconstructionTest {
     }
 
     @Test
-    fun `reconstructContent - legacy empty-string entry in containedNotes is dropped as an orphan`() {
+    fun `reconstructContent - legacy empty-string entry in children is dropped as an orphan`() {
         // Pre-migration, "" was a spacer sentinel. Post-migration, all empty
         // lines are real docs — an "" entry is data corruption that the
         // orphan-drop path catches and flags via fixed = true.
-        val root = note("r", "Root", containedNotes = listOf("c1", "", "c2"))
-        val c1 = note("c1", "A", parentNoteId = "r")
-        val c2 = note("c2", "B", parentNoteId = "r")
+        val root = note("r", "Root", children = listOf("c1", "", "c2"))
+        val c1 = note("c1", "A", parentId = "r")
+        val c2 = note("c2", "B", parentId = "r")
         val raw = mapOf("r" to root, "c1" to c1, "c2" to c2)
         val (result, fixed) = reconstructNoteContent(root, raw, childrenByParent(raw))
         assertEquals("Root\nA\nB", result.content)
@@ -296,7 +296,7 @@ class NoteReconstructionTest {
 
     @Test
     fun `reconstructContent - orphan ref dropped sets fixed true`() {
-        val root = note("r", "Root", containedNotes = listOf("missing"))
+        val root = note("r", "Root", children = listOf("missing"))
         val raw = mapOf("r" to root)
         val (_, fixed) = reconstructNoteContent(root, raw, childrenByParent(raw))
         assertTrue(fixed)
@@ -304,8 +304,8 @@ class NoteReconstructionTest {
 
     @Test
     fun `reconstructContent - stray child appended sets fixed true`() {
-        val root = note("r", "Root", containedNotes = emptyList())
-        val stray = note("s", "Stray", parentNoteId = "r")
+        val root = note("r", "Root", children = emptyList())
+        val stray = note("s", "Stray", parentId = "r")
         val raw = mapOf("r" to root, "s" to stray)
         val (result, fixed) = reconstructNoteContent(root, raw, childrenByParent(raw))
         assertEquals("Root\nStray", result.content)
@@ -314,9 +314,9 @@ class NoteReconstructionTest {
 
     @Test
     fun `reconstructContent - preserves non-content fields`() {
-        val root = note("r", "Root", containedNotes = listOf("c1"))
+        val root = note("r", "Root", children = listOf("c1"))
             .copy(path = "my/path", state = "active")
-        val c1 = note("c1", "Child", parentNoteId = "r")
+        val c1 = note("c1", "Child", parentId = "r")
         val raw = mapOf("r" to root, "c1" to c1)
         val (result, _) = reconstructNoteContent(root, raw, childrenByParent(raw))
         assertEquals("my/path", result.path)
@@ -326,10 +326,10 @@ class NoteReconstructionTest {
     // --- reconstructNoteLines (used by NoteStore.getNoteLinesById + NoteRepository.loadNoteLines) ---
 
     @Test
-    fun `reconstructNoteLines - returns per-line NoteLines with noteIds`() {
-        val root = note("r", "Root", containedNotes = listOf("c1", "c2"))
-        val c1 = note("c1", "First", parentNoteId = "r")
-        val c2 = note("c2", "Second", parentNoteId = "r")
+    fun `reconstructNoteLines - returns per-line NoteLines with branchIds`() {
+        val root = note("r", "Root", children = listOf("c1", "c2"))
+        val c1 = note("c1", "First", parentId = "r")
+        val c2 = note("c2", "Second", parentId = "r")
         val raw = mapOf("r" to root, "c1" to c1, "c2" to c2)
         val (lines, fixed) = reconstructNoteLines(root, raw, childrenByParent(raw))
         assertEquals(3, lines.size)
@@ -341,11 +341,11 @@ class NoteReconstructionTest {
 
     @Test
     fun `reconstructNoteLines - drops declared child whose doc is missing from rawNotes`() {
-        // Simulates the partial-sync window: parent echoed with containedNotes
+        // Simulates the partial-sync window: parent echoed with children
         // referencing a new child, but the child's doc hasn't arrived yet.
-        val root = note("r", "Root", containedNotes = listOf("c1", "new_child", "c2"))
-        val c1 = note("c1", "First", parentNoteId = "r")
-        val c2 = note("c2", "Second", parentNoteId = "r")
+        val root = note("r", "Root", children = listOf("c1", "new_child", "c2"))
+        val c1 = note("c1", "First", parentId = "r")
+        val c2 = note("c2", "Second", parentId = "r")
         // new_child is absent from rawNotes
         val raw = mapOf("r" to root, "c1" to c1, "c2" to c2)
         val (lines, fixed) = reconstructNoteLines(root, raw, childrenByParent(raw))
@@ -354,10 +354,10 @@ class NoteReconstructionTest {
     }
 
     @Test
-    fun `reconstructNoteLines - appends stray child (parentNoteId but not in containedNotes) at end`() {
-        val root = note("r", "Root", containedNotes = listOf("c1"))
-        val c1 = note("c1", "Known", parentNoteId = "r")
-        val stray = note("s", "Stray", parentNoteId = "r")
+    fun `reconstructNoteLines - appends stray child (parentId but not in children) at end`() {
+        val root = note("r", "Root", children = listOf("c1"))
+        val c1 = note("c1", "Known", parentId = "r")
+        val stray = note("s", "Stray", parentId = "r")
         val raw = mapOf("r" to root, "c1" to c1, "s" to stray)
         val (lines, fixed) = reconstructNoteLines(root, raw, childrenByParent(raw))
         assertEquals(listOf("Root", "Known", "Stray"), lines.map { it.content })
@@ -367,9 +367,9 @@ class NoteReconstructionTest {
 
     @Test
     fun `reconstructNoteLines - nested children render at correct depth`() {
-        val root = note("r", "Root", containedNotes = listOf("c1"))
-        val c1 = note("c1", "Known", containedNotes = listOf("gc1"), parentNoteId = "r")
-        val gc1 = note("gc1", "GrandChild", parentNoteId = "c1")
+        val root = note("r", "Root", children = listOf("c1"))
+        val c1 = note("c1", "Known", children = listOf("gc1"), parentId = "r")
+        val gc1 = note("gc1", "GrandChild", parentId = "c1")
         val raw = mapOf("r" to root, "c1" to c1, "gc1" to gc1)
         val (lines, fixed) = reconstructNoteLines(root, raw, childrenByParent(raw))
         assertEquals(listOf("Root", "Known", "\tGrandChild"), lines.map { it.content })
@@ -381,11 +381,11 @@ class NoteReconstructionTest {
         // Guard against drift between the two entrypoints: any note's lines from
         // reconstructNoteLines must produce the same content when joined as
         // reconstructNoteContent.
-        val root = note("r", "Root", containedNotes = listOf("c1", "missing_c", "c2"))
-        val c1 = note("c1", "First", containedNotes = listOf("gc1"), parentNoteId = "r")
-        val c2 = note("c2", "Second", parentNoteId = "r")
-        val gc1 = note("gc1", "GC", parentNoteId = "c1")
-        val stray = note("s", "Stray", parentNoteId = "r")
+        val root = note("r", "Root", children = listOf("c1", "missing_c", "c2"))
+        val c1 = note("c1", "First", children = listOf("gc1"), parentId = "r")
+        val c2 = note("c2", "Second", parentId = "r")
+        val gc1 = note("gc1", "GC", parentId = "c1")
+        val stray = note("s", "Stray", parentId = "r")
         val raw = mapOf("r" to root, "c1" to c1, "c2" to c2, "gc1" to gc1, "s" to stray)
         val cbp = childrenByParent(raw)
 
@@ -397,11 +397,11 @@ class NoteReconstructionTest {
     }
 
     @Test
-    fun `reconstructNoteLines - duplicate containedNotes ref placed once and flagged`() {
+    fun `reconstructNoteLines - duplicate children ref placed once and flagged`() {
         // Two refs to the same child (data bug that would double-render under
         // naive walks) should render once and mark fixed.
-        val root = note("r", "Root", containedNotes = listOf("c1", "c1"))
-        val c1 = note("c1", "Once", parentNoteId = "r")
+        val root = note("r", "Root", children = listOf("c1", "c1"))
+        val c1 = note("c1", "Once", parentId = "r")
         val raw = mapOf("r" to root, "c1" to c1)
         val (lines, fixed) = reconstructNoteLines(root, raw, childrenByParent(raw))
         assertEquals(listOf("Root", "Once"), lines.map { it.content })
@@ -409,24 +409,24 @@ class NoteReconstructionTest {
     }
 
     @Test
-    fun `reconstructNoteLines - cycle via containedNotes does not loop`() {
-        // A refers to B; B refers back to A (cycle). The visited-set + parentNoteId
+    fun `reconstructNoteLines - cycle via children does not loop`() {
+        // A refers to B; B refers back to A (cycle). The visited-set + parentId
         // check should prevent re-entry.
-        val root = note("r", "Root", containedNotes = listOf("c1"))
-        val c1 = note("c1", "First", containedNotes = listOf("r"), parentNoteId = "r")
+        val root = note("r", "Root", children = listOf("c1"))
+        val c1 = note("c1", "First", children = listOf("r"), parentId = "r")
         val raw = mapOf("r" to root, "c1" to c1)
         val (lines, fixed) = reconstructNoteLines(root, raw, childrenByParent(raw))
         // c1 renders; c1's attempt to re-include r is rejected (mismatched
-        // parentNoteId on r) — flagged fixed.
+        // parentId on r) — flagged fixed.
         assertEquals(listOf("Root", "First"), lines.map { it.content })
         assertTrue(fixed)
     }
 
     @Test
     fun `reconstructNoteLines - orphan ref and stray child in same walk both applied`() {
-        val root = note("r", "Root", containedNotes = listOf("c1", "missing"))
-        val c1 = note("c1", "Declared", parentNoteId = "r")
-        val stray = note("s", "Stray", parentNoteId = "r")
+        val root = note("r", "Root", children = listOf("c1", "missing"))
+        val c1 = note("c1", "Declared", parentId = "r")
+        val stray = note("s", "Stray", parentId = "r")
         val raw = mapOf("r" to root, "c1" to c1, "s" to stray)
         val (lines, fixed) = reconstructNoteLines(root, raw, childrenByParent(raw))
         assertEquals(listOf("Root", "Declared", "Stray"), lines.map { it.content })
@@ -436,11 +436,11 @@ class NoteReconstructionTest {
     @Test
     fun `reconstructNoteLines - deeply nested stray renders at correct depth`() {
         // Stray attached to a grand-grandchild (depth 3 under root).
-        val root = note("r", "Root", containedNotes = listOf("a"))
-        val a = note("a", "A", containedNotes = listOf("b"), parentNoteId = "r")
-        val b = note("b", "B", containedNotes = listOf("c"), parentNoteId = "a")
-        val c = note("c", "C", parentNoteId = "b")
-        val stray = note("s", "Stray", parentNoteId = "c")
+        val root = note("r", "Root", children = listOf("a"))
+        val a = note("a", "A", children = listOf("b"), parentId = "r")
+        val b = note("b", "B", children = listOf("c"), parentId = "a")
+        val c = note("c", "C", parentId = "b")
+        val stray = note("s", "Stray", parentId = "c")
         val raw = mapOf("r" to root, "a" to a, "b" to b, "c" to c, "s" to stray)
         val (lines, fixed) = reconstructNoteLines(root, raw, childrenByParent(raw))
         assertEquals(
@@ -462,8 +462,8 @@ class NoteReconstructionTest {
     fun `descendantIdsOf - returns IDs of non-deleted descendants`() {
         val rawNotes = mapOf(
             "root" to note("root", "Root"),
-            "c1" to note("c1", "Child 1", rootNoteId = "root"),
-            "c2" to note("c2", "Child 2", rootNoteId = "root"),
+            "c1" to note("c1", "Child 1", rootId = "root"),
+            "c2" to note("c2", "Child 2", rootId = "root"),
         )
         assertEquals(setOf("c1", "c2"), descendantIdsOf("root", rawNotes))
     }
@@ -472,8 +472,8 @@ class NoteReconstructionTest {
     fun `descendantIdsOf - excludes deleted descendants`() {
         val rawNotes = mapOf(
             "root" to note("root", "Root"),
-            "c1" to note("c1", "Alive", rootNoteId = "root"),
-            "c2" to note("c2", "Deleted", rootNoteId = "root", state = "deleted"),
+            "c1" to note("c1", "Alive", rootId = "root"),
+            "c2" to note("c2", "Deleted", rootId = "root", state = "deleted"),
         )
         assertEquals(setOf("c1"), descendantIdsOf("root", rawNotes))
     }
@@ -482,9 +482,9 @@ class NoteReconstructionTest {
     fun `descendantIdsOf - does not include notes from other roots`() {
         val rawNotes = mapOf(
             "root" to note("root", "Root"),
-            "c1" to note("c1", "My child", rootNoteId = "root"),
+            "c1" to note("c1", "My child", rootId = "root"),
             "other" to note("other", "Other root"),
-            "oc1" to note("oc1", "Other child", rootNoteId = "other"),
+            "oc1" to note("oc1", "Other child", rootId = "other"),
         )
         assertEquals(setOf("c1"), descendantIdsOf("root", rawNotes))
     }
@@ -492,8 +492,8 @@ class NoteReconstructionTest {
     @Test
     fun `descendantIdsOf - does not include the root note itself`() {
         val rawNotes = mapOf(
-            "root" to note("root", "Root", rootNoteId = null),
-            "c1" to note("c1", "Child", rootNoteId = "root"),
+            "root" to note("root", "Root", rootId = null),
+            "c1" to note("c1", "Child", rootId = "root"),
         )
         assertEquals(setOf("c1"), descendantIdsOf("root", rawNotes))
     }
@@ -502,9 +502,9 @@ class NoteReconstructionTest {
     fun `descendantIdsOf - includes deeply nested descendants`() {
         val rawNotes = mapOf(
             "root" to note("root", "Root"),
-            "a" to note("a", "Level 1", rootNoteId = "root", parentNoteId = "root"),
-            "b" to note("b", "Level 2", rootNoteId = "root", parentNoteId = "a"),
-            "c" to note("c", "Level 3", rootNoteId = "root", parentNoteId = "b"),
+            "a" to note("a", "Level 1", rootId = "root", parentId = "root"),
+            "b" to note("b", "Level 2", rootId = "root", parentId = "a"),
+            "c" to note("c", "Level 3", rootId = "root", parentId = "b"),
         )
         assertEquals(setOf("a", "b", "c"), descendantIdsOf("root", rawNotes))
     }
@@ -513,8 +513,8 @@ class NoteReconstructionTest {
     fun `descendantIdsOf - includeDeleted returns all descendants`() {
         val rawNotes = mapOf(
             "root" to note("root", "Root"),
-            "c1" to note("c1", "Alive", rootNoteId = "root"),
-            "c2" to note("c2", "Deleted", rootNoteId = "root", state = "deleted"),
+            "c1" to note("c1", "Alive", rootId = "root"),
+            "c2" to note("c2", "Deleted", rootId = "root", state = "deleted"),
         )
         assertEquals(
             setOf("c1", "c2"),
@@ -530,12 +530,12 @@ class NoteReconstructionTest {
         // time all share the same deletionBatchId.
         val batchId = "whole-note_abc"
         val root = note(
-            "r", "Root", containedNotes = listOf("c1", "c2", "c3"),
+            "r", "Root", children = listOf("c1", "c2", "c3"),
             state = "deleted", deletionBatchId = batchId,
         )
-        val c1 = note("c1", "Live A", parentNoteId = "r", state = "deleted", deletionBatchId = batchId)
-        val c2 = note("c2", "Live B", parentNoteId = "r", state = "deleted", deletionBatchId = batchId)
-        val c3 = note("c3", "Live C", parentNoteId = "r", state = "deleted", deletionBatchId = batchId)
+        val c1 = note("c1", "Live A", parentId = "r", state = "deleted", deletionBatchId = batchId)
+        val c2 = note("c2", "Live B", parentId = "r", state = "deleted", deletionBatchId = batchId)
+        val c3 = note("c3", "Live C", parentId = "r", state = "deleted", deletionBatchId = batchId)
         val raw = mapOf("r" to root, "c1" to c1, "c2" to c2, "c3" to c3)
 
         val children = indexChildrenByParent(raw, includeDeletedBatchId = batchId)
@@ -554,12 +554,12 @@ class NoteReconstructionTest {
         val rootBatch = "whole-note_root"
         val earlierBatch = "selection-delete_earlier"
         val root = note(
-            "r", "Root", containedNotes = listOf("c1", "c2"),
+            "r", "Root", children = listOf("c1", "c2"),
             state = "deleted", deletionBatchId = rootBatch,
         )
-        val current = note("c1", "Currently here", parentNoteId = "r",
+        val current = note("c1", "Currently here", parentId = "r",
             state = "deleted", deletionBatchId = rootBatch)
-        val earlier = note("c2", "Was here, then removed", parentNoteId = "r",
+        val earlier = note("c2", "Was here, then removed", parentId = "r",
             state = "deleted", deletionBatchId = earlierBatch)
         val raw = mapOf("r" to root, "c1" to current, "c2" to earlier)
 
@@ -573,8 +573,8 @@ class NoteReconstructionTest {
         // The deleted-children-rendering relaxation must NOT apply when the
         // parent is live: a removed child still belongs in the recycle bin,
         // not the active note's view.
-        val root = note("r", "Root", containedNotes = listOf("c1"))
-        val c1 = note("c1", "Removed earlier", parentNoteId = "r",
+        val root = note("r", "Root", children = listOf("c1"))
+        val c1 = note("c1", "Removed earlier", parentId = "r",
             state = "deleted", deletionBatchId = "anything_xxx")
         val raw = mapOf("r" to root, "c1" to c1)
 
@@ -590,10 +590,10 @@ class NoteReconstructionTest {
         // recovery screen still surfaces the orphans via time-clustering,
         // so nothing is lost — just not auto-rendered in the deleted view.
         val root = note(
-            "r", "Root", containedNotes = listOf("c1"),
+            "r", "Root", children = listOf("c1"),
             state = "deleted", deletionBatchId = null,
         )
-        val c1 = note("c1", "Legacy deleted", parentNoteId = "r",
+        val c1 = note("c1", "Legacy deleted", parentId = "r",
             state = "deleted", deletionBatchId = null)
         val raw = mapOf("r" to root, "c1" to c1)
 
@@ -604,16 +604,16 @@ class NoteReconstructionTest {
 
     @Test
     fun `deleted parent renders same-batch deleted strays`() {
-        // Strays = children linked via parentNoteId but absent from
-        // containedNotes. Must also be batchId-scoped when parent is deleted.
+        // Strays = children linked via parentId but absent from
+        // children. Must also be batchId-scoped when parent is deleted.
         val batchId = "whole-note_xyz"
         val root = note(
-            "r", "Root", containedNotes = emptyList(),
+            "r", "Root", children = emptyList(),
             state = "deleted", deletionBatchId = batchId,
         )
-        val sameBatchStray = note("s1", "Same batch stray", parentNoteId = "r",
+        val sameBatchStray = note("s1", "Same batch stray", parentId = "r",
             state = "deleted", deletionBatchId = batchId)
-        val otherBatchStray = note("s2", "Other batch stray", parentNoteId = "r",
+        val otherBatchStray = note("s2", "Other batch stray", parentId = "r",
             state = "deleted", deletionBatchId = "other_xxx")
         val raw = mapOf("r" to root, "s1" to sameBatchStray, "s2" to otherBatchStray)
 

@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl.cache
 
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.util.CacheStats
 import org.alkaline.taskbrain.util.LruCache
 
@@ -52,11 +52,11 @@ class PerNoteDirectiveCache(
 
     /** Get aggregate statistics across all note caches */
     fun stats(): PerNoteCacheStats {
-        val noteIds = noteCaches.keys()
+        val branchIds = noteCaches.keys()
         var totalEntries = 0
         var totalCapacity = 0
 
-        for (noteId in noteIds) {
+        for (noteId in branchIds) {
             val noteCache = noteCaches.get(noteId)
             if (noteCache != null) {
                 totalEntries += noteCache.size
@@ -65,7 +65,7 @@ class PerNoteDirectiveCache(
         }
 
         return PerNoteCacheStats(
-            noteCount = noteIds.size,
+            noteCount = branchIds.size,
             maxNotes = maxTotalNotes,
             totalEntries = totalEntries,
             maxEntriesPerNote = maxEntriesPerNote,
@@ -107,8 +107,8 @@ class DirectiveCacheManager(
     fun getIfValid(
         directiveKey: String,
         noteId: String,
-        currentNotes: List<Note>,
-        currentNote: Note?
+        currentNotes: List<NoteBranch>,
+        currentNote: NoteBranch?
     ): CachedDirectiveResult? {
         val cached = get(directiveKey, noteId) ?: return null
         if (StalenessChecker.shouldReExecute(cached, currentNotes, currentNote)) {

@@ -140,7 +140,7 @@ describe('InlineEditSession', () => {
   // --- applyCreatedIds ---
 
   // Regression: a line carrying a sentinel (or any prior id) used to end
-  // up with both the sentinel and the new id stacked in `noteIds` after
+  // up with both the sentinel and the new id stacked in `branchIds` after
   // a save — the bare sentinel survived alongside the real id and the
   // editor's gutter rendered both.
   it('applyCreatedIds replaces the sentinel with the newly-allocated id', () => {
@@ -149,13 +149,13 @@ describe('InlineEditSession', () => {
       linesFromContent('note1', 'root\nchild'),
     )
     // Simulate a freshly-typed child line carrying a sentinel pre-save.
-    session.editorState.lines[1]!.noteIds = ['@typed_abc']
+    session.editorState.lines[1]!.branchIds = ['@typed_abc']
     const tracked = [
       { content: 'root', noteId: 'note1' },
       { content: 'child', noteId: '@typed_abc' },
     ]
     session.applyCreatedIds(tracked, new Map([[1, 'real_id_xyz']]))
-    expect(session.editorState.lines[1]!.noteIds).toEqual(['real_id_xyz'])
+    expect(session.editorState.lines[1]!.branchIds).toEqual(['real_id_xyz'])
   })
 
   it('applyCreatedIds leaves real-id lines untouched', () => {
@@ -163,7 +163,7 @@ describe('InlineEditSession', () => {
       'note1',
       linesFromContent('note1', 'root\nchild'),
     )
-    session.editorState.lines[1]!.noteIds = ['existing_real_id']
+    session.editorState.lines[1]!.branchIds = ['existing_real_id']
     // The save planner wouldn't put 'existing_real_id' in createdIds (not a
     // sentinel), so the sentinel→real map ends up empty.
     const tracked = [
@@ -171,7 +171,7 @@ describe('InlineEditSession', () => {
       { content: 'child', noteId: 'existing_real_id' },
     ]
     session.applyCreatedIds(tracked, new Map([[2, 'unused']]))
-    expect(session.editorState.lines[1]!.noteIds).toEqual(['existing_real_id'])
+    expect(session.editorState.lines[1]!.branchIds).toEqual(['existing_real_id'])
   })
 
   // Gap B regression: mid-save line insert shifts indices. Sentinel-keyed
@@ -181,7 +181,7 @@ describe('InlineEditSession', () => {
       'note1',
       linesFromContent('note1', 'root\nchild'),
     )
-    session.editorState.lines[1]!.noteIds = ['@typed_original']
+    session.editorState.lines[1]!.branchIds = ['@typed_original']
     // Prepare-time snapshot: only 2 lines.
     const tracked = [
       { content: 'root', noteId: 'note1' },
@@ -194,7 +194,7 @@ describe('InlineEditSession', () => {
       ),
     )
     session.applyCreatedIds(tracked, new Map([[1, 'real_child']]))
-    expect(session.editorState.lines[1]!.noteIds).toEqual(['@typed_inserted'])
-    expect(session.editorState.lines[2]!.noteIds).toEqual(['real_child'])
+    expect(session.editorState.lines[1]!.branchIds).toEqual(['@typed_inserted'])
+    expect(session.editorState.lines[2]!.branchIds).toEqual(['real_child'])
   })
 })

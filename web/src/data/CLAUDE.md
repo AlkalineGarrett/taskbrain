@@ -4,32 +4,37 @@ Repositories (`NoteRepository.ts`, etc.), the notes cache (`NoteStore.ts`, signa
 
 ## Cross-platform principles (load these too)
 
+@docs/note-types.md
 @docs/firestore-efficiency.md
 @docs/live-cross-platform-sync.md
 @docs/cross-platform-parity.md
 @docs/cross-platform-non-parity.md
 @docs/line-id-stability-catalog.md
 
-## Cross-cutting: `Note.content` has two meanings — don't conflate them
+## Core type vocabulary: `docs/note-types.md`
 
-Same field name, **different shape and freshness semantics** depending on which accessor produced the Note:
+**Read `docs/note-types.md` before touching `noteStore` accessors or any code that compares "the note's content" against an editor's text.** That doc is the authoritative reference for three types — `Note` (user-facing whole), `NoteBranch` (one Firestore doc), `NoteLine` (one rendered line) — and the `noteId` vs `branchId` identity convention.
 
-| accessor | `content` shape | reflects optimistic writes? |
+**Codebase is mid-migration from older vocabulary.** Current code still uses `Note` for raw Firestore records, `Note.content` for both first-line-only (on raw) and full multi-line (on reconstructed), `NoteLine.noteId` for what should be `branchId`, etc. The doc's rename table is the bridge: align new code to the target names; mirror the target when touching adjacent surface area.
+
+### The current-code anti-pattern (581c5a1 case study)
+
+Same `Note.content` field name, **different shape and freshness semantics** depending on which accessor produced the Note:
+
+| accessor (current name → target name) | `content` shape | reflects optimistic writes? |
 | --- | --- | --- |
-| `noteStore.getRawNoteById(id)` | **first line only** (Firestore `content` field) | no |
+| `noteStore.getRawNoteById(id)` → `getBranch(branchId).selfLine` | **first line only** | no |
 | delta-pull / `noteFromFirestore` raw doc | **first line only** | no |
-| `noteStore.getNoteById(id)` | **full joined multi-line content** | yes (`updateContentIfChanged`) |
-| `noteStore.notes.value` / `reconstructedNotes` | **full joined multi-line content** | yes |
-| directive `viewNotes[*].content` | **full joined multi-line content** | yes |
+| `noteStore.getNoteById(id)` → `getNote(noteId).text` | **full joined multi-line content** | yes (via `updateContentIfChanged` → target `updateNoteText`) |
+| `noteStore.notes.value` / `reconstructedNotes` → `noteStore.notes` | **full joined multi-line content** | yes |
+| directive `viewNotes[*].content` → `viewNotes[*].text` | **full joined multi-line content** | yes |
 
-The foundational invariant — "first line = parent note content; additional lines = contained child notes" — is what makes this asymmetry exist. The raw doc stores one line; reconstruction joins many docs into a multi-line string.
+Commit 581c5a1 ("inline editor in flight fix") aligned both sides of a session-sync comparison "to the same rawNotes snapshot," using `getRawNoteById(id).content` as the comparison anchor against `InlineEditSession.getOriginalContent()` (multi-line). Two compounding mismatches — shape (first-line vs. joined) and staleness (raw doesn't see optimistic writes) — made every multi-line view-rendered inline session permanently dirty, triggering a post-`markSaved` reload that dropped in-progress edits.
 
-**The anti-pattern that broke this** (commit 581c5a1, "inline editor in flight fix"): authors aligning two sources of truth "to the same rawNotes snapshot" sometimes use `getRawNoteById(id).content` as a comparison anchor against `InlineEditSession.getOriginalContent()` (which is multi-line) or `editorState.text` (also multi-line). That's a shape mismatch *and* a staleness mismatch (raw doesn't see optimistic writes). It made every multi-line view-rendered inline session permanently dirty, and triggered a post-`markSaved` reload that dropped in-progress edits.
-
-**Rule**: any code comparing or copying "the note's content" against an editor's text must use the **reconstructed** accessor (`getNoteById`, `notes.value`, directive `viewNotes`), or the joined-content projection of `getNoteLinesById`. The raw-doc `content` field is for per-doc Firestore work only.
+**Rule** (target vocabulary): editor-text comparisons use the `Note` view (`getNote(noteId).text` or equivalent); per-doc Firestore work uses the `NoteBranch` view (`getBranch(branchId)`). The two are not interchangeable.
 
 Tests pinning this at two layers (Android also has an emulator end-to-end pin):
-- Data: `NoteStore.test.ts` — content-shape asymmetry section (`getRawNoteById.content is the first line only`, etc.).
+- Data: `NoteStore.test.ts` — content-shape asymmetry section.
 - Session sync: `InlineSessionManager.test.ts` — `post-save: optimistic update + markSaved + directive re-eval is a no-op`.
 
 ## Web-specific notes

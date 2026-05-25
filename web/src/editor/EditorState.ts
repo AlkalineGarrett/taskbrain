@@ -9,7 +9,7 @@ import {
 import * as SC from './SelectionCoordinates'
 import * as IU from './IndentationUtils'
 import { performSimilarityMatching } from './ContentSimilarity'
-import { newSentinelNoteId } from '@/data/NoteIdSentinel'
+import { newSentinelBranchId } from '@/data/BranchIdSentinel'
 import * as MTF from './MoveTargetFinder'
 import * as ME from './MoveExecutor'
 
@@ -18,7 +18,7 @@ const DOUBLE_SPACE_THRESHOLD_MS = 250
 export class EditorState {
   lines: LineState[] = [new LineState('')]
   focusedLineIndex = 0
-  parentNoteId: string = ''
+  parentId: string = ''
   selection: EditorSelection = SELECTION_NONE
   /** Anchor point for shift+click/arrow selection. Global character offset. */
   selectionAnchor = -1
@@ -135,13 +135,13 @@ export class EditorState {
 
   /**
    * Surgically replaces the range `[lineA:offsetA, lineB:offsetB)` with
-   * `replacement` (which may contain newlines), preserving noteIds on the
+   * `replacement` (which may contain newlines), preserving branchIds on the
    * edge lines (lineA and lineB). Middle lines whose content is entirely
-   * deleted are removed along with their noteIds; newly introduced middle
-   * lines from a multi-line replacement start with empty noteIds.
+   * deleted are removed along with their branchIds; newly introduced middle
+   * lines from a multi-line replacement start with empty branchIds.
    *
    * Replaces the legacy roundtrip through `updateFromText` which reconciled
-   * noteIds by content match and silently dropped them on non-exact matches
+   * branchIds by content match and silently dropped them on non-exact matches
    * (the root cause of cut/paste-induced noteId wipes).
    */
   private replaceRangeSurgical(
@@ -163,14 +163,14 @@ export class EditorState {
       // No newlines in replacement: collapse to a single line.
       // If lineA's full content was consumed by the selection (offsetA == 0)
       // and the replacement's first part is empty, the surviving text comes
-      // entirely from lineB's suffix — so lineB's noteIds should carry, not
-      // lineA's. Otherwise keep lineA's noteIds (the dominant case for
+      // entirely from lineB's suffix — so lineB's branchIds should carry, not
+      // lineA's. Otherwise keep lineA's branchIds (the dominant case for
       // partial edits inside a line or spanning a partial prefix of A).
       const newText = prefix + parts[0]! + suffix
       const takeLineBIds = lineA !== lineB && offsetA === 0 && parts[0]! === ''
       if (takeLineBIds) {
         a.updateFull(newText, 0)
-        a.noteIds = b.noteIds
+        a.branchIds = b.branchIds
       } else {
         a.updateFull(newText, offsetA + parts[0]!.length)
       }
@@ -189,15 +189,15 @@ export class EditorState {
       // One line split into multiple: everything after offsetA becomes new lines.
       // Stamp a sentinel on each newly introduced LineState so the save layer
       // can attribute fresh-doc allocations to the surgical-replace path.
-      const newLast = new LineState(last + suffix, last.length, [newSentinelNoteId('surgical')])
-      const mid = middle.map(t => new LineState(t, undefined, [newSentinelNoteId('surgical')]))
+      const newLast = new LineState(last + suffix, last.length, [newSentinelBranchId('surgical')])
+      const mid = middle.map(t => new LineState(t, undefined, [newSentinelBranchId('surgical')]))
       this.lines.splice(lineA + 1, 0, ...mid, newLast)
       this.focusedLineIndex = lineA + 1 + middle.length
     } else {
       // Multi-line selection: reuse lineB as the trailing line so we retain its
-      // noteIds for the suffix that survived the selection.
+      // branchIds for the suffix that survived the selection.
       b.updateFull(last + suffix, last.length)
-      const mid = middle.map(t => new LineState(t, undefined, [newSentinelNoteId('surgical')]))
+      const mid = middle.map(t => new LineState(t, undefined, [newSentinelBranchId('surgical')]))
       this.lines.splice(lineA + 1, lineB - lineA - 1, ...mid)
       this.focusedLineIndex = lineA + 1 + middle.length
     }
@@ -393,15 +393,15 @@ export class EditorState {
 
   moveLinesInternal(sourceFirst: number, sourceLast: number, targetIndex: number): [number, number] | null {
     const selectionForCalc = this.hasSelection ? this.selection : null
-    // Capture noteIds before move
-    const oldNoteIds = this.lines.map((l) => l.noteIds)
+    // Capture branchIds before move
+    const oldNoteIds = this.lines.map((l) => l.branchIds)
     const result = ME.calculateMove(
       this.lines, sourceFirst, sourceLast, targetIndex,
       this.focusedLineIndex, selectionForCalc,
     )
     if (!result) return null
 
-    // Reorder noteIds in parallel with text. Phase 3 D2: per the audit a
+    // Reorder branchIds in parallel with text. Phase 3 D2: per the audit a
     // missing oldNoteIds[oldIdx] entry is a permutation bug in calculateMove,
     // not a legitimate state we should paper over by stamping a fresh
     // sentinel — that would silently re-allocate a Firestore doc for a line
@@ -440,7 +440,7 @@ export class EditorState {
   }
 
   /**
-   * @deprecated Lossy — reconciles noteIds by content match and silently drops any
+   * @deprecated Lossy — reconciles branchIds by content match and silently drops any
    * line whose text doesn't exactly (or by LCS similarity) match an old line. Only
    * retained because the agent-result rewrite path has no structured alternative.
    * Do NOT reintroduce for editing operations (cut/paste/select-replace) — use
@@ -466,7 +466,7 @@ export class EditorState {
       const indices = contentToOldIndices.get(text)
       if (indices && indices.length > 0) {
         const oldIdx = indices.shift()!
-        matchedNoteIds[index] = oldLines[oldIdx]!.noteIds
+        matchedNoteIds[index] = oldLines[oldIdx]!.branchIds
         oldConsumed[oldIdx] = true
       }
     })
@@ -478,7 +478,7 @@ export class EditorState {
       (idx) => oldLines[idx]!.text,
       (idx) => newLineTexts[idx]!,
       (oldIdx, newIdx) => {
-        matchedNoteIds[newIdx] = oldLines[oldIdx]!.noteIds
+        matchedNoteIds[newIdx] = oldLines[oldIdx]!.branchIds
         oldConsumed[oldIdx] = true
       },
     )
@@ -486,32 +486,32 @@ export class EditorState {
     this.lines = newLineTexts.map((t, i) => new LineState(t, undefined, matchedNoteIds[i] ?? []))
     this.focusedLineIndex = Math.max(0, Math.min(this.focusedLineIndex, this.lines.length - 1))
 
-    if (this.parentNoteId && this.lines.length > 0) {
+    if (this.parentId && this.lines.length > 0) {
       const first = this.lines[0]!
-      if (!first.noteIds.includes(this.parentNoteId)) {
-        first.noteIds = [this.parentNoteId, ...first.noteIds]
-      } else if (first.noteIds[0] !== this.parentNoteId) {
-        first.noteIds = [this.parentNoteId, ...first.noteIds.filter(id => id !== this.parentNoteId)]
+      if (!first.branchIds.includes(this.parentId)) {
+        first.branchIds = [this.parentId, ...first.branchIds]
+      } else if (first.branchIds[0] !== this.parentId) {
+        first.branchIds = [this.parentId, ...first.branchIds.filter(id => id !== this.parentId)]
       }
     }
   }
 
   /**
-   * Initializes editor lines with noteIds from loaded note data.
+   * Initializes editor lines with branchIds from loaded note data.
    * @param preserveCursor If true, restores cursor to the same line (by noteId)
    *   and position. Used for external change reloads.
    */
-  initFromNoteLines(noteLines: Array<{ text: string; noteIds: string[] }>, preserveCursor = false): void {
+  initFromNoteLines(noteLines: Array<{ text: string; branchIds: string[] }>, preserveCursor = false): void {
     const prevLineIndex = this.focusedLineIndex
-    const prevNoteId = this.lines[prevLineIndex]?.noteIds[0]
+    const prevNoteId = this.lines[prevLineIndex]?.branchIds[0]
     const prevCursorPos = this.lines[prevLineIndex]?.cursorPosition ?? 0
 
-    this.lines = noteLines.map((nl) => new LineState(nl.text, undefined, nl.noteIds))
-    this.parentNoteId = noteLines[0]?.noteIds[0] ?? ''
+    this.lines = noteLines.map((nl) => new LineState(nl.text, undefined, nl.branchIds))
+    this.parentId = noteLines[0]?.branchIds[0] ?? ''
     this.clearSelection()
 
     if (preserveCursor && prevNoteId) {
-      const restoredIndex = this.lines.findIndex((l) => l.noteIds[0] === prevNoteId)
+      const restoredIndex = this.lines.findIndex((l) => l.branchIds[0] === prevNoteId)
       if (restoredIndex >= 0) {
         this.focusedLineIndex = restoredIndex
         this.lines[restoredIndex]!.cursorPosition = Math.min(prevCursorPos, this.lines[restoredIndex]!.text.length)
@@ -523,10 +523,10 @@ export class EditorState {
     }
   }
 
-  /** Updates noteIds on existing lines without disturbing editor state. */
+  /** Updates branchIds on existing lines without disturbing editor state. */
   updateNoteIds(lineNoteIds: string[][]): void {
     for (let i = 0; i < this.lines.length && i < lineNoteIds.length; i++) {
-      this.lines[i]!.noteIds = lineNoteIds[i]!
+      this.lines[i]!.branchIds = lineNoteIds[i]!
     }
   }
 
@@ -543,11 +543,11 @@ export class EditorState {
   replaceSentinelIds(sentinelToReal: Map<string, string>): void {
     if (sentinelToReal.size === 0) return
     for (const line of this.lines) {
-      const head = line.noteIds[0]
+      const head = line.branchIds[0]
       if (head == null) continue
       const realId = sentinelToReal.get(head)
       if (realId !== undefined) {
-        line.noteIds = [realId]
+        line.branchIds = [realId]
       }
     }
   }

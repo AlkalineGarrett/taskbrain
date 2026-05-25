@@ -38,9 +38,9 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
   })
 
   function seedMultiLineNote(noteId: string) {
-    const parent = note({ id: noteId, content: 'First line only', containedNotes: ['c1', 'c2'] })
-    const c1 = note({ id: 'c1', content: 'second line', parentNoteId: noteId, rootNoteId: noteId })
-    const c2 = note({ id: 'c2', content: 'third line', parentNoteId: noteId, rootNoteId: noteId })
+    const parent = note({ id: noteId, content: 'First line only', children: ['c1', 'c2'] })
+    const c1 = note({ id: 'c1', content: 'second line', parentId: noteId, rootId: noteId })
+    const c2 = note({ id: 'c2', content: 'third line', parentId: noteId, rootId: noteId })
     noteStore.applyDeltaForTest([parent, c1, c2])
   }
 
@@ -85,9 +85,9 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     // new tree.
     const parentUpdated = note({
       id: 'n1', content: 'First line only',
-      containedNotes: ['c1', 'c2', 'c3'],
+      children: ['c1', 'c2', 'c3'],
     })
-    const c3 = note({ id: 'c3', content: 'fourth line', parentNoteId: 'n1', rootNoteId: 'n1' })
+    const c3 = note({ id: 'c3', content: 'fourth line', parentId: 'n1', rootId: 'n1' })
     noteStore.applyDeltaForTest([parentUpdated, c3])
     const newDirectiveContent = joinedContent('n1')
 
@@ -108,9 +108,9 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     // External change AND save in flight — should NOT reload yet.
     const parentUpdated = note({
       id: 'n1', content: 'First line only',
-      containedNotes: ['c1', 'c2', 'c3'],
+      children: ['c1', 'c2', 'c3'],
     })
-    const c3 = note({ id: 'c3', content: 'fourth line', parentNoteId: 'n1', rootNoteId: 'n1' })
+    const c3 = note({ id: 'c3', content: 'fourth line', parentId: 'n1', rootId: 'n1' })
     noteStore.applyDeltaForTest([parentUpdated, c3])
 
     manager.syncExternalChanges('n1', joinedContent('n1'), true)  // isSaveInFlight=true
@@ -130,10 +130,10 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     expect(session.isDirty).toBe(true)
 
     // External change arrives.
-    const c3 = note({ id: 'c3', content: 'extra', parentNoteId: 'n1', rootNoteId: 'n1' })
+    const c3 = note({ id: 'c3', content: 'extra', parentId: 'n1', rootId: 'n1' })
     const parentUpdated = note({
       id: 'n1', content: 'First line only',
-      containedNotes: ['c1', 'c2', 'c3'],
+      children: ['c1', 'c2', 'c3'],
     })
     noteStore.applyDeltaForTest([parentUpdated, c3])
 

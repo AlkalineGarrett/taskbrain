@@ -1,5 +1,5 @@
 import type { NoteLine } from '@/data/Note'
-import { newSentinelNoteId } from '@/data/NoteIdSentinel'
+import { newSentinelBranchId } from '@/data/BranchIdSentinel'
 import { extractPrefix } from './LineState'
 
 /**
@@ -13,7 +13,7 @@ import { extractPrefix } from './LineState'
  * editor is supposed to stamp a sentinel at edit time, but this is the
  * defensive scaffolding so structural identity is unambiguous at save entry.
  *
- * For lines with multiple noteIds (from merges), the first (primary) noteId is used.
+ * For lines with multiple branchIds (from merges), the first (primary) noteId is used.
  */
 export function resolveNoteIds(
   contentLines: string[],
@@ -62,7 +62,7 @@ export function resolveNoteIds(
     const resolvedId =
       primaryId != null && noteIdWinner.get(primaryId) === index
         ? primaryId
-        : newSentinelNoteId('split')
+        : newSentinelBranchId('split')
     return { content, noteId: resolvedId }
   })
 }

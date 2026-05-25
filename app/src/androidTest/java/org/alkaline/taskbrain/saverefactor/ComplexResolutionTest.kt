@@ -50,7 +50,7 @@ class ComplexResolutionTest {
     fun cutAndPasteBackIntoSameNote_reordersWithoutOrphan() = runBlocking {
         val aId = repo().createMultiLineNote("A\n\ta1\n\ta2").getOrThrow()
         waitForListener(aId)
-        val children = NoteStore.getRawNoteById(aId)!!.containedNotes
+        val children = NoteStore.getRawNoteById(aId)!!.children
         val (a1, a2) = children[0] to children[1]
 
         // User cuts a1 (recorded in pending cuts), then pastes at the
@@ -84,14 +84,14 @@ class ComplexResolutionTest {
     /**
      * IT-R2 — primary captures localBases=[c1] before another client adds
      * c2 remotely. Primary edits c1's content and saves. The 3-way merge
-     * folds c2 back into root.containedNotes; nothing is soft-deleted.
+     * folds c2 back into root.children; nothing is soft-deleted.
      */
     @Test
     fun staleLocalBases_picksUpRemoteAdditions_atSave() = runBlocking {
         val uid = FirebaseAuth.getInstance().currentUser!!.uid
         val rootId = repo().createMultiLineNote("R\n\tc1").getOrThrow()
         waitForListener(rootId)
-        val c1 = NoteStore.getRawNoteById(rootId)!!.containedNotes.single()
+        val c1 = NoteStore.getRawNoteById(rootId)!!.children.single()
 
         // Capture localBases at this point — we'll save with these later.
         val basesAtCapture = mapOf(rootId to listOf(c1))
@@ -100,11 +100,11 @@ class ComplexResolutionTest {
         val c2 = "ext_${UUID.randomUUID()}"
         writeAsOtherClient(
             noteId = c2, userId = uid, content = "c2",
-            parentNoteId = rootId, rootNoteId = rootId,
+            parentId = rootId, rootId = rootId,
         )
         otherClientAppendChild(parentId = rootId, childId = c2)
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(rootId)?.containedNotes?.contains(c2) == true
+            NoteStore.getRawNoteById(rootId)?.children?.contains(c2) == true
         }
 
         // Primary saves with the STALE base — only knows c1. Content

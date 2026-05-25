@@ -41,10 +41,10 @@ class InlineSessionPastePipelineTest {
         val aId = repo().createMultiLineNote("A\n\ta1\n\ta2").getOrThrow()
         val cId = repo().createMultiLineNote("C\n\tc1\n\tc2").getOrThrow()
         waitForListener(aId); waitForListener(cId)
-        val a1Id = NoteStore.getRawNoteById(aId)!!.containedNotes[0]
-        val a2Id = NoteStore.getRawNoteById(aId)!!.containedNotes[1]
-        val c1Id = NoteStore.getRawNoteById(cId)!!.containedNotes[0]
-        val c2Id = NoteStore.getRawNoteById(cId)!!.containedNotes[1]
+        val a1Id = NoteStore.getRawNoteById(aId)!!.children[0]
+        val a2Id = NoteStore.getRawNoteById(aId)!!.children[1]
+        val c1Id = NoteStore.getRawNoteById(cId)!!.children[0]
+        val c2Id = NoteStore.getRawNoteById(cId)!!.children[1]
 
         // Editor flow: user cut a2 from A's session, then pasted at top of
         // C's session. recordCut populates the cross-session reclaim buffer;
@@ -52,7 +52,7 @@ class InlineSessionPastePipelineTest {
         NoteStore.recordCut(a2Id, "a2")
 
         // Drive the same pipeline saveAll runs: prepareInlineEditTrackedLines
-        // with the editor's text + per-line noteIds for each dirty session.
+        // with the editor's text + per-line branchIds for each dirty session.
         val aTracked = repo().prepareInlineEditTrackedLines(
             aId, "A\n\ta1", "test",
             listOf(aId, a1Id),
@@ -89,7 +89,7 @@ class InlineSessionPastePipelineTest {
         @Suppress("UNCHECKED_CAST")
         val cContained = readRawNote(cId)!!["containedNotes"] as List<String>
         assertEquals(
-            "C's containedNotes must include the original a2Id, not a freshly-allocated id",
+            "C's children must include the original a2Id, not a freshly-allocated id",
             listOf(a2Id, c1Id, c2Id), cContained,
         )
 

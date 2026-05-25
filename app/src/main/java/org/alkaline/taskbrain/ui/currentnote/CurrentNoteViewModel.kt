@@ -32,7 +32,7 @@ import org.alkaline.taskbrain.service.RecurrenceTemplateManager
 import org.alkaline.taskbrain.ui.currentnote.components.RecurrenceConfig
 import org.alkaline.taskbrain.data.DeletionSource
 import org.alkaline.taskbrain.data.NoteLine
-import org.alkaline.taskbrain.data.NoteIdSentinel
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStatsRepository
 import org.alkaline.taskbrain.data.NoteState
@@ -76,7 +76,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     private val _saveCompleted = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val saveCompleted: SharedFlow<Unit> = _saveCompleted.asSharedFlow()
 
-    /** Emitted after save when new noteIds are assigned to lines that had none. Map: lineIndex → newNoteId */
+    /** Emitted after save when new branchIds are assigned to lines that had none. Map: lineIndex → newNoteId */
     // Sentinel-id → real-id map per save round-trip. Sentinel-keyed (not
     // index-keyed) so a mid-save line insert/delete doesn't land the real
     // id on the wrong line — see `docs/line-id-stability-catalog.md` D6.
@@ -140,7 +140,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     @Volatile
     private var saving: Boolean = false
 
-    // Current Note ID being edited — initialized from SharedPreferences so that LiveData
+    // Current NoteBranch ID being edited — initialized from SharedPreferences so that LiveData
     // exposes the correct value immediately, preventing a race where the sync LaunchedEffect
     // in CurrentNoteScreen sets displayedNoteId to a stale default before loadContent runs.
     // For new users (no stored pref), starts as null/empty — loadContent will create a note.
@@ -225,7 +225,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
 
     /**
      * Saves the current note to Firestore.
-     * On success, handles post-save bookkeeping: updating noteIds,
+     * On success, handles post-save bookkeeping: updating branchIds,
      * notifying the UI, and syncing alarm line content.
      */
     /**
@@ -243,7 +243,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         val map = HashMap<String, String>(createdIds.size)
         for ((index, realId) in createdIds) {
             val tracked = trackedLines.getOrNull(index) ?: continue
-            if (NoteIdSentinel.isSentinel(tracked.noteId)) {
+            if (BranchIdSentinel.isSentinel(tracked.noteId)) {
                 map[tracked.noteId] = realId
             }
         }
@@ -307,14 +307,14 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     fun getCurrentNoteId(): String = currentNoteId
 
     /**
-     * The ViewModel's current view of note lines with their noteIds.
+     * The ViewModel's current view of note lines with their branchIds.
      * Updated on load, save, and when new IDs are assigned.
      * This is the ViewModel's single source of truth for note-line identity.
      */
     private var currentNoteLines: List<NoteLine> = emptyList()
 
     /**
-     * Snapshot of the current note's `containedNotes` at edit-session start,
+     * Snapshot of the current note's `children` at edit-session start,
      * keyed by id for the root and every live descendant. Anchors the 3-way
      * merge in [NoteRepository.planSaveNoteWithChildren] at every depth.
      * Refreshed on every [applyNoteContent] (load / external-change reload)
@@ -370,7 +370,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Returns per-line noteIds for directive key generation. */
+    /** Returns per-line branchIds for directive key generation. */
     fun getLineNoteIds(): List<String?> =
         currentNoteLines.map { it.noteId }
 
@@ -477,9 +477,9 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         recentTabsViewModel?.invalidateCache(noteId)
 
         // Path 2: NoteStore — instant display from the collection listener's data.
-        // Requires both the raw note AND a structured line list with full noteIds
+        // Requires both the raw note AND a structured line list with full branchIds
         // (getNoteLinesById walks the parent/child tree). If either is missing,
-        // fall through to Path 3 — never synthesize null child noteIds, since
+        // fall through to Path 3 — never synthesize null child branchIds, since
         // the editor is supposed to carry real IDs end-to-end and a null arrival
         // at save forces reconcile-by-content to recover them.
         val storeNote = NoteStore.getNoteById(noteId)
@@ -511,7 +511,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 },
                 onFailure = { e ->
                     if (isPermissionDenied(e)) {
-                        // Note belongs to a different user (stale SharedPreferences
+                        // NoteBranch belongs to a different user (stale SharedPreferences
                         // from a previous sign-in). Clear the stale pref and create
                         // a fresh note for the current user.
                         Log.w(TAG, "Permission denied loading note $noteId — creating new note for current user")
@@ -534,7 +534,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
 
     /**
      * Updates currentNoteLines from raw content using content-based matching.
-     * Used as a fallback when editor noteIds are not available — currently the
+     * Used as a fallback when editor branchIds are not available — currently the
      * agent-rewrite path, which hands back a plain-text rewrite with no line
      * identity information. Any unmatched-non-empty line loses its noteId; the
      * save layer then allocates fresh docs (losing alarm bindings, etc.). A
@@ -547,7 +547,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         val oldLines = currentNoteLines
 
         if (oldLines.isEmpty()) {
-            // This path allocates null noteIds for every line except the root —
+            // This path allocates null branchIds for every line except the root —
             // if any save fires off this state, the save layer has to recover ids
             // via content match (reconcileNullNoteIdsByContent). Log loudly so
             // the caller that hit the empty-oldLines race shows up in logs.
@@ -567,8 +567,8 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 NoteLine(
                     content,
                     if (index == 0) currentNoteId
-                    else org.alkaline.taskbrain.data.NoteIdSentinel.new(
-                        org.alkaline.taskbrain.data.NoteIdSentinel.Origin.TYPED,
+                    else org.alkaline.taskbrain.data.BranchIdSentinel.new(
+                        org.alkaline.taskbrain.data.BranchIdSentinel.Origin.TYPED,
                     ),
                 )
             }
@@ -604,8 +604,8 @@ class CurrentNoteViewModel @JvmOverloads constructor(
             NoteLine(
                 content,
                 withParent[index].firstOrNull()
-                    ?: org.alkaline.taskbrain.data.NoteIdSentinel.new(
-                        org.alkaline.taskbrain.data.NoteIdSentinel.Origin.TYPED,
+                    ?: org.alkaline.taskbrain.data.BranchIdSentinel.new(
+                        org.alkaline.taskbrain.data.BranchIdSentinel.Origin.TYPED,
                     ),
             )
         }
@@ -663,7 +663,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
      *
      * Callers must build [trackedLines] via [EditorState.toNoteLines] (or equivalent)
      * — we no longer accept `(text, lineNoteIds)` as parallel arrays because that shape
-     * is fragile when text and noteIds drift apart.
+     * is fragile when text and branchIds drift apart.
      */
     fun saveContent(trackedLines: List<NoteLine>) {
         currentNoteLines = trackedLines
@@ -931,8 +931,8 @@ class CurrentNoteViewModel @JvmOverloads constructor(
      * Saves the main note and all dirty inline edit sessions.
      *
      * Callers must build [trackedLines] via [EditorState.toNoteLines]; the parallel-array
-     * `(text, lineNoteIds)` shape was removed because it was fragile when text and noteIds
-     * drift apart (e.g., the editor's noteIds list got mostly emptied via a lossy reload).
+     * `(text, lineNoteIds)` shape was removed because it was fragile when text and branchIds
+     * drift apart (e.g., the editor's branchIds list got mostly emptied via a lossy reload).
      */
     fun saveAll(
         trackedLines: List<NoteLine>,
@@ -1043,10 +1043,10 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                             // Bring _loadStatus up to date with the just-saved content so
                             // the external change handler's content-equality check
                             // suppresses our own save echo. currentNoteLines has the
-                            // freshly assigned noteIds at this point.
+                            // freshly assigned branchIds at this point.
                             _loadStatus.value = LoadStatus.Success(savedNoteId, currentNoteLines)
                         }
-                        // The save wrote the healed containedNotes — clear the
+                        // The save wrote the healed children — clear the
                         // needs-fix flag optimistically so the UI flips back now
                         // instead of waiting for the Firestore echo. Safe to do
                         // even if the user switched away.

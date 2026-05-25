@@ -52,7 +52,7 @@ data class ScheduleExecution(
  */
 data class EnrichedExecution(
     val execution: ScheduleExecution,
-    /** Note path from Schedule (e.g., "projects/2026"). */
+    /** NoteBranch path from Schedule (e.g., "projects/2026"). */
     val notePath: String,
     /** First line of note content, used as note name. */
     val noteName: String,

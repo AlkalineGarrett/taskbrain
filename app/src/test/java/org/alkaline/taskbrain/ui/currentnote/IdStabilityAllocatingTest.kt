@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote
 
-import org.alkaline.taskbrain.data.NoteIdSentinel
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.NoteStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,11 +50,11 @@ class IdStabilityAllocatingTest {
         // No real ids removed; no real ids added.
         expectIdSetMatches(before, after, "Enter at end")
         // Original line keeps its real id.
-        assertEquals(listOf("hello_id"), c.state.lines[1].noteIds)
+        assertEquals(listOf("hello_id"), c.state.lines[1].branchIds)
         // New empty line at index 2 carries a TYPED sentinel.
-        val newHead = c.state.lines[2].noteIds[0]
-        assertTrue("expected sentinel, got $newHead", NoteIdSentinel.isSentinel(newHead))
-        assertEquals("typed", NoteIdSentinel.originOf(newHead))
+        val newHead = c.state.lines[2].branchIds[0]
+        assertTrue("expected sentinel, got $newHead", BranchIdSentinel.isSentinel(newHead))
+        assertEquals("typed", BranchIdSentinel.originOf(newHead))
         // The new sentinel must not alias an existing real id.
         assertFalse(before.realIds.contains(newHead))
     }
@@ -77,11 +77,11 @@ class IdStabilityAllocatingTest {
         // " World" (6 chars) > "Hello" (5 chars), so " World" inherits.
         assertEquals("Hello", c.state.lines[1].text)
         assertEquals(" World", c.state.lines[2].text)
-        assertEquals(listOf("line_id"), c.state.lines[2].noteIds)
+        assertEquals(listOf("line_id"), c.state.lines[2].branchIds)
         // "Hello" side gets a SPLIT sentinel.
-        val shortHead = c.state.lines[1].noteIds[0]
-        assertTrue(NoteIdSentinel.isSentinel(shortHead))
-        assertEquals("split", NoteIdSentinel.originOf(shortHead))
+        val shortHead = c.state.lines[1].branchIds[0]
+        assertTrue(BranchIdSentinel.isSentinel(shortHead))
+        assertEquals("split", BranchIdSentinel.originOf(shortHead))
         assertFalse(before.realIds.contains(shortHead))
     }
 
@@ -98,10 +98,10 @@ class IdStabilityAllocatingTest {
         assertEquals("A", c.state.lines[1].text)
         assertEquals("B", c.state.lines[2].text)
         // beforeContentLen >= afterContentLen → before wins
-        assertEquals(listOf("line_id"), c.state.lines[1].noteIds)
-        val newHead = c.state.lines[2].noteIds[0]
-        assertTrue(NoteIdSentinel.isSentinel(newHead))
-        assertEquals("split", NoteIdSentinel.originOf(newHead))
+        assertEquals(listOf("line_id"), c.state.lines[1].branchIds)
+        val newHead = c.state.lines[2].branchIds[0]
+        assertTrue(BranchIdSentinel.isSentinel(newHead))
+        assertEquals("split", BranchIdSentinel.originOf(newHead))
     }
 
     // ==================== Paste (PASTE sentinel; no alias to existing siblings) ====================
@@ -145,13 +145,13 @@ class IdStabilityAllocatingTest {
 
         // The pasted "duplicate" line gets a sentinel — NOT a reference to
         // 'original_id'. Two distinct lines, two distinct ids.
-        val pastedHead = c.state.lines[2].noteIds[0]
+        val pastedHead = c.state.lines[2].branchIds[0]
         assertNotEquals("original_id", pastedHead)
         assertTrue(
             "expected sentinel or other real id, got $pastedHead",
-            NoteIdSentinel.isSentinel(pastedHead) || NoteIdSentinel.isRealNoteId(pastedHead),
+            BranchIdSentinel.isSentinel(pastedHead) || BranchIdSentinel.isRealBranchId(pastedHead),
         )
-        if (NoteIdSentinel.isSentinel(pastedHead)) {
+        if (BranchIdSentinel.isSentinel(pastedHead)) {
             assertNotEquals("original_id", pastedHead)
         }
     }
@@ -171,8 +171,8 @@ class IdStabilityAllocatingTest {
             c.splitLine(1)
             // After split, lines[1] and lines[2] exist. Collect both heads.
             for (l in c.state.lines.subList(1, minOf(3, c.state.lines.size))) {
-                val head = l.noteIds.firstOrNull()
-                if (head != null && NoteIdSentinel.isSentinel(head)) collected.add(head)
+                val head = l.branchIds.firstOrNull()
+                if (head != null && BranchIdSentinel.isSentinel(head)) collected.add(head)
             }
         }
         // All collected sentinels must be unique strings — Set semantics make
@@ -187,7 +187,7 @@ class IdStabilityAllocatingTest {
     // ==================== first-line-forced-override (silent identity mutation, documented) ====================
 
     @Test
-    fun `toNoteLines forces line 0 to parentNoteId even if line 0 head was different`() {
+    fun `toNoteLines forces line 0 to parentId even if line 0 head was different`() {
         // The documented (and slightly surprising) behavior of the main editor's
         // save path: the first line is the note's own id. A sentinel or
         // unrelated id on line 0 is silently replaced. Android's analog of
@@ -200,30 +200,30 @@ class IdStabilityAllocatingTest {
                 "child" to listOf("child_id"),
             )
         )
-        // parentNoteId is captured from line 0's head during initFromNoteLines.
-        assertEquals("parent_id", state.parentNoteId)
+        // parentId is captured from line 0's head during initFromNoteLines.
+        assertEquals("parent_id", state.parentId)
 
         // Now stamp a foreign id on line 0 — simulates a pasted/synthetic
         // id arriving via some lossy path.
-        state.lines[0].noteIds = listOf("foreign_id_from_elsewhere")
+        state.lines[0].branchIds = listOf("foreign_id_from_elsewhere")
         val tracked = state.toNoteLines()
-        // The first-line forced override: parentNoteId wins on line 0.
+        // The first-line forced override: parentId wins on line 0.
         assertEquals("parent_id", tracked[0].noteId)
         assertEquals("child_id", tracked[1].noteId)
     }
 
-    // ==================== LineState noteIds defaults ====================
+    // ==================== LineState branchIds defaults ====================
 
     @Test
-    fun `a new LineState with no noteIds argument starts with empty noteIds (not a sentinel)`() {
+    fun `a new LineState with no branchIds argument starts with empty branchIds (not a sentinel)`() {
         val line = LineState("Hello")
-        assertTrue(line.noteIds.isEmpty())
+        assertTrue(line.branchIds.isEmpty())
     }
 
     @Test
     fun `a LineState constructed with a sentinel preserves it verbatim`() {
         val sentinel = "@typed_abc1234567"
-        val line = LineState("Hello", noteIds = listOf(sentinel))
-        assertEquals(listOf(sentinel), line.noteIds)
+        val line = LineState("Hello", branchIds = listOf(sentinel))
+        assertEquals(listOf(sentinel), line.branchIds)
     }
 }

@@ -3,7 +3,7 @@ package org.alkaline.taskbrain.ui.currentnote
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
-import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.ui.currentnote.undo.UnifiedUndoManager
 
 /**
@@ -42,7 +42,7 @@ fun noteIdFromInlineContextId(contextId: String): String = contextId.removePrefi
 fun rememberUnifiedUndoState(
     controller: EditorController,
     editorState: EditorState,
-    viewNotes: List<Note>,
+    viewNotes: List<NoteBranch>,
     inlineEditState: InlineEditState,
 ): UnifiedUndoState {
     val manager = remember { UnifiedUndoManager() }

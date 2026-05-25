@@ -1,24 +1,24 @@
-import type { Note } from '@/data/Note'
+import type { NoteBranch } from '@/data/Note'
 
 /**
- * Build a fully-populated Note for tests, defaulting every required field so
+ * Build a fully-populated NoteBranch for tests, defaulting every required field so
  * call sites only specify what matters to their assertions.
  */
-export function note(overrides: Partial<Note> & { id: string }): Note {
+export function note(overrides: Partial<NoteBranch> & { id: string }): NoteBranch {
   return {
     userId: '',
-    parentNoteId: null,
+    parentId: null,
     content: '',
     createdAt: null,
     updatedAt: null,
     tags: [],
-    containedNotes: [],
+    children: [],
     state: null,
     path: '',
-    rootNoteId: null,
+    rootId: null,
     showCompleted: true,
     onceCache: {},
-    containedNotesBase: null,
+    childrenBase: null,
     deletionBatchId: null,
     ...overrides,
   }
