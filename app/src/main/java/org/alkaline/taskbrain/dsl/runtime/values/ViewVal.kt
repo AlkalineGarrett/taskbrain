@@ -30,7 +30,7 @@ data class ViewVal(
      * Uses renderedContents if available (directives evaluated), otherwise raw content.
      */
     override fun toDisplayString(): String {
-        val contents = renderedContents ?: notes.map { it.content }
+        val contents = renderedContents ?: notes.map { it.selfLine }
         return when (contents.size) {
             0 -> "[empty view]"
             1 -> contents.first()
@@ -44,7 +44,7 @@ data class ViewVal(
                 "id" to note.id,
                 "userId" to note.userId,
                 "path" to note.path,
-                "content" to note.content,
+                "content" to note.selfLine,
                 "createdAt" to note.createdAt?.toDate()?.time,
                 "updatedAt" to note.updatedAt?.toDate()?.time,
             )
@@ -76,7 +76,7 @@ data class ViewVal(
                     id = noteMap["id"] as? String ?: "",
                     userId = noteMap["userId"] as? String ?: "",
                     path = noteMap["path"] as? String ?: "",
-                    content = noteMap["content"] as? String ?: "",
+                    selfLine = noteMap["content"] as? String ?: "",
                     createdAt = createdAtMillis?.let { Timestamp(java.util.Date(it)) },
                     updatedAt = updatedAtMillis?.let { Timestamp(java.util.Date(it)) },
                 )

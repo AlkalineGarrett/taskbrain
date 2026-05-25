@@ -105,9 +105,9 @@ class NoteStoreTest {
 
     @Test
     fun `getNoteLinesById returns lines for a fully-loaded tree`() {
-        val root = NoteBranch(id = "root", content = "Root", children = listOf("c1", "c2"))
-        val c1 = NoteBranch(id = "c1", content = "Child 1", parentId = "root", rootId = "root")
-        val c2 = NoteBranch(id = "c2", content = "Child 2", parentId = "root", rootId = "root")
+        val root = NoteBranch(id = "root", selfLine = "Root", children = listOf("c1", "c2"))
+        val c1 = NoteBranch(id = "c1", selfLine = "Child 1", parentId = "root", rootId = "root")
+        val c2 = NoteBranch(id = "c2", selfLine = "Child 2", parentId = "root", rootId = "root")
         NoteStore.applyDeltaForTest(listOf(root, c1, c2))
 
         val lines = NoteStore.getNoteLinesById("root")
@@ -123,9 +123,9 @@ class NoteStoreTest {
     }
 
     @Test
-    fun `getNoteLinesById returns null when a declared child is missing from rawNotes`() {
-        val root = NoteBranch(id = "root", content = "Root", children = listOf("c1", "c2"))
-        val c1 = NoteBranch(id = "c1", content = "Child 1", parentId = "root", rootId = "root")
+    fun `getNoteLinesById returns null when a declared child is missing from branches`() {
+        val root = NoteBranch(id = "root", selfLine = "Root", children = listOf("c1", "c2"))
+        val c1 = NoteBranch(id = "c1", selfLine = "Child 1", parentId = "root", rootId = "root")
         // c2 declared but never delivered — mid-pull race or orphan id.
         NoteStore.applyDeltaForTest(listOf(root, c1))
 
@@ -135,8 +135,8 @@ class NoteStoreTest {
 
     @Test
     fun `getNoteLinesById returns null when a stray child is appended`() {
-        val root = NoteBranch(id = "root", content = "Root", children = emptyList())
-        val stray = NoteBranch(id = "s", content = "Stray", parentId = "root", rootId = "root")
+        val root = NoteBranch(id = "root", selfLine = "Root", children = emptyList())
+        val stray = NoteBranch(id = "s", selfLine = "Stray", parentId = "root", rootId = "root")
         NoteStore.applyDeltaForTest(listOf(root, stray))
 
         org.junit.Assert.assertNull(NoteStore.getNoteLinesById("root"))
@@ -149,67 +149,67 @@ class NoteStoreTest {
         assertTrue("absent" !in NoteStore.notesNeedingFix.value)
     }
 
-    // ── Content-shape asymmetry: rawNote.content vs reconstructed ─────
+    // ── Content-shape asymmetry: branch.selfLine vs reconstructed ─────
     //
     // The root cause of the 581c5a1 regression was conflating two different
     // projections of the same note:
     //
-    //   getRawNoteById(id).content  → FIRST LINE ONLY (Firestore-stored field)
-    //   getNoteById(id).content     → FULL multi-line reconstructed content
+    //   getBranch(id).selfLine      → FIRST LINE ONLY (Firestore-stored field)
+    //   getNote(id).selfLine        → FULL multi-line reconstructed content
     //   getNoteLinesById(id)        → list of all reconstructed lines
     //
     // Any code that compares "the note's content" against the editor's full
-    // text must use the multi-line reconstruction, NOT the raw doc field.
+    // text must use the multi-line reconstruction, NOT the raw branch field.
     // These tests pin that contract so a future change can't silently
     // re-introduce the asymmetry.
 
     @Test
-    fun `getRawNoteById content is first line only (Firestore field semantics)`() {
-        val root = NoteBranch(id = "root", content = "First line only", children = listOf("c1", "c2"))
-        val c1 = NoteBranch(id = "c1", content = "second line", parentId = "root", rootId = "root")
-        val c2 = NoteBranch(id = "c2", content = "third line", parentId = "root", rootId = "root")
+    fun `getBranch selfLine is first line only (Firestore field semantics)`() {
+        val root = NoteBranch(id = "root", selfLine = "First line only", children = listOf("c1", "c2"))
+        val c1 = NoteBranch(id = "c1", selfLine = "second line", parentId = "root", rootId = "root")
+        val c2 = NoteBranch(id = "c2", selfLine = "third line", parentId = "root", rootId = "root")
         NoteStore.applyDeltaForTest(listOf(root, c1, c2))
 
-        val raw = NoteStore.getRawNoteById("root")
+        val raw = NoteStore.getBranch("root")
         assertEquals(
-            "Raw note's `content` field is the Firestore-stored first line only — " +
+            "Branch's `selfLine` field is the Firestore-stored first line only — " +
                 "do NOT use it as the full-content comparison anchor for editor sync",
             "First line only",
-            raw?.content,
+            raw?.selfLine,
         )
     }
 
     @Test
-    fun `getNoteById content is the full reconstructed multi-line content`() {
-        val root = NoteBranch(id = "root", content = "First line only", children = listOf("c1", "c2"))
-        val c1 = NoteBranch(id = "c1", content = "second line", parentId = "root", rootId = "root")
-        val c2 = NoteBranch(id = "c2", content = "third line", parentId = "root", rootId = "root")
+    fun `getNote selfLine is the full reconstructed multi-line content`() {
+        val root = NoteBranch(id = "root", selfLine = "First line only", children = listOf("c1", "c2"))
+        val c1 = NoteBranch(id = "c1", selfLine = "second line", parentId = "root", rootId = "root")
+        val c2 = NoteBranch(id = "c2", selfLine = "third line", parentId = "root", rootId = "root")
         NoteStore.applyDeltaForTest(listOf(root, c1, c2))
 
-        val reconstructed = NoteStore.getNoteById("root")
+        val reconstructed = NoteStore.getNote("root")
         assertEquals(
-            "Reconstructed note's `content` is the full joined-lines content — " +
+            "Reconstructed note's `selfLine` is the full joined-lines content — " +
                 "use this (or getNoteLinesById joined) as the editor-sync comparison anchor",
             "First line only\nsecond line\nthird line",
-            reconstructed?.content,
+            reconstructed?.selfLine,
         )
     }
 
     @Test
-    fun `getRawNoteById and getNoteById diverge on content for multi-line notes`() {
+    fun `getBranch and getNote diverge on selfLine for multi-line notes`() {
         // Pin the divergence explicitly — if these ever return the same
         // thing, either (a) one accessor's semantics changed and downstream
         // code that depended on the difference is now broken, or (b) the
         // test setup got simplified to a single-line note that masks the
         // distinction. Either way, the divergence is load-bearing.
-        val root = NoteBranch(id = "root", content = "alpha", children = listOf("c1"))
-        val c1 = NoteBranch(id = "c1", content = "beta", parentId = "root", rootId = "root")
+        val root = NoteBranch(id = "root", selfLine = "alpha", children = listOf("c1"))
+        val c1 = NoteBranch(id = "c1", selfLine = "beta", parentId = "root", rootId = "root")
         NoteStore.applyDeltaForTest(listOf(root, c1))
 
-        val raw = NoteStore.getRawNoteById("root")?.content
-        val reconstructed = NoteStore.getNoteById("root")?.content
+        val raw = NoteStore.getBranch("root")?.selfLine
+        val reconstructed = NoteStore.getNote("root")?.selfLine
         org.junit.Assert.assertNotEquals(
-            "raw.content (Firestore field) and reconstructed.content (full tree) " +
+            "raw.selfLine (Firestore field) and reconstructed.selfLine (full tree) " +
                 "MUST differ for multi-line notes — see post-mortem for commit 581c5a1",
             raw,
             reconstructed,

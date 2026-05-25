@@ -47,10 +47,10 @@ class NoteRepositoryOperations(
         FirestoreUsage.recordWrite("dsl.updateNote", FirestoreUsage.WriteType.UPDATE)
         UserDocSignal.bump(db, userId, UserDocSignal.Channel.NOTES)
 
-        val base = NoteStore.getRawNoteById(noteId)
+        val base = NoteStore.getBranch(noteId)
             ?: throw NoteOperationException("Note not found after update: $noteId")
         return base.copy(
-            content = content ?: base.content,
+            selfLine = content ?: base.selfLine,
             path = path ?: base.path,
             updatedAt = Timestamp.now()
         )
@@ -79,14 +79,14 @@ class NoteRepositoryOperations(
             id = noteRef.id,
             userId = userId,
             path = path,
-            content = content,
+            selfLine = content,
             createdAt = Timestamp.now(),
             updatedAt = Timestamp.now()
         )
     }
 
     override suspend fun getNoteById(noteId: String): NoteBranch? {
-        NoteStore.getRawNoteById(noteId)?.let { return it }
+        NoteStore.getBranch(noteId)?.let { return it }
         val doc = notesCollection.document(noteId).get().await()
         FirestoreUsage.recordRead("dsl.getNoteById", FirestoreUsage.ReadType.DOC_GET)
         return if (doc.exists()) doc.toNote() else null
@@ -128,7 +128,7 @@ class NoteRepositoryOperations(
             ?: throw NoteOperationException("Note not found: $noteId")
 
         // Append text (with newline if content exists)
-        val newContent = if (note.content.isEmpty()) text else "${note.content}\n$text"
+        val newContent = if (note.selfLine.isEmpty()) text else "${note.selfLine}\n$text"
 
         return updateAndFetch(noteId, content = newContent)
     }

@@ -146,8 +146,8 @@ class DirectiveCacheTest {
 
     private lateinit var manager: DirectiveCacheManager
     private val testNotes = listOf(
-        NoteBranch(id = "note1", content = "Test note 1", path = "test/note1"),
-        NoteBranch(id = "note2", content = "Test note 2", path = "test/note2")
+        NoteBranch(id = "note1", selfLine = "Test note 1", path = "test/note1"),
+        NoteBranch(id = "note2", selfLine = "Test note 2", path = "test/note2")
     )
 
     @Before

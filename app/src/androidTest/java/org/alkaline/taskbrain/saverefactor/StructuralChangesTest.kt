@@ -1,7 +1,5 @@
 package org.alkaline.taskbrain.saverefactor
 
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.EmulatorTestSupport
 import org.alkaline.taskbrain.data.NoteLine
@@ -47,7 +45,7 @@ class StructuralChangesTest {
     fun reorderLinesWithinNote_preservesIdentity() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\ta1\n\ta2\n\ta3").getOrThrow()
         waitForListener(rootId)
-        val children = NoteStore.getRawNoteById(rootId)!!.children
+        val children = NoteStore.getBranch(rootId)!!.children
         val (a1, a2, a3) = Triple(children[0], children[1], children[2])
 
         // Move a3 to top, a1 to middle: [a3, a1, a2].
@@ -79,7 +77,7 @@ class StructuralChangesTest {
     fun indentLineUnderSibling_reparentsAndPreservesId() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\ta1\n\ta2").getOrThrow()
         waitForListener(rootId)
-        val children = NoteStore.getRawNoteById(rootId)!!.children
+        val children = NoteStore.getBranch(rootId)!!.children
         val (a1, a2) = children[0] to children[1]
 
         // Tracked lines after Tab pressed on a2: depth=2 (under a1).
@@ -114,8 +112,8 @@ class StructuralChangesTest {
     fun outdentLineToRoot_reparentsAndPreservesId() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\tc1\n\t\tg1").getOrThrow()
         waitForListener(rootId)
-        val c1 = NoteStore.getRawNoteById(rootId)!!.children.single()
-        val g1 = NoteStore.getRawNoteById(c1)!!.children.single()
+        val c1 = NoteStore.getBranch(rootId)!!.children.single()
+        val g1 = NoteStore.getBranch(c1)!!.children.single()
 
         // Outdent g1: depth 2 → depth 1 (sibling of c1, child of root).
         repo().saveNoteWithChildren(
@@ -150,8 +148,8 @@ class StructuralChangesTest {
         val aId = repo().createMultiLineNote("A\n\tc1\n\t\tg1").getOrThrow()
         val bId = repo().createMultiLineNote("B").getOrThrow()
         waitForListener(aId); waitForListener(bId)
-        val c1 = NoteStore.getRawNoteById(aId)!!.children.single()
-        val g1 = NoteStore.getRawNoteById(c1)!!.children.single()
+        val c1 = NoteStore.getBranch(aId)!!.children.single()
+        val g1 = NoteStore.getBranch(c1)!!.children.single()
 
         // Editor would record cuts for the whole subtree on a multi-line cut;
         // here only c1 gets a cut entry because the editor cuts the line

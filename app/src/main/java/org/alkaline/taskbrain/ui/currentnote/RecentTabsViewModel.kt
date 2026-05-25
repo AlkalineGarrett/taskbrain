@@ -149,8 +149,8 @@ class RecentTabsViewModel : ViewModel() {
      */
     private fun refreshDisplayTexts(tabs: List<RecentTab>): List<RecentTab> {
         return tabs.map { tab ->
-            val note = NoteStore.getNoteById(tab.noteId) ?: return@map tab
-            val freshDisplayText = TabState.extractDisplayText(note.content)
+            val note = NoteStore.getNote(tab.noteId) ?: return@map tab
+            val freshDisplayText = TabState.extractDisplayText(note.selfLine)
             if (freshDisplayText != tab.displayText) {
                 if (pendingDisplayTextCorrections[tab.noteId] != freshDisplayText) {
                     pendingDisplayTextCorrections[tab.noteId] = freshDisplayText

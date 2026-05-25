@@ -1,9 +1,6 @@
 package org.alkaline.taskbrain.saverefactor
 
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.alkaline.taskbrain.EmulatorTestSupport
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteStore
@@ -37,7 +34,7 @@ class SchemaFieldsTest {
         waitForListener(rootId)
 
         // Save again with localBases set; verify the base was persisted.
-        val childId = NoteStore.getRawNoteById(rootId)!!.children.single()
+        val childId = NoteStore.getBranch(rootId)!!.children.single()
         val basesAtCapture = mapOf(rootId to listOf(childId))
         repo().saveNoteWithChildren(
             rootId,

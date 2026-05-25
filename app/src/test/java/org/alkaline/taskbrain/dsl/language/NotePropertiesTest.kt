@@ -58,7 +58,7 @@ class NotePropertiesTest {
         id = "test-note-id",
         userId = "user-123",
         path = "journal/2026-01-25",
-        content = "My NoteBranch Title\nSecond line\nThird line",
+        selfLine = "My NoteBranch Title\nSecond line\nThird line",
         createdAt = Timestamp(Date(1737820800000)), // 2026-01-25T12:00:00Z
         updatedAt = Timestamp(Date(1737907200000)), // 2026-01-26T12:00:00Z
     )
@@ -67,7 +67,7 @@ class NotePropertiesTest {
         id = "no-dates-id",
         userId = "user-123",
         path = "tasks/inbox",
-        content = "Inbox"
+        selfLine = "Inbox"
     )
 
     // Hierarchy test notes: root -> parent -> child -> grandchild
@@ -76,7 +76,7 @@ class NotePropertiesTest {
         userId = "user-123",
         parentId = null,
         path = "root",
-        content = "Root Note"
+        selfLine = "Root Note"
     )
 
     private val parentNote = NoteBranch(
@@ -84,7 +84,7 @@ class NotePropertiesTest {
         userId = "user-123",
         parentId = "root-id",
         path = "parent",
-        content = "Parent Note"
+        selfLine = "Parent Note"
     )
 
     private val childNote = NoteBranch(
@@ -92,7 +92,7 @@ class NotePropertiesTest {
         userId = "user-123",
         parentId = "parent-id",
         path = "child",
-        content = "Child Note"
+        selfLine = "Child Note"
     )
 
     private val grandchildNote = NoteBranch(
@@ -100,7 +100,7 @@ class NotePropertiesTest {
         userId = "user-123",
         parentId = "child-id",
         path = "grandchild",
-        content = "Grandchild Note"
+        selfLine = "Grandchild Note"
     )
 
     private val hierarchyNotes = listOf(rootNote, parentNote, childNote, grandchildNote)
@@ -224,7 +224,7 @@ class NotePropertiesTest {
 
     @Test
     fun `dot name returns empty string when content empty`() {
-        val emptyNote = NoteBranch(id = "1", content = "")
+        val emptyNote = NoteBranch(id = "1", selfLine = "")
         val result = execute("[.name]", currentNote = emptyNote)
 
         assertTrue(result is StringVal)
@@ -291,8 +291,8 @@ class NotePropertiesTest {
     @Test
     fun `property access on find result`() {
         val notes = listOf(
-            NoteBranch(id = "1", path = "journal/2026-01-15", content = "Entry 1"),
-            NoteBranch(id = "2", path = "journal/2026-01-16", content = "Entry 2")
+            NoteBranch(id = "1", path = "journal/2026-01-15", selfLine = "Entry 1"),
+            NoteBranch(id = "2", path = "journal/2026-01-16", selfLine = "Entry 2")
         )
 
         // Find returns a list, so we'd need first() to get a single note

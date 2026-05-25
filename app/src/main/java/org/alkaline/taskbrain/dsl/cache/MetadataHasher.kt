@@ -133,7 +133,7 @@ object MetadataHasher {
      */
     fun computeAllNamesHash(notes: List<NoteBranch>): String = computeWithCache(notes, MetadataHashType.ALL_NAMES) {
         val values = notes.sortedBy { it.id }.map { note ->
-            val firstLine = note.content.lines().firstOrNull() ?: ""
+            val firstLine = note.selfLine.lines().firstOrNull() ?: ""
             "${note.id}:$firstLine"
         }
         Sha256Hasher.hash(values.joinToString("\n"))

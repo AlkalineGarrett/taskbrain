@@ -1,7 +1,5 @@
 package org.alkaline.taskbrain.saverefactor
 
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.EmulatorTestSupport
 import org.alkaline.taskbrain.data.NoteRepository
@@ -41,10 +39,10 @@ class InlineSessionPastePipelineTest {
         val aId = repo().createMultiLineNote("A\n\ta1\n\ta2").getOrThrow()
         val cId = repo().createMultiLineNote("C\n\tc1\n\tc2").getOrThrow()
         waitForListener(aId); waitForListener(cId)
-        val a1Id = NoteStore.getRawNoteById(aId)!!.children[0]
-        val a2Id = NoteStore.getRawNoteById(aId)!!.children[1]
-        val c1Id = NoteStore.getRawNoteById(cId)!!.children[0]
-        val c2Id = NoteStore.getRawNoteById(cId)!!.children[1]
+        val a1Id = NoteStore.getBranch(aId)!!.children[0]
+        val a2Id = NoteStore.getBranch(aId)!!.children[1]
+        val c1Id = NoteStore.getBranch(cId)!!.children[0]
+        val c2Id = NoteStore.getBranch(cId)!!.children[1]
 
         // Editor flow: user cut a2 from A's session, then pasted at top of
         // C's session. recordCut populates the cross-session reclaim buffer;
@@ -95,11 +93,11 @@ class InlineSessionPastePipelineTest {
 
         // No fresh doc with content "a2" was created — that was the silent
         // pre-fix data-loss path. Walk every live doc rooted at C.
-        val imposters = NoteStore.getDescendantIds(cId).filter { id ->
-            val note = NoteStore.getRawNoteById(id)
-            note != null && note.content == "a2" && id != a2Id && note.state != NoteState.CUT_DELETE
+        val imposters = NoteStore.getDescendantBranchIds(cId).filter { id ->
+            val note = NoteStore.getBranch(id)
+            note != null && note.selfLine == "a2" && id != a2Id && note.state != NoteState.CUT_DELETE
         }
         assertTrue("found duplicate 'a2' docs alongside the reparented original: $imposters", imposters.isEmpty())
-        assertNotNull("a2 must remain in NoteStore as a live descendant", NoteStore.getRawNoteById(a2Id))
+        assertNotNull("a2 must remain in NoteStore as a live descendant", NoteStore.getBranch(a2Id))
     }
 }

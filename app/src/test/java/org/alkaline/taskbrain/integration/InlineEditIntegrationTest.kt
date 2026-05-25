@@ -108,7 +108,7 @@ Poofgttt,,, and!! Works? Editing a line
     private fun createNote(id: String, content: String) = NoteBranch(
         id = id,
         userId = "test-user",
-        content = content,
+        selfLine = content,
         path = "test",
         createdAt = Timestamp(Date())
     )
@@ -200,7 +200,7 @@ Poofgttt,,, and!! Works? Editing a line
         val hostNoteLines = hostNoteContent.lines().mapIndexed { idx, line ->
             NoteLine(
                 content = line,
-                noteId = if (idx == 0) hostNoteId else "$hostNoteId-l$idx",
+                branchId = if (idx == 0) hostNoteId else "$hostNoteId-l$idx",
             )
         }
         coEvery { mockRepository.loadNoteWithChildren(hostNoteId) } coAnswers {

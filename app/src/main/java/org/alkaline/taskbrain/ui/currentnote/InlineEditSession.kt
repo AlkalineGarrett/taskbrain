@@ -46,9 +46,9 @@ class InlineEditSession(
      * [isDirty].
      *
      * **Shape contract**: this MUST be the multi-line joined content, the
-     * same shape as `editorState.text` and as `getNoteById(id).content`
+     * same shape as `editorState.text` and as `getNote(id).selfLine`
      * (the reconstructed NoteBranch). NEVER set this to
-     * `NoteStore.getRawNoteById(id).content`, which is the first-line-only
+     * `NoteStore.getBranch(id).selfLine`, which is the first-line-only
      * Firestore field — that asymmetry was the 581c5a1 regression.
      * See `InlineEditSessionTest` for the invariants that pin this.
      */
@@ -61,14 +61,14 @@ class InlineEditSession(
      * [NoteRepository.planSaveNoteWithChildren] at every depth. Refreshed
      * after each save via [refreshLocalBase].
      */
-    private var localBases: Map<String, List<String>> = NoteStore.snapshotLocalBases(noteId)
+    private var localBases: Map<String, List<String>> = NoteStore.snapshotChildrenBases(noteId)
 
     fun getLocalBases(): Map<String, List<String>> = localBases
 
     /**
      * Refresh from the just-committed save's own post-write state.
-     * Reading from `NoteStore.snapshotLocalBases` here would race the
-     * Firestore listener echo: rawNotes may not yet reflect the save,
+     * Reading from `NoteStore.snapshotChildrenBases` here would race the
+     * Firestore listener echo: branches may not yet reflect the save,
      * leaving a stale base that causes the next save's 3-way merge to
      * re-add removed items.
      */
@@ -106,8 +106,8 @@ class InlineEditSession(
         val tracked = resolveNoteIds(contentLines, lineNoteIds).toMutableList()
 
         // Ensure first line always maps to the parent noteId
-        if (tracked.isNotEmpty() && tracked[0].noteId != noteId) {
-            tracked[0] = tracked[0].copy(noteId = noteId)
+        if (tracked.isNotEmpty() && tracked[0].branchId != noteId) {
+            tracked[0] = tracked[0].copy(branchId = noteId)
         }
         return tracked
     }
@@ -294,9 +294,9 @@ class InlineEditState {
             editorState.initFromNoteLines(lines, preserveCursor = false)
             // CRITICAL: originalContent MUST match the joined-lines form so
             // [InlineEditSession.isDirty] returns false on a freshly-loaded
-            // session. Using `note.content` here would only capture the
+            // session. Using `note.selfLine` here would only capture the
             // parent doc's first line for a view-found note whose NoteBranch came
-            // from rawNotes — making every multi-line session permanently
+            // from branches — making every multi-line session permanently
             // dirty and saving 30+ no-op items on every save. See the
             // post-mortem for commit 581c5a1.
             val joinedContent = lines.joinToString("\n") { it.content }

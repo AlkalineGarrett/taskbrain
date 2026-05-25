@@ -2,10 +2,7 @@ package org.alkaline.taskbrain.saverefactor
 
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.text.AnnotatedString
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.alkaline.taskbrain.EmulatorTestSupport
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteState
@@ -98,8 +95,8 @@ class EditorPipelineSaveTest {
     fun indent_reparentsLineFromRootToPreviousSibling() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\tc1\n\tc2").getOrThrow()
         waitForListener(rootId)
-        val c1 = NoteStore.getRawNoteById(rootId)!!.children[0]
-        val c2 = NoteStore.getRawNoteById(rootId)!!.children[1]
+        val c1 = NoteStore.getBranch(rootId)!!.children[0]
+        val c2 = NoteStore.getBranch(rootId)!!.children[1]
 
         val session = openSession(rootId)
         // Reconstruction is depth-asymmetric: direct children of the root
@@ -137,8 +134,8 @@ class EditorPipelineSaveTest {
     fun unindent_promotesGrandchildToRootChild() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\tc1\n\t\tg1").getOrThrow()
         waitForListener(rootId)
-        val c1 = NoteStore.getRawNoteById(rootId)!!.children.single()
-        val g1 = NoteStore.getRawNoteById(c1)!!.children.single()
+        val c1 = NoteStore.getBranch(rootId)!!.children.single()
+        val g1 = NoteStore.getBranch(c1)!!.children.single()
 
         val session = openSession(rootId)
         // Reconstruction depth-asymmetric: c1 (depth-0 child) → "c1",
@@ -173,7 +170,7 @@ class EditorPipelineSaveTest {
     fun paste_createsNewLine_underCorrectParent() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\tc1").getOrThrow()
         waitForListener(rootId)
-        val c1 = NoteStore.getRawNoteById(rootId)!!.children.single()
+        val c1 = NoteStore.getBranch(rootId)!!.children.single()
 
         val session = openSession(rootId)
         // Cursor at end of c1's line. Pasting a line-terminated chunk
@@ -216,8 +213,8 @@ class EditorPipelineSaveTest {
     fun cutAndPaste_sameSession_preservesNoteId() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\tmovable\n\tstatic").getOrThrow()
         waitForListener(rootId)
-        val movable = NoteStore.getRawNoteById(rootId)!!.children[0]
-        val static = NoteStore.getRawNoteById(rootId)!!.children[1]
+        val movable = NoteStore.getBranch(rootId)!!.children[0]
+        val static = NoteStore.getBranch(rootId)!!.children[1]
 
         val session = openSession(rootId)
         // Reconstruction returns root's children without tab prefix
@@ -272,10 +269,10 @@ class EditorPipelineSaveTest {
         )
 
         // No fresh doc with 'movable' content was created.
-        val descendants = NoteStore.getDescendantIds(rootId)
+        val descendants = NoteStore.getDescendantBranchIds(rootId)
         val movableImposters = descendants.filter { id ->
-            val n = NoteStore.getRawNoteById(id)
-            n != null && n.content == "movable" && id != movable && n.state != NoteState.CUT_DELETE
+            val n = NoteStore.getBranch(id)
+            n != null && n.selfLine == "movable" && id != movable && n.state != NoteState.CUT_DELETE
         }
         assertTrue(
             "no duplicate 'movable' doc — found imposters: $movableImposters",

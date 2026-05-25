@@ -1,9 +1,6 @@
 package org.alkaline.taskbrain.saverefactor
 
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.alkaline.taskbrain.EmulatorTestSupport
 import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.NoteLine
@@ -21,10 +18,10 @@ import org.junit.Test
  * IT-stale-base — captureLocalBase race.
  *
  * In production, `CurrentNoteViewModel.captureLocalBase` previously read
- * from `NoteStore.snapshotLocalBases` immediately after the save's
+ * from `NoteStore.snapshotChildrenBases` immediately after the save's
  * `commit()` resolved. The Firestore listener may not yet have processed
  * the `hasPendingWrites=false` snapshot for the just-committed write, so
- * `rawNotes[noteId].children` could be empty (for a freshly created
+ * `branches[noteId].children` could be empty (for a freshly created
  * note). The captured `localBases` was then stale (`{noteId -> []}`).
  *
  * The next save's 3-way `mergeContainedNotes`, with that stale base,
@@ -54,7 +51,7 @@ class StaleLocalBaseRaceTest {
      * never going through the listener cache.
      *
      * Pre-fix this scenario corrupted t3's `children`: the editor
-     * captured an empty base from `snapshotLocalBases` (race with the
+     * captured an empty base from `snapshotChildrenBases` (race with the
      * listener echo for a newly-created note's first save), the next save
      * saw `base != remote` and the 3-way merge re-added the cut item as
      * a "concurrent addition by another client". The captured failure:
@@ -69,7 +66,7 @@ class StaleLocalBaseRaceTest {
         waitForListener(rootId)
 
         var currentLocalBases: Map<String, List<String>> =
-            NoteStore.snapshotLocalBases(rootId)
+            NoteStore.snapshotChildrenBases(rootId)
 
         val typedA = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
         val typedV = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
@@ -95,7 +92,7 @@ class StaleLocalBaseRaceTest {
         val vId = firstSave.createdIds[2]!!
         val ynpuLdId = firstSave.createdIds[3]!!
         val b2Id = firstSave.createdIds[4]!!
-        waitFor { NoteStore.getRawNoteById(rootId)?.children?.size == 4 }
+        waitFor { NoteStore.getBranch(rootId)?.children?.size == 4 }
 
         NoteStore.recordCut(ynpuLdId, "YnpuLd")
         repo().saveNoteWithChildren(
@@ -136,7 +133,7 @@ class StaleLocalBaseRaceTest {
                 NoteLine("\tb", typedB),
             ),
             extraOpsBuilder = null,
-            localBases = NoteStore.snapshotLocalBases(rootId),
+            localBases = NoteStore.snapshotChildrenBases(rootId),
         ).getOrThrow()
 
         val aId = save.createdIds[1]!!

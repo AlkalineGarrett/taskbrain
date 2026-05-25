@@ -292,9 +292,9 @@ class TransitiveDependencyTest {
     // region HierarchyDependencyResolver Tests
 
     private val testNotes = listOf(
-        NoteBranch(id = "root", content = "Root Note", path = "root"),
-        NoteBranch(id = "child", content = "Child Note", path = "root/child"),
-        NoteBranch(id = "grandchild", content = "Grandchild Note", path = "root/child/grandchild")
+        NoteBranch(id = "root", selfLine = "Root Note", path = "root"),
+        NoteBranch(id = "child", selfLine = "Child Note", path = "root/child"),
+        NoteBranch(id = "grandchild", selfLine = "Grandchild Note", path = "root/child/grandchild")
     )
 
     @Test

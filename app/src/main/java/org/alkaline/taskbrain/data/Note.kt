@@ -14,18 +14,18 @@ data class NoteBranch(
      * depending on which accessor produced this NoteBranch** — read carefully
      * before using:
      *
-     * - On a NoteBranch from [NoteStore.getRawNoteById] / raw delta-pull
+     * - On a NoteBranch from [NoteStore.getBranch] / raw delta-pull
      *   results / `noteFromFirestore`: this is the **FIRST LINE ONLY**
      *   of the user-visible note. Additional body lines live in
      *   separate child documents (one Firestore doc per line, parent's
      *   `children` lists them in order). The full body is
      *   reconstructed by walking the tree.
      *
-     * - On a NoteBranch from [NoteStore.getNoteById] / `notes.value` /
+     * - On a NoteBranch from [NoteStore.getNote] / `notes.value` /
      *   `directiveResults.viewNotes`: this is the **FULL reconstructed
      *   multi-line content** (parent's first line + every descendant's
      *   content, joined with `\n`). Also reflects optimistic
-     *   `updateContentIfChanged` writes that the save path applies
+     *   `updateNoteText` writes that the save path applies
      *   before Firestore confirms.
      *
      * The post-mortem for commit 581c5a1 walks through the exact
@@ -36,7 +36,8 @@ data class NoteBranch(
      * `editorState.text` or `InlineEditSession.originalContent`, use
      * the reconstructed accessor.
      */
-    val content: String = "",
+    @get:PropertyName("content")
+    @set:PropertyName("content") var selfLine: String = "",
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null,
     val tags: List<String> = emptyList(),
@@ -80,4 +81,4 @@ data class NoteBranch(
     val deletionBatchId: String? = null,
 )
 
-fun NoteBranch.firstLine(): String = content.lineSequence().firstOrNull() ?: ""
+fun NoteBranch.firstLine(): String = selfLine.lineSequence().firstOrNull() ?: ""

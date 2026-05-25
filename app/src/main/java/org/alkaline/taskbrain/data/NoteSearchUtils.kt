@@ -43,7 +43,7 @@ object NoteSearchUtils {
         for (note in notes) {
             if (note.parentId != null) continue
 
-            val lines = note.content.split("\n")
+            val lines = note.selfLine.split("\n")
             val nameMatches = if (searchByName) findMatches(lines.firstOrNull() ?: "", query, 0) else emptyList()
             val contentSnippets = if (searchByContent) findContentSnippets(lines, query) else emptyList()
 

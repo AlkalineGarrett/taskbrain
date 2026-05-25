@@ -80,7 +80,7 @@ class ConformanceTest {
         id = spec.getString("id"),
         userId = "conformance-user",
         path = spec.optString("path", ""),
-        content = spec.optString("content", "")
+        selfLine = spec.optString("content", "")
     )
 
     /**

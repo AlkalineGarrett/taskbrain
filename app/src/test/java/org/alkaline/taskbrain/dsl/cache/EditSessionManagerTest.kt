@@ -371,7 +371,7 @@ class EditSessionManagerTest {
     fun `EditAwareCacheManager returns cached result when suppressed`() {
         val editAwareManager = EditAwareCacheManager(cacheManager, editManager)
         val testNotes = listOf(
-            NoteBranch(id = "A", content = "Note A", path = "test/A")
+            NoteBranch(id = "A", selfLine = "Note A", path = "test/A")
         )
 
         // Cache a result
@@ -399,7 +399,7 @@ class EditSessionManagerTest {
     fun `EditAwareCacheManager returns null for stale result when not suppressed`() {
         val editAwareManager = EditAwareCacheManager(cacheManager, editManager)
         val testNotes = listOf(
-            NoteBranch(id = "A", content = "Note A", path = "test/A")
+            NoteBranch(id = "A", selfLine = "Note A", path = "test/A")
         )
 
         // Cache a stale result
@@ -438,8 +438,8 @@ class EditSessionManagerTest {
     fun `scenario - edit NoteBranch B from NoteBranch A view`() {
         val editAwareManager = EditAwareCacheManager(cacheManager, editManager)
         val testNotes = listOf(
-            NoteBranch(id = "A", content = "Dashboard", path = "dashboard"),
-            NoteBranch(id = "B", content = "Buy groceries", path = "inbox/todo1")
+            NoteBranch(id = "A", selfLine = "Dashboard", path = "dashboard"),
+            NoteBranch(id = "B", selfLine = "Buy groceries", path = "inbox/todo1")
         )
 
         // Cache NoteBranch A's view result

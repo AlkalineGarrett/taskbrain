@@ -34,7 +34,7 @@ object NotePropertyHandler {
         return when (property) {
             "id" -> StringVal(note.id)
             "path" -> StringVal(note.path)
-            "name" -> StringVal(note.content.lines().firstOrNull() ?: "")
+            "name" -> StringVal(note.selfLine.lines().firstOrNull() ?: "")
             "created" -> note.createdAt?.let {
                 DateTimeVal.of(it.toDate().toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime())
             } ?: throw ExecutionException("Note has no created date")
@@ -74,7 +74,7 @@ object NotePropertyHandler {
                     ops.getNoteById(note.id)
                 } ?: throw ExecutionException("Note not found: ${note.id}")
                 // Update the first line of content while preserving the rest
-                val lines = freshNote.content.lines()
+                val lines = freshNote.selfLine.lines()
                 val newContent = if (lines.isEmpty() || lines.size == 1) {
                     newName
                 } else {

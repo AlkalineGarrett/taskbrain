@@ -9,9 +9,6 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -205,9 +202,9 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 if (dirty) return@collect
                 if (saving) return@collect
 
-                val storeNote = NoteStore.getNoteById(noteId) ?: return@collect
+                val storeNote = NoteStore.getNote(noteId) ?: return@collect
                 val currentContent = (_loadStatus.value as? LoadStatus.Success)?.content ?: return@collect
-                if (storeNote.content == currentContent) return@collect
+                if (storeNote.selfLine == currentContent) return@collect
 
                 // Null = note missing OR reconstruction had to heal. Skip the reload
                 // either way; falling through to a repo load on every echo would burn
@@ -243,8 +240,8 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         val map = HashMap<String, String>(createdIds.size)
         for ((index, realId) in createdIds) {
             val tracked = trackedLines.getOrNull(index) ?: continue
-            if (BranchIdSentinel.isSentinel(tracked.noteId)) {
-                map[tracked.noteId] = realId
+            if (BranchIdSentinel.isSentinel(tracked.branchId)) {
+                map[tracked.branchId] = realId
             }
         }
         return map
@@ -256,8 +253,8 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     ): List<NoteLine> {
         if (sentinelToReal.isEmpty()) return currentLines
         return currentLines.map { line ->
-            val realId = sentinelToReal[line.noteId]
-            if (realId != null) line.copy(noteId = realId) else line
+            val realId = sentinelToReal[line.branchId]
+            if (realId != null) line.copy(branchId = realId) else line
         }
     }
 
@@ -323,7 +320,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     private var currentLocalBases: Map<String, List<String>>? = null
 
     private fun captureLocalBase(noteId: String) {
-        currentLocalBases = NoteStore.snapshotLocalBases(noteId)
+        currentLocalBases = NoteStore.snapshotChildrenBases(noteId)
     }
 
     /**
@@ -372,7 +369,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
 
     /** Returns per-line branchIds for directive key generation. */
     fun getLineNoteIds(): List<String?> =
-        currentNoteLines.map { it.noteId }
+        currentNoteLines.map { it.branchId }
 
     /**
      * Push the current editor content to NoteStore immediately.
@@ -381,9 +378,9 @@ class CurrentNoteViewModel @JvmOverloads constructor(
      * persist=false because explicit save handles Firestore.
      */
     fun pushContentToNoteStore(noteId: String, content: String) {
-        val existing = NoteStore.getNoteById(noteId) ?: return
-        if (existing.content == content) return
-        NoteStore.updateNote(noteId, existing.copy(content = content), persist = false)
+        val existing = NoteStore.getNote(noteId) ?: return
+        if (existing.selfLine == content) return
+        NoteStore.updateNote(noteId, existing.copy(selfLine = content), persist = false)
     }
 
     fun loadContent(noteId: String? = null, recentTabsViewModel: RecentTabsViewModel? = null) {
@@ -454,7 +451,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
             applyNoteContent(
                 noteId, cached.noteLines,
                 isDeleted = cached.isDeleted,
-                showCompleted = NoteStore.getNoteById(noteId)?.showCompleted ?: true,
+                showCompleted = NoteStore.getNote(noteId)?.showCompleted ?: true,
             )
             scheduleRecordView(noteId)
 
@@ -482,7 +479,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         // fall through to Path 3 — never synthesize null child branchIds, since
         // the editor is supposed to carry real IDs end-to-end and a null arrival
         // at save forces reconcile-by-content to recover them.
-        val storeNote = NoteStore.getNoteById(noteId)
+        val storeNote = NoteStore.getNote(noteId)
         val storeLines = if (storeNote != null) NoteStore.getNoteLinesById(noteId) else null
         if (storeNote != null && storeLines != null) {
             Log.d(TAG, "loadContent: using NoteStore content for $noteId (${storeLines.size} lines)")
@@ -576,7 +573,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         }
 
         val oldContents = oldLines.map { it.content }
-        val oldNoteIds = oldLines.map { listOfNotNull(it.noteId) }
+        val oldNoteIds = oldLines.map { listOfNotNull(it.branchId) }
 
         val unmatched = mutableListOf<Pair<Int, String>>()
         val reconciled = org.alkaline.taskbrain.data.reconcileLineNoteIds(
@@ -633,7 +630,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         appendLine("--- oldLines ---")
         for ((i, line) in oldLines.withIndex().take(40)) {
             val preview = line.content.take(60).replace("\n", "\\n")
-            appendLine("  [$i] noteId=${line.noteId ?: "null"} content='$preview'")
+            appendLine("  [$i] noteId=${line.branchId ?: "null"} content='$preview'")
         }
         if (oldLines.size > 40) appendLine("  ... (${oldLines.size - 40} more)")
 
@@ -677,9 +674,9 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         // Update NoteStore synchronously — before the async Firestore write.
         // markHot (called by updateNote) prevents the collection listener from
         // overwriting this with a potentially stale Firestore echo.
-        val existing = NoteStore.getNoteById(savedNoteId)
+        val existing = NoteStore.getNote(savedNoteId)
         if (existing != null) {
-            NoteStore.updateNote(savedNoteId, existing.copy(content = content), persist = false)
+            NoteStore.updateNote(savedNoteId, existing.copy(selfLine = content), persist = false)
         }
         MetadataHasher.invalidateCache()
 
@@ -729,7 +726,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
      */
     fun getNoteIdForLine(lineIndex: Int): String {
         return if (lineIndex < currentNoteLines.size) {
-            currentNoteLines[lineIndex].noteId ?: currentNoteId
+            currentNoteLines[lineIndex].branchId ?: currentNoteId
         } else {
             currentNoteId
         }
@@ -953,7 +950,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 "${it.fileName?.substringBeforeLast('.')}:${it.lineNumber}"
             }
         val firstLineSummary = trackedLines.firstOrNull()
-            ?.let { "first=[id=${it.noteId} content='${it.content.take(40)}']" }
+            ?.let { "first=[id=${it.branchId} content='${it.content.take(40)}']" }
             ?: "empty"
         Log.d(
             TAG,
@@ -968,10 +965,10 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         currentNoteLines = trackedLines
 
         // Optimistic NoteStore updates so directives see edits before Firestore confirms.
-        NoteStore.updateContentIfChanged(savedNoteId, content)
+        NoteStore.updateNoteText(savedNoteId, content)
         for (session in dirtySessions) {
             session.controller.sortCompletedToBottom()
-            NoteStore.updateContentIfChanged(session.noteId, session.editorState.text)
+            NoteStore.updateNoteText(session.noteId, session.editorState.text)
         }
         // Per CLAUDE.md edit-session-lifecycle invariant: suppress directive
         // staleness checks for the originating (main) note during the batch.

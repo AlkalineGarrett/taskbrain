@@ -99,7 +99,7 @@ class StalenessCheckerTest {
         val note1 = createNote("1", "inbox", content = "Old name\nBody")
         val deps = DirectiveDependencies(firstLineNotes = setOf("1"))
         val contentHashes = mapOf(
-            "1" to ContentHashes(firstLineHash = ContentHasher.hashFirstLine(note1.content))
+            "1" to ContentHashes(firstLineHash = ContentHasher.hashFirstLine(note1.selfLine))
         )
         val cached = createCachedResult(deps, noteContentHashes = contentHashes)
 
@@ -113,7 +113,7 @@ class StalenessCheckerTest {
         val note1 = createNote("1", "inbox", content = "Same name\nOld body")
         val deps = DirectiveDependencies(firstLineNotes = setOf("1"))
         val contentHashes = mapOf(
-            "1" to ContentHashes(firstLineHash = ContentHasher.hashFirstLine(note1.content))
+            "1" to ContentHashes(firstLineHash = ContentHasher.hashFirstLine(note1.selfLine))
         )
         val cached = createCachedResult(deps, noteContentHashes = contentHashes)
 
@@ -127,7 +127,7 @@ class StalenessCheckerTest {
         val note1 = createNote("1", "inbox", content = "Name\nOld body")
         val deps = DirectiveDependencies(nonFirstLineNotes = setOf("1"))
         val contentHashes = mapOf(
-            "1" to ContentHashes(nonFirstLineHash = ContentHasher.hashNonFirstLine(note1.content))
+            "1" to ContentHashes(nonFirstLineHash = ContentHasher.hashNonFirstLine(note1.selfLine))
         )
         val cached = createCachedResult(deps, noteContentHashes = contentHashes)
 
@@ -141,7 +141,7 @@ class StalenessCheckerTest {
         val note1 = createNote("1", "inbox", content = "Content")
         val deps = DirectiveDependencies(firstLineNotes = setOf("1"))
         val contentHashes = mapOf(
-            "1" to ContentHashes(firstLineHash = ContentHasher.hashFirstLine(note1.content))
+            "1" to ContentHashes(firstLineHash = ContentHasher.hashFirstLine(note1.selfLine))
         )
         val cached = createCachedResult(deps, noteContentHashes = contentHashes)
 
@@ -190,7 +190,7 @@ class StalenessCheckerTest {
     ) = NoteBranch(
         id = id,
         path = path,
-        content = content,
+        selfLine = content,
         updatedAt = updatedAt
     )
 

@@ -208,8 +208,8 @@ class IdStabilityAllocatingTest {
         state.lines[0].branchIds = listOf("foreign_id_from_elsewhere")
         val tracked = state.toNoteLines()
         // The first-line forced override: parentId wins on line 0.
-        assertEquals("parent_id", tracked[0].noteId)
-        assertEquals("child_id", tracked[1].noteId)
+        assertEquals("parent_id", tracked[0].branchId)
+        assertEquals("child_id", tracked[1].branchId)
     }
 
     // ==================== LineState branchIds defaults ====================

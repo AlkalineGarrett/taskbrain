@@ -3,7 +3,6 @@ package org.alkaline.taskbrain.ui.currentnote
 import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -19,9 +18,9 @@ class ResolveNoteIdsTest {
             lineNoteIds = listOf(listOf("id1"), listOf("id2"), listOf("id3"))
         )
 
-        assertEquals("id1", result[0].noteId)
-        assertEquals("id2", result[1].noteId)
-        assertEquals("id3", result[2].noteId)
+        assertEquals("id1", result[0].branchId)
+        assertEquals("id2", result[1].branchId)
+        assertEquals("id3", result[2].branchId)
     }
 
     @Test
@@ -31,9 +30,9 @@ class ResolveNoteIdsTest {
             lineNoteIds = listOf(listOf("id1"), emptyList(), listOf("id3"))
         )
 
-        assertEquals("id1", result[0].noteId)
-        assertTrue("expected sentinel: result[1].noteId", BranchIdSentinel.isSentinel(result[1].noteId))
-        assertEquals("id3", result[2].noteId)
+        assertEquals("id1", result[0].branchId)
+        assertTrue("expected sentinel: result[1].noteId", BranchIdSentinel.isSentinel(result[1].branchId))
+        assertEquals("id3", result[2].branchId)
     }
 
     @Test
@@ -45,8 +44,8 @@ class ResolveNoteIdsTest {
             lineNoteIds = listOf(listOf("id1"), listOf("id1"))
         )
 
-        assertTrue("expected sentinel: result[0].noteId", BranchIdSentinel.isSentinel(result[0].noteId)) // shorter content loses
-        assertEquals("id1", result[1].noteId) // longer content wins
+        assertTrue("expected sentinel: result[0].noteId", BranchIdSentinel.isSentinel(result[0].branchId)) // shorter content loses
+        assertEquals("id1", result[1].branchId) // longer content wins
     }
 
     @Test
@@ -59,8 +58,8 @@ class ResolveNoteIdsTest {
 
         // "\tShort" has content "Short" (5 chars)
         // "Much longer content here" has content "Much longer content here" (24 chars)
-        assertTrue("expected sentinel: result[0].noteId", BranchIdSentinel.isSentinel(result[0].noteId))
-        assertEquals("id1", result[1].noteId)
+        assertTrue("expected sentinel: result[0].noteId", BranchIdSentinel.isSentinel(result[0].branchId))
+        assertEquals("id1", result[1].branchId)
     }
 
     @Test
@@ -71,7 +70,7 @@ class ResolveNoteIdsTest {
             lineNoteIds = listOf(listOf("idA", "idB"))
         )
 
-        assertEquals("idA", result[0].noteId)
+        assertEquals("idA", result[0].branchId)
     }
 
     @Test
@@ -83,8 +82,8 @@ class ResolveNoteIdsTest {
             lineNoteIds = listOf(listOf("idA", "idB"), listOf("idA"))
         )
 
-        assertEquals("idA", result[0].noteId) // longer content wins
-        assertTrue("expected sentinel: result[1].noteId", BranchIdSentinel.isSentinel(result[1].noteId)) // lost the claim
+        assertEquals("idA", result[0].branchId) // longer content wins
+        assertTrue("expected sentinel: result[1].noteId", BranchIdSentinel.isSentinel(result[1].branchId)) // lost the claim
     }
 
     @Test
@@ -100,9 +99,9 @@ class ResolveNoteIdsTest {
             lineNoteIds = listOf(listOf("id1"))
         )
 
-        assertEquals("id1", result[0].noteId)
-        assertTrue("expected sentinel: result[1].noteId", BranchIdSentinel.isSentinel(result[1].noteId))
-        assertTrue("expected sentinel: result[2].noteId", BranchIdSentinel.isSentinel(result[2].noteId))
+        assertEquals("id1", result[0].branchId)
+        assertTrue("expected sentinel: result[1].noteId", BranchIdSentinel.isSentinel(result[1].branchId))
+        assertTrue("expected sentinel: result[2].noteId", BranchIdSentinel.isSentinel(result[2].branchId))
     }
 
     @Test
@@ -123,9 +122,9 @@ class ResolveNoteIdsTest {
             lineNoteIds = listOf(emptyList(), emptyList(), emptyList())
         )
 
-        assertTrue("expected sentinel: result[0].noteId", BranchIdSentinel.isSentinel(result[0].noteId))
-        assertTrue("expected sentinel: result[1].noteId", BranchIdSentinel.isSentinel(result[1].noteId))
-        assertTrue("expected sentinel: result[2].noteId", BranchIdSentinel.isSentinel(result[2].noteId))
+        assertTrue("expected sentinel: result[0].noteId", BranchIdSentinel.isSentinel(result[0].branchId))
+        assertTrue("expected sentinel: result[1].noteId", BranchIdSentinel.isSentinel(result[1].branchId))
+        assertTrue("expected sentinel: result[2].noteId", BranchIdSentinel.isSentinel(result[2].branchId))
     }
 
     @Test
@@ -138,7 +137,7 @@ class ResolveNoteIdsTest {
         )
 
         // Both have 4 chars content. Exactly one should win
-        val winners = result.filter { it.noteId == "id1" }
+        val winners = result.filter { it.branchId == "id1" }
         assertEquals(1, winners.size)
     }
 }

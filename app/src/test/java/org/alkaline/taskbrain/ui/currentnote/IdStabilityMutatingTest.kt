@@ -132,8 +132,8 @@ class IdStabilityMutatingTest {
             listOf("New root"),
             listOf("foreign_id_from_another_tree"),
         )
-        assertEquals("parent_real", result[0].noteId)
-        assertNotEquals("foreign_id_from_another_tree", result[0].noteId)
+        assertEquals("parent_real", result[0].branchId)
+        assertNotEquals("foreign_id_from_another_tree", result[0].branchId)
     }
 
     @Test
@@ -146,7 +146,7 @@ class IdStabilityMutatingTest {
             newLinesContent = listOf("First line content"),
             editorNoteIds = listOf("foreign_id_from_another_tree"),
         )
-        assertEquals("parent_real", result[0].noteId)
+        assertEquals("parent_real", result[0].branchId)
     }
 
     @Test
@@ -161,9 +161,9 @@ class IdStabilityMutatingTest {
             listOf("Root", "\tPasted from elsewhere"),
             listOf(null, "pasted_real_id_from_other_tree"),
         )
-        assertEquals("root_id", result[0].noteId)
+        assertEquals("root_id", result[0].branchId)
         // Foreign real id NOT in target tree → Phase 0 preserves it.
-        assertEquals("pasted_real_id_from_other_tree", result[1].noteId)
+        assertEquals("pasted_real_id_from_other_tree", result[1].branchId)
     }
 
     @Test
@@ -186,10 +186,10 @@ class IdStabilityMutatingTest {
             listOf("Root", "\tDifferent content from another tree"),
             listOf(null, "shared_id"), // editor passed the SAME id that's already in the tree
         )
-        assertEquals("root_id", result[0].noteId)
+        assertEquals("root_id", result[0].branchId)
         // Documented current behavior: similarity binds the only candidate.
         // After Step 4, flip this to assert a fresh sentinel.
-        assertEquals("shared_id", result[1].noteId)
+        assertEquals("shared_id", result[1].branchId)
     }
 
     // ==================== matchLinesToIds KNOWN BUG (Phase 2 similarity matches when it shouldn't) ====================
@@ -219,13 +219,13 @@ class IdStabilityMutatingTest {
             listOf("Root", "\tBuy milk", "\tCompletely different — call the dentist"),
             null,
         )
-        assertEquals("root_id", result[0].noteId)
+        assertEquals("root_id", result[0].branchId)
         // Phase 1 exact match: result[1] = 'milk_id'.
-        assertEquals("milk_id", result[1].noteId)
+        assertEquals("milk_id", result[1].branchId)
         // Phase 2 similarity binds 'bread_id' as the unique remaining
         // candidate, even though semantically it's "call the dentist".
         // KNOWN BUG ASSERT: flip to a sentinel match once Step 4 lands.
-        assertEquals("bread_id", result[2].noteId)
+        assertEquals("bread_id", result[2].branchId)
     }
 
     @Test
@@ -243,12 +243,12 @@ class IdStabilityMutatingTest {
             listOf("Root", "\tCompletely unrelated content with no overlap"),
             null,
         )
-        assertEquals("root_id", result[0].noteId)
+        assertEquals("root_id", result[0].branchId)
         // Similarity may bind orig_id or (if proportion = 0 because the two
         // strings share no characters) fall through to a fresh sentinel.
         // Both outcomes are accepted — the assertion documents what is
         // observed.
-        val resolved = result[1].noteId
+        val resolved = result[1].branchId
         assertTrue(
             "expected orig_id (similarity) or sentinel, got $resolved",
             resolved == "orig_id" || BranchIdSentinel.isSentinel(resolved),
@@ -269,11 +269,11 @@ class IdStabilityMutatingTest {
             listOf("Root", "\tExisting", "\tNew"),
             null,
         )
-        assertEquals("root_id", result[0].noteId)
-        assertEquals("existing_id", result[1].noteId)
+        assertEquals("root_id", result[0].branchId)
+        assertEquals("existing_id", result[1].branchId)
         // result[2] is past existingLines → fresh sentinel.
-        assertTrue(BranchIdSentinel.isSentinel(result[2].noteId))
-        assertEquals("typed", BranchIdSentinel.originOf(result[2].noteId))
+        assertTrue(BranchIdSentinel.isSentinel(result[2].branchId))
+        assertEquals("typed", BranchIdSentinel.originOf(result[2].branchId))
     }
 
     @Test
@@ -290,10 +290,10 @@ class IdStabilityMutatingTest {
             listOf("Root", "\tC", "\tA", "\tB"),
             null,
         )
-        assertEquals("root_id", result[0].noteId)
-        assertEquals("c_id", result[1].noteId)
-        assertEquals("a_id", result[2].noteId)
-        assertEquals("b_id", result[3].noteId)
+        assertEquals("root_id", result[0].branchId)
+        assertEquals("c_id", result[1].branchId)
+        assertEquals("a_id", result[2].branchId)
+        assertEquals("b_id", result[3].branchId)
     }
 
     @Test
@@ -309,9 +309,9 @@ class IdStabilityMutatingTest {
             listOf("Root", "\tSame", "\tSame"),
             null,
         )
-        assertEquals("root_id", result[0].noteId)
-        assertEquals("same1_id", result[1].noteId)
-        assertEquals("same2_id", result[2].noteId)
+        assertEquals("root_id", result[0].branchId)
+        assertEquals("same1_id", result[1].branchId)
+        assertEquals("same2_id", result[2].branchId)
     }
 
     @Test
@@ -335,11 +335,11 @@ class IdStabilityMutatingTest {
             listOf("Root", "\tDuplicate", "\tDuplicate"),
             editorNoteIds,
         )
-        assertEquals("root_id", result[0].noteId)
-        assertEquals("dup_id", result[1].noteId)
+        assertEquals("root_id", result[0].branchId)
+        assertEquals("dup_id", result[1].branchId)
         // The KEY assertion: result[2] is a sentinel, NOT dup_id.
-        assertNotEquals("dup_id", result[2].noteId)
-        assertTrue(BranchIdSentinel.isSentinel(result[2].noteId))
+        assertNotEquals("dup_id", result[2].branchId)
+        assertTrue(BranchIdSentinel.isSentinel(result[2].branchId))
     }
 
     // ==================== Save round-trip via initFromNoteLines (echo path) ====================
@@ -399,9 +399,9 @@ class IdStabilityMutatingTest {
         val lineNoteIds = listOf(listOf("shared_real_id"), listOf("shared_real_id"))
         val result = resolveNoteIds(contentLines, lineNoteIds)
         // Longer content wins the real id.
-        assertEquals("shared_real_id", result[1].noteId)
+        assertEquals("shared_real_id", result[1].branchId)
         // Loser gets a fresh `split` sentinel — not a positional reassignment.
-        assertTrue(BranchIdSentinel.isSentinel(result[0].noteId))
+        assertTrue(BranchIdSentinel.isSentinel(result[0].branchId))
     }
 
     @Test
@@ -412,10 +412,10 @@ class IdStabilityMutatingTest {
             listOf("a", "b", "c"),
             listOf(listOf("real_a"), emptyList(), listOf("real_c")),
         )
-        assertEquals("real_a", result[0].noteId)
-        assertEquals("real_c", result[2].noteId)
+        assertEquals("real_a", result[0].branchId)
+        assertEquals("real_c", result[2].branchId)
         // Middle line had no id; resolveNoteIds gives it a `split` sentinel.
-        assertTrue(BranchIdSentinel.isSentinel(result[1].noteId))
+        assertTrue(BranchIdSentinel.isSentinel(result[1].branchId))
     }
 
     @Test
@@ -428,7 +428,7 @@ class IdStabilityMutatingTest {
         val contentLines = listOf("parent line", "new line")
         val lineNoteIds = listOf(listOf("parent_real"), listOf(sentinelId))
         val result = resolveNoteIds(contentLines, lineNoteIds)
-        assertEquals(sentinelId, result[1].noteId)
+        assertEquals(sentinelId, result[1].branchId)
     }
 
     // ==================== regression: project_inline_edit_stale_content ====================

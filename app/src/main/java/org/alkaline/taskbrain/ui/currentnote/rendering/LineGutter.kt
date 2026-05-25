@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -472,7 +471,7 @@ private fun GutterContent(
                             viewLineIdx++
                         }
                     } else {
-                        val lineCountForNote = note.content.count { it == '\n' } + 1
+                        val lineCountForNote = note.selfLine.count { it == '\n' } + 1
                         val perLineHeight = metrics.noteHeights[noteIdx] / lineCountForNote
                         for (viewLineIdx in 0 until lineCountForNote) {
                             GutterBox(
@@ -550,7 +549,7 @@ internal fun computeNoteViewHeight(
         }
         sum
     } else {
-        val lineCountForNote = note.content.count { it == '\n' } + 1
+        val lineCountForNote = note.selfLine.count { it == '\n' } + 1
         lineCountForNote * defaultLineHeight
     }
 }

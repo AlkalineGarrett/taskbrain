@@ -74,7 +74,7 @@ internal object SaveRefactorTestSupport {
 
     /** Wait until NoteStore's in-memory mirror has [noteId]. */
     suspend fun waitForListener(noteId: String, timeoutMs: Long = 5_000) {
-        waitFor(timeoutMs) { NoteStore.getRawNoteById(noteId) != null }
+        waitFor(timeoutMs) { NoteStore.getBranch(noteId) != null }
     }
 
     /**

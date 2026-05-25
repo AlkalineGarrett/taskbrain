@@ -753,7 +753,7 @@ class EditorState {
         noteLines: List<NoteLine>,
         preserveCursor: Boolean,
     ) = initFromNoteLines(
-        noteLines.map { nl -> nl.content to (nl.noteId?.let { listOf(it) } ?: emptyList()) },
+        noteLines.map { nl -> nl.content to (nl.branchId?.let { listOf(it) } ?: emptyList()) },
         preserveCursor,
     )
 
@@ -847,8 +847,8 @@ class EditorState {
         val lineNoteIds = lines.map { it.branchIds }
         val tracked = resolveNoteIds(contentLines, lineNoteIds).toMutableList()
 
-        if (parentId.isNotEmpty() && tracked.isNotEmpty() && tracked[0].noteId != parentId) {
-            tracked[0] = tracked[0].copy(noteId = parentId)
+        if (parentId.isNotEmpty() && tracked.isNotEmpty() && tracked[0].branchId != parentId) {
+            tracked[0] = tracked[0].copy(branchId = parentId)
         }
 
         if (parentId.isEmpty() && tracked.any { it.content.isNotEmpty() }) {

@@ -32,10 +32,7 @@ import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.alkaline.taskbrain.dsl.ui.DirectiveEditRow
-import org.alkaline.taskbrain.ui.currentnote.EditorController
 import org.alkaline.taskbrain.ui.currentnote.EditorId
-import org.alkaline.taskbrain.ui.currentnote.EditorState
-import org.alkaline.taskbrain.ui.currentnote.InlineEditSession
 import org.alkaline.taskbrain.ui.currentnote.LocalInlineEditState
 import org.alkaline.taskbrain.ui.currentnote.LocalSaveInFlight
 import org.alkaline.taskbrain.ui.currentnote.LocalSelectionCoordinator
@@ -108,7 +105,7 @@ internal fun ViewDirectiveInlineContent(
                         if (index > 0) NoteSeparator()
                         EditableViewNoteSection(
                             note = note,
-                            editContent = note.content,
+                            editContent = note.selfLine,
                             textStyle = textStyle,
                             isEditing = editingNoteIndex == index,
                             onStartEditing = { editingNoteIndex = index },
@@ -199,9 +196,9 @@ private fun EditableViewNoteSection(
     //
     // CRITICAL — read this before touching the comparison or the sync write.
     //
-    // The comparison anchor is [editContent] (the directive's note.content from
+    // The comparison anchor is [editContent] (the directive's note.selfLine from
     // its evaluation off `notes.value`, the reconstructed list). That list
-    // reflects [NoteStore.updateContentIfChanged]'s optimistic save-time
+    // reflects [NoteStore.updateNoteText]'s optimistic save-time
     // updates. After a successful save's markSaved sets
     // `session.originalContent = editorState.text`, the next directive
     // re-evaluation re-emits the same full multi-line content as
@@ -209,10 +206,10 @@ private fun EditableViewNoteSection(
     // state is preserved.
     //
     // DO NOT switch the comparison or the sync write to
-    // [NoteStore.getRawNoteById]`.content`. Per the foundational invariant
-    // in CLAUDE.md, a raw note's `content` field is the FIRST LINE ONLY (the
+    // [NoteStore.getBranch]`.selfLine`. Per the foundational invariant
+    // in CLAUDE.md, a raw branch's `selfLine` field is the FIRST LINE ONLY (the
     // Firestore-stored parent doc's content; additional lines are separate
-    // child docs joined by reconstruction). And raw notes do NOT reflect
+    // child docs joined by reconstruction). And raw branches do NOT reflect
     // optimistic content updates — those only touch the reconstructed list.
     // Either mismatch (shape OR staleness) makes the session permanently
     // dirty and triggers a reload that drops in-progress edits the next
@@ -223,7 +220,7 @@ private fun EditableViewNoteSection(
     // asymmetry tests).
     //
     // The delta-pull race that 581c5a1 was trying to fix (editContent
-    // cached from a previous run disagreeing with rawNotes mid-pull) is
+    // cached from a previous run disagreeing with branches mid-pull) is
     // covered by [NoteStore.getNoteLinesById] returning null on partial
     // reconstruction — we skip the reload in that case below.
     //
@@ -281,11 +278,11 @@ private fun EditableViewNoteSection(
                     // This lets other view directives referencing the same note see edits.
                     val active = inlineEditState?.activeSession
                     if (active?.isDirty == true) {
-                        val existing = NoteStore.getNoteById(active.noteId)
+                        val existing = NoteStore.getNote(active.noteId)
                         if (existing != null) {
                             NoteStore.updateNote(
                                 active.noteId,
-                                existing.copy(content = active.currentContent),
+                                existing.copy(selfLine = active.currentContent),
                                 persist = false
                             )
                         }

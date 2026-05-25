@@ -21,7 +21,7 @@ import kotlin.concurrent.write
 /**
  * Singleton reactive store for all notes with reconstructed content.
  * Sync architecture: see `docs/live-cross-platform-sync.md`.
- * - [rawNotes]: every Firestore doc indexed by id
+ * - [branches]: every Firestore doc indexed by id
  * - [_notes]: top-level notes with content reconstructed from their tree
  */
 object NoteStore {
@@ -64,10 +64,10 @@ object NoteStore {
     val notesNeedingFix: StateFlow<Set<String>> = _notesNeedingFix.asStateFlow()
 
     /** All notes from Firestore, indexed by ID (including descendants). */
-    private val rawNotes = mutableMapOf<String, NoteBranch>()
+    private val branches = mutableMapOf<String, NoteBranch>()
 
     /**
-     * Guards [rawNotes] against data races between the Firestore listener
+     * Guards [branches] against data races between the Firestore listener
      * (main thread) and save operations (IO dispatcher). Reads use the read
      * lock for concurrent throughput; snapshot handlers use the write lock.
      */
@@ -78,8 +78,8 @@ object NoteStore {
     private val noteSink = object : DeltaPullEngine.DeltaPullSink<NoteBranch> {
         override fun applyFullPull(items: List<NoteBranch>) {
             rawNotesLock.write {
-                rawNotes.clear()
-                for (note in items) rawNotes[note.id] = note
+                branches.clear()
+                for (note in items) branches[note.id] = note
                 rebuildAll()
             }
         }
@@ -89,7 +89,7 @@ object NoteStore {
             val affectedRoots = mutableSetOf<String>()
             rawNotesLock.write {
                 for (note in items) {
-                    rawNotes[note.id] = note
+                    branches[note.id] = note
                     affectedRoots.add(note.rootId ?: note.id)
                 }
                 rebuildAffected(affectedRoots)
@@ -99,7 +99,7 @@ object NoteStore {
             }
         }
 
-        override fun localCount(): Long = rawNotesLock.read { rawNotes.size.toLong() }
+        override fun localCount(): Long = rawNotesLock.read { branches.size.toLong() }
 
         override fun raiseSyncWarning(message: String) {
             _error.value = message
@@ -195,7 +195,7 @@ object NoteStore {
     /** Stop listening and clear all data (e.g., on logout). */
     fun clear() {
         pullEngine.clear()
-        rawNotesLock.write { rawNotes.clear() }
+        rawNotesLock.write { branches.clear() }
         pendingPersistContent.clear()
         pendingPersistRunnables.clear()
         mainHandler.removeCallbacksAndMessages(null)
@@ -229,7 +229,7 @@ object NoteStore {
         if (index >= 0) {
             _notes.value = current.toMutableList().apply { set(index, updatedNote) }
             if (persist) {
-                debouncePersist(noteId, updatedNote.content)
+                debouncePersist(noteId, updatedNote.selfLine)
             }
         }
     }
@@ -239,10 +239,10 @@ object NoteStore {
      * content already matches so listeners don't recompose for no-op writes.
      * Always [persist]=false — the caller drives the structured save.
      */
-    fun updateContentIfChanged(noteId: String, content: String) {
-        val existing = getNoteById(noteId) ?: return
-        if (existing.content == content) return
-        updateNote(noteId, existing.copy(content = content), persist = false)
+    fun updateNoteText(noteId: String, content: String) {
+        val existing = getNote(noteId) ?: return
+        if (existing.selfLine == content) return
+        updateNote(noteId, existing.copy(selfLine = content), persist = false)
     }
 
     /**
@@ -253,11 +253,11 @@ object NoteStore {
      * under any descendant survive, not just additions to the root). Returns
      * an empty Map if the root isn't loaded yet.
      */
-    fun snapshotLocalBases(rootId: String): Map<String, List<String>> = rawNotesLock.read {
+    fun snapshotChildrenBases(rootId: String): Map<String, List<String>> = rawNotesLock.read {
         val result = HashMap<String, List<String>>()
-        rawNotes[rootId]?.let { result[rootId] = it.children.toList() }
-        for (id in descendantIdsOf(rootId, rawNotes)) {
-            rawNotes[id]?.let { result[id] = it.children.toList() }
+        branches[rootId]?.let { result[rootId] = it.children.toList() }
+        for (id in descendantIdsOf(rootId, branches)) {
+            branches[id]?.let { result[id] = it.children.toList() }
         }
         result
     }
@@ -318,19 +318,19 @@ object NoteStore {
      * `content` joining the parent doc's first line + every descendant
      * doc's content. This is the projection that powers the top-level
      * notes list and the directive evaluation pipeline. Reflects
-     * optimistic [updateContentIfChanged] writes that the save path
+     * optimistic [updateNoteText] writes that the save path
      * applies before Firestore confirms.
      *
      * Returns null if [noteId] isn't a top-level (root) note — children
-     * are only reachable via [getRawNoteById] or [getNoteLinesById].
+     * are only reachable via [getBranch] or [getNoteLinesById].
      *
-     * **Don't confuse with [getRawNoteById]** — that returns the raw
+     * **Don't confuse with [getBranch]** — that returns the raw
      * Firestore-stored doc whose `content` field is the first line
      * only. Mixing the two when comparing against an editor's full
      * text was the root of the 581c5a1 regression; see the post-mortem
      * and `NoteStoreTest`'s content-shape asymmetry tests.
      */
-    fun getNoteById(noteId: String): NoteBranch? =
+    fun getNote(noteId: String): NoteBranch? =
         _notes.value.find { it.id == noteId }
 
     /**
@@ -339,31 +339,31 @@ object NoteStore {
      * **first line only** for a multi-line note (per the foundational
      * invariant: additional lines are separate child docs). Includes
      * notes filtered from the top-level list (children, deleted, etc.).
-     * Does NOT reflect [updateContentIfChanged] optimistic writes —
+     * Does NOT reflect [updateNoteText] optimistic writes —
      * those only mutate the reconstructed list.
      *
      * Use this when you actually need the per-doc Firestore field
      * (e.g., `children`, `parentId`, deletion state). **Don't
-     * use [getRawNoteById]`.content` as a comparison anchor against an
+     * use [getBranch]`.content` as a comparison anchor against an
      * editor's joined multi-line text** — they're different shapes,
      * and (separately) raw notes don't see optimistic writes. That
      * conflation is the 581c5a1 bug; see the post-mortem.
      */
-    fun getRawNoteById(noteId: String): NoteBranch? = rawNotesLock.read { rawNotes[noteId] }
+    fun getBranch(noteId: String): NoteBranch? = rawNotesLock.read { branches[noteId] }
 
     /** Find a note by its path from in-memory data. */
     fun getNoteByPath(path: String): NoteBranch? = rawNotesLock.read {
-        rawNotes.values.find { it.path == path && isLive(it.state) }
+        branches.values.find { it.path == path && isLive(it.state) }
     }
 
     /** IDs of all non-deleted descendants of [noteId] from in-memory state. */
-    fun getDescendantIds(noteId: String): Set<String> = rawNotesLock.read {
-        descendantIdsOf(noteId, rawNotes)
+    fun getDescendantBranchIds(noteId: String): Set<String> = rawNotesLock.read {
+        descendantIdsOf(noteId, branches)
     }
 
     /** IDs of all descendants of [noteId] including deleted ones. */
     fun getAllDescendantIds(noteId: String): Set<String> = rawNotesLock.read {
-        descendantIdsOf(noteId, rawNotes, includeDeleted = true)
+        descendantIdsOf(noteId, branches, includeDeleted = true)
     }
 
     /**
@@ -373,8 +373,8 @@ object NoteStore {
      */
     fun getLiveDescendantsByParent(rootId: String): Map<String, ArrayDeque<NoteBranch>> = rawNotesLock.read {
         val byParent = HashMap<String, ArrayDeque<NoteBranch>>()
-        for (id in descendantIdsOf(rootId, rawNotes)) {
-            val d = rawNotes[id] ?: continue
+        for (id in descendantIdsOf(rootId, branches)) {
+            val d = branches[id] ?: continue
             val p = d.parentId ?: continue
             byParent.getOrPut(p) { ArrayDeque() }.addLast(d)
         }
@@ -383,7 +383,7 @@ object NoteStore {
 
     /** In-memory note by ID, falling back to Firestore if not cached. */
     suspend fun getNoteOrLoad(noteId: String, repository: NoteRepository): NoteBranch? =
-        getRawNoteById(noteId) ?: repository.loadNoteById(noteId).getOrNull()
+        getBranch(noteId) ?: repository.loadNoteById(noteId).getOrNull()
 
     /** In-memory top-level notes, falling back to Firestore if empty. */
     suspend fun getNotesOrLoad(repository: NoteRepository): List<NoteBranch> =
@@ -399,10 +399,10 @@ object NoteStore {
      */
     fun getNoteLinesById(noteId: String): List<NoteLine>? {
         val (lines, fixed) = rawNotesLock.read {
-            val rootNote = rawNotes[noteId] ?: return null
+            val rootNote = branches[noteId] ?: return null
             val includeBatch = if (!isLive(rootNote.state)) rootNote.deletionBatchId else null
-            val childrenByParent = indexChildrenByParent(rawNotes, includeBatch)
-            reconstructNoteLines(rootNote, rawNotes, childrenByParent)
+            val childrenByParent = indexChildrenByParent(branches, includeBatch)
+            reconstructNoteLines(rootNote, branches, childrenByParent)
         }
         if (fixed && noteId !in _notesNeedingFix.value) {
             _notesNeedingFix.value = _notesNeedingFix.value + noteId
@@ -429,14 +429,14 @@ object NoteStore {
 
     /**
      * Suspend until [noteId] AND every doc it references (transitively
-     * via `children`) is loaded into [rawNotes], or [timeoutMs]
+     * via `children`) is loaded into [branches], or [timeoutMs]
      * elapses. Editors call this at session start so the listener has a
      * chance to deliver the whole tree before we fall through to a
      * Firestore one-shot read.
      *
      * Why walk the full tree, not just the parent: the listener / delta
      * pull can deliver a parent doc before all its children land in
-     * rawNotes. Returning true on parent-only means a session can
+     * branches. Returning true on parent-only means a session can
      * initialize from a partial tree — the user then edits over children
      * that still exist server-side, and the next save treats them as
      * deletions (content-drop guard catches it, but the editor state is
@@ -446,14 +446,14 @@ object NoteStore {
      */
     suspend fun awaitNoteLoaded(noteId: String, timeoutMs: Long = NOTE_STORE_AWAIT_MS): Boolean {
         fun fullyLoaded(): Boolean = rawNotesLock.read {
-            val root = rawNotes[noteId] ?: return@read false
+            val root = branches[noteId] ?: return@read false
             val visited = HashSet<String>().apply { add(root.id) }
             val stack = ArrayDeque<NoteBranch>().apply { addLast(root) }
             while (stack.isNotEmpty()) {
                 val current = stack.removeLast()
                 for (childId in current.children) {
                     if (childId.isEmpty()) continue
-                    val child = rawNotes[childId] ?: return@read false
+                    val child = branches[childId] ?: return@read false
                     if (visited.add(childId)) stack.addLast(child)
                 }
             }
@@ -504,14 +504,14 @@ object NoteStore {
     // Callers must hold rawNotesLock (write).
 
     private fun rebuildAll() {
-        val result = rebuildAllNotes(rawNotes)
+        val result = rebuildAllNotes(branches)
         _notes.value = result.notes
         _notesNeedingFix.value = result.notesNeedingFix
     }
 
     private fun rebuildAffected(rootIds: Set<String>) {
         val previous = _notes.value
-        val result = rebuildAffectedNotes(previous, rootIds, rawNotes)
+        val result = rebuildAffectedNotes(previous, rootIds, branches)
         val defended = preservePartialReconstructions(previous, result, rootIds)
         if (defended.notes !== _notes.value) {
             _notes.value = defended.notes
@@ -521,7 +521,7 @@ object NoteStore {
 
     /**
      * Guard against partial-snapshot windows where descendants haven't arrived
-     * in [rawNotes] yet. If reconstruction would shrink a note from many lines
+     * in [branches] yet. If reconstruction would shrink a note from many lines
      * to a near-empty single line, the descendants are likely in flight: keep
      * the previous reconstructed entry unchanged and mark it [notesNeedingFix]
      * so the UI surfaces the inconsistency without wiping the editor.
@@ -544,14 +544,14 @@ object NoteStore {
             val next = result.notes.find { it.id == rootId } ?: continue
             if (prev === next) continue
 
-            val prevLineCount = prev.content.lines().size
-            val nextLineCount = next.content.lines().size
+            val prevLineCount = prev.selfLine.lines().size
+            val nextLineCount = next.selfLine.lines().size
             // Only defend when we'd drop from a meaningful tree to ≤1 line,
-            // AND rootId-indexed descendants still exist in rawNotes (the
+            // AND rootId-indexed descendants still exist in branches (the
             // children are loaded but parentId walking didn't find them,
             // which points to a partial-sync window).
             val suspicious = prevLineCount >= 3 && nextLineCount <= 1 &&
-                rawNotes.values.any { it.rootId == rootId && isLive(it.state) }
+                branches.values.any { it.rootId == rootId && isLive(it.state) }
             if (!suspicious) continue
 
             Log.w(

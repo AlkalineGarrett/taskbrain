@@ -53,28 +53,28 @@ class ListFunctionsTest {
             id = "note1",
             userId = "user1",
             path = "2026-01-15",
-            content = "Journal entry for Jan 15",
+            selfLine = "Journal entry for Jan 15",
             createdAt = Timestamp(Date())
         ),
         NoteBranch(
             id = "note2",
             userId = "user1",
             path = "2026-01-16",
-            content = "Journal entry for Jan 16",
+            selfLine = "Journal entry for Jan 16",
             createdAt = Timestamp(Date())
         ),
         NoteBranch(
             id = "note3",
             userId = "user1",
             path = "2026-01-10",
-            content = "Journal entry for Jan 10",
+            selfLine = "Journal entry for Jan 10",
             createdAt = Timestamp(Date())
         ),
         NoteBranch(
             id = "note4",
             userId = "user1",
             path = "tasks/inbox",
-            content = "Task inbox",
+            selfLine = "Task inbox",
             createdAt = Timestamp(Date())
         )
     )
@@ -141,7 +141,7 @@ class ListFunctionsTest {
         assertEquals(4, list.size)
 
         // Names: "Journal entry for Jan 10", "Journal entry for Jan 15", "Journal entry for Jan 16", "Task inbox"
-        val names = list.items.map { (it as NoteVal).note.content.lines().first() }
+        val names = list.items.map { (it as NoteVal).note.selfLine.lines().first() }
         assertEquals(
             listOf(
                 "Journal entry for Jan 10",

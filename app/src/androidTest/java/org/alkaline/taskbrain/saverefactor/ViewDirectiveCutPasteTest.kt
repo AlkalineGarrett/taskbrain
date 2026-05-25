@@ -1,7 +1,5 @@
 package org.alkaline.taskbrain.saverefactor
 
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.EmulatorTestSupport
 import org.alkaline.taskbrain.data.NoteLine
@@ -55,10 +53,10 @@ class ViewDirectiveCutPasteTest {
         val aLines = repo().loadNoteLinesAwait(aId).getOrThrow()
         val cLines = repo().loadNoteLinesAwait(cId).getOrThrow()
         // a2 is the bottom of A; c1 is the top child of C.
-        val a2Id = aLines[2].noteId
-        val c1Id = cLines[1].noteId
-        val c2Id = cLines[2].noteId
-        val a1Id = aLines[1].noteId
+        val a2Id = aLines[2].branchId
+        val c1Id = cLines[1].branchId
+        val c2Id = cLines[2].branchId
+        val a1Id = aLines[1].branchId
 
         // User cuts a2 from A's session. The editor records the cut and
         // a2 vanishes from A's tracked lines.
@@ -119,7 +117,7 @@ class ViewDirectiveCutPasteTest {
         assertEquals(listOf("A", "a1"), aReloaded.map { it.content })
         val cReloaded = repo().loadNoteLinesAwait(cId).getOrThrow()
         assertEquals(listOf("C", "a2", "c1", "c2"), cReloaded.map { it.content })
-        assertEquals(a2Id, cReloaded[1].noteId)
+        assertEquals(a2Id, cReloaded[1].branchId)
 
         // B is unedited — confirm we didn't touch it.
         val bReloaded = repo().loadNoteLinesAwait(bId).getOrThrow()

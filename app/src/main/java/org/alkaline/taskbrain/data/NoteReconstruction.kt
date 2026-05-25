@@ -9,7 +9,7 @@ import android.util.Log
  * Reconstruction walks the parentId tree (not rootId) so it auto-heals
  * data inconsistencies: stray children reachable via parentId that the
  * parent's [NoteBranch.children] forgot about get appended at the end, and
- * orphan references in [NoteBranch.children] (IDs not in rawNotes, deleted, or
+ * orphan references in [NoteBranch.children] (IDs not in branches, deleted, or
  * parented elsewhere) are dropped. Roots whose content required a fix are
  * reported via [RebuildResult.notesNeedingFix]; saving the note writes the
  * healed state back to Firestore.
@@ -33,13 +33,13 @@ data class RebuildResult(
  * Rebuild all top-level notes with content reconstructed from their
  * parentId-linked descendants.
  */
-fun rebuildAllNotes(rawNotes: Map<String, NoteBranch>): RebuildResult {
-    val childrenByParent = indexChildrenByParent(rawNotes)
+fun rebuildAllNotes(branches: Map<String, NoteBranch>): RebuildResult {
+    val childrenByParent = indexChildrenByParent(branches)
     val needsFix = mutableSetOf<String>()
     val notes = mutableListOf<NoteBranch>()
-    for (note in rawNotes.values) {
+    for (note in branches.values) {
         if (note.parentId != null) continue
-        val (reconstructed, fixed) = reconstructNoteContent(note, rawNotes, childrenByParent)
+        val (reconstructed, fixed) = reconstructNoteContent(note, branches, childrenByParent)
         notes.add(reconstructed)
         if (fixed) needsFix.add(note.id)
     }
@@ -55,15 +55,15 @@ fun rebuildAllNotes(rawNotes: Map<String, NoteBranch>): RebuildResult {
 fun rebuildAffectedNotes(
     currentReconstructed: List<NoteBranch>,
     affectedRootIds: Set<String>,
-    rawNotes: Map<String, NoteBranch>
+    branches: Map<String, NoteBranch>
 ): RebuildResult {
-    val childrenByParent = indexChildrenByParent(rawNotes)
+    val childrenByParent = indexChildrenByParent(branches)
     var changed = false
     val newNotes = currentReconstructed.toMutableList()
     val needsFix = mutableSetOf<String>()
 
     for (rootId in affectedRootIds) {
-        val rootNote = rawNotes[rootId]
+        val rootNote = branches[rootId]
         if (rootNote == null || rootNote.parentId != null) {
             val idx = newNotes.indexOfFirst { it.id == rootId }
             if (idx >= 0) {
@@ -73,7 +73,7 @@ fun rebuildAffectedNotes(
             continue
         }
 
-        val (reconstructed, fixed) = reconstructNoteContent(rootNote, rawNotes, childrenByParent)
+        val (reconstructed, fixed) = reconstructNoteContent(rootNote, branches, childrenByParent)
         if (fixed) needsFix.add(rootId)
         val idx = newNotes.indexOfFirst { it.id == rootId }
         if (idx >= 0) {
@@ -98,7 +98,7 @@ fun rebuildAffectedNotes(
  * order. Stray children (same parentId but absent from children)
  * are appended at the parent's child level after declared entries — the
  * parent has no ordering information for them. Orphan children entries
- * (IDs not in rawNotes, deleted, or parented elsewhere) are dropped.
+ * (IDs not in branches, deleted, or parented elsewhere) are dropped.
  *
  * Returns the per-line structure (content + noteId) and a flag indicating
  * whether any fix was applied (stray appended or orphan dropped). This is
@@ -107,19 +107,19 @@ fun rebuildAffectedNotes(
  */
 fun reconstructNoteLines(
     note: NoteBranch,
-    rawNotes: Map<String, NoteBranch>,
+    branches: Map<String, NoteBranch>,
     childrenByParent: Map<String, List<NoteBranch>>,
 ): Pair<List<NoteLine>, Boolean> {
     val hasRealChildren = childrenByParent[note.id]?.isNotEmpty() == true
     if (note.children.isEmpty() && !hasRealChildren) {
-        return listOf(NoteLine(note.content, note.id)) to false
+        return listOf(NoteLine(note.selfLine, note.id)) to false
     }
 
-    val lines = mutableListOf(NoteLine(note.content, note.id))
+    val lines = mutableListOf(NoteLine(note.selfLine, note.id))
     val visited = hashSetOf(note.id)
     val fixed = renderChildrenOf(
         parent = note,
-        rawNotes = rawNotes,
+        branches = branches,
         childrenByParent = childrenByParent,
         lines = lines,
         childDepth = 0,
@@ -128,7 +128,7 @@ fun reconstructNoteLines(
 
     if (lines.size == 1 && note.children.isNotEmpty()) {
         val diagnosis = note.children.joinToString(", ") { id ->
-            val child = rawNotes[id]
+            val child = branches[id]
             when {
                 id.isEmpty() -> "<empty-string>"
                 child == null -> "$id=absent"
@@ -143,7 +143,7 @@ fun reconstructNoteLines(
             "reconstructNoteLines: note ${note.id} has ${note.children.size} " +
                 "declared children but rendered zero — ${diagnosis}. " +
                 "strays=${childrenByParent[note.id]?.size ?: 0}, " +
-                "rootContent='${note.content.take(40)}'"
+                "rootContent='${note.selfLine.take(40)}'"
         )
     }
     return lines to fixed
@@ -151,18 +151,18 @@ fun reconstructNoteLines(
 
 /**
  * Thin wrapper around [reconstructNoteLines] that joins the lines into a
- * single [NoteBranch.content] string. Preserves reference identity when the join
+ * single [NoteBranch.selfLine] string. Preserves reference identity when the join
  * produces the original content, so callers' change-detection (e.g.,
  * [rebuildAffectedNotes]' unaffected-by-reference check) continues to work.
  */
 fun reconstructNoteContent(
     note: NoteBranch,
-    rawNotes: Map<String, NoteBranch>,
+    branches: Map<String, NoteBranch>,
     childrenByParent: Map<String, List<NoteBranch>>,
 ): Pair<NoteBranch, Boolean> {
-    val (lines, fixed) = reconstructNoteLines(note, rawNotes, childrenByParent)
+    val (lines, fixed) = reconstructNoteLines(note, branches, childrenByParent)
     val joined = lines.joinToString("\n") { it.content }
-    val result = if (joined == note.content) note else note.copy(content = joined)
+    val result = if (joined == note.selfLine) note else note.copy(selfLine = joined)
     return result to fixed
 }
 
@@ -172,7 +172,7 @@ fun reconstructNoteContent(
  */
 private fun renderChildrenOf(
     parent: NoteBranch,
-    rawNotes: Map<String, NoteBranch>,
+    branches: Map<String, NoteBranch>,
     childrenByParent: Map<String, List<NoteBranch>>,
     lines: MutableList<NoteLine>,
     childDepth: Int,
@@ -204,17 +204,17 @@ private fun renderChildrenOf(
                 TAG,
                 "reconstructNoteLines: empty-string entry in children of ${parent.id} — " +
                     "data corruption (post-migration, every line must have a real noteId). " +
-                    "parentContent='${parent.content.take(40)}'"
+                    "parentContent='${parent.selfLine.take(40)}'"
             )
             continue
         }
-        val child = rawNotes[childId]
+        val child = branches[childId]
         if (child == null || !acceptable(child) || child.parentId != parent.id) {
             fixed = true
             Log.w(
                 TAG,
                 "reconstructNoteLines: dropping orphan ref $childId from parent ${parent.id} " +
-                    "(missing/deleted/cut-deleted/mis-parented). parentContent='${parent.content.take(40)}'"
+                    "(missing/deleted/cut-deleted/mis-parented). parentContent='${parent.selfLine.take(40)}'"
             )
             continue
         }
@@ -222,9 +222,9 @@ private fun renderChildrenOf(
             fixed = true
             continue
         }
-        lines.add(NoteLine(childPrefix + child.content, child.id))
+        lines.add(NoteLine(childPrefix + child.selfLine, child.id))
         placed.add(child.id)
-        if (renderChildrenOf(child, rawNotes, childrenByParent, lines, childDepth + 1, visited)) {
+        if (renderChildrenOf(child, branches, childrenByParent, lines, childDepth + 1, visited)) {
             fixed = true
         }
     }
@@ -241,11 +241,11 @@ private fun renderChildrenOf(
             TAG,
             "reconstructNoteLines: appending stray child ${stray.id} to parent ${parent.id} " +
                 "(parentId points here but id not in children). " +
-                "strayContent='${stray.content.take(40)}'"
+                "strayContent='${stray.selfLine.take(40)}'"
         )
-        lines.add(NoteLine(childPrefix + stray.content, stray.id))
+        lines.add(NoteLine(childPrefix + stray.selfLine, stray.id))
         placed.add(stray.id)
-        renderChildrenOf(stray, rawNotes, childrenByParent, lines, childDepth + 1, visited)
+        renderChildrenOf(stray, branches, childrenByParent, lines, childDepth + 1, visited)
     }
 
     return fixed
@@ -258,11 +258,11 @@ private fun renderChildrenOf(
  * parents can render the children they were deleted with.
  */
 fun indexChildrenByParent(
-    rawNotes: Map<String, NoteBranch>,
+    branches: Map<String, NoteBranch>,
     includeDeletedBatchId: String? = null,
 ): Map<String, List<NoteBranch>> {
     val result = mutableMapOf<String, MutableList<NoteBranch>>()
-    for (note in rawNotes.values) {
+    for (note in branches.values) {
         val parentId = note.parentId ?: continue
         val include = isLive(note.state) ||
             (includeDeletedBatchId != null &&
@@ -280,10 +280,10 @@ fun indexChildrenByParent(
  */
 fun descendantIdsOf(
     noteId: String,
-    rawNotes: Map<String, NoteBranch>,
+    branches: Map<String, NoteBranch>,
     includeDeleted: Boolean = false
 ): Set<String> =
-    rawNotes.values
+    branches.values
         .filter { it.rootId == noteId && (includeDeleted || isLive(it.state)) }
         .map { it.id }
         .toSet()

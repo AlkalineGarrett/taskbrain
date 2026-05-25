@@ -5,7 +5,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.firebase.auth.FirebaseAuth
@@ -117,7 +116,7 @@ class ViewDirectiveLocalCreatePropagationTest {
         // exactly the signal we need before navigating back to the host.
         runBlocking {
             waitFor(timeoutMs = 10_000) {
-                NoteStore.notes.value.any { it.content == markerC }
+                NoteStore.notes.value.any { it.selfLine == markerC }
             }
         }
 

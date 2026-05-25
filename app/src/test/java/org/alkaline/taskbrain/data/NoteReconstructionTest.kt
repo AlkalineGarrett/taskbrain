@@ -15,7 +15,7 @@ class NoteReconstructionTest {
         deletionBatchId: String? = null,
     ) = NoteBranch(
         id = id,
-        content = content,
+        selfLine = content,
         children = children,
         rootId = rootId,
         parentId = parentId,
@@ -27,10 +27,10 @@ class NoteReconstructionTest {
 
     @Test
     fun `rebuildAll - single root with no children`() {
-        val rawNotes = mapOf("a" to note("a", "Alpha"))
-        val result = rebuildAllNotes(rawNotes)
+        val branches = mapOf("a" to note("a", "Alpha"))
+        val result = rebuildAllNotes(branches)
         assertEquals(1, result.notes.size)
-        assertEquals("Alpha", result.notes[0].content)
+        assertEquals("Alpha", result.notes[0].selfLine)
         assertTrue(result.notesNeedingFix.isEmpty())
     }
 
@@ -39,21 +39,21 @@ class NoteReconstructionTest {
         val root = note("r", "Root", children = listOf("c1", "c2"))
         val c1 = note("c1", "Child 1", rootId = "r", parentId = "r")
         val c2 = note("c2", "Child 2", rootId = "r", parentId = "r")
-        val rawNotes = mapOf("r" to root, "c1" to c1, "c2" to c2)
+        val branches = mapOf("r" to root, "c1" to c1, "c2" to c2)
 
-        val result = rebuildAllNotes(rawNotes)
+        val result = rebuildAllNotes(branches)
         assertEquals(1, result.notes.size)
-        assertEquals("Root\nChild 1\nChild 2", result.notes[0].content)
+        assertEquals("Root\nChild 1\nChild 2", result.notes[0].selfLine)
         assertTrue(result.notesNeedingFix.isEmpty())
     }
 
     @Test
     fun `rebuildAll - multiple roots`() {
-        val rawNotes = mapOf(
+        val branches = mapOf(
             "a" to note("a", "Alpha"),
             "b" to note("b", "Beta"),
         )
-        val result = rebuildAllNotes(rawNotes)
+        val result = rebuildAllNotes(branches)
         assertEquals(2, result.notes.size)
         val ids = result.notes.map { it.id }.toSet()
         assertTrue(ids.contains("a"))
@@ -62,20 +62,20 @@ class NoteReconstructionTest {
 
     @Test
     fun `rebuildAll - orphaned child excluded from top-level`() {
-        val rawNotes = mapOf(
+        val branches = mapOf(
             "c1" to note("c1", "Orphan", rootId = "missing", parentId = "missing"),
         )
-        val result = rebuildAllNotes(rawNotes)
+        val result = rebuildAllNotes(branches)
         assertEquals(0, result.notes.size)
     }
 
     @Test
     fun `rebuildAll - deleted root still returned`() {
-        val rawNotes = mapOf(
+        val branches = mapOf(
             "a" to note("a", "Active"),
             "b" to note("b", "Deleted", state = "deleted"),
         )
-        val result = rebuildAllNotes(rawNotes)
+        val result = rebuildAllNotes(branches)
         assertEquals(2, result.notes.size)
     }
 
@@ -91,11 +91,11 @@ class NoteReconstructionTest {
         // Parent refers to c1, c2, c3, but only c2 exists as a real child
         val root = note("r", "Root", children = listOf("c1", "c2", "c3"))
         val c2 = note("c2", "Only child", rootId = "r", parentId = "r")
-        val rawNotes = mapOf("r" to root, "c2" to c2)
+        val branches = mapOf("r" to root, "c2" to c2)
 
-        val result = rebuildAllNotes(rawNotes)
+        val result = rebuildAllNotes(branches)
         assertEquals(1, result.notes.size)
-        assertEquals("Root\nOnly child", result.notes[0].content)
+        assertEquals("Root\nOnly child", result.notes[0].selfLine)
         assertEquals(setOf("r"), result.notesNeedingFix)
     }
 
@@ -105,10 +105,10 @@ class NoteReconstructionTest {
         val root = note("r", "Root", children = listOf("c1"))
         val c1 = note("c1", "Known", rootId = "r", parentId = "r")
         val c2 = note("c2", "Stray", rootId = "r", parentId = "r")
-        val rawNotes = mapOf("r" to root, "c1" to c1, "c2" to c2)
+        val branches = mapOf("r" to root, "c1" to c1, "c2" to c2)
 
-        val result = rebuildAllNotes(rawNotes)
-        assertEquals("Root\nKnown\nStray", result.notes[0].content)
+        val result = rebuildAllNotes(branches)
+        assertEquals("Root\nKnown\nStray", result.notes[0].selfLine)
         assertEquals(setOf("r"), result.notesNeedingFix)
     }
 
@@ -118,10 +118,10 @@ class NoteReconstructionTest {
         val root = note("r", "Alarms (dupe)", children = listOf("orphan1", "orphan2"))
         val real1 = note("real1", "Real one", parentId = "r")
         val real2 = note("real2", "Real two", parentId = "r")
-        val rawNotes = mapOf("r" to root, "real1" to real1, "real2" to real2)
+        val branches = mapOf("r" to root, "real1" to real1, "real2" to real2)
 
-        val result = rebuildAllNotes(rawNotes)
-        assertEquals("Alarms (dupe)\nReal one\nReal two", result.notes[0].content)
+        val result = rebuildAllNotes(branches)
+        assertEquals("Alarms (dupe)\nReal one\nReal two", result.notes[0].selfLine)
         assertEquals(setOf("r"), result.notesNeedingFix)
     }
 
@@ -130,10 +130,10 @@ class NoteReconstructionTest {
         val root = note("r", "Root", children = listOf("c1", "c2"))
         val c1 = note("c1", "Live", parentId = "r")
         val c2 = note("c2", "Deleted", parentId = "r", state = "deleted")
-        val rawNotes = mapOf("r" to root, "c1" to c1, "c2" to c2)
+        val branches = mapOf("r" to root, "c1" to c1, "c2" to c2)
 
-        val result = rebuildAllNotes(rawNotes)
-        assertEquals("Root\nLive", result.notes[0].content)
+        val result = rebuildAllNotes(branches)
+        assertEquals("Root\nLive", result.notes[0].selfLine)
         assertEquals(setOf("r"), result.notesNeedingFix)
     }
 
@@ -146,10 +146,10 @@ class NoteReconstructionTest {
         val root = note("r", "Root", children = listOf("c1", "c2"))
         val c1 = note("c1", "Live", parentId = "r")
         val cutChild = note("c2", "Parked for paste", parentId = "r", state = "cut-delete")
-        val rawNotes = mapOf("r" to root, "c1" to c1, "c2" to cutChild)
+        val branches = mapOf("r" to root, "c1" to c1, "c2" to cutChild)
 
-        val result = rebuildAllNotes(rawNotes)
-        assertEquals("Root\nLive", result.notes[0].content)
+        val result = rebuildAllNotes(branches)
+        assertEquals("Root\nLive", result.notes[0].selfLine)
         assertEquals(setOf("r"), result.notesNeedingFix)
     }
 
@@ -158,10 +158,10 @@ class NoteReconstructionTest {
         // Parent claims c1, but c1's parentId points elsewhere
         val root = note("r", "Root", children = listOf("c1"))
         val c1 = note("c1", "Not mine", parentId = "someone-else")
-        val rawNotes = mapOf("r" to root, "c1" to c1)
+        val branches = mapOf("r" to root, "c1" to c1)
 
-        val result = rebuildAllNotes(rawNotes)
-        assertEquals("Root", result.notes[0].content)
+        val result = rebuildAllNotes(branches)
+        assertEquals("Root", result.notes[0].selfLine)
         assertEquals(setOf("r"), result.notesNeedingFix)
     }
 
@@ -170,10 +170,10 @@ class NoteReconstructionTest {
         val root = note("r", "Root", children = listOf("c1"))
         val c1 = note("c1", "Known", children = listOf(), parentId = "r")
         val grandchild = note("gc1", "Stray gc", parentId = "c1")
-        val rawNotes = mapOf("r" to root, "c1" to c1, "gc1" to grandchild)
+        val branches = mapOf("r" to root, "c1" to c1, "gc1" to grandchild)
 
-        val result = rebuildAllNotes(rawNotes)
-        assertEquals("Root\nKnown\n\tStray gc", result.notes[0].content)
+        val result = rebuildAllNotes(branches)
+        assertEquals("Root\nKnown\n\tStray gc", result.notes[0].selfLine)
         assertEquals(setOf("r"), result.notesNeedingFix)
     }
 
@@ -182,21 +182,21 @@ class NoteReconstructionTest {
     @Test
     fun `rebuildAffected - single root changed`() {
         val existing = listOf(note("a", "Old"), note("b", "Beta"))
-        val rawNotes = mapOf(
+        val branches = mapOf(
             "a" to note("a", "New"),
             "b" to note("b", "Beta"),
         )
-        val result = rebuildAffectedNotes(existing, setOf("a"), rawNotes)
+        val result = rebuildAffectedNotes(existing, setOf("a"), branches)
         assertEquals(2, result.notes.size)
-        assertEquals("New", result.notes.find { it.id == "a" }!!.content)
-        assertEquals("Beta", result.notes.find { it.id == "b" }!!.content)
+        assertEquals("New", result.notes.find { it.id == "a" }!!.selfLine)
+        assertEquals("Beta", result.notes.find { it.id == "b" }!!.selfLine)
     }
 
     @Test
     fun `rebuildAffected - root deleted`() {
         val existing = listOf(note("a", "Alpha"), note("b", "Beta"))
-        val rawNotes = mapOf("b" to note("b", "Beta"))
-        val result = rebuildAffectedNotes(existing, setOf("a"), rawNotes)
+        val branches = mapOf("b" to note("b", "Beta"))
+        val result = rebuildAffectedNotes(existing, setOf("a"), branches)
         assertEquals(1, result.notes.size)
         assertEquals("b", result.notes[0].id)
     }
@@ -204,11 +204,11 @@ class NoteReconstructionTest {
     @Test
     fun `rebuildAffected - new root added`() {
         val existing = listOf(note("a", "Alpha"))
-        val rawNotes = mapOf(
+        val branches = mapOf(
             "a" to note("a", "Alpha"),
             "b" to note("b", "Beta"),
         )
-        val result = rebuildAffectedNotes(existing, setOf("b"), rawNotes)
+        val result = rebuildAffectedNotes(existing, setOf("b"), branches)
         assertEquals(2, result.notes.size)
     }
 
@@ -217,30 +217,30 @@ class NoteReconstructionTest {
         val noteA = note("a", "Alpha")
         val noteB = note("b", "Beta")
         val existing = listOf(noteA, noteB)
-        val rawNotes = mapOf(
+        val branches = mapOf(
             "a" to note("a", "Changed"),
             "b" to noteB,
         )
-        val result = rebuildAffectedNotes(existing, setOf("a"), rawNotes)
+        val result = rebuildAffectedNotes(existing, setOf("a"), branches)
         assertSame(noteB, result.notes.find { it.id == "b" })
     }
 
     @Test
     fun `rebuildAffected - no changes returns same list reference`() {
         val existing = listOf(note("a", "Alpha"))
-        val rawNotes = mapOf("a" to note("a", "Alpha"))
-        val result = rebuildAffectedNotes(existing, setOf("nonexistent"), rawNotes)
+        val branches = mapOf("a" to note("a", "Alpha"))
+        val result = rebuildAffectedNotes(existing, setOf("nonexistent"), branches)
         assertSame(existing, result.notes)
     }
 
     @Test
     fun `rebuildAffected - note becomes child removed from top-level`() {
         val existing = listOf(note("a", "Alpha"), note("b", "Beta"))
-        val rawNotes = mapOf(
+        val branches = mapOf(
             "a" to note("a", "Alpha"),
             "b" to note("b", "Beta", parentId = "a"),
         )
-        val result = rebuildAffectedNotes(existing, setOf("b"), rawNotes)
+        val result = rebuildAffectedNotes(existing, setOf("b"), branches)
         assertEquals(1, result.notes.size)
         assertEquals("a", result.notes[0].id)
     }
@@ -249,16 +249,16 @@ class NoteReconstructionTest {
     fun `rebuildAffected - fix applied marks notesNeedingFix`() {
         val existing = listOf(note("r", "Old"))
         val root = note("r", "New", children = listOf("orphan"))
-        val rawNotes = mapOf("r" to root)
-        val result = rebuildAffectedNotes(existing, setOf("r"), rawNotes)
-        assertEquals("New", result.notes.find { it.id == "r" }!!.content)
+        val branches = mapOf("r" to root)
+        val result = rebuildAffectedNotes(existing, setOf("r"), branches)
+        assertEquals("New", result.notes.find { it.id == "r" }!!.selfLine)
         assertEquals(setOf("r"), result.notesNeedingFix)
     }
 
     // --- reconstructNoteContent ---
 
-    private fun childrenByParent(rawNotes: Map<String, NoteBranch>): Map<String, List<NoteBranch>> =
-        indexChildrenByParent(rawNotes)
+    private fun childrenByParent(branches: Map<String, NoteBranch>): Map<String, List<NoteBranch>> =
+        indexChildrenByParent(branches)
 
     @Test
     fun `reconstructContent - no children or refs returns same instance`() {
@@ -276,7 +276,7 @@ class NoteReconstructionTest {
         val c2 = note("c2", "Second", parentId = "r")
         val raw = mapOf("r" to root, "c1" to c1, "c2" to c2)
         val (result, fixed) = reconstructNoteContent(root, raw, childrenByParent(raw))
-        assertEquals("Root\nFirst\nSecond", result.content)
+        assertEquals("Root\nFirst\nSecond", result.selfLine)
         assertFalse(fixed)
     }
 
@@ -290,7 +290,7 @@ class NoteReconstructionTest {
         val c2 = note("c2", "B", parentId = "r")
         val raw = mapOf("r" to root, "c1" to c1, "c2" to c2)
         val (result, fixed) = reconstructNoteContent(root, raw, childrenByParent(raw))
-        assertEquals("Root\nA\nB", result.content)
+        assertEquals("Root\nA\nB", result.selfLine)
         assertTrue(fixed)
     }
 
@@ -308,7 +308,7 @@ class NoteReconstructionTest {
         val stray = note("s", "Stray", parentId = "r")
         val raw = mapOf("r" to root, "s" to stray)
         val (result, fixed) = reconstructNoteContent(root, raw, childrenByParent(raw))
-        assertEquals("Root\nStray", result.content)
+        assertEquals("Root\nStray", result.selfLine)
         assertTrue(fixed)
     }
 
@@ -340,13 +340,13 @@ class NoteReconstructionTest {
     }
 
     @Test
-    fun `reconstructNoteLines - drops declared child whose doc is missing from rawNotes`() {
+    fun `reconstructNoteLines - drops declared child whose doc is missing from branches`() {
         // Simulates the partial-sync window: parent echoed with children
         // referencing a new child, but the child's doc hasn't arrived yet.
         val root = note("r", "Root", children = listOf("c1", "new_child", "c2"))
         val c1 = note("c1", "First", parentId = "r")
         val c2 = note("c2", "Second", parentId = "r")
-        // new_child is absent from rawNotes
+        // new_child is absent from branches
         val raw = mapOf("r" to root, "c1" to c1, "c2" to c2)
         val (lines, fixed) = reconstructNoteLines(root, raw, childrenByParent(raw))
         assertEquals(listOf("Root", "First", "Second"), lines.map { it.content })
@@ -361,7 +361,7 @@ class NoteReconstructionTest {
         val raw = mapOf("r" to root, "c1" to c1, "s" to stray)
         val (lines, fixed) = reconstructNoteLines(root, raw, childrenByParent(raw))
         assertEquals(listOf("Root", "Known", "Stray"), lines.map { it.content })
-        assertEquals(listOf("r", "c1", "s"), lines.map { it.noteId })
+        assertEquals(listOf("r", "c1", "s"), lines.map { it.branchId })
         assertTrue(fixed)
     }
 
@@ -392,7 +392,7 @@ class NoteReconstructionTest {
         val (lines, linesFixed) = reconstructNoteLines(root, raw, cbp)
         val (reconstructed, contentFixed) = reconstructNoteContent(root, raw, cbp)
 
-        assertEquals(reconstructed.content, lines.joinToString("\n") { it.content })
+        assertEquals(reconstructed.selfLine, lines.joinToString("\n") { it.content })
         assertEquals(linesFixed, contentFixed)
     }
 
@@ -454,71 +454,71 @@ class NoteReconstructionTest {
 
     @Test
     fun `descendantIdsOf - returns empty set for note with no descendants`() {
-        val rawNotes = mapOf("root" to note("root", "Root"))
-        assertEquals(emptySet<String>(), descendantIdsOf("root", rawNotes))
+        val branches = mapOf("root" to note("root", "Root"))
+        assertEquals(emptySet<String>(), descendantIdsOf("root", branches))
     }
 
     @Test
     fun `descendantIdsOf - returns IDs of non-deleted descendants`() {
-        val rawNotes = mapOf(
+        val branches = mapOf(
             "root" to note("root", "Root"),
             "c1" to note("c1", "Child 1", rootId = "root"),
             "c2" to note("c2", "Child 2", rootId = "root"),
         )
-        assertEquals(setOf("c1", "c2"), descendantIdsOf("root", rawNotes))
+        assertEquals(setOf("c1", "c2"), descendantIdsOf("root", branches))
     }
 
     @Test
     fun `descendantIdsOf - excludes deleted descendants`() {
-        val rawNotes = mapOf(
+        val branches = mapOf(
             "root" to note("root", "Root"),
             "c1" to note("c1", "Alive", rootId = "root"),
             "c2" to note("c2", "Deleted", rootId = "root", state = "deleted"),
         )
-        assertEquals(setOf("c1"), descendantIdsOf("root", rawNotes))
+        assertEquals(setOf("c1"), descendantIdsOf("root", branches))
     }
 
     @Test
     fun `descendantIdsOf - does not include notes from other roots`() {
-        val rawNotes = mapOf(
+        val branches = mapOf(
             "root" to note("root", "Root"),
             "c1" to note("c1", "My child", rootId = "root"),
             "other" to note("other", "Other root"),
             "oc1" to note("oc1", "Other child", rootId = "other"),
         )
-        assertEquals(setOf("c1"), descendantIdsOf("root", rawNotes))
+        assertEquals(setOf("c1"), descendantIdsOf("root", branches))
     }
 
     @Test
     fun `descendantIdsOf - does not include the root note itself`() {
-        val rawNotes = mapOf(
+        val branches = mapOf(
             "root" to note("root", "Root", rootId = null),
             "c1" to note("c1", "Child", rootId = "root"),
         )
-        assertEquals(setOf("c1"), descendantIdsOf("root", rawNotes))
+        assertEquals(setOf("c1"), descendantIdsOf("root", branches))
     }
 
     @Test
     fun `descendantIdsOf - includes deeply nested descendants`() {
-        val rawNotes = mapOf(
+        val branches = mapOf(
             "root" to note("root", "Root"),
             "a" to note("a", "Level 1", rootId = "root", parentId = "root"),
             "b" to note("b", "Level 2", rootId = "root", parentId = "a"),
             "c" to note("c", "Level 3", rootId = "root", parentId = "b"),
         )
-        assertEquals(setOf("a", "b", "c"), descendantIdsOf("root", rawNotes))
+        assertEquals(setOf("a", "b", "c"), descendantIdsOf("root", branches))
     }
 
     @Test
     fun `descendantIdsOf - includeDeleted returns all descendants`() {
-        val rawNotes = mapOf(
+        val branches = mapOf(
             "root" to note("root", "Root"),
             "c1" to note("c1", "Alive", rootId = "root"),
             "c2" to note("c2", "Deleted", rootId = "root", state = "deleted"),
         )
         assertEquals(
             setOf("c1", "c2"),
-            descendantIdsOf("root", rawNotes, includeDeleted = true)
+            descendantIdsOf("root", branches, includeDeleted = true)
         )
     }
 

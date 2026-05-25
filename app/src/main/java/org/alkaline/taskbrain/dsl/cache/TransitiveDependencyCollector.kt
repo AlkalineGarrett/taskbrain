@@ -353,7 +353,7 @@ class CachedResultBuilder(
             val note = allNotes.find { it.id == noteId } ?: continue
             val existing = result[noteId] ?: ContentHashes()
             result[noteId] = existing.copy(
-                firstLineHash = ContentHasher.hashFirstLine(note.content)
+                firstLineHash = ContentHasher.hashFirstLine(note.selfLine)
             )
         }
 
@@ -362,7 +362,7 @@ class CachedResultBuilder(
             val note = allNotes.find { it.id == noteId } ?: continue
             val existing = result[noteId] ?: ContentHashes()
             result[noteId] = existing.copy(
-                nonFirstLineHash = ContentHasher.hashNonFirstLine(note.content)
+                nonFirstLineHash = ContentHasher.hashNonFirstLine(note.selfLine)
             )
         }
 

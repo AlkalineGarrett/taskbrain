@@ -1,8 +1,6 @@
 package org.alkaline.taskbrain.saverefactor
 
-import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import org.alkaline.taskbrain.EmulatorTestSupport
@@ -49,7 +47,7 @@ class ConcurrentEditsTest {
     fun differentLineEdits_bothSurvive() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\ta1\n\ta2").getOrThrow()
         waitForListener(rootId)
-        val children = NoteStore.getRawNoteById(rootId)!!.children
+        val children = NoteStore.getBranch(rootId)!!.children
         val (a1, a2) = children[0] to children[1]
 
         // Client B (simulated) edits a2 directly.
@@ -61,7 +59,7 @@ class ConcurrentEditsTest {
         ).await()
         bumpNotesSignalAsCurrentUser()
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(a2)?.content == "a2-from-other-client"
+            NoteStore.getBranch(a2)?.selfLine == "a2-from-other-client"
         }
 
         // Client A edits a1's content. Save uses the captured base.
@@ -89,7 +87,7 @@ class ConcurrentEditsTest {
     fun sameLineEdits_lastWriterWinsOnContent() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\ta1").getOrThrow()
         waitForListener(rootId)
-        val a1 = NoteStore.getRawNoteById(rootId)!!.children.single()
+        val a1 = NoteStore.getBranch(rootId)!!.children.single()
 
         // Client B writes "B-version" first.
         firestore().collection("notes").document(a1).update(
@@ -125,7 +123,7 @@ class ConcurrentEditsTest {
     fun reorderVsContentEdit_orderAndContentBothPreserved() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\ta1\n\ta2").getOrThrow()
         waitForListener(rootId)
-        val children = NoteStore.getRawNoteById(rootId)!!.children
+        val children = NoteStore.getBranch(rootId)!!.children
         val (a1, a2) = children[0] to children[1]
 
         // Client B edits a1's content (no order change).
@@ -137,7 +135,7 @@ class ConcurrentEditsTest {
         ).await()
         bumpNotesSignalAsCurrentUser()
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(a1)?.content == "a1-edited-by-B"
+            NoteStore.getBranch(a1)?.selfLine == "a1-edited-by-B"
         }
 
         // Client A reorders, picking up B's content via the listener echo.
@@ -173,7 +171,7 @@ class ConcurrentEditsTest {
     fun differentLineEdits_throughEditorReloadAndSave_bothSurvive() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\ta1\n\ta2").getOrThrow()
         waitForListener(rootId)
-        val children = NoteStore.getRawNoteById(rootId)!!.children
+        val children = NoteStore.getBranch(rootId)!!.children
         val (a1, a2) = children[0] to children[1]
 
         firestore().collection("notes").document(a2).update(
@@ -184,7 +182,7 @@ class ConcurrentEditsTest {
         ).await()
         bumpNotesSignalAsCurrentUser()
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(a2)?.content == "a2-from-other-client"
+            NoteStore.getBranch(a2)?.selfLine == "a2-from-other-client"
         }
 
         // Editor's external-change handler reloads via loadNoteLinesAwait,
@@ -228,7 +226,7 @@ class ConcurrentEditsTest {
     fun contradictoryReparents_lastWriterWinsAndReconstructionResolves() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\tc1\n\tc2\n\tx").getOrThrow()
         waitForListener(rootId)
-        val rootContained = NoteStore.getRawNoteById(rootId)!!.children
+        val rootContained = NoteStore.getBranch(rootId)!!.children
         val (c1, c2, x) = Triple(rootContained[0], rootContained[1], rootContained[2])
 
         // Client B reparents x under c2 first (direct write; not via repo).
@@ -254,7 +252,7 @@ class ConcurrentEditsTest {
         ).await()
         bumpNotesSignalAsCurrentUser()
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(x)?.parentId == c2
+            NoteStore.getBranch(x)?.parentId == c2
         }
 
         // Client A: save tree where x is now under c1 (via Tab indent into c1).
@@ -285,7 +283,7 @@ class ConcurrentEditsTest {
         // limitation. Reconstruction resolves it by dropping the orphan
         // ref because x.parentId no longer points at c2.
         val reloaded = repo().loadNoteLinesAwait(rootId).getOrThrow()
-        val xPositions = reloaded.indices.filter { reloaded[it].noteId == x }
+        val xPositions = reloaded.indices.filter { reloaded[it].branchId == x }
         assertEquals(
             "reconstruction must render x exactly once: got positions $xPositions",
             1, xPositions.size,

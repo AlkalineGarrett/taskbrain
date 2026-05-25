@@ -1,7 +1,6 @@
 package org.alkaline.taskbrain.saverefactor
 
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.EmulatorTestSupport
 import org.alkaline.taskbrain.data.NoteLine
@@ -40,8 +39,8 @@ class DescendantSubtreeSurvivalTest {
         val uid = FirebaseAuth.getInstance().currentUser!!.uid
         val rootId = repo().createMultiLineNote("R\n\tmid\n\t\tg1").getOrThrow()
         waitForListener(rootId)
-        val midId = NoteStore.getRawNoteById(rootId)!!.children.single()
-        val g1 = NoteStore.getRawNoteById(midId)!!.children.single()
+        val midId = NoteStore.getBranch(rootId)!!.children.single()
+        val g1 = NoteStore.getBranch(midId)!!.children.single()
 
         // Other client adds g2 under mid, with g2a as a grandchild.
         val g2 = "ext_${UUID.randomUUID()}"
@@ -57,7 +56,7 @@ class DescendantSubtreeSurvivalTest {
         )
         otherClientAppendChild(parentId = midId, childId = g2)
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(midId)?.children?.contains(g2) == true
+            NoteStore.getBranch(midId)?.children?.contains(g2) == true
         }
 
         // Primary saves an unrelated edit. localBases for mid = [g1].

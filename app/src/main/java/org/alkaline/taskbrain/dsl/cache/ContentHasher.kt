@@ -35,7 +35,7 @@ object ContentHasher {
      */
     fun hashField(note: NoteBranch, field: NoteField): String {
         val value = when (field) {
-            NoteField.NAME -> note.content.lineSequence().firstOrNull() ?: ""
+            NoteField.NAME -> note.selfLine.lineSequence().firstOrNull() ?: ""
             NoteField.PATH -> note.path
             NoteField.MODIFIED -> note.updatedAt?.toDate()?.time?.toString() ?: ""
             NoteField.CREATED -> note.createdAt?.toDate()?.time?.toString() ?: ""
@@ -52,8 +52,8 @@ object ContentHasher {
         needsNonFirstLine: Boolean
     ): ContentHashes {
         return ContentHashes(
-            firstLineHash = if (needsFirstLine) hashFirstLine(note.content) else null,
-            nonFirstLineHash = if (needsNonFirstLine) hashNonFirstLine(note.content) else null
+            firstLineHash = if (needsFirstLine) hashFirstLine(note.selfLine) else null,
+            nonFirstLineHash = if (needsNonFirstLine) hashNonFirstLine(note.selfLine) else null
         )
     }
 }

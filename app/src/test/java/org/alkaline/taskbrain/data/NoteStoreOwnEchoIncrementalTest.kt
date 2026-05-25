@@ -33,7 +33,7 @@ class NoteStoreOwnEchoIncrementalTest {
         val note = NoteBranch(
             id = noteId,
             userId = "u1",
-            content = "marker-content",
+            selfLine = "marker-content",
             children = emptyList(),
         )
 

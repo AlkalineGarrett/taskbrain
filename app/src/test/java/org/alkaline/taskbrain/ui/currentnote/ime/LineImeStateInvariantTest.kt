@@ -157,7 +157,7 @@ class LineImeStateInvariantTest {
         // (one per character).
         assertEquals("expected 2 tracked lines", 2, tracked.size)
         val sentinelCount = tracked.count {
-            it.noteId.startsWith("@")
+            it.branchId.startsWith("@")
         }
         assertEquals("expected exactly 1 sentinel id (the new line)",
             1, sentinelCount)

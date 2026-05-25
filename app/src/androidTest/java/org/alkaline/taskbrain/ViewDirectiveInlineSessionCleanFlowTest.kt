@@ -5,7 +5,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.runBlocking
@@ -50,7 +49,7 @@ import java.util.UUID
  * The detailed unit-test mirror lives in `InlineEditSessionTest`
  * (`ensureSessionsForNotes creates non-dirty session for multi-line note`).
  * The data-layer content-shape invariant lives in `NoteStoreTest`
- * (`getRawNoteById content is first line only`, etc.). Together these
+ * (`getBranch selfLine is first line only`, etc.). Together these
  * cover the contract at three layers: data semantics, session
  * construction, and the rendered view.
  */
@@ -153,17 +152,17 @@ class ViewDirectiveInlineSessionCleanFlowTest {
         composeTestRule.waitAndClickText(title)
         composeTestRule.waitUntilAtLeastOneExists(hasText(secondLine, substring = true), 10_000)
 
-        val rawAfter = NoteStore.getRawNoteById(childParentId)
-        assert(rawAfter?.content == marker) {
+        val rawAfter = NoteStore.getBranch(childParentId)
+        assert(rawAfter?.selfLine == marker) {
             "Child parent doc's content (first-line Firestore field) was mutated " +
-                "by view-directive rendering. Expected '$marker' but got '${rawAfter?.content}'. " +
+                "by view-directive rendering. Expected '$marker' but got '${rawAfter?.selfLine}'. " +
                 "This would happen if the post-save sync wrote " +
                 "editorState.text back to NoteStore.updateNote() with the wrong shape."
         }
-        val reconstructed = NoteStore.getNoteById(childParentId)
-        assert(reconstructed?.content == "$marker\n$secondLine\n$thirdLine\n$fourthLine") {
+        val reconstructed = NoteStore.getNote(childParentId)
+        assert(reconstructed?.selfLine == "$marker\n$secondLine\n$thirdLine\n$fourthLine") {
             "Reconstructed child content drifted from the seeded state. " +
-                "Got '${reconstructed?.content}'."
+                "Got '${reconstructed?.selfLine}'."
         }
     }
 }

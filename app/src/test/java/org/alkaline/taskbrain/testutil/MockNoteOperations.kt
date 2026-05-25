@@ -49,7 +49,7 @@ class MockNoteOperations : NoteOperations {
             id = "new-note-${idCounter++}",
             userId = "test-user",
             path = path,
-            content = content,
+            selfLine = content,
             createdAt = Timestamp(Date())
         )
         notes[note.id] = note
@@ -75,7 +75,7 @@ class MockNoteOperations : NoteOperations {
 
     override suspend fun updateContent(noteId: String, newContent: String): NoteBranch {
         val note = notes[noteId] ?: throw RuntimeException("Note not found: $noteId")
-        val updated = note.copy(content = newContent)
+        val updated = note.copy(selfLine = newContent)
         notes[noteId] = updated
         updatedContents.add(noteId to newContent)
         return updated
@@ -83,8 +83,8 @@ class MockNoteOperations : NoteOperations {
 
     override suspend fun appendToNote(noteId: String, text: String): NoteBranch {
         val note = notes[noteId] ?: throw RuntimeException("Note not found: $noteId")
-        val newContent = if (note.content.isEmpty()) text else "${note.content}\n$text"
-        val updated = note.copy(content = newContent)
+        val newContent = if (note.selfLine.isEmpty()) text else "${note.selfLine}\n$text"
+        val updated = note.copy(selfLine = newContent)
         notes[noteId] = updated
         appendedTexts.add(noteId to text)
         return updated

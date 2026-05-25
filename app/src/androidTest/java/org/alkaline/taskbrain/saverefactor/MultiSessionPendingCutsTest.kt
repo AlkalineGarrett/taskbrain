@@ -1,7 +1,5 @@
 package org.alkaline.taskbrain.saverefactor
 
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.EmulatorTestSupport
 import org.alkaline.taskbrain.data.NoteRepository
@@ -54,9 +52,9 @@ class MultiSessionPendingCutsTest {
         val aId = repo().createMultiLineNote("A\n\ta1\n\ta2").getOrThrow()
         val bId = repo().createMultiLineNote("B\n\tb1").getOrThrow()
         waitForListener(aId); waitForListener(bId)
-        val a1Id = NoteStore.getRawNoteById(aId)!!.children[0]
-        val a2Id = NoteStore.getRawNoteById(aId)!!.children[1]
-        val b1Id = NoteStore.getRawNoteById(bId)!!.children[0]
+        val a1Id = NoteStore.getBranch(aId)!!.children[0]
+        val a2Id = NoteStore.getBranch(aId)!!.children[1]
+        val b1Id = NoteStore.getBranch(bId)!!.children[0]
 
         // Step 1 — cut a2 from session A. Buffer now holds a2.
         NoteStore.recordCut(a2Id, "a2")
@@ -87,7 +85,7 @@ class MultiSessionPendingCutsTest {
         )
         assertEquals(
             "session B's pasted line must carry the reclaimed a2 id, not a sentinel",
-            a2Id, bTracked[2].noteId,
+            a2Id, bTracked[2].branchId,
         )
 
         // Step 4 — atomic batch save.
@@ -114,7 +112,7 @@ class MultiSessionPendingCutsTest {
         assertEquals(listOf(a1Id), readRawNote(aId)!!["containedNotes"] as List<String>)
         @Suppress("UNCHECKED_CAST")
         assertEquals(listOf(b1Id, a2Id), readRawNote(bId)!!["containedNotes"] as List<String>)
-        assertNotNull("a2 must remain live in NoteStore", NoteStore.getRawNoteById(a2Id))
+        assertNotNull("a2 must remain live in NoteStore", NoteStore.getBranch(a2Id))
     }
 
     /**
@@ -127,7 +125,7 @@ class MultiSessionPendingCutsTest {
     fun cutWithoutReclaim_parksAsCutDelete_andDrainsBuffer() = runBlocking {
         val aId = repo().createMultiLineNote("A\n\torphan").getOrThrow()
         waitForListener(aId)
-        val orphanId = NoteStore.getRawNoteById(aId)!!.children.single()
+        val orphanId = NoteStore.getBranch(aId)!!.children.single()
 
         NoteStore.recordCut(orphanId, "orphan")
 
@@ -165,8 +163,8 @@ class MultiSessionPendingCutsTest {
         val aId = repo().createMultiLineNote("A\n\tmovable").getOrThrow()
         val bId = repo().createMultiLineNote("B\n\tb1").getOrThrow()
         waitForListener(aId); waitForListener(bId)
-        val movable = NoteStore.getRawNoteById(aId)!!.children.single()
-        val b1 = NoteStore.getRawNoteById(bId)!!.children.single()
+        val movable = NoteStore.getBranch(aId)!!.children.single()
+        val b1 = NoteStore.getBranch(bId)!!.children.single()
 
         // Editor cut flow: recordCut populates the buffer.
         NoteStore.recordCut(movable, "movable")
@@ -224,8 +222,8 @@ class MultiSessionPendingCutsTest {
     fun tryReclaim_isOneShot_perId_notPerContent() = runBlocking {
         val aId = repo().createMultiLineNote("A\n\tdup\n\tdup").getOrThrow()
         waitForListener(aId)
-        val dup1 = NoteStore.getRawNoteById(aId)!!.children[0]
-        val dup2 = NoteStore.getRawNoteById(aId)!!.children[1]
+        val dup1 = NoteStore.getBranch(aId)!!.children[0]
+        val dup2 = NoteStore.getBranch(aId)!!.children[1]
 
         NoteStore.recordCut(dup1, "dup")
         NoteStore.recordCut(dup2, "dup")

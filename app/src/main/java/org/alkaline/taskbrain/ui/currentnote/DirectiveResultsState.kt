@@ -64,7 +64,7 @@ fun rememberDirectiveResultsAndSessions(
     }
 
     LaunchedEffect(viewNotes) {
-        val viewNoteContents = viewNotes.map { it.content }
+        val viewNoteContents = viewNotes.map { it.selfLine }
         if (viewNoteContents.isNotEmpty()) {
             alarmManager.loadAlarmStatesForContent(viewNoteContents)
         }

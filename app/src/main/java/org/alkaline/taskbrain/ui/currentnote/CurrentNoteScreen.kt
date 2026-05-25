@@ -61,7 +61,6 @@ import org.alkaline.taskbrain.data.resolveNavigationTarget
 import org.alkaline.taskbrain.dsl.runtime.MutationType
 import org.alkaline.taskbrain.ui.components.OfflineBanner
 import org.alkaline.taskbrain.ui.currentnote.components.AgentCommandSection
-import org.alkaline.taskbrain.ui.currentnote.components.AlarmDialogMode
 import org.alkaline.taskbrain.ui.currentnote.components.CommandBar
 import org.alkaline.taskbrain.ui.currentnote.components.NoteMenuActions
 import org.alkaline.taskbrain.ui.currentnote.components.StatusBar
@@ -489,7 +488,7 @@ fun CurrentNoteScreen(
         // different tab/note. The cacheNoteContent call lets a quick
         // round-trip back to this tab restore the edit (loadContent Path 1)
         // before the Firestore echo arrives — otherwise the user would see
-        // stale rawNotes content.
+        // stale branches content.
         fun persistDirtyEditorBeforeSwitch() {
             if (editorContent.isSaved || editorContent.userContent.isEmpty()) return
             val dirtySessions = inlineEditState.getAllDirtySessions()
@@ -611,7 +610,7 @@ fun CurrentNoteScreen(
         val handleNavigateToNote: (String) -> Unit = { targetNoteId ->
             try {
                 val target = resolveNavigationTarget(targetNoteId) {
-                    NoteStore.getRawNoteById(it)
+                    NoteStore.getBranch(it)
                 }
                 val scrollTarget =
                     if (target.rootId == target.targetId) null else target.targetId
@@ -982,7 +981,7 @@ private fun DataLoadingEffects(
                 // The user may have edited the note directly (on another tab) after the
                 // inline session was created — NoteStore would have the newer content.
                 // Saving the stale session content would overwrite the direct edit.
-                val storeContent = NoteStore.getNoteById(session.noteId)?.content
+                val storeContent = NoteStore.getNote(session.noteId)?.selfLine
                 val sessionContent = session.currentContent
                 if (storeContent == null || storeContent == session.originalContent || sessionContent == storeContent) {
                     // NoteStore hasn't changed since the session started, or matches session — safe to save

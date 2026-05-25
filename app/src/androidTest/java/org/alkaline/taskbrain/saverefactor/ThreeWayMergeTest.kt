@@ -1,7 +1,6 @@
 package org.alkaline.taskbrain.saverefactor
 
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.EmulatorTestSupport
 import org.alkaline.taskbrain.data.BranchIdSentinel
@@ -50,7 +49,7 @@ class ThreeWayMergeTest {
         val uid = FirebaseAuth.getInstance().currentUser!!.uid
         val rootId = repo().createMultiLineNote("R\n\tc1").getOrThrow()
         waitForListener(rootId)
-        val c1 = NoteStore.getRawNoteById(rootId)!!.children.single()
+        val c1 = NoteStore.getBranch(rootId)!!.children.single()
 
         // Simulate "another client" adding c2 under root.
         val c2 = "external_${UUID.randomUUID()}"
@@ -62,7 +61,7 @@ class ThreeWayMergeTest {
         // Wait for the listener to deliver the external write so our
         // localBases are still the captured pre-conflict snapshot.
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(rootId)?.children?.contains(c2) == true
+            NoteStore.getBranch(rootId)?.children?.contains(c2) == true
         }
 
         // Primary saves with the captured base [c1] and a new line c3.
@@ -100,9 +99,9 @@ class ThreeWayMergeTest {
         val uid = FirebaseAuth.getInstance().currentUser!!.uid
         val rootId = repo().createMultiLineNote("R\n\tmid\n\t\tg1").getOrThrow()
         waitForListener(rootId)
-        val rootNote = NoteStore.getRawNoteById(rootId)!!
+        val rootNote = NoteStore.getBranch(rootId)!!
         val midId = rootNote.children.single()
-        val g1 = NoteStore.getRawNoteById(midId)!!.children.single()
+        val g1 = NoteStore.getBranch(midId)!!.children.single()
 
         // Other client adds g2 under mid.
         val g2 = "external_${UUID.randomUUID()}"
@@ -112,7 +111,7 @@ class ThreeWayMergeTest {
         )
         otherClientAppendChild(parentId = midId, childId = g2)
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(midId)?.children?.contains(g2) == true
+            NoteStore.getBranch(midId)?.children?.contains(g2) == true
         }
 
         // Primary saves with the captured per-descendant base for mid =
@@ -158,7 +157,7 @@ class ThreeWayMergeTest {
         val uid = FirebaseAuth.getInstance().currentUser!!.uid
         val rootId = repo().createMultiLineNote("R\n\tc1").getOrThrow()
         waitForListener(rootId)
-        val c1 = NoteStore.getRawNoteById(rootId)!!.children.single()
+        val c1 = NoteStore.getBranch(rootId)!!.children.single()
 
         val c2 = "external_${UUID.randomUUID()}"
         writeAsOtherClient(
@@ -167,7 +166,7 @@ class ThreeWayMergeTest {
         )
         otherClientAppendChild(parentId = rootId, childId = c2)
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(rootId)?.children?.contains(c2) == true
+            NoteStore.getBranch(rootId)?.children?.contains(c2) == true
         }
 
         // Editor view AFTER the listener-driven external-change reload —

@@ -1,7 +1,5 @@
 package org.alkaline.taskbrain.saverefactor
 
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.EmulatorTestSupport
 import org.alkaline.taskbrain.data.BranchIdSentinel
@@ -47,13 +45,13 @@ class LoadNoteLinesAwaitTest {
         // (which awaits pendingSave first, then changedNoteIds).
         val lines = repo().loadNoteLinesAwait(rootId).getOrThrow()
         assertEquals(3, lines.size)
-        assertEquals(rootId, lines[0].noteId)
+        assertEquals(rootId, lines[0].branchId)
         // Descendants must carry real ids — never sentinels, never the
         // (now-impossible) null.
-        assertTrue("descendant 1 must have a real id, got ${lines[1].noteId}",
-            !BranchIdSentinel.isSentinel(lines[1].noteId))
-        assertTrue("descendant 2 must have a real id, got ${lines[2].noteId}",
-            !BranchIdSentinel.isSentinel(lines[2].noteId))
+        assertTrue("descendant 1 must have a real id, got ${lines[1].branchId}",
+            !BranchIdSentinel.isSentinel(lines[1].branchId))
+        assertTrue("descendant 2 must have a real id, got ${lines[2].branchId}",
+            !BranchIdSentinel.isSentinel(lines[2].branchId))
     }
 
     /**
@@ -68,7 +66,7 @@ class LoadNoteLinesAwaitTest {
         val rootId = repo().createMultiLineNote("parent\n\tchild").getOrThrow()
         waitForListener(rootId)
         // Now forget the listener entirely. Detached state mimics a
-        // never-loaded note for this test's purposes (rawNotes is empty).
+        // never-loaded note for this test's purposes (branches is empty).
         forgetListenerSnapshot()
 
         // Without restarting the listener, awaitNoteLoaded will time out
@@ -76,9 +74,9 @@ class LoadNoteLinesAwaitTest {
         // to loadNoteWithChildren's one-shot Firestore read.
         val lines = repo().loadNoteLinesAwait(rootId).getOrThrow()
         assertEquals(2, lines.size)
-        assertEquals(rootId, lines[0].noteId)
-        assertNotNull(lines[1].noteId)
-        assertTrue(!BranchIdSentinel.isSentinel(lines[1].noteId))
+        assertEquals(rootId, lines[0].branchId)
+        assertNotNull(lines[1].branchId)
+        assertTrue(!BranchIdSentinel.isSentinel(lines[1].branchId))
     }
 
     /**
@@ -98,12 +96,12 @@ class LoadNoteLinesAwaitTest {
         // accidentally allocate fresh ids due to a missed echo.
         waitFor(timeoutMs = 5_000) {
             val lines = NoteStore.getNoteLinesById(rootId)
-            lines != null && lines.size == 2 && !BranchIdSentinel.isSentinel(lines[1].noteId)
+            lines != null && lines.size == 2 && !BranchIdSentinel.isSentinel(lines[1].branchId)
         }
     }
 
     /**
-     * Mid-pull NoteStore (some `children` ids missing from rawNotes)
+     * Mid-pull NoteStore (some `children` ids missing from branches)
      * must bypass and read Firestore — covers both entry points.
      */
     @Test
@@ -112,23 +110,23 @@ class LoadNoteLinesAwaitTest {
         waitForListener(rootId)
         val initial = NoteStore.getNoteLinesById(rootId)!!
         assertEquals(3, initial.size)
-        val c1Id = initial[1].noteId
-        val c2Id = initial[2].noteId
+        val c1Id = initial[1].branchId
+        val c2Id = initial[2].branchId
 
-        val rootNote = NoteStore.getRawNoteById(rootId)!!
-        val c1Note = NoteStore.getRawNoteById(c1Id)!!
+        val rootNote = NoteStore.getBranch(rootId)!!
+        val c1Note = NoteStore.getBranch(c1Id)!!
         forgetListenerSnapshot()
         NoteStore.applyDeltaForTest(listOf(rootNote, c1Note))
 
-        val raw = NoteStore.getRawNoteById(rootId)!!
+        val raw = NoteStore.getBranch(rootId)!!
         assertTrue(raw.children.contains(c2Id))
-        assertEquals(null, NoteStore.getRawNoteById(c2Id))
+        assertEquals(null, NoteStore.getBranch(c2Id))
 
         val linesA = repo().loadNoteLinesAwait(rootId).getOrThrow()
         assertEquals(3, linesA.size)
-        assertEquals(rootId, linesA[0].noteId)
-        assertEquals(c1Id, linesA[1].noteId)
-        assertEquals(c2Id, linesA[2].noteId)
+        assertEquals(rootId, linesA[0].branchId)
+        assertEquals(c1Id, linesA[1].branchId)
+        assertEquals(c2Id, linesA[2].branchId)
 
         // Reset NoteStore; previous call may have repopulated via listener activity.
         forgetListenerSnapshot()
@@ -136,8 +134,8 @@ class LoadNoteLinesAwaitTest {
 
         val resultB = repo().loadNoteWithChildren(rootId).getOrThrow()
         assertEquals(3, resultB.lines.size)
-        assertEquals(rootId, resultB.lines[0].noteId)
-        assertEquals(c1Id, resultB.lines[1].noteId)
-        assertEquals(c2Id, resultB.lines[2].noteId)
+        assertEquals(rootId, resultB.lines[0].branchId)
+        assertEquals(c1Id, resultB.lines[1].branchId)
+        assertEquals(c2Id, resultB.lines[2].branchId)
     }
 }

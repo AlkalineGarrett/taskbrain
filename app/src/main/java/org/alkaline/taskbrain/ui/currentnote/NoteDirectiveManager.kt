@@ -209,7 +209,7 @@ class NoteDirectiveManager(
         scope.launch {
             // Refresh notes cache (notes may have changed after save)
             val notes = ensureNotesLoaded()
-            val currentNote = NoteStore.getNoteById(savedNoteId)
+            val currentNote = NoteStore.getNote(savedNoteId)
 
             // Notify observers that notes cache was refreshed (for view directive updates)
             _notesCacheRefreshed.tryEmit(Unit)
@@ -344,7 +344,7 @@ class NoteDirectiveManager(
 
         // Load notes and execute missing directives
         val notes = ensureNotesLoaded()
-        val currentNote = NoteStore.getNoteById(noteId)
+        val currentNote = NoteStore.getNote(noteId)
         val allMutations = mutableListOf<NoteMutation>()
         for (sourceText in missingTexts) {
             val cachedResult = cachedDirectiveExecutor.execute(sourceText, notes, currentNote, noteOperations)
@@ -387,7 +387,7 @@ class NoteDirectiveManager(
     ): Map<String, DirectiveResult> {
         val effectiveNoteId = noteId ?: getCurrentNoteId()
         val notes = NoteStore.notes.value.takeIf { it.isNotEmpty() }
-        val currentNote = NoteStore.getNoteById(effectiveNoteId)
+        val currentNote = NoteStore.getNote(effectiveNoteId)
         val onceCache = currentNote?.let { PersistableOnceCache(it.onceCache) }
         val hashResults = mutableMapOf<String, DirectiveResult>()
         val lines = content.lines()
@@ -508,7 +508,7 @@ class NoteDirectiveManager(
                 val env = Environment(
                     NoteContext(
                         notes = NoteStore.notes.value,
-                        currentNote = NoteStore.getNoteById(capturedNoteId),
+                        currentNote = NoteStore.getNote(capturedNoteId),
                         noteOperations = noteOperations
                     )
                 )
@@ -632,7 +632,7 @@ class NoteDirectiveManager(
                     if (results.containsKey(hash)) continue
                     try {
                         val cachedResult = cachedDirectiveExecutor.execute(
-                            directive.sourceText, notes, NoteStore.getNoteById(capturedNoteId), null
+                            directive.sourceText, notes, NoteStore.getNote(capturedNoteId), null
                         )
                         results[hash] = cachedResult.result
                     } catch (e: Exception) {
@@ -658,7 +658,7 @@ class NoteDirectiveManager(
         scope.launch {
             val notes = ensureNotesLoaded()
             val cachedResult = cachedDirectiveExecutor.execute(
-                sourceText, notes, NoteStore.getNoteById(capturedNoteId), null // null noteOperations = read-only
+                sourceText, notes, NoteStore.getNote(capturedNoteId), null // null noteOperations = read-only
             )
             Log.d(TAG, "executeSingleDirective: executed '$sourceText'")
             onResult(cachedResult.result)
@@ -752,9 +752,9 @@ class NoteDirectiveManager(
         val newContent = trackedLines.joinToString("\n") { it.content }
         val deletionSources = session.controller.consumePendingSoftDeletes()
 
-        val existing = NoteStore.getNoteById(session.noteId)
+        val existing = NoteStore.getNote(session.noteId)
         if (existing != null) {
-            NoteStore.updateNote(session.noteId, existing.copy(content = newContent), persist = false)
+            NoteStore.updateNote(session.noteId, existing.copy(selfLine = newContent), persist = false)
         }
 
         if (!editSessionManager.isEditSessionActive() ||
@@ -795,9 +795,9 @@ class NoteDirectiveManager(
         val deletionSources = session.controller.consumePendingSoftDeletes()
 
         // Optimistic NoteStore update
-        val existing = NoteStore.getNoteById(session.noteId)
+        val existing = NoteStore.getNote(session.noteId)
         if (existing != null) {
-            NoteStore.updateNote(session.noteId, existing.copy(content = newContent), persist = false)
+            NoteStore.updateNote(session.noteId, existing.copy(selfLine = newContent), persist = false)
         }
 
         // Phase 3 D1 fix: structural save via session.getTrackedLines() —
@@ -853,9 +853,9 @@ class NoteDirectiveManager(
     ) {
         Log.d(TAG, "launchInlineSave($noteId): start (${newContent.length} chars, optimistic update)")
         // Optimistic update so tab-switching shows the edit before Firestore confirms
-        val existing = NoteStore.getNoteById(noteId)
+        val existing = NoteStore.getNote(noteId)
         if (existing != null) {
-            NoteStore.updateNote(noteId, existing.copy(content = newContent), persist = false)
+            NoteStore.updateNote(noteId, existing.copy(selfLine = newContent), persist = false)
         }
 
         scope.launch {
@@ -925,7 +925,7 @@ class NoteDirectiveManager(
                             // Notify editor to update its content
                             onEditorContentMutated?.invoke(
                                 mutation.noteId,
-                                mutation.updatedNote.content,
+                                mutation.updatedNote.selfLine,
                                 mutation.mutationType,
                                 alreadyPersisted,
                                 mutation.appendedText

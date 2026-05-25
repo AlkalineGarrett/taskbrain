@@ -1,7 +1,5 @@
 package org.alkaline.taskbrain.saverefactor
 
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.EmulatorTestSupport
 import org.alkaline.taskbrain.data.BranchIdSentinel
@@ -48,7 +46,7 @@ class CutPasteRoundTripTest {
         val bId = repo().createMultiLineNote("B").getOrThrow()
         waitForListener(aId)
         waitForListener(bId)
-        val childId = NoteStore.getRawNoteById(aId)!!.children.single()
+        val childId = NoteStore.getBranch(aId)!!.children.single()
 
         // Editor flow: NoteStore.recordCut marks the line as moveable;
         // saveMultipleNotes appends the cut-delete write OR (in the
@@ -97,7 +95,7 @@ class CutPasteRoundTripTest {
     fun unreclaimedCut_persistsAsCutDelete() = runBlocking {
         val aId = repo().createMultiLineNote("A\n\torphan").getOrThrow()
         waitForListener(aId)
-        val childId = NoteStore.getRawNoteById(aId)!!.children.single()
+        val childId = NoteStore.getBranch(aId)!!.children.single()
 
         NoteStore.recordCut(childId, "orphan")
         repo().saveNoteWithChildren(
@@ -115,7 +113,7 @@ class CutPasteRoundTripTest {
         // until the local mirror catches up before reading via
         // loadNoteLinesAwait (which reads from NoteStore, not Firestore).
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(childId)?.state == NoteState.CUT_DELETE
+            NoteStore.getBranch(childId)?.state == NoteState.CUT_DELETE
         }
         // Reconstruction must filter cut-delete docs out of A.
         val aLines = repo().loadNoteLinesAwait(aId).getOrThrow()
@@ -136,7 +134,7 @@ class CutPasteRoundTripTest {
         val bId = repo().createMultiLineNote("B").getOrThrow()
         waitForListener(aId)
         waitForListener(bId)
-        val originalChildId = NoteStore.getRawNoteById(aId)!!.children.single()
+        val originalChildId = NoteStore.getBranch(aId)!!.children.single()
 
         // Cut + park as cut-delete (no paste in this commit).
         NoteStore.recordCut(originalChildId, "portable")

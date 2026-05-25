@@ -33,8 +33,8 @@ internal suspend fun findAlarmNoteIdUpdates(
     for (line in trackedLines) {
         // Sentinel ids mark not-yet-allocated lines; alarm bindings only
         // apply to lines with real Firestore doc ids.
-        if (BranchIdSentinel.isSentinel(line.noteId)) continue
-        val lineNoteId = line.noteId
+        if (BranchIdSentinel.isSentinel(line.branchId)) continue
+        val lineNoteId = line.branchId
         for (occurrence in AlarmMarkers.findDirectiveOccurrences(line.content)) {
             val alarmId = occurrence.id
             val currentNoteId = getAlarmNoteId(alarmId) ?: continue

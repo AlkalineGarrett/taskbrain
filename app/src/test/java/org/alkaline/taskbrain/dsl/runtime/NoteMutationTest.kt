@@ -58,7 +58,7 @@ class NoteMutationTest {
         id = "test-note-1",
         userId = "user1",
         path = "journal/2026-01-25",
-        content = "Test content",
+        selfLine = "Test content",
         createdAt = Timestamp(Date())
     )
 
@@ -157,7 +157,7 @@ class NoteMutationTest {
 
     @Test
     fun `assign name preserves rest of content`() {
-        val noteWithMultipleLines = testNote.copy(content = "Old Title\nLine 2\nLine 3")
+        val noteWithMultipleLines = testNote.copy(selfLine = "Old Title\nLine 2\nLine 3")
         mockOps.addNote(noteWithMultipleLines)
 
         execute("[.name: \"New Title\"]", currentNote = noteWithMultipleLines)
@@ -256,7 +256,7 @@ class NoteMutationTest {
         assertTrue(result is NoteVal)
         assertEquals(1, mockOps.createdNotes.size)
         assertEquals("test/path", mockOps.createdNotes[0].path)
-        assertEquals("Hello", mockOps.createdNotes[0].content)
+        assertEquals("Hello", mockOps.createdNotes[0].selfLine)
     }
 
     @Test
@@ -265,12 +265,12 @@ class NoteMutationTest {
 
         assertTrue(result is NoteVal)
         assertEquals(1, mockOps.createdNotes.size)
-        assertEquals("", mockOps.createdNotes[0].content)
+        assertEquals("", mockOps.createdNotes[0].selfLine)
     }
 
     @Test
     fun `new throws error when path exists`() {
-        mockOps.addNote(NoteBranch(id = "existing", path = "test/path", content = ""))
+        mockOps.addNote(NoteBranch(id = "existing", path = "test/path", selfLine = ""))
 
         try {
             execute("[new(path: \"test/path\")]")
@@ -306,7 +306,7 @@ class NoteMutationTest {
 
     @Test
     fun `maybe_new returns existing note`() {
-        val existingNote = NoteBranch(id = "existing", userId = "user1", path = "test/path", content = "Existing content")
+        val existingNote = NoteBranch(id = "existing", userId = "user1", path = "test/path", selfLine = "Existing content")
         mockOps.addNote(existingNote)
 
         val result = execute("[maybe_new(path: \"test/path\", maybe_content: \"New content\")]")
@@ -323,7 +323,7 @@ class NoteMutationTest {
         assertTrue(result is NoteVal)
         assertEquals(1, mockOps.createdNotes.size)
         assertEquals("test/path", mockOps.createdNotes[0].path)
-        assertEquals("New content", mockOps.createdNotes[0].content)
+        assertEquals("New content", mockOps.createdNotes[0].selfLine)
     }
 
     @Test
@@ -332,7 +332,7 @@ class NoteMutationTest {
 
         assertTrue(result is NoteVal)
         assertEquals(1, mockOps.createdNotes.size)
-        assertEquals("", mockOps.createdNotes[0].content)
+        assertEquals("", mockOps.createdNotes[0].selfLine)
     }
 
     @Test
@@ -351,7 +351,7 @@ class NoteMutationTest {
         execute("[maybe_new(path: \"test/path\", maybe_content: \"Second call\")]")
 
         assertEquals(1, mockOps.createdNotes.size)
-        assertEquals("First call", mockOps.createdNotes[0].content)
+        assertEquals("First call", mockOps.createdNotes[0].selfLine)
     }
 
     // endregion
@@ -376,8 +376,8 @@ class NoteMutationTest {
     @Test
     fun `find notes and access properties`() {
         val notes = listOf(
-            NoteBranch(id = "n1", userId = "u1", path = "2026-01-25", content = "Journal 1"),
-            NoteBranch(id = "n2", userId = "u1", path = "2026-01-26", content = "Journal 2")
+            NoteBranch(id = "n1", userId = "u1", path = "2026-01-25", selfLine = "Journal 1"),
+            NoteBranch(id = "n2", userId = "u1", path = "2026-01-26", selfLine = "Journal 2")
         )
 
         val result = execute(

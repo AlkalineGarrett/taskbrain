@@ -10,7 +10,6 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -86,7 +85,7 @@ object EmulatorTestSupport {
         seedId: String,
         timeoutMillis: Long = DEFAULT_WAIT_MS,
     ) {
-        waitUntil(timeoutMillis) { NoteStore.getRawNoteById(seedId) != null }
+        waitUntil(timeoutMillis) { NoteStore.getBranch(seedId) != null }
     }
 
     @OptIn(ExperimentalTestApi::class)

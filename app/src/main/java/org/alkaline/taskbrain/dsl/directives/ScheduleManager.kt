@@ -279,7 +279,7 @@ object ScheduleManager {
      * @return List of registered schedule IDs
      */
     suspend fun registerSchedulesFromNote(note: NoteBranch): List<String> {
-        val directives = DirectiveFinder.findDirectives(note.content)
+        val directives = DirectiveFinder.findDirectives(note.selfLine)
         val registeredIds = mutableListOf<String>()
 
         for (directive in directives) {
@@ -486,7 +486,7 @@ object ScheduleManager {
         for (noteId in branchIds) {
             val note = NoteStore.getNoteOrLoad(noteId, noteRepository)
             note?.let {
-                val firstName = it.content.lines().firstOrNull()?.trim() ?: ""
+                val firstName = it.selfLine.lines().firstOrNull()?.trim() ?: ""
                 noteNameMap[noteId] = firstName
             }
         }

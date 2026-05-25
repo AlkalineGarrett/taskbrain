@@ -97,7 +97,7 @@ class ErrorCachingTest {
     // region StalenessChecker.shouldReExecute
 
     private val testNotes = listOf(
-        NoteBranch(id = "1", content = "Test note", path = "test")
+        NoteBranch(id = "1", selfLine = "Test note", path = "test")
     )
 
     @Test

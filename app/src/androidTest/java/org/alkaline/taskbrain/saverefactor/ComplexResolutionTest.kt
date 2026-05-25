@@ -1,7 +1,6 @@
 package org.alkaline.taskbrain.saverefactor
 
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -50,7 +49,7 @@ class ComplexResolutionTest {
     fun cutAndPasteBackIntoSameNote_reordersWithoutOrphan() = runBlocking {
         val aId = repo().createMultiLineNote("A\n\ta1\n\ta2").getOrThrow()
         waitForListener(aId)
-        val children = NoteStore.getRawNoteById(aId)!!.children
+        val children = NoteStore.getBranch(aId)!!.children
         val (a1, a2) = children[0] to children[1]
 
         // User cuts a1 (recorded in pending cuts), then pastes at the
@@ -91,7 +90,7 @@ class ComplexResolutionTest {
         val uid = FirebaseAuth.getInstance().currentUser!!.uid
         val rootId = repo().createMultiLineNote("R\n\tc1").getOrThrow()
         waitForListener(rootId)
-        val c1 = NoteStore.getRawNoteById(rootId)!!.children.single()
+        val c1 = NoteStore.getBranch(rootId)!!.children.single()
 
         // Capture localBases at this point — we'll save with these later.
         val basesAtCapture = mapOf(rootId to listOf(c1))
@@ -104,7 +103,7 @@ class ComplexResolutionTest {
         )
         otherClientAppendChild(parentId = rootId, childId = c2)
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(rootId)?.children?.contains(c2) == true
+            NoteStore.getBranch(rootId)?.children?.contains(c2) == true
         }
 
         // Primary saves with the STALE base — only knows c1. Content

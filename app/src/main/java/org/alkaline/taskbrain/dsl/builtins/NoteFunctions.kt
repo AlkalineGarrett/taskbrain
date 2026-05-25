@@ -83,7 +83,7 @@ object NoteFunctions {
             if (!isLive(note.state)) return@filter false
             if (currentNoteId != null && note.id == currentNoteId) return@filter false
             matchesFilter(pathArg, note.path) &&
-                matchesFilter(nameArg, getNoteName(note.content)) &&
+                matchesFilter(nameArg, getNoteName(note.selfLine)) &&
                 evaluateWhereLambda(whereArg, note, env)
         }
 
@@ -190,7 +190,7 @@ object NoteFunctions {
     }
 
     private fun renderNoteContent(viewedNote: org.alkaline.taskbrain.data.NoteBranch, env: Environment): String {
-        val content = viewedNote.content
+        val content = viewedNote.selfLine
         val directives = DirectiveFinder.findDirectives(content)
         if (directives.isEmpty()) return content
 

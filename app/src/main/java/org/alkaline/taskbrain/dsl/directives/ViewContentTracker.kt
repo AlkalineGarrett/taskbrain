@@ -190,7 +190,7 @@ class ViewContentTracker {
             var currentOffset = 0
 
             notes.forEachIndexed { index, note ->
-                val content = note.content
+                val content = note.selfLine
                 val range = ViewRange(
                     startOffset = currentOffset,
                     endOffset = currentOffset + content.length,

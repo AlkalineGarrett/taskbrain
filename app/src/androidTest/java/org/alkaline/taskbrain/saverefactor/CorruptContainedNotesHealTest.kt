@@ -2,11 +2,9 @@ package org.alkaline.taskbrain.saverefactor
 
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import org.alkaline.taskbrain.EmulatorTestSupport
-import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.bumpNotesSignalAsCurrentUser
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.firestore
@@ -62,8 +60,8 @@ class CorruptContainedNotesHealTest {
         val rootId = repo().createMultiLineNote("R\n\tc1\n\tc2").getOrThrow()
         val foreignId = repo().createMultiLineNote("FOREIGN").getOrThrow()
         waitForListener(rootId); waitForListener(foreignId)
-        val c1 = NoteStore.getRawNoteById(rootId)!!.children[0]
-        val c2 = NoteStore.getRawNoteById(rootId)!!.children[1]
+        val c1 = NoteStore.getBranch(rootId)!!.children[0]
+        val c2 = NoteStore.getBranch(rootId)!!.children[1]
 
         // Poison: insert foreignId into rootId.children via a raw
         // Firestore write — simulating a pre-fix corruption where some
@@ -77,7 +75,7 @@ class CorruptContainedNotesHealTest {
         ).await()
         bumpNotesSignalAsCurrentUser()
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(rootId)?.children == listOf(c1, c2, foreignId)
+            NoteStore.getBranch(rootId)?.children == listOf(c1, c2, foreignId)
         }
 
         // Reconstruction filters the orphan out (it's mis-parented). The
@@ -91,16 +89,16 @@ class CorruptContainedNotesHealTest {
         // matchLinesToIds shouldn't try to "rescue" it via Phase 0
         // (foreignId isn't in editorNoteIds) or any other phase.
         assertFalse(
-            "trackedLines must not include the foreign orphan ($foreignId): got ${tracked.map { it.noteId }}",
-            tracked.any { it.noteId == foreignId },
+            "trackedLines must not include the foreign orphan ($foreignId): got ${tracked.map { it.branchId }}",
+            tracked.any { it.branchId == foreignId },
         )
 
         // localBases must reflect what the editor actually captured at
-        // session start — which on today's path is `snapshotLocalBases`,
+        // session start — which on today's path is `snapshotChildrenBases`,
         // i.e., the corrupt remote ([c1, c2, foreignId]). The save's
         // 3-way merge needs to drop the orphan despite base == remote
         // (both contain the orphan, only `local` excludes it).
-        val localBases = NoteStore.snapshotLocalBases(rootId)
+        val localBases = NoteStore.snapshotChildrenBases(rootId)
         assertEquals(
             "precondition: localBases captured the corrupt remote",
             listOf(c1, c2, foreignId),

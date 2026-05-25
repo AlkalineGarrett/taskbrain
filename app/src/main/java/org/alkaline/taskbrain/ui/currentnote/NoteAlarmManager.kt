@@ -234,7 +234,7 @@ class NoteAlarmManager(
     fun syncAlarmLineContent(trackedLines: List<NoteLine>) {
         scope.launch {
             for (line in trackedLines) {
-                line.noteId?.let { noteId ->
+                line.branchId?.let { noteId ->
                     alarmRepository.updateLineContentForNote(noteId, line.content)
                         .onFailure { Log.e(TAG, "Failed to sync alarm line content for $noteId", it) }
                 }

@@ -1,7 +1,5 @@
 package org.alkaline.taskbrain.saverefactor
 
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.EmulatorTestSupport
 import org.alkaline.taskbrain.data.NoteLine
@@ -41,7 +39,7 @@ class MergeRemovalTest {
     fun concurrentRemoteRemoval_isHonored() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\tc1\n\tc2").getOrThrow()
         waitForListener(rootId)
-        val children = NoteStore.getRawNoteById(rootId)!!.children
+        val children = NoteStore.getBranch(rootId)!!.children
         val c1 = children[0]
         val c2 = children[1]
 
@@ -62,7 +60,7 @@ class MergeRemovalTest {
         ).await()
         bumpNotesSignalAsCurrentUser()
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(rootId)?.children == listOf(c2)
+            NoteStore.getBranch(rootId)?.children == listOf(c2)
         }
 
         // Primary's localBase still believes c1 exists. Save unrelated

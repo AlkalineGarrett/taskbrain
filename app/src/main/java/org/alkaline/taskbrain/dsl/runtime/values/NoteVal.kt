@@ -24,7 +24,7 @@ data class NoteVal(val note: NoteBranch) : DslValue() {
         // Display the path if set, otherwise the first line of content, otherwise the id
         return when {
             note.path.isNotEmpty() -> note.path
-            note.content.isNotEmpty() -> note.content.lines().firstOrNull() ?: note.id
+            note.selfLine.isNotEmpty() -> note.selfLine.lines().firstOrNull() ?: note.id
             else -> note.id
         }
     }
@@ -33,7 +33,7 @@ data class NoteVal(val note: NoteBranch) : DslValue() {
         "id" to note.id,
         "userId" to note.userId,
         "path" to note.path,
-        "content" to note.content,
+        "content" to note.selfLine,
         "createdAt" to note.createdAt?.toDate()?.time,
         "updatedAt" to note.updatedAt?.toDate()?.time,
     )
@@ -75,7 +75,7 @@ data class NoteVal(val note: NoteBranch) : DslValue() {
                 id = map["id"] as? String ?: "",
                 userId = map["userId"] as? String ?: "",
                 path = map["path"] as? String ?: "",
-                content = map["content"] as? String ?: "",
+                selfLine = map["content"] as? String ?: "",
                 createdAt = createdAtMillis?.let { Timestamp(java.util.Date(it)) },
                 updatedAt = updatedAtMillis?.let { Timestamp(java.util.Date(it)) },
             )

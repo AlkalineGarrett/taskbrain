@@ -41,7 +41,7 @@ fun rememberDisplayedNoteId(
 /**
  * Pushes the previous tab's editor text to NoteStore the moment [displayedNoteId]
  * changes, so the next composition reads the user's latest edits rather than the
- * stale rawNotes that NoteStore would otherwise return.
+ * stale branches that NoteStore would otherwise return.
  *
  * The [SideEffect] writes [currentContent]/[displayedNoteId] into the prev refs
  * AFTER each composition. The displayedNoteId-keyed [remember] runs BEFORE the

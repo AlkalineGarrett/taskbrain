@@ -136,8 +136,8 @@ class ImplicitLambdaTest {
     @Test
     fun `multi-arg lambda with comparison`() {
         val env = Environment()
-        val note1 = NoteBranch(id = "1", path = "a", content = "A")
-        val note2 = NoteBranch(id = "2", path = "b", content = "B")
+        val note1 = NoteBranch(id = "1", path = "a", selfLine = "A")
+        val note2 = NoteBranch(id = "2", path = "b", selfLine = "B")
         env.define("n1", NoteVal(note1))
         env.define("n2", NoteVal(note2))
 
@@ -157,21 +157,21 @@ class ImplicitLambdaTest {
             id = "note1",
             userId = "user1",
             path = "inbox/task1",
-            content = "First task",
+            selfLine = "First task",
             createdAt = Timestamp(Date())
         ),
         NoteBranch(
             id = "note2",
             userId = "user1",
             path = "inbox/task2",
-            content = "Second task",
+            selfLine = "Second task",
             createdAt = Timestamp(Date())
         ),
         NoteBranch(
             id = "note3",
             userId = "user1",
             path = "archive/old",
-            content = "Old stuff",
+            selfLine = "Old stuff",
             createdAt = Timestamp(Date())
         )
     )
@@ -254,7 +254,7 @@ class ImplicitLambdaTest {
 
     @Test
     fun `immediate invocation with current note`() {
-        val note = NoteBranch(id = "1", path = "test/path", content = "Test content")
+        val note = NoteBranch(id = "1", path = "test/path", selfLine = "Test content")
         val env = Environment.withCurrentNote(note)
 
         val result = execute("[[i.path](.)]", env)

@@ -1,7 +1,5 @@
 package org.alkaline.taskbrain.saverefactor
 
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.EmulatorTestSupport
 import org.alkaline.taskbrain.data.NoteState
@@ -37,8 +35,8 @@ class SoftDeleteUndeleteTest {
     fun softDeleteThenUndelete_treeFullyRestored() = runBlocking {
         val rootId = repo().createMultiLineNote("R\n\tc1\n\t\tg1").getOrThrow()
         waitForListener(rootId)
-        val c1 = NoteStore.getRawNoteById(rootId)!!.children.single()
-        val g1 = NoteStore.getRawNoteById(c1)!!.children.single()
+        val c1 = NoteStore.getBranch(rootId)!!.children.single()
+        val g1 = NoteStore.getBranch(c1)!!.children.single()
 
         repo().softDeleteNote(rootId).getOrThrow()
         waitFor(timeoutMs = 5_000) {
@@ -49,7 +47,7 @@ class SoftDeleteUndeleteTest {
         assertEquals(NoteState.DELETED, readRawNote(g1)!!["state"])
         // Reconstruction filters out the deleted tree.
         waitFor(timeoutMs = 5_000) {
-            NoteStore.getRawNoteById(rootId)?.state == NoteState.DELETED
+            NoteStore.getBranch(rootId)?.state == NoteState.DELETED
         }
         // NoteBranch: getNoteLinesById returns lines as long as the root exists,
         // even if state=deleted — the deletion filter is in the top-level
@@ -68,8 +66,8 @@ class SoftDeleteUndeleteTest {
         // (grandchildren) get one tab per level beyond the first child.
         val lines = repo().loadNoteLinesAwait(rootId).getOrThrow()
         assertEquals(listOf("R", "c1", "\tg1"), lines.map { it.content })
-        assertEquals(rootId, lines[0].noteId)
-        assertEquals(c1, lines[1].noteId)
-        assertEquals(g1, lines[2].noteId)
+        assertEquals(rootId, lines[0].branchId)
+        assertEquals(c1, lines[1].branchId)
+        assertEquals(g1, lines[2].branchId)
     }
 }

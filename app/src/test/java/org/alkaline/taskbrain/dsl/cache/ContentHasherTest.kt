@@ -104,7 +104,7 @@ class ContentHasherTest {
         val note = createNote(content = "My Name\nBody content")
         val hash = ContentHasher.hashField(note, NoteField.NAME)
 
-        assertEquals(ContentHasher.hashFirstLine(note.content), hash)
+        assertEquals(ContentHasher.hashFirstLine(note.selfLine), hash)
     }
 
     @Test
@@ -200,7 +200,7 @@ class ContentHasherTest {
     ) = NoteBranch(
         id = id,
         path = path,
-        content = content,
+        selfLine = content,
         createdAt = createdAt,
         updatedAt = updatedAt,
     )

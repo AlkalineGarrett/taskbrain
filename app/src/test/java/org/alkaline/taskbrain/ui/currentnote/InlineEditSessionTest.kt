@@ -373,7 +373,7 @@ class InlineEditStateTest {
         // NoteBranch.content is the first line only (Firestore field semantics).
         // Lines are the full reconstructed tree.
         val note = org.alkaline.taskbrain.data.NoteBranch(
-            id = "n1", content = "Parent",
+            id = "n1", selfLine = "Parent",
         )
         val lines = listOf(
             NoteLine("Parent", "n1"),
@@ -398,7 +398,7 @@ class InlineEditStateTest {
         // `note.content`, so isDirty stays false.
         val inlineState = InlineEditState()
         val note = org.alkaline.taskbrain.data.NoteBranch(
-            id = "n1", content = "2026-05-24",
+            id = "n1", selfLine = "2026-05-24",
         )
         val lines = listOf(
             NoteLine("2026-05-24", "n1"),
@@ -414,7 +414,7 @@ class InlineEditStateTest {
     @Test
     fun `ensureSessionsForNotes session not dirty for single-line note too`() = kotlinx.coroutines.test.runTest {
         val inlineState = InlineEditState()
-        val note = org.alkaline.taskbrain.data.NoteBranch(id = "n1", content = "hello")
+        val note = org.alkaline.taskbrain.data.NoteBranch(id = "n1", selfLine = "hello")
         val lines = listOf(NoteLine("hello", "n1"))
         inlineState.ensureSessionsForNotes(listOf(note)) { _ -> lines }
         assertFalse(inlineState.viewSessions["n1"]!!.isDirty)

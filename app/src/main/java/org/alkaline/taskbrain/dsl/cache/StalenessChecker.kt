@@ -105,7 +105,7 @@ object StalenessChecker {
             val note = currentNotes.find { it.id == noteId }
             if (note == null) return true // NoteBranch deleted
 
-            val currentHash = ContentHasher.hashFirstLine(note.content)
+            val currentHash = ContentHasher.hashFirstLine(note.selfLine)
             val cachedHash = cached.noteContentHashes[noteId]?.firstLineHash
             if (cachedHash == null || currentHash != cachedHash) {
                 return true
@@ -116,7 +116,7 @@ object StalenessChecker {
             val note = currentNotes.find { it.id == noteId }
             if (note == null) return true // NoteBranch deleted
 
-            val currentHash = ContentHasher.hashNonFirstLine(note.content)
+            val currentHash = ContentHasher.hashNonFirstLine(note.selfLine)
             val cachedHash = cached.noteContentHashes[noteId]?.nonFirstLineHash
             if (cachedHash == null || currentHash != cachedHash) {
                 return true
