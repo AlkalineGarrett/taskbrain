@@ -1,6 +1,6 @@
 # Line-id stability catalog
 
-> **Vocabulary note.** This doc uses `noteId` throughout to refer to per-line/per-document ids — what the target vocabulary (see [`note-types.md`](note-types.md)) calls `branchId`. The paths are unchanged; only the variable/parameter names will rename. When the code rename lands, this doc will be revised; until then, read `noteId` as `branchId` whenever the context is "the id of a Firestore doc / a tree node," and as `noteId` when the context is "the id of a whole user-visible Note (= the root branch's id)."
+> **Vocabulary note.** Code has migrated (Landing 1a, 2026-05-25): per-line/per-document ids are now `branchId` in source (`NoteLine.branchId`, `LineState.branchIds`, `BranchIdSentinel`). This doc's prose still uses `noteId` in many places — read it as `branchId` whenever the context is "the id of a Firestore doc / a tree node," and as `noteId` only when the context is "the id of a whole user-visible Note (= the root branch's id)." See [`note-types.md`](note-types.md) for the full target vocabulary.
 
 Canonical list of every line-mutation code path on both platforms, with each path's id-preservation contract and where it's enforced. Output of Phase 3 / Step 1 (`docs/line-id-stability-audit.md`). Supersedes the historical analysis in `docs/save-robustness-architecture.md`.
 

@@ -1,6 +1,6 @@
 # Main editor ↔ inline editor (parity & follow-ups)
 
-> **Vocabulary note.** This doc uses the legacy vocabulary (`Note.content`, `rawNotes`, `noteId`). See [`note-types.md`](note-types.md) for the target three-type model (`Note` / `NoteBranch` / `NoteLine`) and rename map. The "Partial-tree defense" entry below specifically discusses the asymmetry between raw and reconstructed views — in target vocabulary, that's `NoteBranch` (raw) vs `Note` (reconstructed).
+> **Vocabulary note.** Code has migrated (Landing 1a, 2026-05-25): in source it's `NoteBranch.selfLine` (was `Note.content`), `branches` (was `rawNotes`), `branchId` (was `noteId` on per-doc surfaces). This doc's prose still uses some legacy names. See [`note-types.md`](note-types.md) for the rename map. The "Partial-tree defense" entry below specifically discusses the asymmetry between raw and reconstructed views: today both are `NoteBranch`, but the reconstructed view returns a `NoteBranch` whose `selfLine` is the *joined multi-line content* — Landing 1b splits this into a distinct user-facing `Note` type with `text` and `lines` fields.
 
 The canonical list of behaviors that differ between the **main editor** (a note's primary editing surface, rendered via `HangingIndentEditor` inside `NoteEditorBody`) and the **inline editor** (a note rendered editable inside another note's `[view(...)]` directive, via `InlineNoteEditor` inside `ViewDirectiveContent.EditableViewNoteSection`).
 

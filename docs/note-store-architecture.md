@@ -1,6 +1,6 @@
 # NoteStore Architecture & Lessons Learned
 
-> **Vocabulary note.** This doc uses the legacy vocabulary (raw `Note`, `rawNotes`, `_notes`, `noteId`). The target three-type model (`Note` / `NoteBranch` / `NoteLine`) and rename map is in [`note-types.md`](note-types.md). Read that for the canonical names; the architecture and rationale below stay valid under the new names — only labels change.
+> **Vocabulary note.** Code is partly migrated (Landing 1a, 2026-05-25): `NoteStore.branches` (was `rawNotes`), `getBranch` (was `getRawNoteById`), `getNote` (was `getNoteById`), `NoteBranch` (was `Note`), `NoteLine.branchId` (was `noteId`). This doc's prose still uses some legacy names. The architecture and rationale below stay valid under either set of labels; for the rename map and Landing 1b's pending architectural step (introducing a distinct user-facing `Note` type), see [`note-types.md`](note-types.md).
 
 This document captures the architecture, bugs, solutions, and hard-won lessons from the NoteStore rearchitecture (March 2026). It should be read by anyone modifying the note editing, tab switching, view directive, or inline editing systems.
 

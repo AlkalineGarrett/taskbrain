@@ -50,7 +50,7 @@ Scripts are idempotent.
 
 ## Foundational invariants (apply everywhere)
 
-**Authoritative type vocabulary: `docs/note-types.md`** — three core types (`Note`, `NoteBranch`, `NoteLine`) with the identity-naming convention (`noteId` vs `branchId`). The codebase is mid-migration from an older vocabulary where `Note` was overloaded between persistence record and reconstructed projection; the doc lists the rename map. Any new code should use the target names; when touching adjacent surface area, mirror the target rather than the legacy. The anti-pattern list in that doc is the load-bearing artifact — read it before touching `NoteStore` accessors or `InlineEditSession` baseline logic.
+**Authoritative type vocabulary: `docs/note-types.md`** — three core types (`Note`, `NoteBranch`, `NoteLine`) with the identity-naming convention (`noteId` vs `branchId`). Landing 1a of the rename landed 2026-05-25: every raw Firestore record is now a `NoteBranch`, its fields are `selfLine`/`children`/`parentId`/`rootId`/`childrenBase` (on-disk names preserved via `@PropertyName`), `NoteLine.branchId` exists, NoteStore accessors are renamed (`getBranch`, `getNote`, `updateNoteText`, `snapshotChildrenBases`, `getDescendantBranchIds`). **Landing 1b (still pending) introduces a distinct user-facing `Note` type with `lines` / `text` shape** — until it lands, `getNote(noteId)` returns a `NoteBranch` (the joined multi-line content squatting on `selfLine`), so the original 581c5a1 conflation is still present in the type system, just wearing the renamed `NoteBranch` label. The anti-pattern list in `note-types.md` is the load-bearing artifact — read it before touching `NoteStore` accessors or `InlineEditSession` baseline logic.
 
 **Every branch is a Firestore document, every line is a branch:**
 - Each editor line — including empty lines — round-trips as its own Firestore doc (= one `NoteBranch`).
@@ -59,9 +59,9 @@ Scripts are idempotent.
 
 **Line identity invariant (two layers — see `docs/line-id-stability-catalog.md` for the full audit):**
 
-*Data layer (`NoteLine.noteId`):* non-nullable single string (`String` / `string`). Either a real Firestore doc id or a sentinel (`@<origin>_<token>`, e.g. `@typed_xxx`). The type system enforces this — null arrival is impossible without an `as any` / unsafe cast. Sentinels are never content-matched against existing siblings during save; they always allocate fresh docs.
+*Data layer (`NoteLine.branchId`):* non-nullable single string (`String` / `string`). Either a real Firestore doc id or a sentinel (`@<origin>_<token>`, e.g. `@typed_xxx`). The type system enforces this — null arrival is impossible without an `as any` / unsafe cast. Sentinels are never content-matched against existing siblings during save; they always allocate fresh docs.
 
-*Editor layer (`LineState.noteIds`):* list-valued (`(string | null)[]` on web, `List<String>` on Android). `noteIds[0]` is the head — the line's primary identity. Trailing entries are merge-history (which docs this line *also* claims, retained for accurate re-split semantics). Mutates in place. Conversion to NoteLine at the save boundary always goes through `resolveNoteIds` (structural, longest-content-wins arbiter for collisions) — both the main editor and inline-edit sessions use this path. `matchLinesToIds` (content-matching) remains in `NoteRepository` for non-session callers (agent output, persist callbacks) that only have content + parentNoteId; new code should not reach for it from a session site.
+*Editor layer (`LineState.branchIds`):* list-valued (`string[]` on web, `List<String>` on Android). `branchIds[0]` is the head — the line's primary identity. Trailing entries are merge-history (which docs this line *also* claims, retained for accurate re-split semantics). Mutates in place. Conversion to NoteLine at the save boundary always goes through `resolveNoteIds` (structural, longest-content-wins arbiter for collisions) — both the main editor and inline-edit sessions use this path. `matchLinesToIds` (content-matching) remains in `NoteRepository` for non-session callers (agent output, persist callbacks) that only have content + parentNoteId; new code should not reach for it from a session site.
 
 *Editor sessions* are initialized only from structurally-valid tracked lines. Inline-edit / view-directive sessions resolve real ids via `NoteRepository.loadNoteLinesAwait` (awaits the listener, falls back to a Firestore one-shot read on timeout). Synthesizing lines from a content string is forbidden.
 
@@ -69,14 +69,13 @@ Scripts are idempotent.
 
 *Runtime assertion:* `planSave` throws on three classes of violation — effective-id collision, save-vs-delete conflict, spurious deletion. If you see a `planSave invariant violation [...]` error, the catalog's "Runtime assertions landed" section explains what each class means.
 
-**Note structure in Firestore** (target vocabulary; see `docs/note-types.md` for full rename map):
-- A `Note` is a tree of `NoteBranch` records assembled by reconstruction. It's the user-facing whole, not a Firestore record itself.
-- Each `NoteBranch` is one Firestore doc holding one `selfLine` (single line of text) + structural pointers (`children`, `parentId`, `rootId`). Lives in `NoteStore.branches`.
+**Note structure in Firestore** (see `docs/note-types.md` for full rename map):
+- A `Note` is a tree of `NoteBranch` records assembled by reconstruction. It's the user-facing whole, not a Firestore record itself. *Today, the reconstructed value is still typed `NoteBranch`; Landing 1b introduces a distinct `Note` type with `lines` and `text` fields.*
+- Each `NoteBranch` is one Firestore doc holding one `selfLine` (single line of text on a raw branch; the joined multi-line content on a reconstructed branch — same field, different shape per Landing 1b's conflation note) + structural pointers (`children`, `parentId`, `rootId`). Lives in `NoteStore.branches`.
 - The root branch's `selfLine` is what the user perceives as the note's "first line"; descendant branches' `selfLines` are the additional body lines, joined via tree reconstruction.
 - `NoteBranch.children` is the ordered list of direct child branchIds. **Empty-string entries are data corruption** — `reconstructNoteLines` logs them at error level and drops them.
-- Legacy code names: raw `Note` = target `NoteBranch`; `Note.content` = target `NoteBranch.selfLine`; `Note.containedNotes` = target `NoteBranch.children`; `Note.parentNoteId/rootNoteId` = target `NoteBranch.parentId/rootId`; `NoteLine.noteId` = target `NoteLine.branchId`.
-- An empty-string entry (`""`) in `containedNotes` is data corruption — `reconstructNoteLines` logs it at error level and drops it.
-- Deletion is soft (`state = "deleted"`). Soft-delete preserves `parentNoteId` / `rootNoteId` so the deletion can be inspected and undone. See subsystem docs for the per-line `deletionBatchId` design.
+- On-disk Firestore field names (unchanged): `content`, `containedNotes`, `parentNoteId`, `rootNoteId`, `containedNotesBase`. Mapped to in-code names via `@PropertyName` (Android) and explicit `noteFromFirestore` mapping (web).
+- Deletion is soft (`state = "deleted"`). Soft-delete preserves `parentId` / `rootId` so the deletion can be inspected and undone. See subsystem docs for the per-line `deletionBatchId` design.
 
 **Whitespace semantics:**
 - Empty content string is a real, persisted, addressable line.

@@ -1,6 +1,6 @@
 # Firestore Schema Design
 
-> **Vocabulary note.** This file documents the on-disk Firestore field names, which haven't changed. The in-code *type* names are migrating — see [`note-types.md`](note-types.md) for the target vocabulary (`NoteBranch` instead of "raw Note", `Note` for the user-facing reconstructed whole, `branchId` instead of `noteId` on per-doc references). On-disk field names (`content`, `containedNotes`, `parentNoteId`, `rootNoteId`) stay as-is for backward compatibility; in-code renames will be backed by Firestore property-name annotations. When this doc says "note document" it means one `NoteBranch` in target vocabulary.
+> **Vocabulary note.** This file documents the on-disk Firestore field names, which haven't changed and won't. In-code type names have mostly migrated (Landing 1a, 2026-05-25): the persistence record is now `NoteBranch`, with `selfLine` / `children` / `parentId` / `rootId` / `childrenBase` fields backed by `@PropertyName`-preserved on-disk keys (`content` / `containedNotes` / `parentNoteId` / `rootNoteId` / `containedNotesBase`). The reconstructed projection is still a `NoteBranch` today; Landing 1b introduces a distinct user-facing `Note` type. See [`note-types.md`](note-types.md) for the full rename map. When this doc says "note document" it means one `NoteBranch`.
 
 ## Collection: `notes`
 Path: `/notes/{branchId}` (`{noteId}` is also accurate for root branches — every noteId is a branchId, but not every branchId is a noteId; see [`note-types.md`](note-types.md))

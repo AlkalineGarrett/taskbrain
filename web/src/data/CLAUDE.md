@@ -15,23 +15,23 @@ Repositories (`NoteRepository.ts`, etc.), the notes cache (`NoteStore.ts`, signa
 
 **Read `docs/note-types.md` before touching `noteStore` accessors or any code that compares "the note's content" against an editor's text.** That doc is the authoritative reference for three types — `Note` (user-facing whole), `NoteBranch` (one Firestore doc), `NoteLine` (one rendered line) — and the `noteId` vs `branchId` identity convention.
 
-**Codebase is mid-migration from older vocabulary.** Current code still uses `Note` for raw Firestore records, `Note.content` for both first-line-only (on raw) and full multi-line (on reconstructed), `NoteLine.noteId` for what should be `branchId`, etc. The doc's rename table is the bridge: align new code to the target names; mirror the target when touching adjacent surface area.
+**Codebase is mid-migration (Landing 1a done 2026-05-25).** All mechanical renames have landed: every raw Firestore record is now `NoteBranch`, fields are `selfLine`/`children`/`parentId`/`rootId`/`childrenBase`, `NoteLine.branchId` exists, `BranchIdSentinel` exists, noteStore accessors are renamed (`getBranch`, `getNote`, `updateNoteText`, `snapshotChildrenBases`, `getDescendantBranchIds`). **What's NOT yet landed**: the new user-facing `Note` type as a *distinct shape* from `NoteBranch`. The reconstructed projection returned by `getNote(noteId)` is still a `NoteBranch` with the joined multi-line content squatting on `selfLine`. So the conflation 581c5a1 surfaced is still there — wearing the renamed `NoteBranch` label. Landing 1b finishes the job; see [`docs/note-types-migration-plan.md`](../../../docs/note-types-migration-plan.md) §Landing 1b.
 
 ### The current-code anti-pattern (581c5a1 case study)
 
-Same `Note.content` field name, **different shape and freshness semantics** depending on which accessor produced the Note:
+Same `NoteBranch.selfLine` field name, **different shape and freshness semantics** depending on which accessor produced the NoteBranch:
 
-| accessor (current name → target name) | `content` shape | reflects optimistic writes? |
+| accessor | `selfLine` shape | reflects optimistic writes? |
 | --- | --- | --- |
-| `noteStore.getRawNoteById(id)` → `getBranch(branchId).selfLine` | **first line only** | no |
+| `noteStore.getBranch(branchId)` | **first line only** (the Firestore-stored field) | no |
 | delta-pull / `noteFromFirestore` raw doc | **first line only** | no |
-| `noteStore.getNoteById(id)` → `getNote(noteId).text` | **full joined multi-line content** | yes (via `updateContentIfChanged` → target `updateNoteText`) |
-| `noteStore.notes.value` / `reconstructedNotes` → `noteStore.notes` | **full joined multi-line content** | yes |
-| directive `viewNotes[*].content` → `viewNotes[*].text` | **full joined multi-line content** | yes |
+| `noteStore.getNote(noteId)` | **full joined multi-line content** (reconstructed) | yes (via `updateNoteText`) |
+| `noteStore.notes.value` / `reconstructedNotes` | **full joined multi-line content** | yes |
+| directive `viewNotes[*].selfLine` | **full joined multi-line content** | yes |
 
-Commit 581c5a1 ("inline editor in flight fix") aligned both sides of a session-sync comparison "to the same rawNotes snapshot," using `getRawNoteById(id).content` as the comparison anchor against `InlineEditSession.getOriginalContent()` (multi-line). Two compounding mismatches — shape (first-line vs. joined) and staleness (raw doesn't see optimistic writes) — made every multi-line view-rendered inline session permanently dirty, triggering a post-`markSaved` reload that dropped in-progress edits.
+Commit 581c5a1 ("inline editor in flight fix") aligned both sides of a session-sync comparison "to the same raw-branches snapshot," using `getBranch(id).selfLine` as the comparison anchor against `InlineEditSession.getOriginalContent()` (multi-line). Two compounding mismatches — shape (first-line vs. joined) and staleness (raw doesn't see optimistic writes) — made every multi-line view-rendered inline session permanently dirty, triggering a post-`markSaved` reload that dropped in-progress edits.
 
-**Rule** (target vocabulary): editor-text comparisons use the `Note` view (`getNote(noteId).text` or equivalent); per-doc Firestore work uses the `NoteBranch` view (`getBranch(branchId)`). The two are not interchangeable.
+**Rule**: editor-text comparisons use the reconstructed view (`getNote(noteId).selfLine` — joined-content shape; will be `getNote(noteId).text` after Landing 1b introduces the new `Note` type); per-doc Firestore work uses `getBranch(branchId)`. The two return the same type today (`NoteBranch`) but carry different semantics; Landing 1b makes them different types.
 
 Tests pinning this at two layers (Android also has an emulator end-to-end pin):
 - Data: `NoteStore.test.ts` — content-shape asymmetry section.

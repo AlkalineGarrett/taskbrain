@@ -2,33 +2,46 @@
 
 This is the **target vocabulary** for the three core types in TaskBrain's data model. It is the reference any other doc, code comment, or agent should align to when describing the note model.
 
-## Status: terminology migration in progress
+## Status: terminology migration partially landed
 
-The code currently uses an older vocabulary that conflates two layers of meaning. This document describes the **target** state. Until the code lands, agents reading source code will see the old names — the mapping is below. Don't introduce new code under the old vocabulary; mirror the target if you're touching adjacent surface area.
+As of 2026-05-25, Landing 1a (mechanical renames) is done on both platforms. The vocabulary in *code* now matches the target for everything except the type-level split between the persistence record and the user-facing whole:
 
-| target | current code | locations |
+- `NoteBranch` (type) ✓ — every raw Firestore record is now a `NoteBranch`
+- `NoteBranch` fields (`selfLine`, `children`, `parentId`, `rootId`, `childrenBase`) ✓
+- `NoteLine.branchId` ✓
+- `LineState.branchIds` ✓
+- `BranchIdSentinel` ✓
+- `NoteStore` accessors (`branches`, `getBranch`, `getNote`, `updateNoteText`, `snapshotChildrenBases`, `getDescendantBranchIds`) ✓
+- **`Note` as a distinct user-facing type with `lines` / `text` shape** — NOT YET. The reconstructed projection from `NoteStore.getNote` / `notes.value` / directive `viewNotes` still returns `NoteBranch` instances (with the joined multi-line content squatting on `.selfLine`). **The conflation 581c5a1 surfaced is still present in the type system**, just wearing the renamed `NoteBranch` label.
+
+Landing 1b (the architectural step that breaks the conflation by giving the reconstructed projection its own type) is documented in [`note-types-migration-plan.md`](note-types-migration-plan.md) §Landing 1b. Landing 2 (auxiliary renames: `InlineEditSession.savedBaseline`, `saveNote`, `SaveResult.createdBranchIds`, etc.) is also not started.
+
+Rename mapping for anything still using old names — **most current code matches the "target" column already**:
+
+| target | current code | status |
 |---|---|---|
-| `NoteBranch` (type) | `Note` (when treated as a raw Firestore record) | `Note.kt`, `Note.ts`, `noteFromFirestore`, `NoteStore.rawNotes` |
-| `NoteBranch.selfLine` | `Note.content` | every `note.content` read on a raw note |
-| `NoteBranch.children` | `Note.containedNotes` | save planner, reconstruction |
-| `NoteBranch.parentId` | `Note.parentNoteId` | reconstruction, tree walks |
-| `NoteBranch.rootId` | `Note.rootNoteId` | queries, save planning |
-| `NoteBranch.childrenBase` | `Note.containedNotesBase` | 3-way merge anchor |
-| `Note` (the user-facing whole) | `Note` (when treated as the reconstructed projection, in `_notes` / `notes.value` / directive `viewNotes`) | NoteStore reconstructed list, directive evaluation |
-| `Note.text` (full joined-lines content) | `Note.content` (on a reconstructed note) | optimistic save updates, view directive `editContent` |
-| `Note.lines: List<NoteLine>` | derived via `getNoteLinesById` | inline-edit session init |
-| `NoteLine.branchId` | `NoteLine.noteId` | every editor line-tracking path, sentinel allocation |
-| `BranchIdSentinel` | `NoteIdSentinel` | sentinel id allocation |
-| `branchId` (variable / parameter name) | `noteId` (when actually meaning "any branch in any tree") | save planner, line tracker, every `for (id in ...)` over a tree |
-| `noteId` (variable / parameter name) | `noteId` (when actually meaning "the root branch's id / a Note's id") | unchanged — `noteId` is correct for "id of a whole Note" |
-| `NoteStore.branches` | `NoteStore.rawNotes` |  |
-| `NoteStore.notes` | `NoteStore._notes` (the reconstructed top-level list) |  |
-| `NoteStore.getBranch(branchId)` | `NoteStore.getRawNoteById(noteId)` |  |
-| `NoteStore.getNote(noteId)` | `NoteStore.getNoteById(noteId)` |  |
-| `NoteStore.updateNoteText(noteId, text)` | `NoteStore.updateContentIfChanged(noteId, content)` | optimistic save path |
-| `InlineEditSession.savedBaseline` | `InlineEditSession.originalContent` | dirty-check baseline |
-| `InlineEditSession.resetBaseline(text)` | `InlineEditSession.syncOriginalContent(content)` |  |
-| `InlineEditSession.text` | `InlineEditSession.currentContent` |  |
+| `NoteBranch` (type) | `NoteBranch` ✓ | landed |
+| `NoteBranch.selfLine` | `NoteBranch.selfLine` ✓ | landed |
+| `NoteBranch.children` | `NoteBranch.children` ✓ | landed |
+| `NoteBranch.parentId` | `NoteBranch.parentId` ✓ | landed |
+| `NoteBranch.rootId` | `NoteBranch.rootId` ✓ | landed |
+| `NoteBranch.childrenBase` | `NoteBranch.childrenBase` ✓ | landed |
+| `Note` (the user-facing whole, distinct type) | `NoteBranch` (still — reconstructed projection on `getNote` etc.) | **Landing 1b** |
+| `Note.text` (full joined-lines content) | `NoteBranch.selfLine` (on a reconstructed branch — same field, multi-line value) | **Landing 1b** |
+| `Note.lines: List<NoteLine>` | derived via `getNoteLinesById` | **Landing 1b** (delete `getNoteLinesById` after `Note.lines` lands) |
+| `NoteLine.branchId` | `NoteLine.branchId` ✓ | landed |
+| `BranchIdSentinel` | `BranchIdSentinel` ✓ | landed |
+| `branchId` (variable / parameter name) | `branchId` ✓ (in the per-line / sentinel layer) | landed |
+| `noteId` (variable / parameter name) | `noteId` ✓ — unchanged, correct for whole-Note id | landed |
+| `NoteStore.branches` | `NoteStore.branches` ✓ (private field) | landed |
+| `NoteStore.notes` (typed `List<Note>`) | `NoteStore.notes` ✓ — but typed `List<NoteBranch>`, not the new `Note` | **Landing 1b** types it correctly |
+| `NoteStore.getBranch(branchId)` | `NoteStore.getBranch(noteId)` ✓ (param kept as `noteId` per executor's call; either reads fine here) | landed |
+| `NoteStore.getNote(noteId)` | `NoteStore.getNote(noteId): NoteBranch?` ✓ — return type flips to `Note?` in Landing 1b | partial |
+| `NoteStore.updateNoteText(noteId, text)` | `NoteStore.updateNoteText(noteId, content)` ✓ — param name still `content`; cosmetic | landed |
+| `NoteStore.getNoteLinesById` | still present | Landing 1b deletes it once `Note.lines` is the canonical source |
+| `InlineEditSession.savedBaseline` | `InlineEditSession.originalContent` | **Landing 2** |
+| `InlineEditSession.resetBaseline(text)` | `InlineEditSession.syncOriginalContent(content)` | **Landing 2** |
+| `InlineEditSession.text` | `InlineEditSession.currentContent` | **Landing 2** |
 
 ## The model in one paragraph
 

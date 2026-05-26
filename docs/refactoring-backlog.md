@@ -70,9 +70,9 @@ Master list of code-quality issues identified in the codebase audit (2026-04-26)
 
 - [ ] **16. Note schema rename — `Note` → three coherent types.**
   - **Target schema**: [`docs/note-types.md`](note-types.md) (authoritative reference for the three-type model and identity convention)
-  - **Execution plan**: [`docs/note-types-migration-plan.md`](note-types-migration-plan.md) (file inventory, non-mechanical spots, verification checklists, commit boundaries)
+  - **Execution plan**: [`docs/note-types-migration-plan.md`](note-types-migration-plan.md) (file inventory, non-mechanical spots, verification checklists, commit boundaries, executor's lessons from Landing 1a)
   - **Triggered by**: 581c5a1 content-drop post-mortem
-  - **Status**: Landing 3 (docs) done 2026-05-25. Landings 1 and 2 (code) not started — see migration plan for the runbook.
+  - **Status**: Landings 3 (docs) and 1a (mechanical renames) done 2026-05-25 — every `Note`/`NoteLine`/`NoteStore` accessor now uses target vocabulary on both platforms; all tests green. **Landing 1b (introduce the new user-facing `Note` type and split the reconstructed projection from `NoteBranch`) is NOT done — the conflation 581c5a1 surfaced is still present under the renamed `NoteBranch`.** Landing 2 (auxiliaries: `InlineEditSession.savedBaseline`, `saveNote`, `SaveResult.createdBranchIds`, …) also not started. See migration plan §Landing 1b for the architectural step + executor warning to use IDE refactor tools, not regex.
 
 ---
 
