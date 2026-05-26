@@ -1,11 +1,10 @@
 package org.alkaline.taskbrain
 
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.waitUntilAtLeastOneExists
-import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.hasText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.alkaline.taskbrain.EmulatorTestSupport.seedMultiLineNote
 import org.alkaline.taskbrain.EmulatorTestSupport.waitAndClickText

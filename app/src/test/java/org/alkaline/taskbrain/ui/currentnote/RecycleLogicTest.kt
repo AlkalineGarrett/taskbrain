@@ -2,9 +2,9 @@ package org.alkaline.taskbrain.ui.currentnote
 
 import org.alkaline.taskbrain.ui.currentnote.move.MoveTargetFinder
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelection
+import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes.BULLET
 import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes.CHECKBOX_CHECKED
 import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes.CHECKBOX_UNCHECKED
-import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes.BULLET
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

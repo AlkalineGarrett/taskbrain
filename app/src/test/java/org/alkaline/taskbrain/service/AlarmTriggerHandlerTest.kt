@@ -1,15 +1,21 @@
 package org.alkaline.taskbrain.service
 
 import com.google.firebase.Timestamp
-import io.mockk.*
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkAll
 import kotlinx.coroutines.test.runTest
 import org.alkaline.taskbrain.data.Alarm
 import org.alkaline.taskbrain.data.AlarmRepository
-import org.alkaline.taskbrain.data.AlarmStatus
 import org.alkaline.taskbrain.data.AlarmStageType
+import org.alkaline.taskbrain.data.AlarmStatus
 import org.alkaline.taskbrain.data.AlarmType
 import org.junit.After
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.Date

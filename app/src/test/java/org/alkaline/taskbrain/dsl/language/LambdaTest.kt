@@ -1,14 +1,14 @@
 package org.alkaline.taskbrain.dsl.language
 
 import com.google.firebase.Timestamp
-import org.alkaline.taskbrain.data.Note
-import org.alkaline.taskbrain.data.toNote
+import org.alkaline.taskbrain.testutil.testNote
 import org.alkaline.taskbrain.data.NoteBranch
-import org.alkaline.taskbrain.dsl.runtime.values.DateVal
-import org.alkaline.taskbrain.dsl.runtime.values.DslValue
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.dsl.runtime.Environment
 import org.alkaline.taskbrain.dsl.runtime.ExecutionException
 import org.alkaline.taskbrain.dsl.runtime.Executor
+import org.alkaline.taskbrain.dsl.runtime.values.DateVal
+import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.values.LambdaVal
 import org.alkaline.taskbrain.dsl.runtime.values.ListVal
 import org.alkaline.taskbrain.dsl.runtime.values.NoteVal
@@ -191,7 +191,7 @@ class LambdaTest {
 
     @Test
     fun `lambda can access property on bound parameter`() {
-        val note = NoteBranch(id = "1", path = "test/path", selfLine = "Content").toNote()
+        val note = testNote(id = "1", path = "test/path", text = "Content")
         val noteVal = NoteVal(note)
 
         val lambdaVal = execute("[[i.path]]") as LambdaVal
@@ -228,7 +228,7 @@ class LambdaTest {
 
     @Test
     fun `direct lambda invocation with property access`() {
-        val note = NoteBranch(id = "1", path = "test/path", selfLine = "Content").toNote()
+        val note = testNote(id = "1", path = "test/path", text = "Content")
         val env = Environment()
         env.define("n", NoteVal(note))
 

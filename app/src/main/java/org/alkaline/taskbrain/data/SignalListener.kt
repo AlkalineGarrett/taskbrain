@@ -4,6 +4,9 @@ import android.util.Log
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import org.alkaline.taskbrain.data.SignalListener.attach
+import org.alkaline.taskbrain.data.SignalListener.clear
+import org.alkaline.taskbrain.data.SignalListener.subscribe
 
 /**
  * Single shared snapshot listener on `users/{uid}` that demultiplexes per-

@@ -21,7 +21,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.TextStyle
 import org.alkaline.taskbrain.dsl.ui.DirectiveEditRow
-import org.alkaline.taskbrain.ui.currentnote.EditorId
 import org.alkaline.taskbrain.ui.currentnote.InlineEditSession
 import org.alkaline.taskbrain.ui.currentnote.LocalInlineEditState
 import org.alkaline.taskbrain.ui.currentnote.LocalParentShowCompleted

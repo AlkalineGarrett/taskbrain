@@ -1,9 +1,9 @@
 package org.alkaline.taskbrain.ui.currentnote.selection
 
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes
 import org.alkaline.taskbrain.ui.currentnote.util.TextLineUtils
-import androidx.compose.ui.text.input.TextFieldValue
 
 /**
  * Checks if the change from oldValue to newValue represents a space replacing a selection.

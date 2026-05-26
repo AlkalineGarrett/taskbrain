@@ -9,11 +9,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import org.alkaline.taskbrain.data.BranchIdSentinel
+import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.ui.currentnote.move.MoveExecutor
 import org.alkaline.taskbrain.ui.currentnote.move.MoveTargetFinder
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelection
 import org.alkaline.taskbrain.ui.currentnote.selection.SelectionCoordinates
-import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.ui.currentnote.util.IndentationUtils
 
 /**

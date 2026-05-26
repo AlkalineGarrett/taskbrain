@@ -1,7 +1,6 @@
 package org.alkaline.taskbrain.dsl.runtime
 
 import org.alkaline.taskbrain.dsl.builtins.ActionFunctions
-import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.builtins.ArithmeticFunctions
 import org.alkaline.taskbrain.dsl.builtins.CharacterConstants
 import org.alkaline.taskbrain.dsl.builtins.ComparisonFunctions
@@ -11,6 +10,7 @@ import org.alkaline.taskbrain.dsl.builtins.NoteFunctions
 import org.alkaline.taskbrain.dsl.builtins.PatternFunctions
 import org.alkaline.taskbrain.dsl.builtins.SortConstants
 import org.alkaline.taskbrain.dsl.builtins.StringFunctions
+import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 
 /**
  * A builtin function that can be called from Mindl.

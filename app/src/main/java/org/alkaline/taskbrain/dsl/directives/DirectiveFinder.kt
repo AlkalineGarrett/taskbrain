@@ -9,14 +9,14 @@ import org.alkaline.taskbrain.dsl.language.ParseException
 import org.alkaline.taskbrain.dsl.language.Parser
 import org.alkaline.taskbrain.dsl.runtime.CachedExecutorInterface
 import org.alkaline.taskbrain.dsl.runtime.Environment
-import org.alkaline.taskbrain.dsl.runtime.OnceCache
 import org.alkaline.taskbrain.dsl.runtime.ExecutionException
 import org.alkaline.taskbrain.dsl.runtime.Executor
-import org.alkaline.taskbrain.dsl.runtime.values.DslValue
-import org.alkaline.taskbrain.dsl.runtime.values.LambdaVal
 import org.alkaline.taskbrain.dsl.runtime.NoteContext
 import org.alkaline.taskbrain.dsl.runtime.NoteMutation
 import org.alkaline.taskbrain.dsl.runtime.NoteOperations
+import org.alkaline.taskbrain.dsl.runtime.OnceCache
+import org.alkaline.taskbrain.dsl.runtime.values.DslValue
+import org.alkaline.taskbrain.dsl.runtime.values.LambdaVal
 import org.alkaline.taskbrain.dsl.runtime.values.PatternVal
 
 private const val TAG = "DirectiveFinder"

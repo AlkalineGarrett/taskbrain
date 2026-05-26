@@ -3,7 +3,10 @@ package org.alkaline.taskbrain.dsl.runtime
 import org.alkaline.taskbrain.dsl.runtime.values.DateVal
 import org.alkaline.taskbrain.dsl.runtime.values.NumberVal
 import org.alkaline.taskbrain.dsl.runtime.values.StringVal
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 

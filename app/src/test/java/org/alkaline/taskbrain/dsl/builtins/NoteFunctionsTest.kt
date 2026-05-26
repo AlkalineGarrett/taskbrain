@@ -1,15 +1,16 @@
 package org.alkaline.taskbrain.dsl.builtins
 
 import com.google.firebase.Timestamp
+import org.alkaline.taskbrain.testutil.testNote
 import org.alkaline.taskbrain.data.Note
-import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.dsl.language.Lexer
 import org.alkaline.taskbrain.dsl.language.Parser
-import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.Environment
 import org.alkaline.taskbrain.dsl.runtime.ExecutionException
 import org.alkaline.taskbrain.dsl.runtime.Executor
+import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.values.LinkVal
 import org.alkaline.taskbrain.dsl.runtime.values.ListVal
 import org.alkaline.taskbrain.dsl.runtime.values.NoteVal
@@ -353,7 +354,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `NoteVal displays path when set`() {
-        val note = NoteBranch(id = "1", path = "my/path", selfLine = "Content").toNote()
+        val note = testNote(id = "1", path = "my/path", text = "Content")
         val noteVal = NoteVal(note)
 
         assertEquals("my/path", noteVal.toDisplayString())
@@ -361,7 +362,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `NoteVal displays first line of content when path empty`() {
-        val note = NoteBranch(id = "1", path = "", selfLine = "First line\nSecond line").toNote()
+        val note = testNote(id = "1", path = "", text = "First line\nSecond line")
         val noteVal = NoteVal(note)
 
         assertEquals("First line", noteVal.toDisplayString())
@@ -369,7 +370,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `NoteVal displays id when path and content empty`() {
-        val note = NoteBranch(id = "note-id-123", path = "", selfLine = "").toNote()
+        val note = testNote(id = "note-id-123", path = "", text = "")
         val noteVal = NoteVal(note)
 
         assertEquals("note-id-123", noteVal.toDisplayString())
@@ -388,8 +389,8 @@ class NoteFunctionsTest {
 
     @Test
     fun `ListVal displays items comma-separated`() {
-        val note1 = NoteBranch(id = "1", path = "path1", selfLine = "").toNote()
-        val note2 = NoteBranch(id = "2", path = "path2", selfLine = "").toNote()
+        val note1 = testNote(id = "1", path = "path1", text = "")
+        val note2 = testNote(id = "2", path = "path2", text = "")
         val list = ListVal(listOf(NoteVal(note1), NoteVal(note2)))
 
         assertEquals("[path1, path2]", list.toDisplayString())
@@ -401,12 +402,12 @@ class NoteFunctionsTest {
 
     @Test
     fun `NoteVal serializes and deserializes`() {
-        val note = NoteBranch(
+        val note = testNote(
             id = "note-123",
             userId = "user-456",
             path = "journal/2026-01-25",
-            selfLine = "Test content"
-        ).toNote()
+            text = "Test content"
+        )
         val original = NoteVal(note)
 
         val serialized = original.serialize()
@@ -422,8 +423,8 @@ class NoteFunctionsTest {
 
     @Test
     fun `ListVal serializes and deserializes`() {
-        val note1 = NoteBranch(id = "1", path = "path1", selfLine = "Content 1").toNote()
-        val note2 = NoteBranch(id = "2", path = "path2", selfLine = "Content 2").toNote()
+        val note1 = testNote(id = "1", path = "path1", text = "Content 1")
+        val note2 = testNote(id = "2", path = "path2", text = "Content 2")
         val original = ListVal(listOf(NoteVal(note1), NoteVal(note2)))
 
         val serialized = original.serialize()
@@ -595,7 +596,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `ViewVal displays single note content`() {
-        val note = NoteBranch(id = "1", path = "test", selfLine = "Note content here").toNote()
+        val note = testNote(id = "1", path = "test", text = "Note content here")
         val view = ViewVal(listOf(note))
 
         assertEquals("Note content here", view.toDisplayString())
@@ -603,8 +604,8 @@ class NoteFunctionsTest {
 
     @Test
     fun `ViewVal displays multiple notes with dividers`() {
-        val note1 = NoteBranch(id = "1", path = "p1", selfLine = "First note").toNote()
-        val note2 = NoteBranch(id = "2", path = "p2", selfLine = "Second note").toNote()
+        val note1 = testNote(id = "1", path = "p1", text = "First note")
+        val note2 = testNote(id = "2", path = "p2", text = "Second note")
         val view = ViewVal(listOf(note1, note2))
 
         assertEquals("First note\n---\nSecond note", view.toDisplayString())
@@ -616,8 +617,8 @@ class NoteFunctionsTest {
 
     @Test
     fun `ViewVal serializes and deserializes`() {
-        val note1 = NoteBranch(id = "note1", userId = "user1", path = "path1", selfLine = "Content 1").toNote()
-        val note2 = NoteBranch(id = "note2", userId = "user1", path = "path2", selfLine = "Content 2").toNote()
+        val note1 = testNote(id = "note1", userId = "user1", path = "path1", text = "Content 1")
+        val note2 = testNote(id = "note2", userId = "user1", path = "path2", text = "Content 2")
         val original = ViewVal(listOf(note1, note2))
 
         val serialized = original.serialize()
@@ -691,12 +692,12 @@ class NoteFunctionsTest {
     @Test
     fun `view detects circular dependency`() {
         // Create a note that would be viewed
-        val noteToView = NoteBranch(
+        val noteToView = testNote(
             id = "note-to-view",
             userId = "user1",
             path = "target",
-            selfLine = "Target note content"
-        ).toNote()
+            text = "Target note content"
+        )
         val notes = listOf(noteToView)
 
         // Create environment with the note already in view stack
@@ -727,12 +728,12 @@ class NoteFunctionsTest {
     @Test
     fun `view evaluates directives in viewed note content`() {
         // Create a note with a directive in its content
-        val noteWithDirective = NoteBranch(
+        val noteWithDirective = testNote(
             id = "note-with-directive",
             userId = "user1",
             path = "test-note",
-            selfLine = "Result is [add(1, 2)]"
-        ).toNote()
+            text = "Result is [add(1, 2)]"
+        )
         val notes = listOf(noteWithDirective)
 
         val result = execute("[view(find(path: \"test-note\"))]", notes = notes)
@@ -748,12 +749,12 @@ class NoteFunctionsTest {
 
     @Test
     fun `view preserves content without directives`() {
-        val noteWithoutDirective = NoteBranch(
+        val noteWithoutDirective = testNote(
             id = "note1",
             userId = "user1",
             path = "plain-note",
-            selfLine = "Just plain text here"
-        ).toNote()
+            text = "Just plain text here"
+        )
         val notes = listOf(noteWithoutDirective)
 
         val result = execute("[view(find(path: \"plain-note\"))]", notes = notes)
@@ -765,12 +766,12 @@ class NoteFunctionsTest {
 
     @Test
     fun `view evaluates multiple directives in content`() {
-        val noteWithMultipleDirectives = NoteBranch(
+        val noteWithMultipleDirectives = testNote(
             id = "note1",
             userId = "user1",
             path = "multi-directive",
-            selfLine = "[add(1, 1)] and [add(2, 2)]"
-        ).toNote()
+            text = "[add(1, 1)] and [add(2, 2)]"
+        )
         val notes = listOf(noteWithMultipleDirectives)
 
         val result = execute("[view(find(path: \"multi-directive\"))]", notes = notes)
@@ -782,12 +783,12 @@ class NoteFunctionsTest {
 
     @Test
     fun `view keeps directive source on error`() {
-        val noteWithBadDirective = NoteBranch(
+        val noteWithBadDirective = testNote(
             id = "note1",
             userId = "user1",
             path = "bad-directive",
-            selfLine = "Error: [unknown_function()]"
-        ).toNote()
+            text = "Error: [unknown_function()]"
+        )
         val notes = listOf(noteWithBadDirective)
 
         val result = execute("[view(find(path: \"bad-directive\"))]", notes = notes)
@@ -800,12 +801,8 @@ class NoteFunctionsTest {
 
     @Test
     fun `view stores rendered content separately from raw notes`() {
-        val noteWithDirective = NoteBranch(
-            id = "note1",
-            userId = "user1",
-            path = "directive-note",
-            selfLine = "Value: [42]"
-        ).toNote()
+        val noteWithDirective =
+            testNote(id = "note1", userId = "user1", path = "directive-note", text = "Value: [42]")
         val notes = listOf(noteWithDirective)
 
         val result = execute("[view(find(path: \"directive-note\"))]", notes = notes)
@@ -826,7 +823,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `link returns LinkVal with note id and first-line label`() {
-        val note = NoteBranch(id = "abc", selfLine = "Hello world\nmore").toNote()
+        val note = testNote(id = "abc", text = "Hello world\nmore")
         val result = execute("[link(note(id: \"abc\"))]", listOf(note)) as LinkVal
         assertEquals("abc", result.noteId)
         assertEquals("Hello world", result.label)
@@ -834,28 +831,28 @@ class NoteFunctionsTest {
 
     @Test
     fun `link falls back to empty label when note has no first line`() {
-        val note = NoteBranch(id = "empty", selfLine = "").toNote()
+        val note = testNote(id = "empty", text = "")
         val result = execute("[link(note(id: \"empty\"))]", listOf(note)) as LinkVal
         assertEquals("", result.label)
     }
 
     @Test
     fun `link display string uses label when present`() {
-        val note = NoteBranch(id = "abc", selfLine = "Quick brown fox").toNote()
+        val note = testNote(id = "abc", text = "Quick brown fox")
         val result = execute("[link(note(id: \"abc\"))]", listOf(note))
         assertEquals("Quick brown fox", result.toDisplayString())
     }
 
     @Test
     fun `link display string falls back to id when label is empty`() {
-        val note = NoteBranch(id = "anon", selfLine = "").toNote()
+        val note = testNote(id = "anon", text = "")
         val result = execute("[link(note(id: \"anon\"))]", listOf(note))
         assertEquals("anon", result.toDisplayString())
     }
 
     @Test
     fun `link roundtrips through serialize and deserialize`() {
-        val note = NoteBranch(id = "abc", selfLine = "Persisted label").toNote()
+        val note = testNote(id = "abc", text = "Persisted label")
         val result = execute("[link(note(id: \"abc\"))]", listOf(note)) as LinkVal
         val serialized = result.serialize()
         val restored = DslValue.deserialize(serialized) as LinkVal
@@ -873,7 +870,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `link rejects a list argument`() {
-        val note = NoteBranch(id = "abc", selfLine = "X").toNote()
+        val note = testNote(id = "abc", text = "X")
         val ex = assertThrows(ExecutionException::class.java) {
             execute("[link(find(name: \"X\"))]", listOf(note))
         }

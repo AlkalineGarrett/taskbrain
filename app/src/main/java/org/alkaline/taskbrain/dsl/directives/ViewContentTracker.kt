@@ -1,6 +1,7 @@
 package org.alkaline.taskbrain.dsl.directives
 
 import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.dsl.directives.ViewContentTracker.Companion.buildFromNotes
 
 /**
  * Represents a range of content in a view that maps to a source note.

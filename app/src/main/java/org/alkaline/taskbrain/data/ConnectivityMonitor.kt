@@ -8,6 +8,7 @@ import android.net.NetworkRequest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.alkaline.taskbrain.data.ConnectivityMonitor.isOnline
 
 /**
  * Singleton that monitors network connectivity.

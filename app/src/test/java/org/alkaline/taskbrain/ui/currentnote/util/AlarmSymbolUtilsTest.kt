@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote.util
 
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AlarmSymbolUtilsTest {

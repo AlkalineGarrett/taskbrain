@@ -5,9 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import org.alkaline.taskbrain.dsl.directives.DirectiveSegmenter
-import org.alkaline.taskbrain.ui.currentnote.util.SymbolTapInfo
-import org.alkaline.taskbrain.ui.currentnote.util.TappableSymbol
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,15 +29,18 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.StateFlow
+import org.alkaline.taskbrain.dsl.directives.DirectiveResult
+import org.alkaline.taskbrain.dsl.directives.DirectiveSegmenter
 import org.alkaline.taskbrain.ui.currentnote.EditorConfig
 import org.alkaline.taskbrain.ui.currentnote.EditorController
-import org.alkaline.taskbrain.ui.currentnote.rendering.HangingIndentEditor
 import org.alkaline.taskbrain.ui.currentnote.EditorState
 import org.alkaline.taskbrain.ui.currentnote.rememberEditorState
-import org.alkaline.taskbrain.dsl.directives.DirectiveResult
 import org.alkaline.taskbrain.ui.currentnote.rendering.ButtonCallbacks
 import org.alkaline.taskbrain.ui.currentnote.rendering.DirectiveCallbacks
+import org.alkaline.taskbrain.ui.currentnote.rendering.HangingIndentEditor
 import org.alkaline.taskbrain.ui.currentnote.util.SymbolOverlay
+import org.alkaline.taskbrain.ui.currentnote.util.SymbolTapInfo
+import org.alkaline.taskbrain.ui.currentnote.util.TappableSymbol
 
 /**
  * Main text editing component for notes.

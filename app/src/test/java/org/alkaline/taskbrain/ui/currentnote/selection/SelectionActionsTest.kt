@@ -3,7 +3,6 @@ package org.alkaline.taskbrain.ui.currentnote.selection
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 class SelectionActionsTest {

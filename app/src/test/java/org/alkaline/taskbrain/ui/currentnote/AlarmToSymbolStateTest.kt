@@ -2,8 +2,6 @@ package org.alkaline.taskbrain.ui.currentnote
 
 import com.google.firebase.Timestamp
 import org.alkaline.taskbrain.data.Alarm
-import org.alkaline.taskbrain.data.AlarmStage
-import org.alkaline.taskbrain.data.AlarmStageType
 import org.alkaline.taskbrain.data.AlarmStatus
 import org.alkaline.taskbrain.ui.currentnote.util.AlarmOverlayMapping
 import org.alkaline.taskbrain.ui.currentnote.util.AlarmSymbolUtils

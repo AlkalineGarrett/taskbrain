@@ -1,5 +1,6 @@
 package org.alkaline.taskbrain.dsl.runtime
 
+import org.alkaline.taskbrain.dsl.runtime.ArgType.Companion.ANY
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.values.ListVal
 

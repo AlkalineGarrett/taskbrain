@@ -1,11 +1,13 @@
 package org.alkaline.taskbrain.dsl.cache
 
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.FileNotFoundException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
-import java.io.FileNotFoundException
 
 /**
  * Tests for DirectiveError classification.

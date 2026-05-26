@@ -1,23 +1,23 @@
 package org.alkaline.taskbrain.ui.currentnote
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
-import org.alkaline.taskbrain.data.DeletionSource
+import androidx.compose.ui.platform.ClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import org.alkaline.taskbrain.data.BranchIdSentinel
+import org.alkaline.taskbrain.data.DeletionSource
 import org.alkaline.taskbrain.data.NoteStore
+import org.alkaline.taskbrain.ui.currentnote.selection.SelectionCoordinates
+import org.alkaline.taskbrain.ui.currentnote.undo.AlarmSnapshot
 import org.alkaline.taskbrain.ui.currentnote.undo.CommandType
 import org.alkaline.taskbrain.ui.currentnote.undo.UndoManager
-import org.alkaline.taskbrain.ui.currentnote.undo.AlarmSnapshot
 import org.alkaline.taskbrain.ui.currentnote.undo.UndoSnapshot
-import org.alkaline.taskbrain.ui.currentnote.selection.SelectionCoordinates
 import org.alkaline.taskbrain.ui.currentnote.util.ClipboardParser
-import org.alkaline.taskbrain.ui.currentnote.util.PasteResult
 import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
 import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes
 import org.alkaline.taskbrain.ui.currentnote.util.PasteHandler
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.ClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import org.alkaline.taskbrain.ui.currentnote.util.PasteResult
 
 /**
  * Operation types for discrete editing actions.

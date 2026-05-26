@@ -1,7 +1,6 @@
 package org.alkaline.taskbrain.dsl.cache
 
-import org.alkaline.taskbrain.data.toNote
-import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.testutil.testNote
 import org.alkaline.taskbrain.dsl.runtime.values.NumberVal
 import org.junit.Assert.*
 import org.junit.Before
@@ -372,7 +371,7 @@ class EditSessionManagerTest {
     fun `EditAwareCacheManager returns cached result when suppressed`() {
         val editAwareManager = EditAwareCacheManager(cacheManager, editManager)
         val testNotes = listOf(
-            NoteBranch(id = "A", selfLine = "Note A", path = "test/A").toNote()
+            testNote(id = "A", text = "Note A", path = "test/A")
         )
 
         // Cache a result
@@ -400,7 +399,7 @@ class EditSessionManagerTest {
     fun `EditAwareCacheManager returns null for stale result when not suppressed`() {
         val editAwareManager = EditAwareCacheManager(cacheManager, editManager)
         val testNotes = listOf(
-            NoteBranch(id = "A", selfLine = "Note A", path = "test/A").toNote()
+            testNote(id = "A", text = "Note A", path = "test/A")
         )
 
         // Cache a stale result
@@ -439,8 +438,8 @@ class EditSessionManagerTest {
     fun `scenario - edit NoteBranch B from NoteBranch A view`() {
         val editAwareManager = EditAwareCacheManager(cacheManager, editManager)
         val testNotes = listOf(
-            NoteBranch(id = "A", selfLine = "Dashboard", path = "dashboard").toNote(),
-            NoteBranch(id = "B", selfLine = "Buy groceries", path = "inbox/todo1").toNote()
+            testNote(id = "A", text = "Dashboard", path = "dashboard"),
+            testNote(id = "B", text = "Buy groceries", path = "inbox/todo1")
         )
 
         // Cache NoteBranch A's view result

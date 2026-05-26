@@ -1,14 +1,14 @@
 package org.alkaline.taskbrain.dsl.language
 
 import com.google.firebase.Timestamp
-import org.alkaline.taskbrain.data.Note
-import org.alkaline.taskbrain.data.toNote
+import org.alkaline.taskbrain.testutil.testNote
 import org.alkaline.taskbrain.data.NoteBranch
-import org.alkaline.taskbrain.dsl.runtime.values.BooleanVal
-import org.alkaline.taskbrain.dsl.runtime.values.DslValue
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.dsl.runtime.Environment
 import org.alkaline.taskbrain.dsl.runtime.ExecutionException
 import org.alkaline.taskbrain.dsl.runtime.Executor
+import org.alkaline.taskbrain.dsl.runtime.values.BooleanVal
+import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.values.LambdaVal
 import org.alkaline.taskbrain.dsl.runtime.values.ListVal
 import org.alkaline.taskbrain.dsl.runtime.values.NoteVal
@@ -138,8 +138,8 @@ class ImplicitLambdaTest {
     @Test
     fun `multi-arg lambda with comparison`() {
         val env = Environment()
-        val note1 = NoteBranch(id = "1", path = "a", selfLine = "A").toNote()
-        val note2 = NoteBranch(id = "2", path = "b", selfLine = "B").toNote()
+        val note1 = testNote(id = "1", path = "a", text = "A")
+        val note2 = testNote(id = "2", path = "b", text = "B")
         env.define("n1", NoteVal(note1))
         env.define("n2", NoteVal(note2))
 
@@ -256,7 +256,7 @@ class ImplicitLambdaTest {
 
     @Test
     fun `immediate invocation with current note`() {
-        val note = NoteBranch(id = "1", path = "test/path", selfLine = "Test content").toNote()
+        val note = testNote(id = "1", path = "test/path", text = "Test content")
         val env = Environment.withCurrentNote(note)
 
         val result = execute("[[i.path](.)]", env)

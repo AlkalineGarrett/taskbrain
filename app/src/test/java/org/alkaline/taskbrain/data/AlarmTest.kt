@@ -1,7 +1,10 @@
 package org.alkaline.taskbrain.data
 
 import com.google.firebase.Timestamp
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Calendar
 import java.util.Date

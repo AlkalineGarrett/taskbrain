@@ -13,8 +13,8 @@ import org.alkaline.taskbrain.dsl.language.MethodCall
 import org.alkaline.taskbrain.dsl.language.NumberLiteral
 import org.alkaline.taskbrain.dsl.language.OnceExpr
 import org.alkaline.taskbrain.dsl.language.PatternExpr
-import org.alkaline.taskbrain.dsl.language.RefreshExpr
 import org.alkaline.taskbrain.dsl.language.PropertyAccess
+import org.alkaline.taskbrain.dsl.language.RefreshExpr
 import org.alkaline.taskbrain.dsl.language.StatementList
 import org.alkaline.taskbrain.dsl.language.StringLiteral
 import org.alkaline.taskbrain.dsl.language.VariableRef

@@ -1,6 +1,5 @@
 package org.alkaline.taskbrain.ui.currentnote.selection
 
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 

@@ -1,10 +1,14 @@
 package org.alkaline.taskbrain.dsl.cache
 
 import com.google.firebase.Timestamp
-import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.util.Sha256Hasher
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
 

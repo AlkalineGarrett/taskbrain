@@ -1,7 +1,6 @@
 package org.alkaline.taskbrain.dsl.directives
 
-import org.alkaline.taskbrain.data.toNote
-import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.testutil.testNote
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -24,7 +23,7 @@ class ViewContentTrackerTest {
 
     @Test
     fun `buildFromNotes with single note creates single range`() {
-        val note = NoteBranch(id = "note1", selfLine = "Hello world").toNote()
+        val note = testNote(id = "note1", text = "Hello world")
         val tracker = ViewContentTracker.buildFromNotes(listOf(note))
 
         assertFalse(tracker.isEmpty())
@@ -40,8 +39,8 @@ class ViewContentTrackerTest {
 
     @Test
     fun `buildFromNotes with multiple notes creates ranges with dividers`() {
-        val note1 = NoteBranch(id = "note1", selfLine = "First").toNote()
-        val note2 = NoteBranch(id = "note2", selfLine = "Second").toNote()
+        val note1 = testNote(id = "note1", text = "First")
+        val note2 = testNote(id = "note2", text = "Second")
         val tracker = ViewContentTracker.buildFromNotes(listOf(note1, note2))
 
         val ranges = tracker.getRanges()
@@ -65,7 +64,7 @@ class ViewContentTrackerTest {
 
     @Test
     fun `mapOffsetToSource returns null for offset outside all ranges`() {
-        val note = NoteBranch(id = "note1", selfLine = "Hello").toNote()
+        val note = testNote(id = "note1", text = "Hello")
         val tracker = ViewContentTracker.buildFromNotes(listOf(note))
 
         // After the content
@@ -77,7 +76,7 @@ class ViewContentTrackerTest {
 
     @Test
     fun `mapOffsetToSource returns correct range for offset within range`() {
-        val note = NoteBranch(id = "note1", selfLine = "Hello world").toNote()
+        val note = testNote(id = "note1", text = "Hello world")
         val tracker = ViewContentTracker.buildFromNotes(listOf(note))
 
         val range = tracker.mapOffsetToSource(5)
@@ -87,8 +86,8 @@ class ViewContentTrackerTest {
 
     @Test
     fun `mapOffsetToSource handles offset in divider area`() {
-        val note1 = NoteBranch(id = "note1", selfLine = "First").toNote()
-        val note2 = NoteBranch(id = "note2", selfLine = "Second").toNote()
+        val note1 = testNote(id = "note1", text = "First")
+        val note2 = testNote(id = "note2", text = "Second")
         val tracker = ViewContentTracker.buildFromNotes(listOf(note1, note2))
 
         // Offset in divider area (5 to 9) should return null
@@ -135,8 +134,8 @@ class ViewContentTrackerTest {
 
     @Test
     fun `updateRangesAfterEdit shifts ranges after edit point`() {
-        val note1 = NoteBranch(id = "note1", selfLine = "Hello").toNote()
-        val note2 = NoteBranch(id = "note2", selfLine = "World").toNote()
+        val note1 = testNote(id = "note1", text = "Hello")
+        val note2 = testNote(id = "note2", text = "World")
         val tracker = ViewContentTracker.buildFromNotes(listOf(note1, note2))
 
         // Original: "Hello" (0-5), divider (5-10), "World" (10-15)
@@ -155,7 +154,7 @@ class ViewContentTrackerTest {
 
     @Test
     fun `updateRangesAfterEdit handles deletion`() {
-        val note = NoteBranch(id = "note1", selfLine = "Hello World").toNote()
+        val note = testNote(id = "note1", text = "Hello World")
         val tracker = ViewContentTracker.buildFromNotes(listOf(note))
 
         // Delete 6 chars starting at position 5 ("Hello World" -> "Hello")
@@ -172,7 +171,7 @@ class ViewContentTrackerTest {
 
     @Test
     fun `getModifiedRanges returns empty list when content unchanged`() {
-        val note = NoteBranch(id = "note1", selfLine = "Hello").toNote()
+        val note = testNote(id = "note1", text = "Hello")
         val tracker = ViewContentTracker.buildFromNotes(listOf(note))
 
         val modified = tracker.getModifiedRanges("Hello")
@@ -181,7 +180,7 @@ class ViewContentTrackerTest {
 
     @Test
     fun `getModifiedRanges returns range when content changed within range`() {
-        val note = NoteBranch(id = "note1", selfLine = "Hello").toNote()
+        val note = testNote(id = "note1", text = "Hello")
         val tracker = ViewContentTracker.buildFromNotes(listOf(note))
 
         // Modification within the original range (same length)
@@ -192,7 +191,7 @@ class ViewContentTrackerTest {
 
     @Test
     fun `getModifiedRanges detects content expansion after updateRangesAfterEdit`() {
-        val note = NoteBranch(id = "note1", selfLine = "Hello").toNote()
+        val note = testNote(id = "note1", text = "Hello")
         val tracker = ViewContentTracker.buildFromNotes(listOf(note))
 
         // Simulate appending "!" - insert at position 5, original range is 5-5, new length is 1
@@ -213,8 +212,8 @@ class ViewContentTrackerTest {
 
     @Test
     fun `findRangesInSelection returns ranges that overlap selection`() {
-        val note1 = NoteBranch(id = "note1", selfLine = "First").toNote()
-        val note2 = NoteBranch(id = "note2", selfLine = "Second").toNote()
+        val note1 = testNote(id = "note1", text = "First")
+        val note2 = testNote(id = "note2", text = "Second")
         val tracker = ViewContentTracker.buildFromNotes(listOf(note1, note2))
 
         // Selection that spans both notes
@@ -224,8 +223,8 @@ class ViewContentTrackerTest {
 
     @Test
     fun `findRangesInSelection returns only overlapping ranges`() {
-        val note1 = NoteBranch(id = "note1", selfLine = "First").toNote()
-        val note2 = NoteBranch(id = "note2", selfLine = "Second").toNote()
+        val note1 = testNote(id = "note1", text = "First")
+        val note2 = testNote(id = "note2", text = "Second")
         val tracker = ViewContentTracker.buildFromNotes(listOf(note1, note2))
 
         // Selection only in first note

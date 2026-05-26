@@ -1,5 +1,10 @@
 package org.alkaline.taskbrain.data
 
+import org.alkaline.taskbrain.data.NoteState.ACTIVE
+import org.alkaline.taskbrain.data.NoteState.CUT_DELETE
+import org.alkaline.taskbrain.data.NoteState.DELETED
+
+
 /**
  * Lifecycle states for a NoteBranch document (one Firestore doc — a single branch within a Note tree).
  *

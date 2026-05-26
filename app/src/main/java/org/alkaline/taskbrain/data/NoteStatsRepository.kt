@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import org.alkaline.taskbrain.data.NoteStatsRepository.Companion.clear
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId

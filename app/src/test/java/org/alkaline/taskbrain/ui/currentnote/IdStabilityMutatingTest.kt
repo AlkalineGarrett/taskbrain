@@ -3,8 +3,8 @@ package org.alkaline.taskbrain.ui.currentnote
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import io.mockk.mockk
-import org.alkaline.taskbrain.data.DeletionSource
 import org.alkaline.taskbrain.data.BranchIdSentinel
+import org.alkaline.taskbrain.data.DeletionSource
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStore

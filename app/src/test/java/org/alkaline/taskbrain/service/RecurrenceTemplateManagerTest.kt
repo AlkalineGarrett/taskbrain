@@ -1,7 +1,10 @@
 package org.alkaline.taskbrain.service
 
 import com.google.firebase.Timestamp
-import io.mockk.*
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
+import io.mockk.unmockkAll
 import kotlinx.coroutines.test.runTest
 import org.alkaline.taskbrain.data.Alarm
 import org.alkaline.taskbrain.data.AlarmRepository
@@ -9,16 +12,17 @@ import org.alkaline.taskbrain.data.RecurrenceType
 import org.alkaline.taskbrain.data.RecurringAlarmRepository
 import org.alkaline.taskbrain.data.TimeOfDay
 import org.alkaline.taskbrain.service.RecurrenceTestHelpers.HOUR_MS
+import org.alkaline.taskbrain.service.RecurrenceTestHelpers.alarm
+import org.alkaline.taskbrain.service.RecurrenceTestHelpers.dailyRecurring
 import org.alkaline.taskbrain.service.RecurrenceTestHelpers.day1_9am
 import org.alkaline.taskbrain.service.RecurrenceTestHelpers.day2_9am
 import org.alkaline.taskbrain.service.RecurrenceTestHelpers.successScheduleResult
 import org.alkaline.taskbrain.service.RecurrenceTestHelpers.threeStageConfig
 import org.alkaline.taskbrain.service.RecurrenceTestHelpers.ts
-import org.alkaline.taskbrain.service.RecurrenceTestHelpers.alarm
-import org.alkaline.taskbrain.service.RecurrenceTestHelpers.dailyRecurring
 import org.alkaline.taskbrain.ui.currentnote.components.RecurrenceConfig
 import org.junit.After
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 

@@ -1,19 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote.rendering
 
 import androidx.compose.foundation.clickable
-import org.alkaline.taskbrain.ui.currentnote.selection.ContentSelectionOverlay
-import org.alkaline.taskbrain.ui.currentnote.selection.PrefixSelectionOverlay
-import org.alkaline.taskbrain.ui.currentnote.selection.lineSelectionToContentSelection
-import org.alkaline.taskbrain.ui.currentnote.ime.DirectiveAwareLineInput
-import org.alkaline.taskbrain.dsl.directives.DirectiveResult
-import org.alkaline.taskbrain.dsl.directives.DirectiveSegmenter
-import org.alkaline.taskbrain.dsl.directives.DisplayTextResult
-import org.alkaline.taskbrain.dsl.directives.mapSourceToDisplayOffset
-import org.alkaline.taskbrain.ui.currentnote.selection.lineSelectionToPrefixSelection
-import org.alkaline.taskbrain.ui.currentnote.EditorController
-import org.alkaline.taskbrain.ui.currentnote.LineState
-import org.alkaline.taskbrain.ui.currentnote.util.SymbolOverlay
-import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -36,6 +23,19 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.alkaline.taskbrain.dsl.directives.DirectiveResult
+import org.alkaline.taskbrain.dsl.directives.DirectiveSegmenter
+import org.alkaline.taskbrain.dsl.directives.DisplayTextResult
+import org.alkaline.taskbrain.dsl.directives.mapSourceToDisplayOffset
+import org.alkaline.taskbrain.ui.currentnote.EditorController
+import org.alkaline.taskbrain.ui.currentnote.LineState
+import org.alkaline.taskbrain.ui.currentnote.ime.DirectiveAwareLineInput
+import org.alkaline.taskbrain.ui.currentnote.selection.ContentSelectionOverlay
+import org.alkaline.taskbrain.ui.currentnote.selection.PrefixSelectionOverlay
+import org.alkaline.taskbrain.ui.currentnote.selection.lineSelectionToContentSelection
+import org.alkaline.taskbrain.ui.currentnote.selection.lineSelectionToPrefixSelection
+import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes
+import org.alkaline.taskbrain.ui.currentnote.util.SymbolOverlay
 
 /**
  * Measures the rendered width of a prefix string.

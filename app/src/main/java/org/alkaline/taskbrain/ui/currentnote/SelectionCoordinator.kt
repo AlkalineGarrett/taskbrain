@@ -1,6 +1,5 @@
 package org.alkaline.taskbrain.ui.currentnote
 
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue

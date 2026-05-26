@@ -1,8 +1,9 @@
 package org.alkaline.taskbrain.dsl.cache
 
-import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.data.NoteBranch
-import org.junit.Assert.*
+import org.alkaline.taskbrain.data.toNote
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**

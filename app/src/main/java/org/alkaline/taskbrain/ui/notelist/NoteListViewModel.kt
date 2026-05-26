@@ -15,8 +15,8 @@ import kotlinx.coroutines.launch
 import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteFilteringUtils
 import org.alkaline.taskbrain.data.NoteRepository
-import org.alkaline.taskbrain.data.NoteSearchUtils
 import org.alkaline.taskbrain.data.NoteSearchResult
+import org.alkaline.taskbrain.data.NoteSearchUtils
 import org.alkaline.taskbrain.data.NoteSortMode
 import org.alkaline.taskbrain.data.NoteStats
 import org.alkaline.taskbrain.data.NoteStatsRepository

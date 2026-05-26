@@ -13,6 +13,9 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStore
@@ -25,9 +28,6 @@ import org.alkaline.taskbrain.dsl.runtime.NoteContext
 import org.alkaline.taskbrain.dsl.runtime.NoteRepositoryOperations
 import org.alkaline.taskbrain.dsl.runtime.values.ScheduleVal
 import org.alkaline.taskbrain.dsl.runtime.values.UndefinedVal
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import org.alkaline.taskbrain.receiver.ScheduleAlarmReceiver
 import java.util.concurrent.TimeUnit
 

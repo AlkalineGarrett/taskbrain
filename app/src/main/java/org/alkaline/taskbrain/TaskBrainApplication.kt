@@ -3,11 +3,11 @@ package org.alkaline.taskbrain
 import android.app.Application
 import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.memoryCacheSettings
 import com.google.firebase.firestore.persistentCacheSettings
-import com.google.firebase.auth.FirebaseUser
 import org.alkaline.taskbrain.data.ConnectivityMonitor
 import org.alkaline.taskbrain.data.FirestoreUsage
 import org.alkaline.taskbrain.data.LastSyncStorage

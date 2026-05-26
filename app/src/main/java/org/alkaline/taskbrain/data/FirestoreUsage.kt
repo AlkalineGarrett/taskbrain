@@ -3,6 +3,9 @@ package org.alkaline.taskbrain.data
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import org.alkaline.taskbrain.data.FirestoreUsage.attach
+import org.alkaline.taskbrain.data.FirestoreUsage.recordRead
+import org.alkaline.taskbrain.data.FirestoreUsage.recordWrite
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar

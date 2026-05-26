@@ -6,27 +6,27 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.Timestamp
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
-import com.google.firebase.Timestamp
-import java.util.Calendar
 import org.alkaline.taskbrain.data.Alarm
 import org.alkaline.taskbrain.data.AlarmRepository
 import org.alkaline.taskbrain.data.AlarmUpdateEvent
-import org.alkaline.taskbrain.data.toTimeOfDay
 import org.alkaline.taskbrain.data.RecurringAlarm
 import org.alkaline.taskbrain.data.RecurringAlarmRepository
+import org.alkaline.taskbrain.data.toTimeOfDay
 import org.alkaline.taskbrain.service.AlarmStateManager
 import org.alkaline.taskbrain.service.AlarmUtils
 import org.alkaline.taskbrain.service.NotificationHelper
-import org.alkaline.taskbrain.service.RecurrenceScheduler
-import org.alkaline.taskbrain.service.UrgentStateManager
 import org.alkaline.taskbrain.service.RecurrenceConfigMapper
+import org.alkaline.taskbrain.service.RecurrenceScheduler
 import org.alkaline.taskbrain.service.RecurrenceTemplateManager
+import org.alkaline.taskbrain.service.UrgentStateManager
 import org.alkaline.taskbrain.ui.currentnote.components.RecurrenceConfig
 import org.alkaline.taskbrain.ui.currentnote.resolveCurrentInstance
+import java.util.Calendar
 
 class AlarmsViewModel(application: Application) : AndroidViewModel(application) {
 

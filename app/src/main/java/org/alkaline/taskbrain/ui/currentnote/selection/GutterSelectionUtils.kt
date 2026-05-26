@@ -1,12 +1,11 @@
 package org.alkaline.taskbrain.ui.currentnote.selection
 
-import org.alkaline.taskbrain.ui.currentnote.EditorState
-
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import org.alkaline.taskbrain.ui.currentnote.EditorState
 
 /**
  * Manages state for gutter-based line selection.

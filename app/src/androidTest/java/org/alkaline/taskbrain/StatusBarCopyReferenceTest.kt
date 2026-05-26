@@ -11,9 +11,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.alkaline.taskbrain.ui.currentnote.UnifiedSaveStatus
 import org.alkaline.taskbrain.ui.currentnote.components.NoteMenuActions
 import org.alkaline.taskbrain.ui.currentnote.components.StatusBar
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
-import org.junit.Assert.assertEquals
 
 class StatusBarCopyReferenceTest {
 

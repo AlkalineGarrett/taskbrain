@@ -7,9 +7,9 @@ import com.google.firebase.Timestamp
 import org.alkaline.taskbrain.data.Alarm
 import org.alkaline.taskbrain.data.AlarmRepository
 import org.alkaline.taskbrain.data.AlarmUpdateEvent
+import org.alkaline.taskbrain.data.RecurrenceType
 import org.alkaline.taskbrain.data.RecurringAlarm
 import org.alkaline.taskbrain.data.RecurringAlarmRepository
-import org.alkaline.taskbrain.data.RecurrenceType
 import org.alkaline.taskbrain.data.toTimeOfDay
 import org.alkaline.taskbrain.ui.alarm.AlarmErrorActivity
 import java.util.Date

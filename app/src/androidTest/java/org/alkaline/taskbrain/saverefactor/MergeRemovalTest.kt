@@ -1,6 +1,8 @@
 package org.alkaline.taskbrain.saverefactor
 
+import com.google.firebase.firestore.FieldValue
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.tasks.await
 import org.alkaline.taskbrain.EmulatorTestSupport
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteState
@@ -16,8 +18,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Test
-import com.google.firebase.firestore.FieldValue
-import kotlinx.coroutines.tasks.await
 
 /**
  * Phase 4 — concurrent removal honored by the 3-way merge.

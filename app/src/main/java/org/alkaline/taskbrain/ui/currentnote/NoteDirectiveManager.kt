@@ -3,14 +3,15 @@ package org.alkaline.taskbrain.ui.currentnote
 import android.util.Log
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.tasks.await
 import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteRepository
@@ -21,13 +22,18 @@ import org.alkaline.taskbrain.dsl.cache.EditSessionManager
 import org.alkaline.taskbrain.dsl.cache.MetadataHasher
 import org.alkaline.taskbrain.dsl.cache.RefreshScheduler
 import org.alkaline.taskbrain.dsl.cache.RefreshTriggerAnalyzer
-import kotlinx.coroutines.tasks.await
 import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
-import org.alkaline.taskbrain.dsl.directives.onceAwareKey
 import org.alkaline.taskbrain.dsl.directives.DirectiveResultRepository
 import org.alkaline.taskbrain.dsl.directives.DirectiveSegment
 import org.alkaline.taskbrain.dsl.directives.ScheduleManager
+import org.alkaline.taskbrain.dsl.directives.onceAwareKey
+import org.alkaline.taskbrain.dsl.language.Assignment
+import org.alkaline.taskbrain.dsl.language.Expression
+import org.alkaline.taskbrain.dsl.language.Lexer
+import org.alkaline.taskbrain.dsl.language.Parser
+import org.alkaline.taskbrain.dsl.language.RefreshExpr
+import org.alkaline.taskbrain.dsl.language.StatementList
 import org.alkaline.taskbrain.dsl.runtime.Environment
 import org.alkaline.taskbrain.dsl.runtime.Executor
 import org.alkaline.taskbrain.dsl.runtime.MutationType
@@ -42,12 +48,6 @@ import org.alkaline.taskbrain.dsl.runtime.values.DateVal
 import org.alkaline.taskbrain.dsl.runtime.values.TimeVal
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.alkaline.taskbrain.dsl.ui.ButtonExecutionState
-import org.alkaline.taskbrain.dsl.language.Expression
-import org.alkaline.taskbrain.dsl.language.Assignment
-import org.alkaline.taskbrain.dsl.language.Lexer
-import org.alkaline.taskbrain.dsl.language.Parser
-import org.alkaline.taskbrain.dsl.language.RefreshExpr
-import org.alkaline.taskbrain.dsl.language.StatementList
 
 class NoteDirectiveManager(
     private val scope: CoroutineScope,

@@ -1,7 +1,10 @@
 package org.alkaline.taskbrain.dsl.cache
 
-import org.alkaline.taskbrain.dsl.language.*
-import org.junit.Assert.*
+import org.alkaline.taskbrain.dsl.language.Expression
+import org.alkaline.taskbrain.dsl.language.Lexer
+import org.alkaline.taskbrain.dsl.language.Parser
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**

@@ -13,6 +13,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import org.alkaline.taskbrain.data.NoteStore._notes
+import org.alkaline.taskbrain.data.NoteStore.branches
+import org.alkaline.taskbrain.data.NoteStore.enqueueSave
+import org.alkaline.taskbrain.data.NoteStore.getBranch
+import org.alkaline.taskbrain.data.NoteStore.noteSink
+import org.alkaline.taskbrain.data.NoteStore.notesNeedingFix
+import org.alkaline.taskbrain.data.NoteStore.persistCallback
+import org.alkaline.taskbrain.data.NoteStore.setPersistCallback
+import org.alkaline.taskbrain.data.NoteStore.updateNote
+import org.alkaline.taskbrain.data.NoteStore.updateNoteText
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read

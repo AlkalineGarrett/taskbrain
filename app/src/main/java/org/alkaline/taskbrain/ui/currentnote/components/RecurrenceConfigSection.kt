@@ -27,8 +27,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.alkaline.taskbrain.R
 import com.google.firebase.Timestamp
+import org.alkaline.taskbrain.R
 import org.alkaline.taskbrain.data.RecurrencePreset
 import org.alkaline.taskbrain.data.RecurrenceType
 import org.alkaline.taskbrain.ui.components.DateTimePickerRow

@@ -1,13 +1,11 @@
 package org.alkaline.taskbrain.ui.currentnote.undo
 
-import org.alkaline.taskbrain.ui.currentnote.initFromText
 import com.google.firebase.Timestamp
 import org.alkaline.taskbrain.ui.currentnote.EditorState
-import org.json.JSONObject
+import org.alkaline.taskbrain.ui.currentnote.initFromText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
 

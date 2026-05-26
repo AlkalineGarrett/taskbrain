@@ -1,14 +1,15 @@
 package org.alkaline.taskbrain.dsl.language
 
 import com.google.firebase.Timestamp
+import org.alkaline.taskbrain.testutil.testNote
 import org.alkaline.taskbrain.data.Note
-import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.data.NoteBranch
-import org.alkaline.taskbrain.dsl.runtime.values.DateTimeVal
-import org.alkaline.taskbrain.dsl.runtime.values.DslValue
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.dsl.runtime.Environment
 import org.alkaline.taskbrain.dsl.runtime.ExecutionException
 import org.alkaline.taskbrain.dsl.runtime.Executor
+import org.alkaline.taskbrain.dsl.runtime.values.DateTimeVal
+import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.values.ListVal
 import org.alkaline.taskbrain.dsl.runtime.values.NoteVal
 import org.alkaline.taskbrain.dsl.runtime.values.StringVal
@@ -65,12 +66,8 @@ class NotePropertiesTest {
         updatedAt = Timestamp(Date(1737907200000)), // 2026-01-26T12:00:00Z
     ).toNote()
 
-    private val noteWithoutDates = NoteBranch(
-        id = "no-dates-id",
-        userId = "user-123",
-        path = "tasks/inbox",
-        selfLine = "Inbox"
-    ).toNote()
+    private val noteWithoutDates =
+        testNote(id = "no-dates-id", userId = "user-123", path = "tasks/inbox", text = "Inbox")
 
     // Hierarchy test notes: root -> parent -> child -> grandchild
     private val rootNote = NoteBranch(
@@ -226,7 +223,7 @@ class NotePropertiesTest {
 
     @Test
     fun `dot name returns empty string when content empty`() {
-        val emptyNote = NoteBranch(id = "1", selfLine = "").toNote()
+        val emptyNote = testNote(id = "1", text = "")
         val result = execute("[.name]", currentNote = emptyNote)
 
         assertTrue(result is StringVal)
@@ -293,8 +290,8 @@ class NotePropertiesTest {
     @Test
     fun `property access on find result`() {
         val notes = listOf(
-            NoteBranch(id = "1", path = "journal/2026-01-15", selfLine = "Entry 1").toNote(),
-            NoteBranch(id = "2", path = "journal/2026-01-16", selfLine = "Entry 2").toNote()
+            testNote(id = "1", path = "journal/2026-01-15", text = "Entry 1"),
+            testNote(id = "2", path = "journal/2026-01-16", text = "Entry 2")
         )
 
         // Find returns a list, so we'd need first() to get a single note

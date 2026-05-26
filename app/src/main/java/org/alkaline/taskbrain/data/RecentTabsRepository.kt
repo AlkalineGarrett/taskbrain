@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import org.alkaline.taskbrain.data.RecentTabsRepository.Companion.MAX_STORED
 
 /**
  * Repository for managing recent tabs in Firestore.

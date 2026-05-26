@@ -1,7 +1,6 @@
 package org.alkaline.taskbrain.dsl.cache
 
-import org.alkaline.taskbrain.data.toNote
-import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.testutil.testNote
 import org.alkaline.taskbrain.dsl.runtime.values.NumberVal
 import org.junit.Assert.*
 import org.junit.Before
@@ -293,9 +292,9 @@ class TransitiveDependencyTest {
     // region HierarchyDependencyResolver Tests
 
     private val testNotes = listOf(
-        NoteBranch(id = "root", selfLine = "Root Note", path = "root").toNote(),
-        NoteBranch(id = "child", selfLine = "Child Note", path = "root/child").toNote(),
-        NoteBranch(id = "grandchild", selfLine = "Grandchild Note", path = "root/child/grandchild").toNote()
+        testNote(id = "root", text = "Root Note", path = "root"),
+        testNote(id = "child", text = "Child Note", path = "root/child"),
+        testNote(id = "grandchild", text = "Grandchild Note", path = "root/child/grandchild")
     )
 
     @Test

@@ -1,6 +1,7 @@
 package org.alkaline.taskbrain.ui.currentnote.move
 
 import org.alkaline.taskbrain.ui.currentnote.LineState
+import org.alkaline.taskbrain.ui.currentnote.move.MoveTargetFinder.findMoveDownTarget
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelection
 import org.alkaline.taskbrain.ui.currentnote.selection.SelectionCoordinates
 import org.alkaline.taskbrain.ui.currentnote.util.IndentationUtils

@@ -16,11 +16,11 @@ import android.text.format.DateUtils
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.google.firebase.Timestamp
+import org.alkaline.taskbrain.MainActivity
 import org.alkaline.taskbrain.R
 import org.alkaline.taskbrain.data.Alarm
 import org.alkaline.taskbrain.data.AlarmType
 import org.alkaline.taskbrain.receiver.AlarmActionReceiver
-import org.alkaline.taskbrain.MainActivity
 import org.alkaline.taskbrain.ui.alarm.AlarmActivity
 
 /**

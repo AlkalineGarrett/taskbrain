@@ -13,7 +13,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
 import org.alkaline.taskbrain.dsl.directives.DirectiveSegmenter
-import org.alkaline.taskbrain.dsl.directives.DisplayTextResult
 import org.alkaline.taskbrain.dsl.directives.mapDisplayToSourceOffset
 import org.alkaline.taskbrain.dsl.directives.mapSourceToDisplayOffset
 import org.alkaline.taskbrain.ui.currentnote.EditorConfig

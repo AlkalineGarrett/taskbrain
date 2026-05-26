@@ -1,6 +1,5 @@
 package org.alkaline.taskbrain.ui.currentnote
 
-import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import org.alkaline.taskbrain.dsl.ui.ButtonExecutionState

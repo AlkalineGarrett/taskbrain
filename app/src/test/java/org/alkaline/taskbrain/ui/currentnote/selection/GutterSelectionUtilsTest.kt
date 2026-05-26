@@ -1,9 +1,8 @@
 package org.alkaline.taskbrain.ui.currentnote.selection
 
-import org.alkaline.taskbrain.ui.currentnote.initFromText
 import org.alkaline.taskbrain.ui.currentnote.EditorState
+import org.alkaline.taskbrain.ui.currentnote.initFromText
 import org.alkaline.taskbrain.ui.currentnote.rendering.isLineInSelection
-
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -1,15 +1,16 @@
 package org.alkaline.taskbrain.dsl.runtime
 
 import com.google.firebase.Timestamp
+import org.alkaline.taskbrain.testutil.testNote
+import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.toNote
+import org.alkaline.taskbrain.dsl.language.Lexer
+import org.alkaline.taskbrain.dsl.language.Parser
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.values.ListVal
 import org.alkaline.taskbrain.dsl.runtime.values.NoteVal
 import org.alkaline.taskbrain.dsl.runtime.values.NumberVal
-import org.alkaline.taskbrain.data.Note
-import org.alkaline.taskbrain.data.toNote
-import org.alkaline.taskbrain.data.NoteBranch
-import org.alkaline.taskbrain.dsl.language.Lexer
-import org.alkaline.taskbrain.dsl.language.Parser
 import org.alkaline.taskbrain.testutil.MockNoteOperations
 import org.junit.Assert.*
 import org.junit.Before
@@ -378,8 +379,8 @@ class NoteMutationTest {
     @Test
     fun `find notes and access properties`() {
         val notes = listOf(
-            NoteBranch(id = "n1", userId = "u1", path = "2026-01-25", selfLine = "Journal 1").toNote(),
-            NoteBranch(id = "n2", userId = "u1", path = "2026-01-26", selfLine = "Journal 2").toNote()
+            testNote(id = "n1", userId = "u1", path = "2026-01-25", text = "Journal 1"),
+            testNote(id = "n2", userId = "u1", path = "2026-01-26", text = "Journal 2")
         )
 
         val result = execute(

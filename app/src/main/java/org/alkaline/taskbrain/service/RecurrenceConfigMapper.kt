@@ -3,8 +3,8 @@ package org.alkaline.taskbrain.service
 import com.google.firebase.Timestamp
 import org.alkaline.taskbrain.data.AlarmStage
 import org.alkaline.taskbrain.data.RecurrencePreset
-import org.alkaline.taskbrain.data.RecurringAlarm
 import org.alkaline.taskbrain.data.RecurrenceType
+import org.alkaline.taskbrain.data.RecurringAlarm
 import org.alkaline.taskbrain.data.toTimeOfDay
 import org.alkaline.taskbrain.ui.currentnote.components.CustomFrequency
 import org.alkaline.taskbrain.ui.currentnote.components.EndType

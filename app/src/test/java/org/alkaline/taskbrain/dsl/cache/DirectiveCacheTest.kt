@@ -1,7 +1,6 @@
 package org.alkaline.taskbrain.dsl.cache
 
-import org.alkaline.taskbrain.data.toNote
-import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.testutil.testNote
 import org.alkaline.taskbrain.dsl.runtime.values.NumberVal
 import org.junit.Assert.*
 import org.junit.Before
@@ -147,8 +146,8 @@ class DirectiveCacheTest {
 
     private lateinit var manager: DirectiveCacheManager
     private val testNotes = listOf(
-        NoteBranch(id = "note1", selfLine = "Test note 1", path = "test/note1").toNote(),
-        NoteBranch(id = "note2", selfLine = "Test note 2", path = "test/note2").toNote()
+        testNote(id = "note1", text = "Test note 1", path = "test/note1"),
+        testNote(id = "note2", text = "Test note 2", path = "test/note2")
     )
 
     @Before
