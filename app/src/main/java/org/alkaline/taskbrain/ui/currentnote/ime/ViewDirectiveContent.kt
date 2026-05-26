@@ -28,7 +28,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.alkaline.taskbrain.dsl.ui.DirectiveEditRow
@@ -105,7 +105,7 @@ internal fun ViewDirectiveInlineContent(
                         if (index > 0) NoteSeparator()
                         EditableViewNoteSection(
                             note = note,
-                            editContent = note.selfLine,
+                            editContent = note.text,
                             textStyle = textStyle,
                             isEditing = editingNoteIndex == index,
                             onStartEditing = { editingNoteIndex = index },
@@ -156,7 +156,7 @@ internal fun ViewDirectiveInlineContent(
  */
 @Composable
 private fun EditableViewNoteSection(
-    note: NoteBranch,
+    note: Note,
     editContent: String,
     textStyle: TextStyle,
     isEditing: Boolean,
@@ -232,7 +232,7 @@ private fun EditableViewNoteSection(
     LaunchedEffect(editContent, session.originalContent, session.isDirty, isSaveInFlight) {
         if (session.isDirty || isSaveInFlight) return@LaunchedEffect
         if (editContent == session.originalContent) return@LaunchedEffect
-        val storeLines = NoteStore.getNoteLinesById(note.id) ?: run {
+        val storeLines = NoteStore.getNote(note.id)?.lines ?: run {
             // The note vanished from NoteStore, OR reconstruction had to heal
             // (orphan drop, mid-pull race). Skip; a later snapshot will trigger
             // another sync attempt once the tree is whole.
@@ -282,7 +282,7 @@ private fun EditableViewNoteSection(
                         if (existing != null) {
                             NoteStore.updateNote(
                                 active.noteId,
-                                existing.copy(selfLine = active.currentContent),
+                                existing.copy(text = active.currentContent),
                                 persist = false
                             )
                         }

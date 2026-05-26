@@ -1,4 +1,4 @@
-import type { NoteBranch } from '@/data/Note'
+import type { Note } from "@/data/Note"
 import { NoteField } from './DirectiveDependencies'
 
 /**
@@ -35,11 +35,11 @@ export function hashNonFirstLine(content: string): string {
   return simpleHash(nonFirstLines)
 }
 
-export function hashField(note: NoteBranch, field: NoteField): string {
+export function hashField(note: Note, field: NoteField): string {
   let value: string
   switch (field) {
     case NoteField.NAME:
-      value = note.selfLine.split('\n')[0] ?? ''
+      value = note.text.split('\n')[0] ?? ''
       break
     case NoteField.PATH:
       value = note.path
@@ -55,12 +55,12 @@ export function hashField(note: NoteBranch, field: NoteField): string {
 }
 
 export function computeContentHashes(
-  note: NoteBranch,
+  note: Note,
   needsFirstLine: boolean,
   needsNonFirstLine: boolean,
 ): ContentHashes {
   return {
-    firstLineHash: needsFirstLine ? hashFirstLine(note.selfLine) : null,
-    nonFirstLineHash: needsNonFirstLine ? hashNonFirstLine(note.selfLine) : null,
+    firstLineHash: needsFirstLine ? hashFirstLine(note.text) : null,
+    nonFirstLineHash: needsNonFirstLine ? hashNonFirstLine(note.text) : null,
   }
 }

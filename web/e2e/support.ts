@@ -195,7 +195,7 @@ export async function waitForNoteInStoreContaining(
   await page.waitForFunction(
     async (s: string) => {
       const mod = await import('/src/data/NoteStore.ts')
-      return mod.noteStore.getSnapshot().some((n) => n.selfLine.includes(s))
+      return mod.noteStore.getSnapshot().some((n) => n.text.includes(s))
     },
     substr,
     { timeout: timeoutMs },

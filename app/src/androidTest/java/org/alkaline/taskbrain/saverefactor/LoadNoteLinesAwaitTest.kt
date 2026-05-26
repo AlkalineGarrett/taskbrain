@@ -95,7 +95,7 @@ class LoadNoteLinesAwaitTest {
         // Single-doc round-trip wait: ensure the second call doesn't
         // accidentally allocate fresh ids due to a missed echo.
         waitFor(timeoutMs = 5_000) {
-            val lines = NoteStore.getNoteLinesById(rootId)
+            val lines = NoteStore.getNote(rootId)?.lines
             lines != null && lines.size == 2 && !BranchIdSentinel.isSentinel(lines[1].branchId)
         }
     }
@@ -108,7 +108,7 @@ class LoadNoteLinesAwaitTest {
     fun loadFullyAwait_partialChildren_bypassesNoteStoreAndReadsFirestore() = runBlocking {
         val rootId = repo().createMultiLineNote("parent\n\tc1\n\tc2").getOrThrow()
         waitForListener(rootId)
-        val initial = NoteStore.getNoteLinesById(rootId)!!
+        val initial = NoteStore.getNote(rootId)?.lines!!
         assertEquals(3, initial.size)
         val c1Id = initial[1].branchId
         val c2Id = initial[2].branchId

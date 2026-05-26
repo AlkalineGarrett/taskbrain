@@ -1,4 +1,4 @@
-import type { NoteBranch } from '@/data/Note'
+import type { Note } from "@/data/Note"
 import { firstLineOf } from '@/data/Note'
 import { isLive } from '@/data/NoteState'
 import type { DslValue, LambdaVal, ListVal, NoteVal, StringVal } from '../runtime/DslValue'
@@ -18,7 +18,7 @@ const linkFunction: BuiltinFunction = {
   schema: { positionals: [{ name: 'note', type: 'note' }] },
   call: (bound) => {
     const note = bound.pos<NoteVal>(0).note
-    return linkVal(note.id, firstLineOf(note.selfLine))
+    return linkVal(note.id, firstLineOf(note.text))
   },
 }
 
@@ -57,7 +57,7 @@ const findFunction: BuiltinFunction = {
       if (currentNoteId && note.id === currentNoteId) return false
       return (
         matchesFilter(pathArg, note.path) &&
-        matchesFilter(nameArg, note.selfLine.split('\n')[0] ?? '') &&
+        matchesFilter(nameArg, note.text.split('\n')[0] ?? '') &&
         evaluateWhereLambda(whereArg, note, env)
       )
     })
@@ -136,8 +136,8 @@ const viewFunction: BuiltinFunction = {
   },
 }
 
-function renderNoteContent(viewedNote: NoteBranch, env: Environment): string {
-  const content = viewedNote.selfLine
+function renderNoteContent(viewedNote: Note, env: Environment): string {
+  const content = viewedNote.text
   const directives = findDirectives(content)
   if (directives.length === 0) return content
 
@@ -186,7 +186,7 @@ function matchesFilter(filter: DslValue | null | undefined, value: string): bool
   throw new Error('unreachable: schema enforces string or pattern')
 }
 
-function evaluateWhereLambda(lambda: LambdaVal | null, note: NoteBranch, env: Environment): boolean {
+function evaluateWhereLambda(lambda: LambdaVal | null, note: Note, env: Environment): boolean {
   if (!lambda) return true
   const executor = env.getExecutor()
   if (!executor) throw new ExecutionException("'find' where: requires an executor in the environment")

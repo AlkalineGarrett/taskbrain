@@ -1,7 +1,9 @@
 package org.alkaline.taskbrain.dsl.runtime.values
 
 import com.google.firebase.Timestamp
+import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.toNote
 
 /**
  * A view value representing inline note content.
@@ -20,7 +22,7 @@ import org.alkaline.taskbrain.data.NoteBranch
  *        If null, falls back to raw note content (for backward compatibility).
  */
 data class ViewVal(
-    val notes: List<NoteBranch>,
+    val notes: List<Note>,
     val renderedContents: List<String>? = null
 ) : DslValue() {
     override val typeName: String = "view"
@@ -30,7 +32,7 @@ data class ViewVal(
      * Uses renderedContents if available (directives evaluated), otherwise raw content.
      */
     override fun toDisplayString(): String {
-        val contents = renderedContents ?: notes.map { it.selfLine }
+        val contents = renderedContents ?: notes.map { it.text }
         return when (contents.size) {
             0 -> "[empty view]"
             1 -> contents.first()
@@ -44,7 +46,7 @@ data class ViewVal(
                 "id" to note.id,
                 "userId" to note.userId,
                 "path" to note.path,
-                "content" to note.selfLine,
+                "content" to note.text,
                 "createdAt" to note.createdAt?.toDate()?.time,
                 "updatedAt" to note.updatedAt?.toDate()?.time,
             )
@@ -79,7 +81,7 @@ data class ViewVal(
                     selfLine = noteMap["content"] as? String ?: "",
                     createdAt = createdAtMillis?.let { Timestamp(java.util.Date(it)) },
                     updatedAt = updatedAtMillis?.let { Timestamp(java.util.Date(it)) },
-                )
+                ).toNote()
             }
             val renderedContents = map["renderedContents"] as? List<String>
             return ViewVal(notes, renderedContents)

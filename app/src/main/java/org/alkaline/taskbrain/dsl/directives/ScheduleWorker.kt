@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStore
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.dsl.language.Lexer
 import org.alkaline.taskbrain.dsl.language.Parser
 import org.alkaline.taskbrain.dsl.runtime.Environment
@@ -109,7 +110,7 @@ class ScheduleWorker(
         return try {
             val notes = NoteStore.getNotesOrLoad(noteRepository)
             val currentNote = if (schedule.noteId.isNotBlank()) {
-                NoteStore.getNoteOrLoad(schedule.noteId, noteRepository)
+                NoteStore.getNoteOrLoad(schedule.noteId, noteRepository)?.toNote()
             } else {
                 null
             }

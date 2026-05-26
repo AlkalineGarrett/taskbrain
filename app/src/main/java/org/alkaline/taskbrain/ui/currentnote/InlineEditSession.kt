@@ -13,7 +13,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
@@ -274,7 +274,7 @@ class InlineEditState {
      * initialized from structurally-valid (non-synth) lines.
      */
     suspend fun ensureSessionsForNotes(
-        notes: List<NoteBranch>,
+        notes: List<Note>,
         loadLines: suspend (String) -> List<NoteLine>,
     ): List<String> = coroutineScope {
         val toCreate = notes.filterNot { viewSessions.containsKey(it.id) }

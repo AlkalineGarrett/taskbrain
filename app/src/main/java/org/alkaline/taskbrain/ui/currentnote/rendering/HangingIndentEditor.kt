@@ -871,7 +871,7 @@ private fun resolveViewLineAtY(
 }
 
 private fun resolveToLastLine(
-    note: org.alkaline.taskbrain.data.NoteBranch,
+    note: org.alkaline.taskbrain.data.Note,
     inlineEditState: InlineEditState
 ): ViewLineResolution? {
     val session = inlineEditState.viewSessions[note.id] ?: return null

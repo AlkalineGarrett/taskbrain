@@ -1,4 +1,4 @@
-import type { NoteBranch } from '@/data/Note'
+import type { Note } from "@/data/Note"
 
 export enum MutationType {
   PATH_CHANGED = 'PATH_CHANGED',
@@ -8,7 +8,7 @@ export enum MutationType {
 
 export interface NoteMutation {
   noteId: string
-  updatedNote: NoteBranch
+  updatedNote: Note
   mutationType: MutationType
   appendedText?: string
 }

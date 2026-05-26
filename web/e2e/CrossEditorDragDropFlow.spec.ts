@@ -70,7 +70,7 @@ test.describe('CrossEditorDragDropFlow', () => {
     // Capture the noteId for the line we'll move so we can prove it survives.
     const originalNoteId = await page.evaluate(async ({ id, content }) => {
       const mod = await import('/src/data/NoteStore.ts')
-      const lines = mod.noteStore.getNoteLinesById(id)
+      const lines = mod.noteStore.getNote(id)?.lines
       return lines?.find(l => l.content === content)?.branchId ?? null
     }, { id: aId, content: aLineToMove })
     expect(originalNoteId, 'aLine should have a real Firestore noteId before the move').toBeTruthy()
@@ -118,7 +118,7 @@ test.describe('CrossEditorDragDropFlow', () => {
 
     const persistedLineNoteId = await page.evaluate(async ({ id, content }) => {
       const mod = await import('/src/data/NoteStore.ts')
-      const lines = mod.noteStore.getNoteLinesById(id)
+      const lines = mod.noteStore.getNote(id)?.lines
       return lines?.find(l => l.content === content)?.branchId ?? null
     }, { id: bId, content: aLineToMove })
     expect(persistedLineNoteId, 'after save, line should be in B with the original noteId').toBe(originalNoteId)

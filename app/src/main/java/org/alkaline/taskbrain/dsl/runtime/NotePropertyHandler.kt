@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl.runtime
 
-import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.dsl.runtime.values.DateTimeVal
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.values.NoteVal
@@ -34,7 +34,7 @@ object NotePropertyHandler {
         return when (property) {
             "id" -> StringVal(note.id)
             "path" -> StringVal(note.path)
-            "name" -> StringVal(note.selfLine.lines().firstOrNull() ?: "")
+            "name" -> StringVal(note.text.lines().firstOrNull() ?: "")
             "created" -> note.createdAt?.let {
                 DateTimeVal.of(it.toDate().toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime())
             } ?: throw ExecutionException("Note has no created date")
@@ -74,7 +74,7 @@ object NotePropertyHandler {
                     ops.getNoteById(note.id)
                 } ?: throw ExecutionException("Note not found: ${note.id}")
                 // Update the first line of content while preserving the rest
-                val lines = freshNote.selfLine.lines()
+                val lines = freshNote.text.lines()
                 val newContent = if (lines.isEmpty() || lines.size == 1) {
                     newName
                 } else {
@@ -96,7 +96,7 @@ object NotePropertyHandler {
      * Navigate up the note hierarchy by the specified number of levels.
      * Returns UndefinedVal if the requested ancestor doesn't exist.
      */
-    internal fun getUp(note: NoteBranch, levels: Int, env: Environment): DslValue {
+    internal fun getUp(note: Note, levels: Int, env: Environment): DslValue {
         if (levels == 0) return NoteVal(note)
         val parent = env.getParentNote(note) ?: return UndefinedVal
         return if (levels == 1) {

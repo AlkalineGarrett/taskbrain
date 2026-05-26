@@ -3,6 +3,7 @@ package org.alkaline.taskbrain.data
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.*
+import org.alkaline.taskbrain.data.toNote
 import io.mockk.*
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -135,9 +136,11 @@ class NoteRepositoryTest {
             showCompleted = false,
         )
         every { NoteStore.getBranch("note_1") } returns storeNote
-        every { NoteStore.getNoteLinesById("note_1") } returns listOf(
-            NoteLine("Cached parent", "note_1"),
-            NoteLine("Cached child", "child_1"),
+        every { NoteStore.getNote("note_1") } returns storeNote.toNote().copy(
+            lines = listOf(
+                NoteLine("Cached parent", "note_1"),
+                NoteLine("Cached child", "child_1"),
+            )
         )
 
         val result = repository.loadNoteWithChildren("note_1").getOrThrow()
@@ -272,7 +275,7 @@ class NoteRepositoryTest {
 
         assertEquals(1, notes.size)
         assertEquals("parent_note", notes[0].id)
-        assertEquals("First line\nSecond line\nThird line", notes[0].selfLine)
+        assertEquals("First line\nSecond line\nThird line", notes[0].text)
     }
 
     @Test
@@ -297,7 +300,7 @@ class NoteRepositoryTest {
 
         assertEquals(1, notes.size)
         assertEquals("simple_note", notes[0].id)
-        assertEquals("Single line content", notes[0].selfLine)
+        assertEquals("Single line content", notes[0].text)
     }
 
     // endregion
@@ -738,7 +741,7 @@ class NoteRepositoryTest {
         val root = NoteBranch(id = "note_1", children = listOf("c1", "c2"))
         val c1 = NoteBranch(id = "c1", selfLine = "first", parentId = "note_1", rootId = "note_1")
         val c2 = NoteBranch(id = "c2", selfLine = "concurrent", parentId = "note_1", rootId = "note_1")
-        every { NoteStore.getNote("note_1") } returns root
+        every { NoteStore.getNote("note_1") } returns root.toNote()
         every { NoteStore.getBranch("note_1") } returns root
         every { NoteStore.getBranch("c1") } returns c1
         every { NoteStore.getBranch("c2") } returns c2
@@ -784,7 +787,7 @@ class NoteRepositoryTest {
             id = "c2a", selfLine = "concurrent child",
             parentId = "c2", rootId = "note_1",
         )
-        every { NoteStore.getNote("note_1") } returns root
+        every { NoteStore.getNote("note_1") } returns root.toNote()
         every { NoteStore.getBranch("note_1") } returns root
         every { NoteStore.getBranch("c1") } returns c1
         every { NoteStore.getBranch("c2") } returns c2
@@ -819,7 +822,7 @@ class NoteRepositoryTest {
         // still passed c1 in trackedLines.
         val root = NoteBranch(id = "note_1", children = listOf("c2"))
         val c2 = NoteBranch(id = "c2", selfLine = "kept", parentId = "note_1", rootId = "note_1")
-        every { NoteStore.getNote("note_1") } returns root
+        every { NoteStore.getNote("note_1") } returns root.toNote()
         every { NoteStore.getBranch("note_1") } returns root
         every { NoteStore.getBranch("c2") } returns c2
         every { NoteStore.getDescendantBranchIds("note_1") } returns setOf("c2")
@@ -860,7 +863,7 @@ class NoteRepositoryTest {
         )
         val g1 = NoteBranch(id = "g1", selfLine = "g1", parentId = "c1", rootId = "note_1")
         val g2 = NoteBranch(id = "g2", selfLine = "g2-concurrent", parentId = "c1", rootId = "note_1")
-        every { NoteStore.getNote("note_1") } returns root
+        every { NoteStore.getNote("note_1") } returns root.toNote()
         every { NoteStore.getBranch("note_1") } returns root
         every { NoteStore.getBranch("c1") } returns c1
         every { NoteStore.getBranch("g1") } returns g1
@@ -915,7 +918,7 @@ class NoteRepositoryTest {
             children = listOf("g2a"),
         )
         val g2a = NoteBranch(id = "g2a", selfLine = "g2a-concurrent", parentId = "g2", rootId = "note_1")
-        every { NoteStore.getNote("note_1") } returns root
+        every { NoteStore.getNote("note_1") } returns root.toNote()
         every { NoteStore.getBranch("note_1") } returns root
         every { NoteStore.getBranch("c1") } returns c1
         every { NoteStore.getBranch("g1") } returns g1
@@ -963,7 +966,7 @@ class NoteRepositoryTest {
             id = "c1", selfLine = "mid", parentId = "note_1", rootId = "note_1",
             children = emptyList(),
         )
-        every { NoteStore.getNote("note_1") } returns root
+        every { NoteStore.getNote("note_1") } returns root.toNote()
         every { NoteStore.getBranch("note_1") } returns root
         every { NoteStore.getBranch("c1") } returns c1
         every { NoteStore.getDescendantBranchIds("note_1") } returns setOf("c1")
@@ -1021,8 +1024,8 @@ class NoteRepositoryTest {
         every { NoteStore.getBranch("c1") } returns c1
         every { NoteStore.getBranch("r2") } returns r2
         every { NoteStore.getBranch("c2") } returns c2
-        every { NoteStore.getNote("r1") } returns r1
-        every { NoteStore.getNote("r2") } returns r2
+        every { NoteStore.getNote("r1") } returns r1.toNote()
+        every { NoteStore.getNote("r2") } returns r2.toNote()
         every { NoteStore.getDescendantBranchIds("r1") } returns setOf("c1")
         every { NoteStore.getDescendantBranchIds("r2") } returns setOf("c2")
         mockDocument("r1", r1)
@@ -1056,9 +1059,9 @@ class NoteRepositoryTest {
         val d = NoteBranch(id = "d", selfLine = "D", parentId = "r1", rootId = "r1")
         val r2 = NoteBranch(id = "r2", selfLine = "Old r2", children = emptyList())
         every { NoteStore.getBranch("r1") } returns r1
-        every { NoteStore.getNote("r1") } returns r1
+        every { NoteStore.getNote("r1") } returns r1.toNote()
         every { NoteStore.getBranch("r2") } returns r2
-        every { NoteStore.getNote("r2") } returns r2
+        every { NoteStore.getNote("r2") } returns r2.toNote()
         every { NoteStore.getDescendantBranchIds("r1") } returns setOf("a", "b", "c", "d")
         every { NoteStore.getDescendantBranchIds("r2") } returns emptySet()
         every { NoteStore.getBranch("a") } returns a
@@ -1096,7 +1099,7 @@ class NoteRepositoryTest {
         // and the destination's revive would race the delete.
         val root = NoteBranch(id = "note_1", children = listOf("c1"))
         val c1 = NoteBranch(id = "c1", selfLine = "cut me", parentId = "note_1", rootId = "note_1")
-        every { NoteStore.getNote("note_1") } returns root
+        every { NoteStore.getNote("note_1") } returns root.toNote()
         every { NoteStore.getBranch("note_1") } returns root
         every { NoteStore.getBranch("c1") } returns c1
         every { NoteStore.getDescendantBranchIds("note_1") } returns setOf("c1")
@@ -1132,9 +1135,9 @@ class NoteRepositoryTest {
         val root1 = NoteBranch(id = "note_1", children = listOf("c1"))
         val root2 = NoteBranch(id = "note_2", children = emptyList())
         val c1 = NoteBranch(id = "c1", selfLine = "moved", parentId = "note_1", rootId = "note_1")
-        every { NoteStore.getNote("note_1") } returns root1
+        every { NoteStore.getNote("note_1") } returns root1.toNote()
         every { NoteStore.getBranch("note_1") } returns root1
-        every { NoteStore.getNote("note_2") } returns root2
+        every { NoteStore.getNote("note_2") } returns root2.toNote()
         every { NoteStore.getBranch("note_2") } returns root2
         every { NoteStore.getBranch("c1") } returns c1
         every { NoteStore.getDescendantBranchIds("note_1") } returns setOf("c1")
@@ -1441,7 +1444,7 @@ class NoteRepositoryTest {
 
         assertEquals(1, notes.size)
         assertEquals("root", notes[0].id)
-        assertEquals("Root\nA\n\tB", notes[0].selfLine)
+        assertEquals("Root\nA\n\tB", notes[0].text)
     }
 
     // endregion

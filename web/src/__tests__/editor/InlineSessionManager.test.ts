@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { InlineSessionManager } from '../../editor/InlineSessionManager'
 import { noteStore } from '../../data/NoteStore'
-import { note } from '../factories'
+import { branch, note } from "../factories"
 
 /**
  * Regression tests for the 581c5a1 content-drop bug.
@@ -38,22 +38,22 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
   })
 
   function seedMultiLineNote(noteId: string) {
-    const parent = note({ id: noteId, selfLine: 'First line only', children: ['c1', 'c2'] })
-    const c1 = note({ id: 'c1', selfLine: 'second line', parentId: noteId, rootId: noteId })
-    const c2 = note({ id: 'c2', selfLine: 'third line', parentId: noteId, rootId: noteId })
+    const parent = branch({ id: noteId, selfLine: 'First line only', children: ['c1', 'c2'] })
+    const c1 = branch({ id: 'c1', selfLine: 'second line', parentId: noteId, rootId: noteId })
+    const c2 = branch({ id: 'c2', selfLine: 'third line', parentId: noteId, rootId: noteId })
     noteStore.applyDeltaForTest([parent, c1, c2])
   }
 
   /** The content shape the caller is required to pass in: full joined lines. */
   function joinedContent(noteId: string): string {
-    return noteStore.getNoteLinesById(noteId)!.map(l => l.content).join('\n')
+    return noteStore.getNote(noteId)!.text
   }
 
   it('session created via ensureSessions is not dirty for a multi-line note', async () => {
     seedMultiLineNote('n1')
     const manager = new InlineSessionManager()
-    const noteForView = note({ id: 'n1', selfLine: joinedContent('n1') })
-    await manager.ensureSessions([noteForView], async (id) => noteStore.getNoteLinesById(id)!)
+    const noteForView = note({ id: 'n1', text: joinedContent('n1') })
+    await manager.ensureSessions([noteForView], async (id) => noteStore.getNote(id)?.lines!)
     const session = manager.getSession('n1')!
     expect(session.isDirty).toBe(false)
   })
@@ -62,8 +62,8 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     seedMultiLineNote('n1')
     const manager = new InlineSessionManager()
     const fullContent = joinedContent('n1')
-    const noteForView = note({ id: 'n1', selfLine: fullContent })
-    await manager.ensureSessions([noteForView], async (id) => noteStore.getNoteLinesById(id)!)
+    const noteForView = note({ id: 'n1', text: fullContent })
+    await manager.ensureSessions([noteForView], async (id) => noteStore.getNote(id)?.lines!)
     const session = manager.getSession('n1')!
     const editorTextBefore = session.editorState.text
 
@@ -76,18 +76,18 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
   it('syncExternalChanges reloads when newContent differs from session content', async () => {
     seedMultiLineNote('n1')
     const manager = new InlineSessionManager()
-    const noteForView = note({ id: 'n1', selfLine: joinedContent('n1') })
-    await manager.ensureSessions([noteForView], async (id) => noteStore.getNoteLinesById(id)!)
+    const noteForView = note({ id: 'n1', text: joinedContent('n1') })
+    await manager.ensureSessions([noteForView], async (id) => noteStore.getNote(id)?.lines!)
     const session = manager.getSession('n1')!
 
     // External change: a new child arrives in NoteStore. The directive
     // re-evaluates and produces an updated note.content reflecting the
     // new tree.
-    const parentUpdated = note({
+    const parentUpdated = branch({
       id: 'n1', selfLine: 'First line only',
       children: ['c1', 'c2', 'c3'],
     })
-    const c3 = note({ id: 'c3', selfLine: 'fourth line', parentId: 'n1', rootId: 'n1' })
+    const c3 = branch({ id: 'c3', selfLine: 'fourth line', parentId: 'n1', rootId: 'n1' })
     noteStore.applyDeltaForTest([parentUpdated, c3])
     const newDirectiveContent = joinedContent('n1')
 
@@ -100,17 +100,17 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
   it('syncExternalChanges skips when save is in flight (mid-batch echo guard)', async () => {
     seedMultiLineNote('n1')
     const manager = new InlineSessionManager()
-    const noteForView = note({ id: 'n1', selfLine: joinedContent('n1') })
-    await manager.ensureSessions([noteForView], async (id) => noteStore.getNoteLinesById(id)!)
+    const noteForView = note({ id: 'n1', text: joinedContent('n1') })
+    await manager.ensureSessions([noteForView], async (id) => noteStore.getNote(id)?.lines!)
     const session = manager.getSession('n1')!
     const editorTextBefore = session.editorState.text
 
     // External change AND save in flight — should NOT reload yet.
-    const parentUpdated = note({
+    const parentUpdated = branch({
       id: 'n1', selfLine: 'First line only',
       children: ['c1', 'c2', 'c3'],
     })
-    const c3 = note({ id: 'c3', selfLine: 'fourth line', parentId: 'n1', rootId: 'n1' })
+    const c3 = branch({ id: 'c3', selfLine: 'fourth line', parentId: 'n1', rootId: 'n1' })
     noteStore.applyDeltaForTest([parentUpdated, c3])
 
     manager.syncExternalChanges('n1', joinedContent('n1'), true)  // isSaveInFlight=true
@@ -121,8 +121,8 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
   it('syncExternalChanges skips when session is dirty (user has unsaved edits)', async () => {
     seedMultiLineNote('n1')
     const manager = new InlineSessionManager()
-    const noteForView = note({ id: 'n1', selfLine: joinedContent('n1') })
-    await manager.ensureSessions([noteForView], async (id) => noteStore.getNoteLinesById(id)!)
+    const noteForView = note({ id: 'n1', text: joinedContent('n1') })
+    await manager.ensureSessions([noteForView], async (id) => noteStore.getNote(id)?.lines!)
     const session = manager.getSession('n1')!
 
     // User types — session becomes dirty.
@@ -130,8 +130,8 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     expect(session.isDirty).toBe(true)
 
     // External change arrives.
-    const c3 = note({ id: 'c3', selfLine: 'extra', parentId: 'n1', rootId: 'n1' })
-    const parentUpdated = note({
+    const c3 = branch({ id: 'c3', selfLine: 'extra', parentId: 'n1', rootId: 'n1' })
+    const parentUpdated = branch({
       id: 'n1', selfLine: 'First line only',
       children: ['c1', 'c2', 'c3'],
     })
@@ -152,8 +152,8 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
   it('post-save: optimistic update + markSaved + directive re-eval is a no-op (regression: 581c5a1)', async () => {
     seedMultiLineNote('n1')
     const manager = new InlineSessionManager()
-    const noteForView = note({ id: 'n1', selfLine: joinedContent('n1') })
-    await manager.ensureSessions([noteForView], async (id) => noteStore.getNoteLinesById(id)!)
+    const noteForView = note({ id: 'n1', text: joinedContent('n1') })
+    await manager.ensureSessions([noteForView], async (id) => noteStore.getNote(id)?.lines!)
     const session = manager.getSession('n1')!
 
     // User edits line 1.
@@ -169,7 +169,7 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
 
     // Directive re-evaluates after save. The caller passes the directive's
     // reconstructed note.content as newContent — equal to session.originalContent.
-    const newContentFromDirective = noteStore.getNote('n1')!.selfLine
+    const newContentFromDirective = noteStore.getNote('n1')!.text
     expect(newContentFromDirective).toBe(editorTextWithEdit)
     manager.syncExternalChanges('n1', newContentFromDirective, false)
 

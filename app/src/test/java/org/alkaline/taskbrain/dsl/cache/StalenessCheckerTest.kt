@@ -1,6 +1,8 @@
 package org.alkaline.taskbrain.dsl.cache
 
 import com.google.firebase.Timestamp
+import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.runtime.values.StringVal
 import org.junit.Assert.*
@@ -99,7 +101,7 @@ class StalenessCheckerTest {
         val note1 = createNote("1", "inbox", content = "Old name\nBody")
         val deps = DirectiveDependencies(firstLineNotes = setOf("1"))
         val contentHashes = mapOf(
-            "1" to ContentHashes(firstLineHash = ContentHasher.hashFirstLine(note1.selfLine))
+            "1" to ContentHashes(firstLineHash = ContentHasher.hashFirstLine(note1.text))
         )
         val cached = createCachedResult(deps, noteContentHashes = contentHashes)
 
@@ -113,7 +115,7 @@ class StalenessCheckerTest {
         val note1 = createNote("1", "inbox", content = "Same name\nOld body")
         val deps = DirectiveDependencies(firstLineNotes = setOf("1"))
         val contentHashes = mapOf(
-            "1" to ContentHashes(firstLineHash = ContentHasher.hashFirstLine(note1.selfLine))
+            "1" to ContentHashes(firstLineHash = ContentHasher.hashFirstLine(note1.text))
         )
         val cached = createCachedResult(deps, noteContentHashes = contentHashes)
 
@@ -127,7 +129,7 @@ class StalenessCheckerTest {
         val note1 = createNote("1", "inbox", content = "Name\nOld body")
         val deps = DirectiveDependencies(nonFirstLineNotes = setOf("1"))
         val contentHashes = mapOf(
-            "1" to ContentHashes(nonFirstLineHash = ContentHasher.hashNonFirstLine(note1.selfLine))
+            "1" to ContentHashes(nonFirstLineHash = ContentHasher.hashNonFirstLine(note1.text))
         )
         val cached = createCachedResult(deps, noteContentHashes = contentHashes)
 
@@ -141,7 +143,7 @@ class StalenessCheckerTest {
         val note1 = createNote("1", "inbox", content = "Content")
         val deps = DirectiveDependencies(firstLineNotes = setOf("1"))
         val contentHashes = mapOf(
-            "1" to ContentHashes(firstLineHash = ContentHasher.hashFirstLine(note1.selfLine))
+            "1" to ContentHashes(firstLineHash = ContentHasher.hashFirstLine(note1.text))
         )
         val cached = createCachedResult(deps, noteContentHashes = contentHashes)
 
@@ -192,7 +194,7 @@ class StalenessCheckerTest {
         path = path,
         selfLine = content,
         updatedAt = updatedAt
-    )
+    ).toNote()
 
     private fun createCachedResult(
         deps: DirectiveDependencies,

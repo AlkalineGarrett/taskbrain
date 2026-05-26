@@ -5,11 +5,11 @@ import {
   filterAndSortNotes,
   filterAndSortDeletedNotes,
 } from '../../data/NoteFilteringUtils'
-import type { NoteBranch } from '../../data/Note'
-import { note } from '../factories'
+import type { Note } from '../../data/Note'
+import { note } from "../factories"
 
 function ts(millis: number) {
-  return { toMillis: () => millis } as NoteBranch['updatedAt']
+  return { toMillis: () => millis } as Note['updatedAt']
 }
 
 describe('filterTopLevelNotes', () => {

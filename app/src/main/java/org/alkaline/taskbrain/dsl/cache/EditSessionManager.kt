@@ -347,8 +347,8 @@ class EditAwareCacheManager(
     fun getIfValidOrSuppressed(
         directiveKey: String,
         noteId: String,
-        currentNotes: List<org.alkaline.taskbrain.data.NoteBranch>,
-        currentNote: org.alkaline.taskbrain.data.NoteBranch?
+        currentNotes: List<org.alkaline.taskbrain.data.Note>,
+        currentNote: org.alkaline.taskbrain.data.Note?
     ): CachedDirectiveResult? {
         if (editSessionManager.shouldSuppressInvalidation(noteId)) {
             return cacheManager.get(directiveKey, noteId)

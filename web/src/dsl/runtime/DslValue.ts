@@ -1,4 +1,4 @@
-import type { NoteBranch } from '@/data/Note'
+import type { Note } from "@/data/Note"
 import { Timestamp } from 'firebase/firestore'
 import type { Expression, PatternElement, CharClassType, Quantifier } from '../language/Expression'
 
@@ -118,10 +118,10 @@ export function patternVal(elements: PatternElement[], compiledRegex: RegExp): P
 
 export interface NoteVal {
   readonly kind: 'NoteVal'
-  readonly note: NoteBranch
+  readonly note: Note
 }
 
-export function noteVal(note: NoteBranch): NoteVal {
+export function noteVal(note: Note): NoteVal {
   return { kind: 'NoteVal', note }
 }
 
@@ -136,11 +136,11 @@ export function listVal(items: DslValue[]): ListVal {
 
 export interface ViewVal {
   readonly kind: 'ViewVal'
-  readonly notes: NoteBranch[]
+  readonly notes: Note[]
   readonly renderedContents: string[] | null
 }
 
-export function viewVal(notes: NoteBranch[], renderedContents: string[] | null = null): ViewVal {
+export function viewVal(notes: Note[], renderedContents: string[] | null = null): ViewVal {
   return { kind: 'ViewVal', notes, renderedContents }
 }
 
@@ -245,7 +245,7 @@ export function toDisplayString(val: DslValue): string {
     case 'NoteVal': {
       const note = val.note
       if (note.path.length > 0) return note.path
-      if (note.selfLine.length > 0) return note.selfLine.split('\n')[0] ?? note.id
+      if (note.text.length > 0) return note.text.split('\n')[0] ?? note.id
       return note.id
     }
     case 'ListVal': {
@@ -253,7 +253,7 @@ export function toDisplayString(val: DslValue): string {
       return `[${val.items.map(toDisplayString).join(', ')}]`
     }
     case 'ViewVal': {
-      const contents = val.renderedContents ?? val.notes.map((n) => n.selfLine)
+      const contents = val.renderedContents ?? val.notes.map((n) => n.text)
       if (contents.length === 0) return '[empty view]'
       if (contents.length === 1) return contents[0]!
       return contents.join('\n---\n')
@@ -317,7 +317,7 @@ function serializeInner(val: DslValue): unknown {
       id: val.note.id,
       userId: val.note.userId,
       path: val.note.path,
-      content: val.note.selfLine,
+      content: val.note.text,
       createdAt: val.note.createdAt?.toDate().getTime() ?? null,
       updatedAt: val.note.updatedAt?.toDate().getTime() ?? null,
     }
@@ -327,7 +327,7 @@ function serializeInner(val: DslValue): unknown {
         id: note.id,
         userId: note.userId,
         path: note.path,
-        content: note.selfLine,
+        content: note.text,
         createdAt: note.createdAt?.toDate().getTime() ?? null,
         updatedAt: note.updatedAt?.toDate().getTime() ?? null,
       })),
@@ -376,21 +376,20 @@ export function deserializeValue(map: Record<string, unknown>): DslValue {
 
 function deserializeNoteVal(map: Record<string, unknown>): NoteVal {
   // Timestamp imported at module level
-  const note: NoteBranch = {
+  const note: Note = {
     id: (map.id as string) ?? '',
     userId: (map.userId as string) ?? '',
     parentId: null,
     path: (map.path as string) ?? '',
-    selfLine: (map.content as string) ?? '',
+    text: (map.content as string) ?? '',
+    lines: null,
     createdAt: map.createdAt != null ? Timestamp.fromMillis(map.createdAt as number) : null,
     updatedAt: map.updatedAt != null ? Timestamp.fromMillis(map.updatedAt as number) : null,
     tags: [],
-    children: [],
     state: null,
     rootId: null,
     showCompleted: true,
     onceCache: {},
-    childrenBase: null,
     deletionBatchId: null,
   }
   return noteVal(note)
@@ -399,21 +398,20 @@ function deserializeNoteVal(map: Record<string, unknown>): NoteVal {
 function deserializeViewVal(map: Record<string, unknown>): ViewVal {
   // Timestamp imported at module level
   const notesData = (map.notes as Record<string, unknown>[]) ?? []
-  const notes = notesData.map((noteMap) => ({
+  const notes: Note[] = notesData.map((noteMap) => ({
     id: (noteMap.id as string) ?? '',
     userId: (noteMap.userId as string) ?? '',
     parentId: null,
     path: (noteMap.path as string) ?? '',
-    selfLine: (noteMap.content as string) ?? '',
+    text: (noteMap.content as string) ?? '',
+    lines: null,
     createdAt: noteMap.createdAt != null ? Timestamp.fromMillis(noteMap.createdAt as number) : null,
     updatedAt: noteMap.updatedAt != null ? Timestamp.fromMillis(noteMap.updatedAt as number) : null,
-    tags: [] as string[],
-    children: [] as string[],
+    tags: [],
     state: null,
     rootId: null,
     showCompleted: true,
     onceCache: {},
-    childrenBase: null,
     deletionBatchId: null,
   }))
   const renderedContents = (map.renderedContents as string[]) ?? null

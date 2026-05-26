@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import type { NoteBranch } from '@/data/Note'
+import type { Note } from '@/data/Note'
 
 const { useNotesSpy, useSearchSpy, navigateSpy } = vi.hoisted(() => ({
   useNotesSpy: vi.fn(),
@@ -28,24 +28,23 @@ vi.mock('react-router-dom', () => ({
 
 import { NoteListScreen } from '@/screens/NoteListScreen'
 
-function makeNote(overrides: Partial<NoteBranch> & { id: string; selfLine: string }): NoteBranch {
+function makeNote(overrides: Partial<Note> & { id: string; text: string }): Note {
   return {
     id: overrides.id,
     userId: 'user',
-    selfLine: overrides.selfLine,
+    text: overrides.text,
+    lines: null,
     parentId: null,
     rootId: null,
-    children: [],
     state: overrides.state ?? null,
     showCompleted: true,
     createdAt: null,
     updatedAt: null,
     path: '',
     onceCache: {},
-    childrenBase: null,
     deletionBatchId: null,
     tags: [],
-  } as NoteBranch
+  } as Note
 }
 
 describe('NoteListScreen', () => {
@@ -66,13 +65,13 @@ describe('NoteListScreen', () => {
   })
 
   it('renders only the first line of a multi-line note in the active list', () => {
-    // Regression guard: NoteStore returns reconstructed notes whose `content`
+    // Regression guard: NoteStore returns reconstructed Notes whose `text`
     // is the full joined tree. The list view must show only the first line.
     useNotesSpy.mockReturnValue({
       activeNotes: [
         makeNote({
           id: 'n1',
-          selfLine: 'First line shown\nSecond line hidden\nThird line hidden',
+          text: 'First line shown\nSecond line hidden\nThird line hidden',
         }),
       ],
       deletedNotes: [],
@@ -101,7 +100,7 @@ describe('NoteListScreen', () => {
       deletedNotes: [
         makeNote({
           id: 'd1',
-          selfLine: 'Deleted first line\nDeleted second line',
+          text: 'Deleted first line\nDeleted second line',
           state: 'deleted',
         }),
       ],

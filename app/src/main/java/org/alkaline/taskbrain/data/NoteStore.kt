@@ -27,8 +27,8 @@ import kotlin.concurrent.write
 object NoteStore {
     private const val TAG = "NoteStore"
 
-    private val _notes = MutableStateFlow<List<NoteBranch>>(emptyList())
-    val notes: StateFlow<List<NoteBranch>> = _notes.asStateFlow()
+    private val _notes = MutableStateFlow<List<Note>>(emptyList())
+    val notes: StateFlow<List<Note>> = _notes.asStateFlow()
 
     /** IDs of notes whose content changed in the most recent incremental snapshot. */
     private val _changedNoteIds = MutableSharedFlow<Set<String>>(
@@ -223,26 +223,29 @@ object NoteStore {
      * @param persist If true (default), fires a background Firestore save via [persistCallback].
      *   Pass false when the caller has its own structured save (e.g., saveNoteWithChildren).
      */
-    fun updateNote(noteId: String, updatedNote: NoteBranch, persist: Boolean = true) {
+    fun updateNote(noteId: String, updatedNote: Note, persist: Boolean = true) {
         val current = _notes.value
         val index = current.indexOfFirst { it.id == noteId }
         if (index >= 0) {
             _notes.value = current.toMutableList().apply { set(index, updatedNote) }
             if (persist) {
-                debouncePersist(noteId, updatedNote.selfLine)
+                debouncePersist(noteId, updatedNote.text)
             }
         }
     }
 
     /**
-     * Optimistic content-only update for save paths. Skips when the in-memory
-     * content already matches so listeners don't recompose for no-op writes.
+     * Optimistic text-only update for save paths. Skips when the in-memory
+     * text already matches so listeners don't recompose for no-op writes.
      * Always [persist]=false — the caller drives the structured save.
+     *
+     * Only advances [Note.text]; [Note.lines] stays stale until the next
+     * reconstruction (per D6 — `lines` is the save layer's responsibility).
      */
-    fun updateNoteText(noteId: String, content: String) {
+    fun updateNoteText(noteId: String, text: String) {
         val existing = getNote(noteId) ?: return
-        if (existing.selfLine == content) return
-        updateNote(noteId, existing.copy(selfLine = content), persist = false)
+        if (existing.text == text) return
+        updateNote(noteId, existing.copy(text = text), persist = false)
     }
 
     /**
@@ -301,7 +304,7 @@ object NoteStore {
     }
 
     /** Add a new note to the reconstructed list. */
-    fun addNote(note: NoteBranch) {
+    fun addNote(note: Note) {
         _notes.value = _notes.value + note
     }
 
@@ -314,23 +317,25 @@ object NoteStore {
     }
 
     /**
-     * The note as the user sees it — **fully reconstructed**, with
-     * `content` joining the parent doc's first line + every descendant
-     * doc's content. This is the projection that powers the top-level
-     * notes list and the directive evaluation pipeline. Reflects
-     * optimistic [updateNoteText] writes that the save path
-     * applies before Firestore confirms.
+     * The note as the user sees it — **fully reconstructed** as a [Note]:
+     * `text` joins the root branch's first line + every descendant branch's
+     * content (with per-depth indents), and `lines` is the per-line list
+     * (or `null` when reconstruction had to heal a structural issue —
+     * mirrors the legacy null-on-fix contract). Reflects optimistic
+     * [updateNoteText] writes that the save path applies before Firestore
+     * confirms (only `text` advances; `lines` lags until the next
+     * reconstruction).
      *
      * Returns null if [noteId] isn't a top-level (root) note — children
-     * are only reachable via [getBranch] or [getNoteLinesById].
+     * are only reachable via [getBranch].
      *
-     * **Don't confuse with [getBranch]** — that returns the raw
-     * Firestore-stored doc whose `content` field is the first line
-     * only. Mixing the two when comparing against an editor's full
-     * text was the root of the 581c5a1 regression; see the post-mortem
-     * and `NoteStoreTest`'s content-shape asymmetry tests.
+     * **Don't confuse with [getBranch]** — that returns the raw Firestore-
+     * stored doc whose `selfLine` field is the first line only. Mixing the
+     * two when comparing against an editor's full text was the root of the
+     * 581c5a1 regression; the new type distinction in Landing 1b prevents
+     * that confusion at the type level.
      */
-    fun getNote(noteId: String): NoteBranch? =
+    fun getNote(noteId: String): Note? =
         _notes.value.find { it.id == noteId }
 
     /**
@@ -386,29 +391,10 @@ object NoteStore {
         getBranch(noteId) ?: repository.loadNoteById(noteId).getOrNull()
 
     /** In-memory top-level notes, falling back to Firestore if empty. */
-    suspend fun getNotesOrLoad(repository: NoteRepository): List<NoteBranch> =
-        notes.value.ifEmpty { repository.loadAllUserNotes().getOrNull() ?: emptyList() }
-
-    /**
-     * Flattened note lines, reconstructed from the in-memory tree.
-     * Returns null when the note is missing OR when reconstruction had to
-     * heal (orphan drop, empty-string entry, stray append, cycle); in the
-     * heal case [notesNeedingFix] is also flipped. See
-     * `docs/main-vs-inline-editor.md` ("Partial-tree defense") for the
-     * caller contract.
-     */
-    fun getNoteLinesById(noteId: String): List<NoteLine>? {
-        val (lines, fixed) = rawNotesLock.read {
-            val rootNote = branches[noteId] ?: return null
-            val includeBatch = if (!isLive(rootNote.state)) rootNote.deletionBatchId else null
-            val childrenByParent = indexChildrenByParent(branches, includeBatch)
-            reconstructNoteLines(rootNote, branches, childrenByParent)
+    suspend fun getNotesOrLoad(repository: NoteRepository): List<Note> =
+        notes.value.ifEmpty {
+            repository.loadAllUserNotes().getOrNull()?.map { it.toNote() } ?: emptyList()
         }
-        if (fixed && noteId !in _notesNeedingFix.value) {
-            _notesNeedingFix.value = _notesNeedingFix.value + noteId
-        }
-        return if (fixed) null else lines
-    }
 
     /** Track an in-flight save so loaders can await it before reading from Firestore. */
     fun trackSave(noteId: String, deferred: Deferred<Unit>) {
@@ -530,13 +516,13 @@ object NoteStore {
      * autosaves on tab switch, and the content-drop guard blocks the save.
      */
     private fun preservePartialReconstructions(
-        previous: List<NoteBranch>,
+        previous: List<Note>,
         result: RebuildResult,
         affectedRootIds: Set<String>,
     ): RebuildResult {
         if (result.notes === previous) return result
 
-        var defendedNotes: MutableList<NoteBranch>? = null
+        var defendedNotes: MutableList<Note>? = null
         val needsFix = result.notesNeedingFix.toMutableSet()
 
         for (rootId in affectedRootIds) {
@@ -544,8 +530,8 @@ object NoteStore {
             val next = result.notes.find { it.id == rootId } ?: continue
             if (prev === next) continue
 
-            val prevLineCount = prev.selfLine.lines().size
-            val nextLineCount = next.selfLine.lines().size
+            val prevLineCount = prev.text.lines().size
+            val nextLineCount = next.text.lines().size
             // Only defend when we'd drop from a meaningful tree to ≤1 line,
             // AND rootId-indexed descendants still exist in branches (the
             // children are loaded but parentId walking didn't find them,

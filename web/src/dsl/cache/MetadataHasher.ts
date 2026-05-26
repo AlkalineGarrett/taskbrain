@@ -1,4 +1,4 @@
-import type { NoteBranch } from '@/data/Note'
+import type { Note } from "@/data/Note"
 import type { DirectiveDependencies } from './DirectiveDependencies'
 
 /**
@@ -29,16 +29,16 @@ function simpleHash(input: string): string {
   return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
-function sortedNotes(notes: NoteBranch[]): NoteBranch[] {
+function sortedNotes(notes: Note[]): Note[] {
   return [...notes].sort((a, b) => a.id.localeCompare(b.id))
 }
 
-export function computePathHash(notes: NoteBranch[]): string {
+export function computePathHash(notes: Note[]): string {
   const values = sortedNotes(notes).map((n) => `${n.id}:${n.path}`)
   return simpleHash(values.join('\n'))
 }
 
-export function computeModifiedHash(notes: NoteBranch[]): string {
+export function computeModifiedHash(notes: Note[]): string {
   const values = sortedNotes(notes).map((n) => {
     const ts = n.updatedAt?.toDate()?.getTime() ?? 0
     return `${n.id}:${ts}`
@@ -46,7 +46,7 @@ export function computeModifiedHash(notes: NoteBranch[]): string {
   return simpleHash(values.join('\n'))
 }
 
-export function computeCreatedHash(notes: NoteBranch[]): string {
+export function computeCreatedHash(notes: Note[]): string {
   const values = sortedNotes(notes).map((n) => {
     const ts = n.createdAt?.toDate()?.getTime() ?? 0
     return `${n.id}:${ts}`
@@ -54,20 +54,20 @@ export function computeCreatedHash(notes: NoteBranch[]): string {
   return simpleHash(values.join('\n'))
 }
 
-export function computeExistenceHash(notes: NoteBranch[]): string {
+export function computeExistenceHash(notes: Note[]): string {
   const sortedIds = notes.map((n) => n.id).sort()
   return simpleHash(sortedIds.join('\n'))
 }
 
-export function computeAllNamesHash(notes: NoteBranch[]): string {
+export function computeAllNamesHash(notes: Note[]): string {
   const values = sortedNotes(notes).map((n) => {
-    const firstLine = n.selfLine.split('\n')[0] ?? ''
+    const firstLine = n.text.split('\n')[0] ?? ''
     return `${n.id}:${firstLine}`
   })
   return simpleHash(values.join('\n'))
 }
 
-export function computeMetadataHashes(notes: NoteBranch[], deps: DirectiveDependencies): MetadataHashes {
+export function computeMetadataHashes(notes: Note[], deps: DirectiveDependencies): MetadataHashes {
   return {
     pathHash: deps.dependsOnPath ? computePathHash(notes) : null,
     modifiedHash: deps.dependsOnModified ? computeModifiedHash(notes) : null,

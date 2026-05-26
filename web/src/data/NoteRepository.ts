@@ -13,8 +13,9 @@ import {
   type DocumentReference,
 } from 'firebase/firestore'
 import type { Auth } from 'firebase/auth'
-import { noteFromFirestore, type NoteBranch, type NoteLine } from './Note'
-import { reconstructNoteContent, reconstructNoteLines } from './NoteReconstruction'
+import { type Note, type NoteLine } from './Note'
+import { noteFromFirestore, type NoteBranch } from './NoteBranch'
+import { reconstructNote, reconstructNoteLines } from './NoteReconstruction'
 import { noteStore, NoteStoreNotLoadedError } from './NoteStore'
 import { firestoreUsage } from './FirestoreUsage'
 import { isRealBranchId, newSentinelBranchId } from './BranchIdSentinel'
@@ -339,7 +340,8 @@ export class NoteRepository {
     // waiting on a signal the delta-pull is no longer going to emit.
     if (noteStore.isLoaded() && await noteStore.awaitNoteLoaded(noteId)) {
       const rawNote = noteStore.getBranch(noteId)
-      const storeLines = rawNote ? noteStore.getNoteLinesById(noteId) : undefined
+      const storeNote = rawNote ? noteStore.getNote(noteId) : undefined
+      const storeLines = storeNote?.lines
       if (rawNote && storeLines) {
         return {
           lines: storeLines,
@@ -350,7 +352,8 @@ export class NoteRepository {
       if (rawNote && !storeLines) {
         console.warn(
           `[NoteStore inconsistency] loadNoteFullyAwait(noteId=${noteId}): ` +
-            `getRawNoteById returned a note but getNoteLinesById returned undefined. ` +
+            `getBranch returned a branch but getNote(...)?.lines was unavailable ` +
+            `(reconstruction healed, or noteId is not a root). ` +
             `Falling back to Firestore. State: parentId=${rawNote.parentId}, ` +
             `rootId=${rawNote.rootId}, state=${rawNote.state}, ` +
             `children=${rawNote.children.length}.`,
@@ -396,9 +399,9 @@ export class NoteRepository {
 
   /**
    * Loads note lines via the same parentId walk used by `reconstructNoteLines`.
-   * Shares heal semantics with `NoteStore.getNoteLinesById`: orphans are dropped,
-   * strays linked by parentId are appended, so the Firestore-fallback load
-   * stays consistent with the reconstructed snapshot.
+   * Shares heal semantics with the reconstruction the store runs: orphans are
+   * dropped, strays linked by parentId are appended, so the Firestore-fallback
+   * load stays consistent with the reconstructed snapshot.
    */
   private async loadNoteLines(note: NoteBranch): Promise<NoteLine[]> {
     const userId = this.requireUserId()
@@ -408,8 +411,8 @@ export class NoteRepository {
 
     const parsed = descendantSnap.docs.map((d) => noteFromFirestore(d.id, d.data()))
     // Include same-batch deleted descendants when the note itself is
-    // deleted, mirroring NoteStore.getNoteLinesById. Live notes only see
-    // live descendants.
+    // deleted, mirroring the reconstruction the store runs. Live notes only
+    // see live descendants.
     const noteDeleted = !isLive(note.state)
     const noteBatchId = note.deletionBatchId
     const descendants = parsed.filter(
@@ -442,7 +445,7 @@ export class NoteRepository {
   /**
    * Loads all top-level notes with full content reconstructed.
    */
-  async loadNotesWithFullContent(): Promise<NoteBranch[]> {
+  async loadNotesWithFullContent(): Promise<Note[]> {
     return this.logged('loadNotesWithFullContent', async () => {
       const userId = this.requireUserId()
       const q = query(this.notesRef, where('userId', '==', userId))
@@ -465,9 +468,9 @@ export class NoteRepository {
         }
       }
 
-      return topLevelNotes.map((note) => {
-        const [reconstructed] = reconstructNoteContent(note, rawById, childrenByParent)
-        return reconstructed
+      return topLevelNotes.map((branch) => {
+        const [note] = reconstructNote(branch, rawById, childrenByParent)
+        return note
       })
     })
   }
@@ -992,7 +995,8 @@ export class NoteRepository {
     toDelete: Set<string>,
   ): void {
     const storeNote = noteStore.getNote(noteId)
-    const declaredContainedNotes = new Set(storeNote?.children ?? [])
+    const rootBranch = noteStore.getBranch(noteId)
+    const declaredContainedNotes = new Set(rootBranch?.children ?? [])
     const realContainedNotes = new Set<string>()
     for (const id of declaredContainedNotes) {
       if (existingDescendantIds.has(id)) realContainedNotes.add(id)
@@ -1016,7 +1020,7 @@ export class NoteRepository {
     if (directToDelete.size <= realContainedNotes.size / 2) return
 
     const diagnostics = buildContentDropDiagnostics(
-      noteId, originalTrackedLines, linesToSave, existingDescendantIds, survivingIds, toDelete, storeNote,
+      noteId, originalTrackedLines, linesToSave, existingDescendantIds, survivingIds, toDelete, storeNote, rootBranch,
     )
     console.error(diagnostics)
     throw new ContentDropAbortError(
@@ -1115,7 +1119,7 @@ export class NoteRepository {
     this.assertNoteStoreLoaded(operation, noteId)
     this.warnIfDescendantsLikelyStale(operation, noteId)
 
-    const existingLines = noteStore.getNoteLinesById(noteId)
+    const existingLines = noteStore.getNote(noteId)?.lines
       ?? (await this.loadNoteWithChildren(noteId)).lines
 
     return matchLinesToIds(noteId, existingLines, newContent.split('\n'), editorNoteIds)
@@ -1386,7 +1390,8 @@ function buildContentDropDiagnostics(
   existingDescendantIds: Set<string>,
   survivingIds: Set<string>,
   toDelete: Set<string>,
-  storeNote: NoteBranch | undefined,
+  storeNote: Note | undefined,
+  rootBranch: NoteBranch | undefined,
 ): string {
   const lines: string[] = []
   lines.push('=== CONTENT DROP GUARD TRIGGERED ===')
@@ -1398,7 +1403,7 @@ function buildContentDropDiagnostics(
   lines.push(`toDelete: ${toDelete.size} ${[...toDelete].join(', ')}`)
 
   lines.push('--- children guard ---')
-  const children = storeNote?.children ?? []
+  const children = rootBranch?.children ?? []
   lines.push(`  children: ${children.length} [${children.join(', ')}]`)
   const directToDelete: string[] = []
   for (const id of children) {
@@ -1418,7 +1423,7 @@ function buildContentDropDiagnostics(
     lines.push(`  parentId: ${storeNote.parentId ?? 'null'}`)
     lines.push(`  rootId: ${storeNote.rootId ?? 'null'}`)
     lines.push(`  state: ${storeNote.state ?? 'active'}`)
-    const storeLines = storeNote.selfLine.split('\n')
+    const storeLines = storeNote.text.split('\n')
     lines.push(`  content lines: ${storeLines.length}`)
     for (let i = 0; i < storeLines.length; i++) {
       lines.push(`  [${i}] '${storeLines[i]!.slice(0, 60)}'`)

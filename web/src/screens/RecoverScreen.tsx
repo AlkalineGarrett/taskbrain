@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { collection, query, where, getDocs } from 'firebase/firestore'
 import { getDb, auth } from '@/firebase/config'
-import { type NoteBranch, noteFromFirestore } from '@/data/Note'
+import { type NoteBranch, noteFromFirestore } from '@/data/NoteBranch'
 import { NoteRepository } from '@/data/NoteRepository'
 import { noteStore } from '@/data/NoteStore'
 import { firestoreUsage } from '@/data/FirestoreUsage'

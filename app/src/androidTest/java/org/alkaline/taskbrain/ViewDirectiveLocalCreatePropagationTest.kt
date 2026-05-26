@@ -116,7 +116,7 @@ class ViewDirectiveLocalCreatePropagationTest {
         // exactly the signal we need before navigating back to the host.
         runBlocking {
             waitFor(timeoutMs = 10_000) {
-                NoteStore.notes.value.any { it.selfLine == markerC }
+                NoteStore.notes.value.any { it.text == markerC }
             }
         }
 

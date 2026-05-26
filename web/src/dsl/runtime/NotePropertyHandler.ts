@@ -1,4 +1,4 @@
-import type { NoteBranch } from '@/data/Note'
+import type { Note } from "@/data/Note"
 import type { DslValue, NoteVal } from './DslValue'
 import { dateTimeVal, noteVal, stringVal, UNDEFINED } from './DslValue'
 import type { Environment } from './Environment'
@@ -13,7 +13,7 @@ export function getProperty(nv: NoteVal, property: string, env: Environment): Ds
   switch (property) {
     case 'id': return stringVal(note.id)
     case 'path': return stringVal(note.path)
-    case 'name': return stringVal(note.selfLine.split('\n')[0] ?? '')
+    case 'name': return stringVal(note.text.split('\n')[0] ?? '')
     case 'created': {
       if (!note.createdAt) throw new ExecutionException('Note has no created date')
       return dateTimeVal(note.createdAt.toDate().toISOString().slice(0, 19))
@@ -44,7 +44,7 @@ export async function setProperty(nv: NoteVal, property: string, value: DslValue
       if (value.kind !== 'StringVal') throw new ExecutionException('name must be a string')
       const freshNote = await ops.getNoteById(note.id)
       if (!freshNote) throw new ExecutionException(`Note not found: ${note.id}`)
-      const lines = freshNote.selfLine.split('\n')
+      const lines = freshNote.text.split('\n')
       const newContent = lines.length <= 1 ? value.value : [value.value, ...lines.slice(1)].join('\n')
       const updatedNote = await ops.updateContent(note.id, newContent)
       env.registerMutation({ noteId: note.id, updatedNote, mutationType: MutationType.CONTENT_CHANGED })
@@ -59,7 +59,7 @@ export async function setProperty(nv: NoteVal, property: string, value: DslValue
   }
 }
 
-export function getUp(note: NoteBranch, levels: number, env: Environment): DslValue {
+export function getUp(note: Note, levels: number, env: Environment): DslValue {
   if (levels === 0) return noteVal(note)
   const parent = env.getParentNote(note)
   if (!parent) return UNDEFINED

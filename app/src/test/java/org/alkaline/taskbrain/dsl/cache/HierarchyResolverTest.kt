@@ -1,5 +1,6 @@
 package org.alkaline.taskbrain.dsl.cache
 
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.data.NoteBranch
 import org.junit.Assert.*
 import org.junit.Test
@@ -203,5 +204,5 @@ class HierarchyResolverTest {
     private fun createNote(id: String, path: String) = NoteBranch(
         id = id,
         path = path
-    )
+    ).toNote()
 }

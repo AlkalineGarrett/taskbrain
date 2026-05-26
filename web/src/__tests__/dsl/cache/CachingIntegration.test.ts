@@ -6,25 +6,24 @@ import { EMPTY_DEPENDENCIES, type DirectiveDependencies } from '../../../dsl/cac
 import { EMPTY_METADATA_HASHES } from '../../../dsl/cache/MetadataHasher'
 import { computeExistenceHash } from '../../../dsl/cache/MetadataHasher'
 import { numberVal, stringVal } from '../../../dsl/runtime/DslValue'
-import type { NoteBranch } from '../../../data/Note'
+import type { Note } from '../../../data/Note'
 import { Timestamp } from 'firebase/firestore'
 
-function makeNote(id: string, content = 'Content', path = `path/${id}`): NoteBranch {
+function makeNote(id: string, content = 'Content', path = `path/${id}`): Note {
   return {
     id,
     userId: 'user1',
     parentId: null,
-    selfLine: content,
+    text: content,
+    lines: null,
     createdAt: Timestamp.fromMillis(1000),
     updatedAt: Timestamp.fromMillis(2000),
     tags: [],
-    children: [],
     state: null,
     path,
     rootId: null,
     showCompleted: true,
     onceCache: {},
-    childrenBase: null,
     deletionBatchId: null,
   }
 }

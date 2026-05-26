@@ -133,7 +133,7 @@ export function NoteListScreen() {
                     onClick={() => navigate(`/note/${note.id}`)}
                   >
                     <span className={styles.noteContent}>
-                      {firstLineOf(note.selfLine) || EMPTY_NOTE}
+                      {firstLineOf(note.text) || EMPTY_NOTE}
                     </span>
                     <span className={styles.noteDate}>
                       {formatDate(stats.get(note.id)?.lastAccessedAt ?? note.updatedAt)}
@@ -160,7 +160,7 @@ export function NoteListScreen() {
                         onClick={() => navigate(`/note/${note.id}`)}
                       >
                         <span className={styles.noteContent}>
-                          {firstLineOf(note.selfLine) || EMPTY_NOTE}
+                          {firstLineOf(note.text) || EMPTY_NOTE}
                         </span>
                         <span className={styles.noteDate}>
                           {formatDate(note.updatedAt)}
@@ -411,7 +411,7 @@ function SearchResultItem({
   isDeleted?: boolean
   isDanger?: boolean
 }) {
-  const firstLine = firstLineOf(result.note.selfLine)
+  const firstLine = firstLineOf(result.note.text)
 
   return (
     <li className={`${styles.noteItem} ${isDeleted ? styles.deletedItem : ''}`}>

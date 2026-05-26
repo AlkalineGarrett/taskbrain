@@ -1,6 +1,7 @@
 package org.alkaline.taskbrain.dsl.cache
 
 import com.google.firebase.Timestamp
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.util.Sha256Hasher
 import org.junit.Assert.*
@@ -104,7 +105,7 @@ class ContentHasherTest {
         val note = createNote(content = "My Name\nBody content")
         val hash = ContentHasher.hashField(note, NoteField.NAME)
 
-        assertEquals(ContentHasher.hashFirstLine(note.selfLine), hash)
+        assertEquals(ContentHasher.hashFirstLine(note.text), hash)
     }
 
     @Test
@@ -203,5 +204,5 @@ class ContentHasherTest {
         selfLine = content,
         createdAt = createdAt,
         updatedAt = updatedAt,
-    )
+    ).toNote()
 }

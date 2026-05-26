@@ -5,6 +5,8 @@ import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.values.ListVal
 import org.alkaline.taskbrain.dsl.runtime.values.NoteVal
 import org.alkaline.taskbrain.dsl.runtime.values.NumberVal
+import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.language.Lexer
 import org.alkaline.taskbrain.dsl.language.Parser
@@ -38,8 +40,8 @@ class NoteMutationTest {
 
     private fun execute(
         source: String,
-        notes: List<NoteBranch>? = null,
-        currentNote: NoteBranch? = null,
+        notes: List<Note>? = null,
+        currentNote: Note? = null,
         noteOps: NoteOperations? = mockOps
     ): DslValue {
         val tokens = Lexer(source).tokenize()
@@ -138,7 +140,7 @@ class NoteMutationTest {
     fun `assign path to current note`() {
         mockOps.addNote(testNote)
 
-        execute("[.path: \"new/path\"]", currentNote = testNote)
+        execute("[.path: \"new/path\"]", currentNote = testNote.toNote())
 
         assertEquals(1, mockOps.updatedPaths.size)
         assertEquals(testNote.id to "new/path", mockOps.updatedPaths[0])
@@ -148,7 +150,7 @@ class NoteMutationTest {
     fun `assign name to current note`() {
         mockOps.addNote(testNote)
 
-        execute("[.name: \"New Title\"]", currentNote = testNote)
+        execute("[.name: \"New Title\"]", currentNote = testNote.toNote())
 
         assertEquals(1, mockOps.updatedContents.size)
         assertEquals(testNote.id, mockOps.updatedContents[0].first)
@@ -160,7 +162,7 @@ class NoteMutationTest {
         val noteWithMultipleLines = testNote.copy(selfLine = "Old Title\nLine 2\nLine 3")
         mockOps.addNote(noteWithMultipleLines)
 
-        execute("[.name: \"New Title\"]", currentNote = noteWithMultipleLines)
+        execute("[.name: \"New Title\"]", currentNote = noteWithMultipleLines.toNote())
 
         assertEquals(1, mockOps.updatedContents.size)
         assertEquals("New Title\nLine 2\nLine 3", mockOps.updatedContents[0].second)
@@ -171,7 +173,7 @@ class NoteMutationTest {
         mockOps.addNote(testNote)
 
         try {
-            execute("[.id: \"new-id\"]", currentNote = testNote)
+            execute("[.id: \"new-id\"]", currentNote = testNote.toNote())
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
             assertTrue(e.message?.contains("read-only") == true)
@@ -181,7 +183,7 @@ class NoteMutationTest {
     @Test
     fun `property assignment without note operations throws error`() {
         try {
-            execute("[.path: \"new/path\"]", currentNote = testNote, noteOps = null)
+            execute("[.path: \"new/path\"]", currentNote = testNote.toNote(), noteOps = null)
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
             assertTrue(e.message?.contains("note operations not available") == true)
@@ -196,7 +198,7 @@ class NoteMutationTest {
     fun `append method adds text to note`() {
         mockOps.addNote(testNote)
 
-        val result = execute("[.append(\"New line\")]", currentNote = testNote)
+        val result = execute("[.append(\"New line\")]", currentNote = testNote.toNote())
 
         assertTrue(result is NoteVal)
         assertEquals(1, mockOps.appendedTexts.size)
@@ -207,7 +209,7 @@ class NoteMutationTest {
     fun `append returns updated note for chaining`() {
         mockOps.addNote(testNote)
 
-        val result = execute("[.append(\"Line 1\"); .append(\"Line 2\")]", currentNote = testNote)
+        val result = execute("[.append(\"Line 1\"); .append(\"Line 2\")]", currentNote = testNote.toNote())
 
         assertTrue(result is NoteVal)
         assertEquals(2, mockOps.appendedTexts.size)
@@ -217,7 +219,7 @@ class NoteMutationTest {
     fun `append with variable text`() {
         mockOps.addNote(testNote)
 
-        execute("[msg: \"Hello\"; .append(msg)]", currentNote = testNote)
+        execute("[msg: \"Hello\"; .append(msg)]", currentNote = testNote.toNote())
 
         assertEquals(1, mockOps.appendedTexts.size)
         assertEquals("Hello", mockOps.appendedTexts[0].second)
@@ -226,7 +228,7 @@ class NoteMutationTest {
     @Test
     fun `append without note operations throws error`() {
         try {
-            execute("[.append(\"text\")]", currentNote = testNote, noteOps = null)
+            execute("[.append(\"text\")]", currentNote = testNote.toNote(), noteOps = null)
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
             assertTrue(e.message?.contains("note operations not available") == true)
@@ -238,7 +240,7 @@ class NoteMutationTest {
         mockOps.addNote(testNote)
 
         try {
-            execute("[.unknownMethod()]", currentNote = testNote)
+            execute("[.unknownMethod()]", currentNote = testNote.toNote())
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
             assertTrue(e.message?.contains("Unknown method") == true)
@@ -365,7 +367,7 @@ class NoteMutationTest {
         // Use a simpler workflow that doesn't depend on string() function
         val result = execute(
             "[msg: \"Test message\"; .append(msg)]",
-            currentNote = testNote
+            currentNote = testNote.toNote()
         )
 
         assertTrue(result is NoteVal)
@@ -376,8 +378,8 @@ class NoteMutationTest {
     @Test
     fun `find notes and access properties`() {
         val notes = listOf(
-            NoteBranch(id = "n1", userId = "u1", path = "2026-01-25", selfLine = "Journal 1"),
-            NoteBranch(id = "n2", userId = "u1", path = "2026-01-26", selfLine = "Journal 2")
+            NoteBranch(id = "n1", userId = "u1", path = "2026-01-25", selfLine = "Journal 1").toNote(),
+            NoteBranch(id = "n2", userId = "u1", path = "2026-01-26", selfLine = "Journal 2").toNote()
         )
 
         val result = execute(

@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
@@ -16,7 +16,7 @@ import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
  */
 class DirectiveResultsState(
     val directiveResults: Map<String, DirectiveResult>,
-    val viewNotes: List<NoteBranch>,
+    val viewNotes: List<Note>,
     val inlineEditState: InlineEditState,
 )
 
@@ -64,7 +64,7 @@ fun rememberDirectiveResultsAndSessions(
     }
 
     LaunchedEffect(viewNotes) {
-        val viewNoteContents = viewNotes.map { it.selfLine }
+        val viewNoteContents = viewNotes.map { it.text }
         if (viewNoteContents.isNotEmpty()) {
             alarmManager.loadAlarmStatesForContent(viewNoteContents)
         }

@@ -84,7 +84,7 @@ fun rememberEditorAndContent(
     }
     val initialNoteLines: List<NoteLine> = remember(displayedNoteId) {
         cachedContent?.noteLines
-            ?: displayedNoteId?.let { NoteStore.getNoteLinesById(it) }
+            ?: displayedNoteId?.let { NoteStore.getNote(it)?.lines }
             ?: emptyList()
     }
     val initialContent = initialNoteLines.joinToString("\n") { it.content }

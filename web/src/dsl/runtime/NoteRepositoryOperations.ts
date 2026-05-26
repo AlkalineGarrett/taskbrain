@@ -10,7 +10,8 @@ import {
   where,
   type Firestore,
 } from 'firebase/firestore'
-import { noteFromFirestore, type NoteBranch } from '@/data/Note'
+import type { Note } from '@/data/Note'
+import { branchToNote, noteFromFirestore } from '@/data/NoteBranch'
 import { firestoreUsage } from '@/data/FirestoreUsage'
 import { UserDocSignal } from '@/data/UserDocSignal'
 import { type NoteOperations, NoteOperationException } from './NoteOperations'
@@ -32,16 +33,16 @@ export class NoteRepositoryOperations implements NoteOperations {
     return doc(this.notesRef, noteId)
   }
 
-  private async fetchNote(noteId: string): Promise<NoteBranch> {
+  private async fetchNote(noteId: string): Promise<Note> {
     const snap = await getDoc(this.noteRef(noteId))
     firestoreUsage.recordRead('dsl.fetchNote', 'DOC_GET')
     if (!snap.exists()) {
       throw new NoteOperationException(`Note not found: ${noteId}`)
     }
-    return noteFromFirestore(snap.id, snap.data())
+    return branchToNote(noteFromFirestore(snap.id, snap.data()))
   }
 
-  private async updateAndFetch(noteId: string, updates: Record<string, unknown>): Promise<NoteBranch> {
+  private async updateAndFetch(noteId: string, updates: Record<string, unknown>): Promise<Note> {
     const ref = this.noteRef(noteId)
     await updateDoc(ref, { ...updates, updatedAt: serverTimestamp() })
     firestoreUsage.recordWrite('dsl.updateNote', 'UPDATE')
@@ -49,7 +50,7 @@ export class NoteRepositoryOperations implements NoteOperations {
     return this.fetchNote(noteId)
   }
 
-  async createNote(path: string, content: string): Promise<NoteBranch> {
+  async createNote(path: string, content: string): Promise<Note> {
     const newRef = doc(this.notesRef)
     await setDoc(newRef, {
       userId: this.userId,
@@ -64,14 +65,14 @@ export class NoteRepositoryOperations implements NoteOperations {
     return this.fetchNote(newRef.id)
   }
 
-  async getNoteById(noteId: string): Promise<NoteBranch | null> {
+  async getNoteById(noteId: string): Promise<Note | null> {
     const snap = await getDoc(this.noteRef(noteId))
     firestoreUsage.recordRead('dsl.getNoteById', 'DOC_GET')
     if (!snap.exists()) return null
-    return noteFromFirestore(snap.id, snap.data())
+    return branchToNote(noteFromFirestore(snap.id, snap.data()))
   }
 
-  async findByPath(path: string): Promise<NoteBranch | null> {
+  async findByPath(path: string): Promise<Note | null> {
     const q = query(
       this.notesRef,
       where('userId', '==', this.userId),
@@ -81,7 +82,7 @@ export class NoteRepositoryOperations implements NoteOperations {
     firestoreUsage.recordRead('dsl.findByPath', 'GET_DOCS', snapshot.size)
     if (snapshot.empty) return null
     const d = snapshot.docs[0]!
-    return noteFromFirestore(d.id, d.data())
+    return branchToNote(noteFromFirestore(d.id, d.data()))
   }
 
   async noteExistsAtPath(path: string): Promise<boolean> {
@@ -89,7 +90,7 @@ export class NoteRepositoryOperations implements NoteOperations {
     return note != null
   }
 
-  async updatePath(noteId: string, newPath: string): Promise<NoteBranch> {
+  async updatePath(noteId: string, newPath: string): Promise<Note> {
     // Check path uniqueness
     const existing = await this.findByPath(newPath)
     if (existing && existing.id !== noteId) {
@@ -98,14 +99,14 @@ export class NoteRepositoryOperations implements NoteOperations {
     return this.updateAndFetch(noteId, { path: newPath })
   }
 
-  async updateContent(noteId: string, newContent: string): Promise<NoteBranch> {
+  async updateContent(noteId: string, newContent: string): Promise<Note> {
     return this.updateAndFetch(noteId, { content: newContent })
   }
 
-  async appendToNote(noteId: string, text: string): Promise<NoteBranch> {
+  async appendToNote(noteId: string, text: string): Promise<Note> {
     const note = await this.fetchNote(noteId)
-    const newContent = note.selfLine.length > 0
-      ? note.selfLine + '\n' + text
+    const newContent = note.text.length > 0
+      ? note.text + '\n' + text
       : text
     return this.updateAndFetch(noteId, { content: newContent })
   }

@@ -107,8 +107,8 @@ object ListFunctions {
     private fun compareNotes(a: NoteVal, b: NoteVal): Int {
         val pathCompare = a.note.path.compareTo(b.note.path)
         if (pathCompare != 0) return pathCompare
-        val nameA = a.note.selfLine.lines().firstOrNull() ?: ""
-        val nameB = b.note.selfLine.lines().firstOrNull() ?: ""
+        val nameA = a.note.text.lines().firstOrNull() ?: ""
+        val nameB = b.note.text.lines().firstOrNull() ?: ""
         val nameCompare = nameA.compareTo(nameB)
         if (nameCompare != 0) return nameCompare
         return a.note.id.compareTo(b.note.id)

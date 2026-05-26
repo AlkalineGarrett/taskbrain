@@ -5,7 +5,7 @@ import { EditorController } from '@/editor/EditorController'
 import { useDirectiveMutations } from '@/hooks/useDirectiveMutations'
 import { MutationType, type NoteMutation } from '@/dsl/runtime/NoteMutation'
 import { isSentinelBranchId, originOfSentinel } from '@/data/BranchIdSentinel'
-import { note } from '../factories'
+import { note } from "../factories"
 
 const updateNoteSpy = vi.fn()
 vi.mock('@/data/NoteStore', () => ({
@@ -34,7 +34,7 @@ describe('useDirectiveMutations', () => {
     const mutations: NoteMutation[] = [
       {
         noteId: 'other',
-        updatedNote: note({ id: 'other', selfLine: 'X' }),
+        updatedNote: note({ id: 'other', text: 'X' }),
         mutationType: MutationType.CONTENT_CHANGED,
       },
     ]
@@ -48,7 +48,7 @@ describe('useDirectiveMutations', () => {
     const mutations: NoteMutation[] = [
       {
         noteId: 'current',
-        updatedNote: note({ id: 'current', selfLine: 'new title' }),
+        updatedNote: note({ id: 'current', text: 'new title' }),
         mutationType: MutationType.CONTENT_CHANGED,
       },
     ]
@@ -65,7 +65,7 @@ describe('useDirectiveMutations', () => {
     const mutations: NoteMutation[] = [
       {
         noteId: 'current',
-        updatedNote: note({ id: 'current', selfLine: 'old title\nchild line\nappended A\nappended B' }),
+        updatedNote: note({ id: 'current', text: 'old title\nchild line\nappended A\nappended B' }),
         mutationType: MutationType.CONTENT_APPENDED,
         appendedText: 'appended A\nappended B',
       },
@@ -103,7 +103,7 @@ describe('useDirectiveMutations', () => {
     const mutations: NoteMutation[] = [
       {
         noteId: 'someone-else',
-        updatedNote: note({ id: 'someone-else', selfLine: 'irrelevant' }),
+        updatedNote: note({ id: 'someone-else', text: 'irrelevant' }),
         mutationType: MutationType.CONTENT_CHANGED,
       },
     ]

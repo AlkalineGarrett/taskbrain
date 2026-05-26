@@ -1,6 +1,8 @@
 package org.alkaline.taskbrain.dsl.language
 
 import com.google.firebase.Timestamp
+import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.runtime.values.DateVal
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
@@ -189,7 +191,7 @@ class LambdaTest {
 
     @Test
     fun `lambda can access property on bound parameter`() {
-        val note = NoteBranch(id = "1", path = "test/path", selfLine = "Content")
+        val note = NoteBranch(id = "1", path = "test/path", selfLine = "Content").toNote()
         val noteVal = NoteVal(note)
 
         val lambdaVal = execute("[[i.path]]") as LambdaVal
@@ -226,7 +228,7 @@ class LambdaTest {
 
     @Test
     fun `direct lambda invocation with property access`() {
-        val note = NoteBranch(id = "1", path = "test/path", selfLine = "Content")
+        val note = NoteBranch(id = "1", path = "test/path", selfLine = "Content").toNote()
         val env = Environment()
         env.define("n", NoteVal(note))
 
@@ -319,7 +321,7 @@ class LambdaTest {
             selfLine = "Task inbox",
             createdAt = Timestamp(Date())
         )
-    )
+    ).map { it.toNote() }
 
     @Test
     fun `find with where lambda filters by path pattern`() {

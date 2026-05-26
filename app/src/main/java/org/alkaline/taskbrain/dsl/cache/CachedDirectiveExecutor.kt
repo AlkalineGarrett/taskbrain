@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl.cache
 
-import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
 import org.alkaline.taskbrain.dsl.language.Lexer
@@ -72,8 +72,8 @@ class CachedDirectiveExecutor(
      */
     fun execute(
         sourceText: String,
-        notes: List<NoteBranch>,
-        currentNote: NoteBranch?,
+        notes: List<Note>,
+        currentNote: Note?,
         noteOperations: NoteOperations? = null,
         viewStack: List<String> = emptyList()
     ): CachedExecutionResult {
@@ -144,8 +144,8 @@ class CachedDirectiveExecutor(
      */
     override fun executeCached(
         sourceText: String,
-        notes: List<NoteBranch>,
-        currentNote: NoteBranch?,
+        notes: List<Note>,
+        currentNote: Note?,
         noteOperations: NoteOperations?,
         viewStack: List<String>
     ): CachedExecutionResultInterface {
@@ -178,8 +178,8 @@ class CachedDirectiveExecutor(
      */
     private fun executeFresh(
         sourceText: String,
-        notes: List<NoteBranch>,
-        currentNote: NoteBranch?,
+        notes: List<Note>,
+        currentNote: Note?,
         noteOperations: NoteOperations?,
         viewStack: List<String>
     ): CachedExecutionResult {
@@ -204,8 +204,8 @@ class CachedDirectiveExecutor(
      */
     private fun executeFreshWithCaching(
         sourceText: String,
-        notes: List<NoteBranch>,
-        currentNote: NoteBranch?,
+        notes: List<Note>,
+        currentNote: Note?,
         noteOperations: NoteOperations?,
         viewStack: List<String>,
         cacheKey: String,
@@ -305,7 +305,7 @@ class CachedDirectiveExecutor(
     private fun buildCachedResult(
         result: DirectiveResult,
         dependencies: DirectiveDependencies,
-        notes: List<NoteBranch>
+        notes: List<Note>
     ): CachedDirectiveResult {
         val builder = CachedResultBuilder(dependencies, notes)
 

@@ -1,4 +1,4 @@
-import type { NoteBranch } from './Note'
+import type { NoteBranch } from './NoteBranch'
 import { isLive } from './NoteState'
 
 export interface NavigationTarget {

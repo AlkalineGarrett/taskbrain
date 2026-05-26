@@ -1,6 +1,8 @@
 package org.alkaline.taskbrain.dsl.language
 
 import com.google.firebase.Timestamp
+import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.runtime.values.DateTimeVal
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
@@ -31,7 +33,7 @@ class NotePropertiesTest {
         executor = Executor()
     }
 
-    private fun execute(source: String, currentNote: NoteBranch? = null, notes: List<NoteBranch>? = null): DslValue {
+    private fun execute(source: String, currentNote: Note? = null, notes: List<Note>? = null): DslValue {
         val tokens = Lexer(source).tokenize()
         val directive = Parser(tokens, source).parseDirective()
         val env = when {
@@ -61,14 +63,14 @@ class NotePropertiesTest {
         selfLine = "My NoteBranch Title\nSecond line\nThird line",
         createdAt = Timestamp(Date(1737820800000)), // 2026-01-25T12:00:00Z
         updatedAt = Timestamp(Date(1737907200000)), // 2026-01-26T12:00:00Z
-    )
+    ).toNote()
 
     private val noteWithoutDates = NoteBranch(
         id = "no-dates-id",
         userId = "user-123",
         path = "tasks/inbox",
         selfLine = "Inbox"
-    )
+    ).toNote()
 
     // Hierarchy test notes: root -> parent -> child -> grandchild
     private val rootNote = NoteBranch(
@@ -77,7 +79,7 @@ class NotePropertiesTest {
         parentId = null,
         path = "root",
         selfLine = "Root Note"
-    )
+    ).toNote()
 
     private val parentNote = NoteBranch(
         id = "parent-id",
@@ -85,7 +87,7 @@ class NotePropertiesTest {
         parentId = "root-id",
         path = "parent",
         selfLine = "Parent Note"
-    )
+    ).toNote()
 
     private val childNote = NoteBranch(
         id = "child-id",
@@ -93,7 +95,7 @@ class NotePropertiesTest {
         parentId = "parent-id",
         path = "child",
         selfLine = "Child Note"
-    )
+    ).toNote()
 
     private val grandchildNote = NoteBranch(
         id = "grandchild-id",
@@ -101,7 +103,7 @@ class NotePropertiesTest {
         parentId = "child-id",
         path = "grandchild",
         selfLine = "Grandchild Note"
-    )
+    ).toNote()
 
     private val hierarchyNotes = listOf(rootNote, parentNote, childNote, grandchildNote)
 
@@ -224,7 +226,7 @@ class NotePropertiesTest {
 
     @Test
     fun `dot name returns empty string when content empty`() {
-        val emptyNote = NoteBranch(id = "1", selfLine = "")
+        val emptyNote = NoteBranch(id = "1", selfLine = "").toNote()
         val result = execute("[.name]", currentNote = emptyNote)
 
         assertTrue(result is StringVal)
@@ -291,8 +293,8 @@ class NotePropertiesTest {
     @Test
     fun `property access on find result`() {
         val notes = listOf(
-            NoteBranch(id = "1", path = "journal/2026-01-15", selfLine = "Entry 1"),
-            NoteBranch(id = "2", path = "journal/2026-01-16", selfLine = "Entry 2")
+            NoteBranch(id = "1", path = "journal/2026-01-15", selfLine = "Entry 1").toNote(),
+            NoteBranch(id = "2", path = "journal/2026-01-16", selfLine = "Entry 2").toNote()
         )
 
         // Find returns a list, so we'd need first() to get a single note

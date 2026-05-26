@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl.runtime
 
-import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.Note
 
 /**
  * Represents a mutation that occurred during directive execution.
@@ -8,7 +8,7 @@ import org.alkaline.taskbrain.data.NoteBranch
  */
 data class NoteMutation(
     val noteId: String,
-    val updatedNote: NoteBranch,
+    val updatedNote: Note,
     val mutationType: MutationType,
     /** For CONTENT_APPENDED, the text that was appended (without leading newline) */
     val appendedText: String? = null

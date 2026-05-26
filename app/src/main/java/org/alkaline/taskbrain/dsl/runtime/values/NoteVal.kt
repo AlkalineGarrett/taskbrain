@@ -1,7 +1,9 @@
 package org.alkaline.taskbrain.dsl.runtime.values
 
 import com.google.firebase.Timestamp
+import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.dsl.runtime.Arguments
 import org.alkaline.taskbrain.dsl.runtime.Environment
 import org.alkaline.taskbrain.dsl.runtime.NoteMethodHandler
@@ -17,14 +19,14 @@ import org.alkaline.taskbrain.dsl.runtime.NotePropertyHandler
  *
  * Property access and method calls are delegated to [NotePropertyHandler] and [NoteMethodHandler].
  */
-data class NoteVal(val note: NoteBranch) : DslValue() {
+data class NoteVal(val note: Note) : DslValue() {
     override val typeName: String = "note"
 
     override fun toDisplayString(): String {
         // Display the path if set, otherwise the first line of content, otherwise the id
         return when {
             note.path.isNotEmpty() -> note.path
-            note.selfLine.isNotEmpty() -> note.selfLine.lines().firstOrNull() ?: note.id
+            note.text.isNotEmpty() -> note.text.lines().firstOrNull() ?: note.id
             else -> note.id
         }
     }
@@ -33,7 +35,7 @@ data class NoteVal(val note: NoteBranch) : DslValue() {
         "id" to note.id,
         "userId" to note.userId,
         "path" to note.path,
-        "content" to note.selfLine,
+        "content" to note.text,
         "createdAt" to note.createdAt?.toDate()?.time,
         "updatedAt" to note.updatedAt?.toDate()?.time,
     )
@@ -71,7 +73,7 @@ data class NoteVal(val note: NoteBranch) : DslValue() {
             val createdAtMillis = map["createdAt"] as? Long
             val updatedAtMillis = map["updatedAt"] as? Long
 
-            val note = NoteBranch(
+            val branch = NoteBranch(
                 id = map["id"] as? String ?: "",
                 userId = map["userId"] as? String ?: "",
                 path = map["path"] as? String ?: "",
@@ -79,7 +81,7 @@ data class NoteVal(val note: NoteBranch) : DslValue() {
                 createdAt = createdAtMillis?.let { Timestamp(java.util.Date(it)) },
                 updatedAt = updatedAtMillis?.let { Timestamp(java.util.Date(it)) },
             )
-            return NoteVal(note)
+            return NoteVal(branch.toNote())
         }
     }
 }

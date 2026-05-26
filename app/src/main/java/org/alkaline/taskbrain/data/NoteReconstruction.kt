@@ -3,8 +3,9 @@ package org.alkaline.taskbrain.data
 import android.util.Log
 
 /**
- * Pure functions for reconstructing note content from raw Firestore documents.
- * Extracted from NoteStore for testability.
+ * Pure functions for reconstructing top-level user-facing [Note] values
+ * from Firestore's tree of [NoteBranch] documents. Extracted from NoteStore
+ * for testability.
  *
  * Reconstruction walks the parentId tree (not rootId) so it auto-heals
  * data inconsistencies: stray children reachable via parentId that the
@@ -25,7 +26,7 @@ private const val TAG = "NoteReconstruction"
  * These notes display with healed content; the UI should prompt a save.
  */
 data class RebuildResult(
-    val notes: List<NoteBranch>,
+    val notes: List<Note>,
     val notesNeedingFix: Set<String>,
 )
 
@@ -36,12 +37,12 @@ data class RebuildResult(
 fun rebuildAllNotes(branches: Map<String, NoteBranch>): RebuildResult {
     val childrenByParent = indexChildrenByParent(branches)
     val needsFix = mutableSetOf<String>()
-    val notes = mutableListOf<NoteBranch>()
-    for (note in branches.values) {
-        if (note.parentId != null) continue
-        val (reconstructed, fixed) = reconstructNoteContent(note, branches, childrenByParent)
-        notes.add(reconstructed)
-        if (fixed) needsFix.add(note.id)
+    val notes = mutableListOf<Note>()
+    for (branch in branches.values) {
+        if (branch.parentId != null) continue
+        val (note, fixed) = reconstructNote(branch, branches, childrenByParent)
+        notes.add(note)
+        if (fixed) needsFix.add(branch.id)
     }
     return RebuildResult(notes, needsFix)
 }
@@ -53,7 +54,7 @@ fun rebuildAllNotes(branches: Map<String, NoteBranch>): RebuildResult {
  * roots — callers merge with previously-known needsFix state themselves.
  */
 fun rebuildAffectedNotes(
-    currentReconstructed: List<NoteBranch>,
+    currentReconstructed: List<Note>,
     affectedRootIds: Set<String>,
     branches: Map<String, NoteBranch>
 ): RebuildResult {
@@ -63,8 +64,8 @@ fun rebuildAffectedNotes(
     val needsFix = mutableSetOf<String>()
 
     for (rootId in affectedRootIds) {
-        val rootNote = branches[rootId]
-        if (rootNote == null || rootNote.parentId != null) {
+        val rootBranch = branches[rootId]
+        if (rootBranch == null || rootBranch.parentId != null) {
             val idx = newNotes.indexOfFirst { it.id == rootId }
             if (idx >= 0) {
                 newNotes.removeAt(idx)
@@ -73,14 +74,14 @@ fun rebuildAffectedNotes(
             continue
         }
 
-        val (reconstructed, fixed) = reconstructNoteContent(rootNote, branches, childrenByParent)
+        val (note, fixed) = reconstructNote(rootBranch, branches, childrenByParent)
         if (fixed) needsFix.add(rootId)
         val idx = newNotes.indexOfFirst { it.id == rootId }
         if (idx >= 0) {
-            newNotes[idx] = reconstructed
+            newNotes[idx] = note
             changed = true
         } else {
-            newNotes.add(reconstructed)
+            newNotes.add(note)
             changed = true
         }
     }
@@ -92,7 +93,8 @@ fun rebuildAffectedNotes(
 }
 
 /**
- * Reconstruct a note by walking the parentId tree.
+ * Reconstruct the per-line list for a root [NoteBranch] by walking the
+ * parentId tree.
  *
  * Ordering: each parent renders its [NoteBranch.children] entries in declared
  * order. Stray children (same parentId but absent from children)
@@ -100,25 +102,25 @@ fun rebuildAffectedNotes(
  * parent has no ordering information for them. Orphan children entries
  * (IDs not in branches, deleted, or parented elsewhere) are dropped.
  *
- * Returns the per-line structure (content + noteId) and a flag indicating
- * whether any fix was applied (stray appended or orphan dropped). This is
- * the primitive the live editor uses via [NoteStore.getNoteLinesById];
- * [reconstructNoteContent] composes it into a joined-content NoteBranch.
+ * Returns the per-line structure (content + branchId) and a flag indicating
+ * whether any fix was applied (stray appended or orphan dropped). The
+ * primitive that [reconstructNote] composes into a [Note] (with `text`
+ * joining the lines and `lines` nulled out when `fixed` is true).
  */
 fun reconstructNoteLines(
-    note: NoteBranch,
+    branch: NoteBranch,
     branches: Map<String, NoteBranch>,
     childrenByParent: Map<String, List<NoteBranch>>,
 ): Pair<List<NoteLine>, Boolean> {
-    val hasRealChildren = childrenByParent[note.id]?.isNotEmpty() == true
-    if (note.children.isEmpty() && !hasRealChildren) {
-        return listOf(NoteLine(note.selfLine, note.id)) to false
+    val hasRealChildren = childrenByParent[branch.id]?.isNotEmpty() == true
+    if (branch.children.isEmpty() && !hasRealChildren) {
+        return listOf(NoteLine(branch.selfLine, branch.id)) to false
     }
 
-    val lines = mutableListOf(NoteLine(note.selfLine, note.id))
-    val visited = hashSetOf(note.id)
+    val lines = mutableListOf(NoteLine(branch.selfLine, branch.id))
+    val visited = hashSetOf(branch.id)
     val fixed = renderChildrenOf(
-        parent = note,
+        parent = branch,
         branches = branches,
         childrenByParent = childrenByParent,
         lines = lines,
@@ -126,44 +128,61 @@ fun reconstructNoteLines(
         visited = visited,
     )
 
-    if (lines.size == 1 && note.children.isNotEmpty()) {
-        val diagnosis = note.children.joinToString(", ") { id ->
+    if (lines.size == 1 && branch.children.isNotEmpty()) {
+        val diagnosis = branch.children.joinToString(", ") { id ->
             val child = branches[id]
             when {
                 id.isEmpty() -> "<empty-string>"
                 child == null -> "$id=absent"
                 !isLive(child.state) -> "$id=${child.state ?: "deleted"}"
-                child.parentId != note.id ->
+                child.parentId != branch.id ->
                     "$id=mis-parented(parentId=${child.parentId})"
                 else -> "$id=ok?"
             }
         }
         Log.w(
             TAG,
-            "reconstructNoteLines: note ${note.id} has ${note.children.size} " +
+            "reconstructNoteLines: branch ${branch.id} has ${branch.children.size} " +
                 "declared children but rendered zero — ${diagnosis}. " +
-                "strays=${childrenByParent[note.id]?.size ?: 0}, " +
-                "rootContent='${note.selfLine.take(40)}'"
+                "strays=${childrenByParent[branch.id]?.size ?: 0}, " +
+                "rootContent='${branch.selfLine.take(40)}'"
         )
     }
     return lines to fixed
 }
 
 /**
- * Thin wrapper around [reconstructNoteLines] that joins the lines into a
- * single [NoteBranch.selfLine] string. Preserves reference identity when the join
- * produces the original content, so callers' change-detection (e.g.,
- * [rebuildAffectedNotes]' unaffected-by-reference check) continues to work.
+ * Build a user-facing [Note] from a root [NoteBranch]. `text` is the joined
+ * multi-line content (always populated, even when healing was required).
+ * `lines` is the per-line list (null when reconstruction had to heal a
+ * structural issue — mirrors the legacy `getNoteLinesById` null-on-fix
+ * contract so editor / save callers can route to the authoritative
+ * Firestore one-shot path).
  */
-fun reconstructNoteContent(
-    note: NoteBranch,
+fun reconstructNote(
+    branch: NoteBranch,
     branches: Map<String, NoteBranch>,
     childrenByParent: Map<String, List<NoteBranch>>,
-): Pair<NoteBranch, Boolean> {
-    val (lines, fixed) = reconstructNoteLines(note, branches, childrenByParent)
-    val joined = lines.joinToString("\n") { it.content }
-    val result = if (joined == note.selfLine) note else note.copy(selfLine = joined)
-    return result to fixed
+): Pair<Note, Boolean> {
+    val (lines, fixed) = reconstructNoteLines(branch, branches, childrenByParent)
+    val text = lines.joinToString("\n") { it.content }
+    val note = Note(
+        id = branch.id,
+        userId = branch.userId,
+        parentId = branch.parentId,
+        rootId = branch.rootId,
+        path = branch.path,
+        text = text,
+        lines = if (fixed) null else lines,
+        state = branch.state,
+        showCompleted = branch.showCompleted,
+        tags = branch.tags,
+        onceCache = branch.onceCache,
+        createdAt = branch.createdAt,
+        updatedAt = branch.updatedAt,
+        deletionBatchId = branch.deletionBatchId,
+    )
+    return note to fixed
 }
 
 /**
@@ -203,7 +222,7 @@ private fun renderChildrenOf(
             Log.e(
                 TAG,
                 "reconstructNoteLines: empty-string entry in children of ${parent.id} — " +
-                    "data corruption (post-migration, every line must have a real noteId). " +
+                    "data corruption (post-migration, every line must have a real branchId). " +
                     "parentContent='${parent.selfLine.take(40)}'"
             )
             continue
@@ -262,14 +281,14 @@ fun indexChildrenByParent(
     includeDeletedBatchId: String? = null,
 ): Map<String, List<NoteBranch>> {
     val result = mutableMapOf<String, MutableList<NoteBranch>>()
-    for (note in branches.values) {
-        val parentId = note.parentId ?: continue
-        val include = isLive(note.state) ||
+    for (branch in branches.values) {
+        val parentId = branch.parentId ?: continue
+        val include = isLive(branch.state) ||
             (includeDeletedBatchId != null &&
-                note.state == NoteState.DELETED &&
-                note.deletionBatchId == includeDeletedBatchId)
+                branch.state == NoteState.DELETED &&
+                branch.deletionBatchId == includeDeletedBatchId)
         if (!include) continue
-        result.getOrPut(parentId) { mutableListOf() }.add(note)
+        result.getOrPut(parentId) { mutableListOf() }.add(branch)
     }
     return result
 }

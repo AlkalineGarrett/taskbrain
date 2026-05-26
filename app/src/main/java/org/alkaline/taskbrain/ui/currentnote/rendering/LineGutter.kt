@@ -471,7 +471,7 @@ private fun GutterContent(
                             viewLineIdx++
                         }
                     } else {
-                        val lineCountForNote = note.selfLine.count { it == '\n' } + 1
+                        val lineCountForNote = note.text.count { ch -> ch == '\n' } + 1
                         val perLineHeight = metrics.noteHeights[noteIdx] / lineCountForNote
                         for (viewLineIdx in 0 until lineCountForNote) {
                             GutterBox(
@@ -526,7 +526,7 @@ private fun GutterContent(
  * Uses measured layouts when available, falls back to line-count estimate.
  */
 internal fun computeNoteViewHeight(
-    note: org.alkaline.taskbrain.data.NoteBranch,
+    note: org.alkaline.taskbrain.data.Note,
     inlineEditState: org.alkaline.taskbrain.ui.currentnote.InlineEditState,
     defaultLineHeight: Float
 ): Float {
@@ -549,7 +549,7 @@ internal fun computeNoteViewHeight(
         }
         sum
     } else {
-        val lineCountForNote = note.selfLine.count { it == '\n' } + 1
+        val lineCountForNote = note.text.count { ch -> ch == '\n' } + 1
         lineCountForNote * defaultLineHeight
     }
 }
@@ -567,7 +567,7 @@ internal data class ViewLayoutMetrics(
  * Computes layout metrics (per-note heights, total height, centering gap) for a multi-note view.
  */
 internal fun computeViewLayoutMetrics(
-    viewNotes: List<org.alkaline.taskbrain.data.NoteBranch>,
+    viewNotes: List<org.alkaline.taskbrain.data.Note>,
     inlineEditState: org.alkaline.taskbrain.ui.currentnote.InlineEditState,
     parentLineHeight: Float,
     separatorHeightPx: Float,
@@ -585,7 +585,7 @@ internal fun findViewNotesForLine(
     lineIndex: Int,
     state: EditorState,
     directiveResults: Map<String, DirectiveResult>
-): List<org.alkaline.taskbrain.data.NoteBranch>? {
+): List<org.alkaline.taskbrain.data.Note>? {
     val lineState = state.lines.getOrNull(lineIndex) ?: return null
     val lineContent = lineState.content
     val lineNoteId = lineState.branchIds.firstOrNull()

@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStore
@@ -754,7 +754,7 @@ class NoteDirectiveManager(
 
         val existing = NoteStore.getNote(session.noteId)
         if (existing != null) {
-            NoteStore.updateNote(session.noteId, existing.copy(selfLine = newContent), persist = false)
+            NoteStore.updateNote(session.noteId, existing.copy(text = newContent), persist = false)
         }
 
         if (!editSessionManager.isEditSessionActive() ||
@@ -797,7 +797,7 @@ class NoteDirectiveManager(
         // Optimistic NoteStore update
         val existing = NoteStore.getNote(session.noteId)
         if (existing != null) {
-            NoteStore.updateNote(session.noteId, existing.copy(selfLine = newContent), persist = false)
+            NoteStore.updateNote(session.noteId, existing.copy(text = newContent), persist = false)
         }
 
         // Phase 3 D1 fix: structural save via session.getTrackedLines() —
@@ -855,7 +855,7 @@ class NoteDirectiveManager(
         // Optimistic update so tab-switching shows the edit before Firestore confirms
         val existing = NoteStore.getNote(noteId)
         if (existing != null) {
-            NoteStore.updateNote(noteId, existing.copy(selfLine = newContent), persist = false)
+            NoteStore.updateNote(noteId, existing.copy(text = newContent), persist = false)
         }
 
         scope.launch {
@@ -925,7 +925,7 @@ class NoteDirectiveManager(
                             // Notify editor to update its content
                             onEditorContentMutated?.invoke(
                                 mutation.noteId,
-                                mutation.updatedNote.selfLine,
+                                mutation.updatedNote.text,
                                 mutation.mutationType,
                                 alreadyPersisted,
                                 mutation.appendedText
@@ -1006,7 +1006,7 @@ class NoteDirectiveManager(
         }
     }
 
-    private suspend fun ensureNotesLoaded(): List<NoteBranch> {
+    private suspend fun ensureNotesLoaded(): List<Note> {
         NoteStore.ensureLoaded()
         return NoteStore.notes.value
     }

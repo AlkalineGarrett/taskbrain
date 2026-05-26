@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { note as makeNote } from '../factories'
+import { note as makeNote } from "../factories"
 import { Lexer } from '../../dsl/language/Lexer'
 import { Parser } from '../../dsl/language/Parser'
 import { Executor } from '../../dsl/runtime/Executor'
@@ -61,7 +61,7 @@ function noteFromSpec(spec: NoteSpec) {
     id: spec.id,
     userId: 'conformance-user',
     path: spec.path ?? '',
-    selfLine: spec.content ?? '',
+    text: spec.content ?? '',
   })
 }
 

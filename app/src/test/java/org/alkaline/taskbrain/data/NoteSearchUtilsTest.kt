@@ -12,7 +12,7 @@ class NoteSearchUtilsTest {
         content: String = "",
         state: String? = null,
         updatedAt: Timestamp? = Timestamp(Date()),
-    ) = NoteBranch(id = id, selfLine = content, state = state, updatedAt = updatedAt)
+    ) = NoteBranch(id = id, selfLine = content, state = state, updatedAt = updatedAt).toNote()
 
     // ── searchNotes: basic matching ──
 
@@ -61,7 +61,7 @@ class NoteSearchUtilsTest {
     @Test
     fun `searchNotes skips child notes`() {
         val notes = listOf(
-            NoteBranch(id = "child", selfLine = "Match this", parentId = "parent"),
+            NoteBranch(id = "child", selfLine = "Match this", parentId = "parent").toNote(),
         )
         val (active, _) = NoteSearchUtils.searchNotes(notes, "Match", true, true)
         assertTrue(active.isEmpty())

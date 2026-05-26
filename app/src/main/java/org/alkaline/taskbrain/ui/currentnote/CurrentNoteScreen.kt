@@ -981,7 +981,7 @@ private fun DataLoadingEffects(
                 // The user may have edited the note directly (on another tab) after the
                 // inline session was created — NoteStore would have the newer content.
                 // Saving the stale session content would overwrite the direct edit.
-                val storeContent = NoteStore.getNote(session.noteId)?.selfLine
+                val storeContent = NoteStore.getNote(session.noteId)?.text
                 val sessionContent = session.currentContent
                 if (storeContent == null || storeContent == session.originalContent || sessionContent == storeContent) {
                     // NoteStore hasn't changed since the session started, or matches session — safe to save

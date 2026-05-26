@@ -204,13 +204,13 @@ class CurrentNoteViewModel @JvmOverloads constructor(
 
                 val storeNote = NoteStore.getNote(noteId) ?: return@collect
                 val currentContent = (_loadStatus.value as? LoadStatus.Success)?.content ?: return@collect
-                if (storeNote.selfLine == currentContent) return@collect
+                if (storeNote.text == currentContent) return@collect
 
                 // Null = note missing OR reconstruction had to heal. Skip the reload
                 // either way; falling through to a repo load on every echo would burn
                 // a DOC_GET per echo for orphan-bearing notes. Stale view is the
                 // accepted trade-off — notesNeedingFix banner is the user-facing cue.
-                val storeLines = NoteStore.getNoteLinesById(noteId) ?: return@collect
+                val storeLines = storeNote.lines ?: return@collect
                 applyNoteContent(
                     noteId, storeLines,
                     isDeleted = storeNote.state == NoteState.DELETED,
@@ -379,8 +379,8 @@ class CurrentNoteViewModel @JvmOverloads constructor(
      */
     fun pushContentToNoteStore(noteId: String, content: String) {
         val existing = NoteStore.getNote(noteId) ?: return
-        if (existing.selfLine == content) return
-        NoteStore.updateNote(noteId, existing.copy(selfLine = content), persist = false)
+        if (existing.text == content) return
+        NoteStore.updateNote(noteId, existing.copy(text = content), persist = false)
     }
 
     fun loadContent(noteId: String? = null, recentTabsViewModel: RecentTabsViewModel? = null) {
@@ -480,7 +480,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         // the editor is supposed to carry real IDs end-to-end and a null arrival
         // at save forces reconcile-by-content to recover them.
         val storeNote = NoteStore.getNote(noteId)
-        val storeLines = if (storeNote != null) NoteStore.getNoteLinesById(noteId) else null
+        val storeLines = storeNote?.lines
         if (storeNote != null && storeLines != null) {
             Log.d(TAG, "loadContent: using NoteStore content for $noteId (${storeLines.size} lines)")
             applyNoteContent(
@@ -676,7 +676,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         // overwriting this with a potentially stale Firestore echo.
         val existing = NoteStore.getNote(savedNoteId)
         if (existing != null) {
-            NoteStore.updateNote(savedNoteId, existing.copy(selfLine = content), persist = false)
+            NoteStore.updateNote(savedNoteId, existing.copy(text = content), persist = false)
         }
         MetadataHasher.invalidateCache()
 

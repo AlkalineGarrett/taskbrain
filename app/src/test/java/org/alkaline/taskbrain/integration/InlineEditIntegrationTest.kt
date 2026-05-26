@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.*
 import org.alkaline.taskbrain.data.AlarmRepository
 import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.data.NoteLine
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.PrompterAgent
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
@@ -111,7 +112,7 @@ Poofgttt,,, and!! Works? Editing a line
         selfLine = content,
         path = "test",
         createdAt = Timestamp(Date())
-    )
+    ).toNote()
 
     @Before
     fun setUp() {

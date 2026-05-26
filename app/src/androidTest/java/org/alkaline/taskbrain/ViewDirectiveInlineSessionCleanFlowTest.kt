@@ -160,9 +160,9 @@ class ViewDirectiveInlineSessionCleanFlowTest {
                 "editorState.text back to NoteStore.updateNote() with the wrong shape."
         }
         val reconstructed = NoteStore.getNote(childParentId)
-        assert(reconstructed?.selfLine == "$marker\n$secondLine\n$thirdLine\n$fourthLine") {
+        assert(reconstructed?.text == "$marker\n$secondLine\n$thirdLine\n$fourthLine") {
             "Reconstructed child content drifted from the seeded state. " +
-                "Got '${reconstructed?.selfLine}'."
+                "Got '${reconstructed?.text}'."
         }
     }
 }

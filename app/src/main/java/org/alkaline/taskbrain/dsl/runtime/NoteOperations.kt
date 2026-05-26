@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl.runtime
 
-import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.Note
 
 /**
  * Interface for note mutation operations in Mindl.
@@ -15,21 +15,21 @@ interface NoteOperations {
      * @return The created note
      * @throws NoteOperationException if a note already exists at the path
      */
-    suspend fun createNote(path: String, content: String): NoteBranch
+    suspend fun createNote(path: String, content: String): Note
 
     /**
      * Get a note by its ID with fresh data from Firestore.
      * @param noteId The ID of the note
      * @return The note if found, null otherwise
      */
-    suspend fun getNoteById(noteId: String): NoteBranch?
+    suspend fun getNoteById(noteId: String): Note?
 
     /**
      * Find a note by its exact path.
      * @param path The path to search for
      * @return The note if found, null otherwise
      */
-    suspend fun findByPath(path: String): NoteBranch?
+    suspend fun findByPath(path: String): Note?
 
     /**
      * Check if a note exists at the given path.
@@ -44,7 +44,7 @@ interface NoteOperations {
      * @param newPath The new path value
      * @return The updated note
      */
-    suspend fun updatePath(noteId: String, newPath: String): NoteBranch
+    suspend fun updatePath(noteId: String, newPath: String): Note
 
     /**
      * Update a note's content.
@@ -52,7 +52,7 @@ interface NoteOperations {
      * @param newContent The new content value
      * @return The updated note
      */
-    suspend fun updateContent(noteId: String, newContent: String): NoteBranch
+    suspend fun updateContent(noteId: String, newContent: String): Note
 
     /**
      * Append text to a note's content.
@@ -60,7 +60,7 @@ interface NoteOperations {
      * @param text The text to append (will be added on a new line)
      * @return The updated note
      */
-    suspend fun appendToNote(noteId: String, text: String): NoteBranch
+    suspend fun appendToNote(noteId: String, text: String): Note
 }
 
 /**

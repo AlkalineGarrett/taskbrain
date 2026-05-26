@@ -8,7 +8,7 @@ import { InlineEditSession } from '@/editor/InlineEditSession'
 import { linesFromContent } from '../editor/inlineEditSessionTestHelpers'
 import { InlineSessionManager } from '@/editor/InlineSessionManager'
 import { UnifiedUndoManager } from '@/editor/UnifiedUndoManager'
-import { note } from '../factories'
+import { note } from "../factories"
 import { useUnifiedUndo } from '@/hooks/useUnifiedUndo'
 
 function createMainEditor() {
@@ -93,7 +93,7 @@ describe('useUnifiedUndo', () => {
     // Add the inline session, then force a re-render so the
     // hook's effect picks it up and registers the inline controller.
     await sessionManager.ensureSessions(
-      [note({ id: 'view1', selfLine: 'A' })],
+      [note({ id: 'view1', text: 'A' })],
       async (id) => [{ content: 'A', branchId: id }],
     )
     rerender()

@@ -6,7 +6,8 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore'
 import { onAuthStateChanged, type Auth } from 'firebase/auth'
-import { noteFromFirestore, type NoteBranch, type NoteLine } from './Note'
+import type { Note } from './Note'
+import { noteFromFirestore, type NoteBranch } from './NoteBranch'
 import { isLive } from './NoteState'
 import { DeltaPullEngine, type DeltaPullSink } from './DeltaPullEngine'
 import { SignalListener } from './SignalListener'
@@ -14,8 +15,6 @@ import { UserDocSignal } from './UserDocSignal'
 import {
   rebuildAllNotes,
   rebuildAffectedNotes,
-  reconstructNoteLines,
-  indexChildrenByParent,
   type RebuildResult,
 } from './NoteReconstruction'
 
@@ -60,7 +59,7 @@ export class NoteStore {
   /** All notes from Firestore, indexed by ID (including descendants). */
   private branches = new Map<string, NoteBranch>()
   /** Top-level notes with reconstructed multi-line content. */
-  private reconstructedNotes: NoteBranch[] = []
+  private reconstructedNotes: Note[] = []
   /**
    * Set when attach() ran before auth resolved and is waiting for sign-in.
    * Cleared on the auth callback that triggers the real attach, or on detach.
@@ -94,7 +93,7 @@ export class NoteStore {
     return () => this.listeners.delete(listener)
   }
 
-  getSnapshot = (): NoteBranch[] => {
+  getSnapshot = (): Note[] => {
     return this.reconstructedNotes
   }
 
@@ -296,20 +295,22 @@ export class NoteStore {
   }
 
   /** Optimistic update — replace a single reconstructed note by ID. */
-  updateNote(noteId: string, updatedNote: NoteBranch): void {
+  updateNote(noteId: string, updatedNote: Note): void {
     if (this.applyUpdate(noteId, updatedNote)) {
       this.emitChange()
     }
   }
 
   /**
-   * Optimistic content-only update for save paths. Skips when the in-memory
-   * content already matches so subscribers don't recompose for no-op writes.
+   * Optimistic text-only update for save paths. Skips when the in-memory
+   * text already matches so subscribers don't recompose for no-op writes.
+   * Only advances `Note.text`; `Note.lines` stays stale until the next
+   * reconstruction (per D6 — `lines` is the save layer's responsibility).
    */
-  updateNoteText(noteId: string, content: string): void {
+  updateNoteText(noteId: string, text: string): void {
     const existing = this.getNote(noteId)
-    if (!existing || existing.selfLine === content) return
-    this.updateNote(noteId, { ...existing, selfLine: content })
+    if (!existing || existing.text === text) return
+    this.updateNote(noteId, { ...existing, text })
   }
 
   /**
@@ -391,11 +392,11 @@ export class NoteStore {
    * to trigger a flash on the outgoing screen.
    * The new snapshot is visible via getSnapshot() on the next render.
    */
-  updateNoteSilently(noteId: string, updatedNote: NoteBranch): void {
+  updateNoteSilently(noteId: string, updatedNote: Note): void {
     this.applyUpdate(noteId, updatedNote)
   }
 
-  private applyUpdate(noteId: string, updatedNote: NoteBranch): boolean {
+  private applyUpdate(noteId: string, updatedNote: Note): boolean {
     const index = this.reconstructedNotes.findIndex(n => n.id === noteId)
     if (index < 0) return false
     this.reconstructedNotes = [...this.reconstructedNotes]
@@ -404,7 +405,7 @@ export class NoteStore {
   }
 
   /** Add a new note to the reconstructed list. */
-  addNote(note: NoteBranch): void {
+  addNote(note: Note): void {
     this.reconstructedNotes = [...this.reconstructedNotes, note]
     this.emitChange()
   }
@@ -419,23 +420,25 @@ export class NoteStore {
   }
 
   /**
-   * The note as the user sees it — **fully reconstructed**, with `content`
-   * joining the parent doc's first line + every descendant doc's content.
-   * This is the projection that powers the top-level notes list and the
-   * directive evaluation pipeline. Reflects optimistic
-   * `updateContentIfChanged` writes that the save path applies before
-   * Firestore confirms.
+   * The note as the user sees it — **fully reconstructed** as a `Note`:
+   * `text` joins the root branch's first line + every descendant branch's
+   * content (with per-depth indents), and `lines` is the per-line list
+   * (or `null` when reconstruction had to heal a structural issue —
+   * mirrors the legacy null-on-fix contract). Reflects optimistic
+   * `updateNoteText` writes that the save path applies before Firestore
+   * confirms (only `text` advances; `lines` lags until the next
+   * reconstruction).
    *
    * Returns undefined if `noteId` isn't a top-level (root) note —
-   * children are only reachable via `getRawNoteById` or `getNoteLinesById`.
+   * children are only reachable via `getBranch`.
    *
-   * **Don't confuse with `getRawNoteById`** — that returns the raw
-   * Firestore-stored doc whose `content` field is the first line only.
-   * Mixing the two when comparing against an editor's full text was the
-   * root of the 581c5a1 regression; see `NoteStore.test.ts`'s
-   * content-shape asymmetry tests and the data/CLAUDE.md anti-pattern note.
+   * **Don't confuse with `getBranch`** — that returns the raw Firestore-
+   * stored doc whose `selfLine` field is the first line only. Mixing the
+   * two when comparing against an editor's full text was the root of the
+   * 581c5a1 regression; the new type distinction in Landing 1b prevents
+   * that confusion at the type level.
    */
-  getNote(noteId: string): NoteBranch | undefined {
+  getNote(noteId: string): Note | undefined {
     return this.reconstructedNotes.find(n => n.id === noteId)
   }
 
@@ -496,29 +499,6 @@ export class NoteStore {
   /** Whether the first Firestore snapshot has arrived. */
   isLoaded(): boolean {
     return this.pullEngine.isLoaded()
-  }
-
-  /**
-   * Flattened note lines, reconstructed from the in-memory tree.
-   * Returns undefined when the note is missing OR when reconstruction had
-   * to heal (orphan drop, empty-string entry, stray append, cycle); in the
-   * heal case `notesNeedingFix` is also flipped. See
-   * `docs/main-vs-inline-editor.md` ("Partial-tree defense") for the
-   * caller contract.
-   */
-  getNoteLinesById(noteId: string): NoteLine[] | undefined {
-    const note = this.branches.get(noteId)
-    if (!note) return undefined
-    const includeBatch = !isLive(note.state) ? note.deletionBatchId : null
-    const childrenByParent = indexChildrenByParent(this.branches, includeBatch)
-    const [lines, fixed] = reconstructNoteLines(note, this.branches, childrenByParent)
-    if (fixed && !this._notesNeedingFix.has(noteId)) {
-      const next = new Set(this._notesNeedingFix)
-      next.add(noteId)
-      this._notesNeedingFix = next
-      this.emitNeedsFixChange()
-    }
-    return fixed ? undefined : lines
   }
 
   /** Track an in-flight save so loaders can await it before reading from Firestore. */
@@ -654,13 +634,13 @@ export class NoteStore {
    * NoteStore.preservePartialReconstructions on Android.
    */
   private preservePartialReconstructions(
-    previous: NoteBranch[],
+    previous: Note[],
     result: RebuildResult,
     affectedRootIds: Set<string>,
   ): RebuildResult {
     if (result.notes === previous) return result
 
-    let defendedNotes: NoteBranch[] | null = null
+    let defendedNotes: Note[] | null = null
     const needsFix = new Set(result.notesNeedingFix)
 
     for (const rootId of affectedRootIds) {
@@ -668,8 +648,8 @@ export class NoteStore {
       const next = result.notes.find(n => n.id === rootId)
       if (!prev || !next || prev === next) continue
 
-      const prevLineCount = prev.selfLine.split('\n').length
-      const nextLineCount = next.selfLine.split('\n').length
+      const prevLineCount = prev.text.split('\n').length
+      const nextLineCount = next.text.split('\n').length
       const rootNoteIdDescendantsPresent = Array.from(this.branches.values()).some(
         n => n.rootId === rootId && isLive(n.state),
       )

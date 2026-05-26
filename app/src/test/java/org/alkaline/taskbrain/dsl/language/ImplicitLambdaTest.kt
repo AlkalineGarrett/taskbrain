@@ -1,6 +1,8 @@
 package org.alkaline.taskbrain.dsl.language
 
 import com.google.firebase.Timestamp
+import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.dsl.runtime.values.BooleanVal
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
@@ -136,8 +138,8 @@ class ImplicitLambdaTest {
     @Test
     fun `multi-arg lambda with comparison`() {
         val env = Environment()
-        val note1 = NoteBranch(id = "1", path = "a", selfLine = "A")
-        val note2 = NoteBranch(id = "2", path = "b", selfLine = "B")
+        val note1 = NoteBranch(id = "1", path = "a", selfLine = "A").toNote()
+        val note2 = NoteBranch(id = "2", path = "b", selfLine = "B").toNote()
         env.define("n1", NoteVal(note1))
         env.define("n2", NoteVal(note2))
 
@@ -174,7 +176,7 @@ class ImplicitLambdaTest {
             selfLine = "Old stuff",
             createdAt = Timestamp(Date())
         )
-    )
+    ).map { it.toNote() }
 
     @Test
     fun `find with implicit lambda where clause`() {
@@ -254,7 +256,7 @@ class ImplicitLambdaTest {
 
     @Test
     fun `immediate invocation with current note`() {
-        val note = NoteBranch(id = "1", path = "test/path", selfLine = "Test content")
+        val note = NoteBranch(id = "1", path = "test/path", selfLine = "Test content").toNote()
         val env = Environment.withCurrentNote(note)
 
         val result = execute("[[i.path](.)]", env)

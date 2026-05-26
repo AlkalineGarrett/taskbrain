@@ -84,8 +84,8 @@ export function sortCompareValues(a: DslValue, b: DslValue): number {
 function compareNotes(a: DslValue & { kind: 'NoteVal' }, b: DslValue & { kind: 'NoteVal' }): number {
   const pathCmp = a.note.path < b.note.path ? -1 : a.note.path > b.note.path ? 1 : 0
   if (pathCmp !== 0) return pathCmp
-  const nameA = a.note.selfLine.split('\n')[0] ?? ''
-  const nameB = b.note.selfLine.split('\n')[0] ?? ''
+  const nameA = a.note.text.split('\n')[0] ?? ''
+  const nameB = b.note.text.split('\n')[0] ?? ''
   const nameCmp = nameA < nameB ? -1 : nameA > nameB ? 1 : 0
   if (nameCmp !== 0) return nameCmp
   return a.note.id < b.note.id ? -1 : a.note.id > b.note.id ? 1 : 0

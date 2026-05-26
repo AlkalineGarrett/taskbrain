@@ -224,8 +224,8 @@ class RefreshAwareExecutor(
      */
     fun executeWithRefreshTracking(
         sourceText: String,
-        notes: List<org.alkaline.taskbrain.data.NoteBranch>,
-        currentNote: org.alkaline.taskbrain.data.NoteBranch?,
+        notes: List<org.alkaline.taskbrain.data.Note>,
+        currentNote: org.alkaline.taskbrain.data.Note?,
         noteOperations: org.alkaline.taskbrain.dsl.runtime.NoteOperations? = null,
         viewStack: List<String> = emptyList()
     ): CachedDirectiveExecutor.CachedExecutionResult {

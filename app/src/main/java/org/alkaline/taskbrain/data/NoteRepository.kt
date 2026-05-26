@@ -147,7 +147,7 @@ class NoteRepository(
         // waiting on a signal the delta-pull is no longer going to emit.
         if (NoteStore.isLoaded() && NoteStore.awaitNoteLoaded(noteId)) {
             val rawNote = NoteStore.getBranch(noteId)
-            val storeLines = if (rawNote != null) NoteStore.getNoteLinesById(noteId) else null
+            val storeLines = if (rawNote != null) NoteStore.getNote(noteId)?.lines else null
             if (rawNote != null && storeLines != null) {
                 return NoteLoadResult(
                     lines = storeLines,
@@ -255,7 +255,7 @@ class NoteRepository(
      * Loads all top-level notes with full content reconstructed.
      * Uses the already-loaded notes collection to avoid extra queries.
      */
-    suspend fun loadNotesWithFullContent(): Result<List<NoteBranch>> = ioLogged("loadNotesWithFullContent") {
+    suspend fun loadNotesWithFullContent(): Result<List<Note>> = ioLogged("loadNotesWithFullContent") {
         val userId = requireUserId()
         val result = notesCollection.whereEqualTo("userId", userId).get().await()
 
@@ -268,18 +268,18 @@ class NoteRepository(
             }
         }
         FirestoreUsage.recordRead("loadNotesWithFullContent", FirestoreUsage.ReadType.GET_DOCS, parsed.size)
-        val allNotes = parsed.filter { isLive(it.state) }
+        val allBranches = parsed.filter { isLive(it.state) }
 
-        val topLevelNotes = allNotes.filter { it.parentId == null }
+        val topLevelBranches = allBranches.filter { it.parentId == null }
 
         // Re-index by parentId to match NoteStore's reconstruction algorithm.
-        val childrenByParent = allNotes
+        val childrenByParent = allBranches
             .filter { it.parentId != null }
             .groupBy { it.parentId!! }
-        val rawById = allNotes.associateBy { it.id }
-        topLevelNotes.map { note ->
-            val (reconstructed, _) = reconstructNoteContent(note, rawById, childrenByParent)
-            reconstructed
+        val rawById = allBranches.associateBy { it.id }
+        topLevelBranches.map { branch ->
+            val (note, _) = reconstructNote(branch, rawById, childrenByParent)
+            note
         }
     }
 
@@ -660,7 +660,7 @@ class NoteRepository(
         // entries without a live child) are routinely dropped by the
         // auto-fix reconstruction; counting them as deletions would cause
         // a save of a healed note to falsely trip the guard.
-        val declaredContainedNotes = (NoteStore.getNote(noteId)?.children
+        val declaredContainedNotes = (NoteStore.getBranch(noteId)?.children
             ?: emptyList()).toSet()
         val realContainedNotes = declaredContainedNotes.intersect(existingDescendantIds)
 
@@ -914,7 +914,7 @@ class NoteRepository(
         assertNoteStoreLoaded(operation, noteId)
         warnIfDescendantsLikelyStale(operation, noteId)
 
-        val existingLines = NoteStore.getNoteLinesById(noteId)
+        val existingLines = NoteStore.getNote(noteId)?.lines
             ?: loadNoteWithChildren(noteId).getOrThrow().lines
 
         return matchLinesToIds(noteId, existingLines, newContent.lines(), editorNoteIds)
@@ -1206,7 +1206,8 @@ class NoteRepository(
 
         appendLine("--- children guard ---")
         val storeNote = NoteStore.getNote(noteId)
-        val children = storeNote?.children ?: emptyList()
+        val rootBranch = NoteStore.getBranch(noteId)
+        val children = rootBranch?.children ?: emptyList()
         appendLine("  children: ${children.size} $children")
         val directToDelete = children.toSet() - survivingIds
         appendLine("  directToDelete (children - surviving): ${directToDelete.size} $directToDelete")
@@ -1222,7 +1223,7 @@ class NoteRepository(
             appendLine("  parentId: ${storeNote.parentId ?: "null"}")
             appendLine("  rootId: ${storeNote.rootId ?: "null"}")
             appendLine("  state: ${storeNote.state ?: "active"}")
-            val storeLines = storeNote.selfLine.lines()
+            val storeLines = storeNote.text.lines()
             appendLine("  content lines: ${storeLines.size}")
             for ((i, line) in storeLines.withIndex()) {
                 appendLine("  [$i] '${line.take(60)}'")

@@ -1,4 +1,4 @@
-import { toEditorLines, type NoteBranch, type NoteLine } from '@/data/Note'
+import { toEditorLines, type Note, type NoteLine } from '@/data/Note'
 import { noteStore } from '@/data/NoteStore'
 import { InlineEditSession } from './InlineEditSession'
 
@@ -24,7 +24,7 @@ export class InlineSessionManager {
    * never initialize a session from synthesized null-id lines.
    */
   async ensureSessions(
-    notes: NoteBranch[],
+    notes: Note[],
     loadLines: (noteId: string) => Promise<NoteLine[]>,
   ): Promise<boolean> {
     const toCreate = notes.filter((n) => !this.sessions.has(n.id))
@@ -76,7 +76,7 @@ export class InlineSessionManager {
    *
    * The [newContent] argument is the comparison anchor and must be the FULL
    * reconstructed multi-line content of the note — typically the directive
-   * evaluation's `note.selfLine` (sourced from `notes.value`, the
+   * evaluation's `note.text` (sourced from `notes.value`, the
    * reconstructed list that reflects [NoteStore.updateNoteText]'s
    * optimistic save-time updates). After a successful save's `markSaved`
    * sets `session.originalContent = editorState.text`, the next directive
@@ -100,7 +100,7 @@ export class InlineSessionManager {
    *
    * The delta-pull race the 581c5a1 commit was trying to fix
    * (caller-supplied `newContent` disagreeing with rawNotes mid-pull) is
-   * covered by [noteStore.getNoteLinesById] returning undefined on partial
+   * covered by `noteStore.getNote(id)?.lines` being null on partial
    * reconstruction — we skip the reload in that case below.
    *
    * Skips while [isSaveInFlight] is true, mirroring the main editor's
@@ -113,7 +113,7 @@ export class InlineSessionManager {
     if (isSaveInFlight) return
     if (newContent === session.getOriginalContent()) return
 
-    const storeLines = noteStore.getNoteLinesById(noteId)
+    const storeLines = noteStore.getNote(noteId)?.lines
     if (!storeLines) {
       // The note vanished from NoteStore, OR reconstruction had to heal
       // (orphan drop, mid-pull race). Skip the sync; a later snapshot will

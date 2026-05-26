@@ -110,7 +110,7 @@ class NoteStoreTest {
         val c2 = NoteBranch(id = "c2", selfLine = "Child 2", parentId = "root", rootId = "root")
         NoteStore.applyDeltaForTest(listOf(root, c1, c2))
 
-        val lines = NoteStore.getNoteLinesById("root")
+        val lines = NoteStore.getNote("root")?.lines
         assertEquals(
             listOf(
                 NoteLine("Root", "root"),
@@ -129,7 +129,7 @@ class NoteStoreTest {
         // c2 declared but never delivered — mid-pull race or orphan id.
         NoteStore.applyDeltaForTest(listOf(root, c1))
 
-        org.junit.Assert.assertNull(NoteStore.getNoteLinesById("root"))
+        org.junit.Assert.assertNull(NoteStore.getNote("root")?.lines)
         assertTrue("root" in NoteStore.notesNeedingFix.value)
     }
 
@@ -139,13 +139,13 @@ class NoteStoreTest {
         val stray = NoteBranch(id = "s", selfLine = "Stray", parentId = "root", rootId = "root")
         NoteStore.applyDeltaForTest(listOf(root, stray))
 
-        org.junit.Assert.assertNull(NoteStore.getNoteLinesById("root"))
+        org.junit.Assert.assertNull(NoteStore.getNote("root")?.lines)
         assertTrue("root" in NoteStore.notesNeedingFix.value)
     }
 
     @Test
     fun `getNoteLinesById returns null when the note is missing entirely`() {
-        org.junit.Assert.assertNull(NoteStore.getNoteLinesById("absent"))
+        org.junit.Assert.assertNull(NoteStore.getNote("absent")?.lines)
         assertTrue("absent" !in NoteStore.notesNeedingFix.value)
     }
 
@@ -191,7 +191,7 @@ class NoteStoreTest {
             "Reconstructed note's `selfLine` is the full joined-lines content — " +
                 "use this (or getNoteLinesById joined) as the editor-sync comparison anchor",
             "First line only\nsecond line\nthird line",
-            reconstructed?.selfLine,
+            reconstructed?.text,
         )
     }
 
@@ -207,7 +207,7 @@ class NoteStoreTest {
         NoteStore.applyDeltaForTest(listOf(root, c1))
 
         val raw = NoteStore.getBranch("root")?.selfLine
-        val reconstructed = NoteStore.getNote("root")?.selfLine
+        val reconstructed = NoteStore.getNote("root")?.text
         org.junit.Assert.assertNotEquals(
             "raw.selfLine (Firestore field) and reconstructed.selfLine (full tree) " +
                 "MUST differ for multi-line notes — see post-mortem for commit 581c5a1",

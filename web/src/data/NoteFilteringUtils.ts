@@ -1,4 +1,5 @@
-import { firstLineOf, type NoteBranch } from './Note'
+import { firstLineOf, type Note } from './Note'
+
 import { isLive, NoteState } from './NoteState'
 import type { NoteStats } from './NoteStats'
 
@@ -7,11 +8,11 @@ export type NoteSortMode = 'recent' | 'frequent' | 'consistent' | 'alphabetical'
 const VIEW_HALF_LIFE_MS = 14 * 24 * 60 * 60 * 1000
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
-function isTopLevel(note: NoteBranch): boolean {
+function isTopLevel(note: Note): boolean {
   return note.parentId == null
 }
 
-function isNotDeleted(note: NoteBranch): boolean {
+function isNotDeleted(note: Note): boolean {
   return isLive(note.state)
 }
 
@@ -54,17 +55,17 @@ function consistencyScore(stats: NoteStats | undefined, nowMs: number): number {
   return days.length * Math.log(1 + span)
 }
 
-export function filterTopLevelNotes(notes: NoteBranch[]): NoteBranch[] {
+export function filterTopLevelNotes(notes: Note[]): Note[] {
   return notes.filter((n) => isTopLevel(n) && isNotDeleted(n))
 }
 
-export function sortByUpdatedAtDescending(notes: NoteBranch[]): NoteBranch[] {
+export function sortByUpdatedAtDescending(notes: Note[]): Note[] {
   return [...notes].sort(
     (a, b) => timestampMillis(b.updatedAt) - timestampMillis(a.updatedAt),
   )
 }
 
-export function sortByLastAccessedAtDescending(notes: NoteBranch[], stats: Map<string, NoteStats>): NoteBranch[] {
+export function sortByLastAccessedAtDescending(notes: Note[], stats: Map<string, NoteStats>): Note[] {
   return [...notes].sort(
     (a, b) =>
       timestampMillis(stats.get(b.id)?.lastAccessedAt ?? b.updatedAt) -
@@ -72,19 +73,19 @@ export function sortByLastAccessedAtDescending(notes: NoteBranch[], stats: Map<s
   )
 }
 
-export function filterAndSortNotes(notes: NoteBranch[]): NoteBranch[] {
+export function filterAndSortNotes(notes: Note[]): Note[] {
   return sortByUpdatedAtDescending(filterTopLevelNotes(notes))
 }
 
-export function sortByDecayedScoreDescending(notes: NoteBranch[], stats: Map<string, NoteStats>, nowMs: number): NoteBranch[] {
+export function sortByDecayedScoreDescending(notes: Note[], stats: Map<string, NoteStats>, nowMs: number): Note[] {
   return sortByPrecomputedScore(notes, (n) => decayedScore(stats.get(n.id), nowMs))
 }
 
-export function sortByConsistencyDescending(notes: NoteBranch[], stats: Map<string, NoteStats>, nowMs: number): NoteBranch[] {
+export function sortByConsistencyDescending(notes: Note[], stats: Map<string, NoteStats>, nowMs: number): Note[] {
   return sortByPrecomputedScore(notes, (n) => consistencyScore(stats.get(n.id), nowMs))
 }
 
-function sortByPrecomputedScore(notes: NoteBranch[], score: (n: NoteBranch) => number): NoteBranch[] {
+function sortByPrecomputedScore(notes: Note[], score: (n: Note) => number): Note[] {
   return notes
     .map((n) => ({ note: n, score: score(n) }))
     .sort((a, b) => b.score - a.score)
@@ -92,10 +93,10 @@ function sortByPrecomputedScore(notes: NoteBranch[], score: (n: NoteBranch) => n
 }
 
 /** Empty first lines sort to the end so named notes lead the list. */
-export function sortByFirstLineAlphabetical(notes: NoteBranch[]): NoteBranch[] {
+export function sortByFirstLineAlphabetical(notes: Note[]): Note[] {
   return [...notes].sort((a, b) => {
-    const af = firstLineOf(a.selfLine)
-    const bf = firstLineOf(b.selfLine)
+    const af = firstLineOf(a.text)
+    const bf = firstLineOf(b.text)
     if (af === '' && bf !== '') return 1
     if (bf === '' && af !== '') return -1
     return af.localeCompare(bf, undefined, { sensitivity: 'base' })
@@ -103,11 +104,11 @@ export function sortByFirstLineAlphabetical(notes: NoteBranch[]): NoteBranch[] {
 }
 
 export function filterAndSortNotesByMode(
-  notes: NoteBranch[],
+  notes: Note[],
   stats: Map<string, NoteStats>,
   mode: NoteSortMode,
   nowMs: number,
-): NoteBranch[] {
+): Note[] {
   const filtered = filterTopLevelNotes(notes)
   switch (mode) {
     case 'recent':
@@ -121,10 +122,10 @@ export function filterAndSortNotesByMode(
   }
 }
 
-export function filterDeletedNotes(notes: NoteBranch[]): NoteBranch[] {
+export function filterDeletedNotes(notes: Note[]): Note[] {
   return notes.filter((n) => isTopLevel(n) && n.state === NoteState.DELETED)
 }
 
-export function filterAndSortDeletedNotes(notes: NoteBranch[]): NoteBranch[] {
+export function filterAndSortDeletedNotes(notes: Note[]): Note[] {
   return sortByUpdatedAtDescending(filterDeletedNotes(notes))
 }

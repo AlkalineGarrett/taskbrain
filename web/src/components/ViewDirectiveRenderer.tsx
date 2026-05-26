@@ -1,5 +1,5 @@
 import { useState, useCallback, useContext, useRef, useEffect, useMemo } from 'react'
-import type { NoteBranch } from '@/data/Note'
+import type { Note } from '@/data/Note'
 import type { ViewVal } from '@/dsl/runtime/DslValue'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
 import { findDirectives, directiveHash } from '@/dsl/directives/DirectiveFinder'
@@ -71,7 +71,7 @@ export function ViewDirectiveRenderer({ viewVal, onEditDirective, parentNoteIdTe
     const allNotes = noteStore.getSnapshot()
     const resultsByNoteId = new Map<string, Map<string, DirectiveResult>>()
     for (const note of notes) {
-      const lines = note.selfLine.split('\n')
+      const lines = note.text.split('\n')
       const results = new Map<string, DirectiveResult>()
       for (const line of lines) {
         for (const directive of findDirectives(line)) {
@@ -119,7 +119,7 @@ export function ViewDirectiveRenderer({ viewVal, onEditDirective, parentNoteIdTe
 }
 
 interface ViewNoteSectionProps {
-  note: NoteBranch
+  note: Note
   session: InlineEditSession
   directiveResults?: Map<string, DirectiveResult>
   /** When provided, this section renders the gear icon (set on only
@@ -180,16 +180,16 @@ function ViewNoteSection({
   }, [parentShowCompletedArg, preCreatedSession])
 
   useEffect(() => {
-    // note.selfLine is the directive's reconstructed multi-line view of the
+    // note.text is the directive's reconstructed multi-line view of the
     // note (sourced from `notes.value`, which reflects optimistic
     // updateNoteText writes). Pass it as the comparison anchor so
     // post-save markSaved → directive-re-eval doesn't trigger a spurious
     // reload — both sides of the equality are the same full-content shape.
     // See InlineSessionManager.syncExternalChanges for the full contract
     // and the 581c5a1 post-mortem.
-    sessionManager.syncExternalChanges(note.id, note.selfLine, isSaveInFlight)
+    sessionManager.syncExternalChanges(note.id, note.text, isSaveInFlight)
     setRenderVersion(v => v + 1)
-  }, [note.selfLine, note.id, sessionManager, isSaveInFlight])
+  }, [note.text, note.id, sessionManager, isSaveInFlight])
 
   useEffect(() => {
     try {
@@ -230,7 +230,7 @@ function ViewNoteSection({
       if (existing) {
         noteStore.updateNoteSilently(preCreatedSession.noteId, {
           ...existing,
-          selfLine: preCreatedSession.getText(),
+          text: preCreatedSession.getText(),
         })
       }
     }

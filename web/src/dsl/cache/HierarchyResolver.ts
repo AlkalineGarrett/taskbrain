@@ -1,11 +1,11 @@
-import type { NoteBranch } from '@/data/Note'
+import type { Note } from "@/data/Note"
 import type { HierarchyPath } from './DirectiveDependencies'
 
 /**
  * Resolves hierarchy navigation paths (.up, .root) to notes.
  */
 
-export function resolveHierarchyPath(path: HierarchyPath, note: NoteBranch, allNotes: NoteBranch[]): NoteBranch | null {
+export function resolveHierarchyPath(path: HierarchyPath, note: Note, allNotes: Note[]): Note | null {
   switch (path.kind) {
     case 'Up': return findParent(note, allNotes)
     case 'UpN': return findAncestor(note, path.levels, allNotes)
@@ -13,14 +13,14 @@ export function resolveHierarchyPath(path: HierarchyPath, note: NoteBranch, allN
   }
 }
 
-export function findParent(note: NoteBranch, allNotes: NoteBranch[]): NoteBranch | null {
+export function findParent(note: Note, allNotes: Note[]): Note | null {
   const parentPath = getParentPath(note.path)
   if (!parentPath) return null
   return allNotes.find((n) => n.path === parentPath) ?? null
 }
 
-export function findAncestor(note: NoteBranch, levels: number, allNotes: NoteBranch[]): NoteBranch | null {
-  let current: NoteBranch | null = note
+export function findAncestor(note: Note, levels: number, allNotes: Note[]): Note | null {
+  let current: Note | null = note
   for (let i = 0; i < levels; i++) {
     current = current ? findParent(current, allNotes) : null
     if (!current) return null
@@ -28,7 +28,7 @@ export function findAncestor(note: NoteBranch, levels: number, allNotes: NoteBra
   return current
 }
 
-export function findRoot(note: NoteBranch, allNotes: NoteBranch[]): NoteBranch | null {
+export function findRoot(note: Note, allNotes: Note[]): Note | null {
   const rootPath = getRootPath(note.path)
   if (!rootPath) return null
   return allNotes.find((n) => n.path === rootPath) ?? null

@@ -1,4 +1,4 @@
-import type { NoteBranch } from '@/data/Note'
+import type { Note } from "@/data/Note"
 import type { NoteOperations } from '../runtime/NoteOperations'
 import type { DirectiveDependencies } from './DirectiveDependencies'
 import type { DirectiveResult } from '../directives/DirectiveResult'
@@ -39,8 +39,8 @@ export class CachedDirectiveExecutor {
 
   execute(
     sourceText: string,
-    notes: NoteBranch[],
-    currentNote: NoteBranch | null,
+    notes: Note[],
+    currentNote: Note | null,
     noteOperations?: NoteOperations,
     viewStack: string[] = [],
   ): CachedExecutionResult {
@@ -109,8 +109,8 @@ export class CachedDirectiveExecutor {
 
   private executeFresh(
     sourceText: string,
-    notes: NoteBranch[],
-    currentNote: NoteBranch | null,
+    notes: Note[],
+    currentNote: Note | null,
     noteOperations?: NoteOperations,
     viewStack: string[] = [],
   ): CachedExecutionResult {
@@ -120,8 +120,8 @@ export class CachedDirectiveExecutor {
 
   private executeFreshWithCaching(
     sourceText: string,
-    notes: NoteBranch[],
-    currentNote: NoteBranch | null,
+    notes: Note[],
+    currentNote: Note | null,
     noteOperations: NoteOperations | undefined,
     viewStack: string[],
     cacheKey: string,
@@ -137,7 +137,7 @@ export class CachedDirectiveExecutor {
       try {
         const val = deserializeValue(result.result)
         if (val?.kind === 'ViewVal') {
-          const viewedIds = new Set<string>(val.notes.map((n: NoteBranch) => n.id))
+          const viewedIds = new Set<string>(val.notes.map((n: Note) => n.id))
           finalDependencies = mergeDependencies(finalDependencies, {
             ...EMPTY_DEPENDENCIES,
             firstLineNotes: viewedIds,
@@ -162,7 +162,7 @@ export class CachedDirectiveExecutor {
   private buildCachedResult(
     result: DirectiveResult,
     dependencies: DirectiveDependencies,
-    notes: NoteBranch[],
+    notes: Note[],
   ): CachedDirectiveResult {
     const contentHashes = new Map<string, { firstLineHash: string | null; nonFirstLineHash: string | null }>()
 

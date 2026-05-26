@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.alkaline.taskbrain.data.NoteRepository
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.dsl.directives.ScheduleExecutionRepository
 import org.alkaline.taskbrain.dsl.directives.ScheduleRepository
 import org.alkaline.taskbrain.dsl.language.Lexer
@@ -92,11 +93,11 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
         try {
             // Load notes for the execution context
             val notesResult = noteRepository.loadAllUserNotes()
-            val notes = notesResult.getOrNull() ?: emptyList()
+            val notes = notesResult.getOrNull()?.map { it.toNote() } ?: emptyList()
 
             // Load the note containing this schedule for currentNote context
             val currentNote = if (schedule.noteId.isNotBlank()) {
-                noteRepository.loadNoteById(schedule.noteId).getOrNull()
+                noteRepository.loadNoteById(schedule.noteId).getOrNull()?.toNote()
             } else {
                 null
             }

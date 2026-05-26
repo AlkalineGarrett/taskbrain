@@ -12,7 +12,7 @@ class NoteFilteringUtilsTest {
         parentId: String? = null,
         state: String? = null,
         updatedAt: Timestamp? = Timestamp(Date())
-    ) = NoteBranch(id = id, parentId = parentId, state = state, updatedAt = updatedAt)
+    ) = NoteBranch(id = id, parentId = parentId, state = state, updatedAt = updatedAt).toNote()
 
     @Test
     fun `filterTopLevelNotes excludes child notes`() {

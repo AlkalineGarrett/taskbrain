@@ -1,6 +1,7 @@
 package org.alkaline.taskbrain.ui.currentnote
 
 import org.alkaline.taskbrain.data.NoteLine
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -380,7 +381,7 @@ class InlineEditStateTest {
             NoteLine("Child 1", "c1"),
             NoteLine("Child 2", "c2"),
         )
-        inlineState.ensureSessionsForNotes(listOf(note)) { _ -> lines }
+        inlineState.ensureSessionsForNotes(listOf(note.toNote())) { _ -> lines }
         val session = inlineState.viewSessions["n1"]!!
         assertFalse(
             "Freshly-created session must NOT be dirty (regression: " +
@@ -406,7 +407,7 @@ class InlineEditStateTest {
             NoteLine("walk dog", "c2"),
             NoteLine("file taxes", "c3"),
         )
-        inlineState.ensureSessionsForNotes(listOf(note)) { _ -> lines }
+        inlineState.ensureSessionsForNotes(listOf(note.toNote())) { _ -> lines }
         val session = inlineState.viewSessions["n1"]!!
         assertFalse(session.isDirty)
     }
@@ -416,7 +417,7 @@ class InlineEditStateTest {
         val inlineState = InlineEditState()
         val note = org.alkaline.taskbrain.data.NoteBranch(id = "n1", selfLine = "hello")
         val lines = listOf(NoteLine("hello", "n1"))
-        inlineState.ensureSessionsForNotes(listOf(note)) { _ -> lines }
+        inlineState.ensureSessionsForNotes(listOf(note.toNote())) { _ -> lines }
         assertFalse(inlineState.viewSessions["n1"]!!.isDirty)
     }
 }

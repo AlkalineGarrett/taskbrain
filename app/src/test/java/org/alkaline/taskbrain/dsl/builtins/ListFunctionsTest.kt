@@ -1,7 +1,9 @@
 package org.alkaline.taskbrain.dsl.builtins
 
 import com.google.firebase.Timestamp
+import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.dsl.language.Lexer
 import org.alkaline.taskbrain.dsl.language.Parser
 import org.alkaline.taskbrain.dsl.runtime.values.BooleanVal
@@ -39,7 +41,7 @@ class ListFunctionsTest {
         executor = Executor()
     }
 
-    private fun execute(source: String, notes: List<NoteBranch>? = null): DslValue {
+    private fun execute(source: String, notes: List<Note>? = null): DslValue {
         val tokens = Lexer(source).tokenize()
         val directive = Parser(tokens, source).parseDirective()
         val env = if (notes != null) Environment.withNotes(notes) else Environment()
@@ -77,7 +79,7 @@ class ListFunctionsTest {
             selfLine = "Task inbox",
             createdAt = Timestamp(Date())
         )
-    )
+    ).map { it.toNote() }
 
     // endregion
 
@@ -141,7 +143,7 @@ class ListFunctionsTest {
         assertEquals(4, list.size)
 
         // Names: "Journal entry for Jan 10", "Journal entry for Jan 15", "Journal entry for Jan 16", "Task inbox"
-        val names = list.items.map { (it as NoteVal).note.selfLine.lines().first() }
+        val names = list.items.map { (it as NoteVal).note.text.lines().first() }
         assertEquals(
             listOf(
                 "Journal entry for Jan 10",

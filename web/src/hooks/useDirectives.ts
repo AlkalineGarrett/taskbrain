@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
-import type { NoteBranch } from '@/data/Note'
+import type { Note } from '@/data/Note'
 import type { NoteOperations } from '@/dsl/runtime/NoteOperations'
 import type { NoteMutation } from '@/dsl/runtime/NoteMutation'
 import type { EditorState } from '@/editor/EditorState'
@@ -15,8 +15,8 @@ interface UseDirectivesOptions {
   noteId: string | null
   /** The editor state — content is read via editorState.text. */
   editorState: EditorState
-  notes: NoteBranch[]
-  currentNote: NoteBranch | null
+  notes: Note[]
+  currentNote: Note | null
   noteOperations?: NoteOperations
 }
 

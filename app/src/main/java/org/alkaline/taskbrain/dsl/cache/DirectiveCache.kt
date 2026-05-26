@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.dsl.cache
 
-import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.util.CacheStats
 import org.alkaline.taskbrain.util.LruCache
 
@@ -107,8 +107,8 @@ class DirectiveCacheManager(
     fun getIfValid(
         directiveKey: String,
         noteId: String,
-        currentNotes: List<NoteBranch>,
-        currentNote: NoteBranch?
+        currentNotes: List<Note>,
+        currentNote: Note?
     ): CachedDirectiveResult? {
         val cached = get(directiveKey, noteId) ?: return null
         if (StalenessChecker.shouldReExecute(cached, currentNotes, currentNote)) {

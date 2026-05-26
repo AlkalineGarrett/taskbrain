@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { note as makeNote } from '../factories'
+import { branch as makeNote } from "../factories"
 import {
   InvalidNavigationTargetError,
   resolveNavigationTarget,

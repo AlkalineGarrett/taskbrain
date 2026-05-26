@@ -9,25 +9,24 @@ import {
   EMPTY_METADATA_HASHES,
 } from '../../../dsl/cache/MetadataHasher'
 import { EMPTY_DEPENDENCIES } from '../../../dsl/cache/DirectiveDependencies'
-import type { NoteBranch } from '../../../data/Note'
+import type { Note } from "../../../data/Note"
 import { Timestamp } from 'firebase/firestore'
 
-function makeNote(id: string, overrides: Partial<NoteBranch> = {}): NoteBranch {
+function makeNote(id: string, overrides: Partial<Note> = {}): Note {
   return {
     id,
     userId: 'user1',
     parentId: null,
-    selfLine: `Note ${id}\nBody`,
+    text: `Note ${id}\nBody`,
     createdAt: Timestamp.fromMillis(1000),
     updatedAt: Timestamp.fromMillis(2000),
     tags: [],
-    children: [],
+    lines: null,
     state: null,
     path: `path/${id}`,
     rootId: null,
     showCompleted: true,
     onceCache: {},
-    childrenBase: null,
     deletionBatchId: null,
     ...overrides,
   }
@@ -96,12 +95,12 @@ describe('MetadataHasher', () => {
 
   describe('computeAllNamesHash', () => {
     it('changes when first line content changes', () => {
-      const modified = [makeNote('a', { selfLine: 'Different Name\nBody' }), makeNote('b'), makeNote('c')]
+      const modified = [makeNote('a', { text: 'Different Name\nBody' }), makeNote('b'), makeNote('c')]
       expect(computeAllNamesHash(modified)).not.toBe(computeAllNamesHash(notes))
     })
 
     it('does not change when non-first line changes', () => {
-      const modified = [makeNote('a', { selfLine: 'Note a\nDifferent body' }), makeNote('b'), makeNote('c')]
+      const modified = [makeNote('a', { text: 'Note a\nDifferent body' }), makeNote('b'), makeNote('c')]
       // The first line is still "Note a" so hash should be same
       expect(computeAllNamesHash(modified)).toBe(computeAllNamesHash(notes))
     })

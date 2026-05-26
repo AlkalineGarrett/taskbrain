@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { NoteBranch } from '../../data/Note'
+import type { Note } from '../../data/Note'
 import { NoteStore } from '../../data/NoteStore'
-import { note } from '../factories'
+import { note } from "../factories"
 
-const noteA = note({ id: 'a', selfLine: 'Alpha' })
-const noteB = note({ id: 'b', selfLine: 'Beta' })
+const noteA = note({ id: 'a', text: 'Alpha' })
+const noteB = note({ id: 'b', text: 'Beta' })
 
-function populateStore(store: NoteStore, notes: NoteBranch[]) {
+function populateStore(store: NoteStore, notes: Note[]) {
   for (const n of notes) {
     store.addNote(n)
   }
@@ -21,7 +21,7 @@ describe('NoteStore.updateNoteSilently', () => {
   })
 
   it('updates the note visible via getSnapshot', () => {
-    const updated = { ...noteA, content: 'Updated silently' }
+    const updated = { ...noteA, text: 'Updated silently' }
     store.updateNoteSilently('a', updated)
     expect(store.getSnapshot()[0]).toEqual(updated)
   })
@@ -29,7 +29,7 @@ describe('NoteStore.updateNoteSilently', () => {
   it('does not notify subscribers', () => {
     const listener = vi.fn()
     store.subscribe(listener)
-    store.updateNoteSilently('a', { ...noteA, selfLine: 'Silent' })
+    store.updateNoteSilently('a', { ...noteA, text: 'Silent' })
     expect(listener).not.toHaveBeenCalled()
   })
 
@@ -41,7 +41,7 @@ describe('NoteStore.updateNoteSilently', () => {
   })
 
   it('updated note is visible to getNote', () => {
-    const updated = { ...noteA, content: 'Silent update' }
+    const updated = { ...noteA, text: 'Silent update' }
     store.updateNoteSilently('a', updated)
     expect(store.getNote('a')).toEqual(updated)
   })
@@ -50,16 +50,16 @@ describe('NoteStore.updateNoteSilently', () => {
     const listener = vi.fn()
     store.subscribe(listener)
 
-    store.updateNoteSilently('a', { ...noteA, selfLine: 'Silent' })
+    store.updateNoteSilently('a', { ...noteA, text: 'Silent' })
     expect(listener).not.toHaveBeenCalled()
 
-    store.updateNote('b', { ...noteB, selfLine: 'Loud' })
+    store.updateNote('b', { ...noteB, text: 'Loud' })
     expect(listener).toHaveBeenCalledTimes(1)
   })
 
   it('creates a new array reference', () => {
     const before = store.getSnapshot()
-    store.updateNoteSilently('a', { ...noteA, selfLine: 'Changed' })
+    store.updateNoteSilently('a', { ...noteA, text: 'Changed' })
     expect(store.getSnapshot()).not.toBe(before)
   })
 })

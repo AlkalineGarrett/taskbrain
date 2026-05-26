@@ -68,7 +68,7 @@ import com.google.firebase.Timestamp
 import org.alkaline.taskbrain.R
 import org.alkaline.taskbrain.ui.Dimens
 import org.alkaline.taskbrain.data.ContentSnippet
-import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.firstLine
 import org.alkaline.taskbrain.data.NoteSearchResult
 import org.alkaline.taskbrain.data.NoteSortMode
@@ -640,7 +640,7 @@ private fun highlightMatches(
 
 @Composable
 fun NoteItem(
-    note: NoteBranch,
+    note: Note,
     lastViewed: Timestamp? = null,
     onClick: () -> Unit,
     isDeleted: Boolean = false,

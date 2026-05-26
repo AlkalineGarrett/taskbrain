@@ -13,9 +13,10 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStore
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.dsl.language.Lexer
 import org.alkaline.taskbrain.dsl.language.Parser
 import org.alkaline.taskbrain.dsl.runtime.Environment
@@ -219,7 +220,7 @@ object ScheduleManager {
      * @return The schedule ID if a schedule was registered, null otherwise
      */
     suspend fun registerScheduleFromDirective(
-        note: NoteBranch,
+        note: Note,
         directiveSource: String
     ): String? {
         Log.d(TAG, "Checking directive for schedule: $directiveSource")
@@ -278,8 +279,8 @@ object ScheduleManager {
      * @param note The note to scan
      * @return List of registered schedule IDs
      */
-    suspend fun registerSchedulesFromNote(note: NoteBranch): List<String> {
-        val directives = DirectiveFinder.findDirectives(note.selfLine)
+    suspend fun registerSchedulesFromNote(note: Note): List<String> {
+        val directives = DirectiveFinder.findDirectives(note.text)
         val registeredIds = mutableListOf<String>()
 
         for (directive in directives) {
@@ -382,7 +383,7 @@ object ScheduleManager {
     private suspend fun executeScheduleAction(schedule: Schedule, userId: String) {
         val notes = NoteStore.getNotesOrLoad(noteRepository)
         val currentNote = if (schedule.noteId.isNotBlank()) {
-            NoteStore.getNoteOrLoad(schedule.noteId, noteRepository)
+            NoteStore.getNoteOrLoad(schedule.noteId, noteRepository)?.toNote()
         } else {
             null
         }

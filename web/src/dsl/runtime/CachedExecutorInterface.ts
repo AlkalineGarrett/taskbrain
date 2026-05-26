@@ -1,4 +1,4 @@
-import type { NoteBranch } from '@/data/Note'
+import type { Note } from "@/data/Note"
 import type { NoteOperations } from './NoteOperations'
 
 /**
@@ -8,8 +8,8 @@ import type { NoteOperations } from './NoteOperations'
 export interface CachedExecutorInterface {
   executeCached(
     sourceText: string,
-    notes: NoteBranch[],
-    currentNote: NoteBranch | null,
+    notes: Note[],
+    currentNote: Note | null,
     noteOperations?: NoteOperations,
     viewStack?: string[],
   ): CachedExecutionResultInterface

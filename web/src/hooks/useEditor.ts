@@ -191,13 +191,13 @@ export function useEditor(noteId: string | undefined) {
       void (async () => {
         await noteStore.awaitPendingSave(noteId)
         if (cancelled) return
-        const storeLines = noteStore.getNoteLinesById(noteId)
+        const storeLines = noteStore.getNote(noteId)?.lines
         if (!storeLines) {
           // We have cached unsaved edits for this note, so we expected
           // NoteStore to know about it. Warn only when the rawNote is
           // also absent — a missing-from-rawNotes case is anomalous,
-          // whereas getNoteLinesById returning undefined for a present-
-          // but-healed tree is the documented null-on-partial contract.
+          // whereas getNote(...)?.lines being null for a present-but-
+          // healed tree is the documented null-on-partial contract.
           if (noteStore.isLoaded() && !noteStore.getBranch(noteId)) {
             console.warn(
               `[useEditor] cached-dirty refresh: note ${noteId} missing from ` +
@@ -230,7 +230,7 @@ export function useEditor(noteId: string | undefined) {
 
         if (noteStore.isLoaded()) {
           const rawNote = noteStore.getBranch(noteId)
-          const storeLines = rawNote ? noteStore.getNoteLinesById(noteId) : undefined
+          const storeLines = rawNote ? noteStore.getNote(noteId)?.lines : undefined
           if (rawNote && storeLines) {
             setShowCompleted(rawNote.showCompleted ?? true)
             populateEditor(toEditorLines(storeLines), false)
@@ -277,10 +277,10 @@ export function useEditor(noteId: string | undefined) {
       if (!storeNote) return
 
       const currentContent = editorState.lines.map((l) => l.text).join('\n')
-      if (storeNote.selfLine === currentContent) return
+      if (storeNote.text === currentContent) return
 
       // External change detected — use NoteStore's in-memory tree for noteId mappings
-      const storeLines = noteStore.getNoteLinesById(noteId)
+      const storeLines = storeNote.lines
       // Null = note missing OR reconstruction had to heal. Skip the reload
       // either way; falling through to a repo load on every echo would burn
       // a `DOC_GET` per echo for orphan-bearing notes. Stale view is the
@@ -429,7 +429,7 @@ export function useEditor(noteId: string | undefined) {
         const existing = noteStore.getNote(capturedNoteId)
         if (existing) {
           const dirtyContent = editorState.lines.map((l) => l.text).join('\n')
-          noteStore.updateNoteSilently(capturedNoteId, { ...existing, selfLine: dirtyContent })
+          noteStore.updateNoteSilently(capturedNoteId, { ...existing, text: dirtyContent })
         }
 
         void saveNoteById(capturedNoteId).catch((err) => {

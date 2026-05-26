@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NoteStore } from '../../data/NoteStore'
-import { note } from '../factories'
+import { note } from "../factories"
 
 describe('NoteStore error subscription', () => {
   let store: NoteStore
@@ -52,7 +52,7 @@ describe('NoteStore error subscription', () => {
     store.subscribe(noteListener)
     store.subscribeError(errorListener)
 
-    store.addNote(note({ id: 'a', selfLine: 'test' }))
+    store.addNote(note({ id: 'a', text: 'test' }))
     expect(noteListener).toHaveBeenCalledTimes(1)
 
     store.detach()

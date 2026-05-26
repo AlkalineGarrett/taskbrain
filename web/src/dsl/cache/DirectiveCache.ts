@@ -1,4 +1,4 @@
-import type { NoteBranch } from '@/data/Note'
+import type { Note } from "@/data/Note"
 import type { CachedDirectiveResult } from './CachedDirectiveResult'
 import * as StalenessChecker from './StalenessChecker'
 
@@ -93,8 +93,8 @@ export class DirectiveCacheManager {
   getIfValid(
     directiveKey: string,
     noteId: string,
-    currentNotes: NoteBranch[],
-    currentNote: NoteBranch | null,
+    currentNotes: Note[],
+    currentNote: Note | null,
   ): CachedDirectiveResult | undefined {
     const cached = this.get(directiveKey, noteId)
     if (!cached) return undefined

@@ -1,24 +1,23 @@
 import { describe, it, expect } from 'vitest'
 import { resolveHierarchyPath, findParent, findRoot } from '../../../dsl/cache/HierarchyResolver'
-import type { NoteBranch } from '../../../data/Note'
+import type { Note } from "../../../data/Note"
 import type { HierarchyPath } from '../../../dsl/cache/DirectiveDependencies'
 
-function makeNote(id: string, path: string): NoteBranch {
+function makeNote(id: string, path: string): Note {
   return {
     id,
     userId: 'user1',
     parentId: null,
-    selfLine: `Note ${id}`,
+    text: `Note ${id}`,
     createdAt: null,
     updatedAt: null,
     tags: [],
-    children: [],
+    lines: null,
     state: null,
     path,
     rootId: null,
     showCompleted: true,
     onceCache: {},
-    childrenBase: null,
     deletionBatchId: null,
   }
 }

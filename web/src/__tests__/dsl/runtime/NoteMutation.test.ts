@@ -5,7 +5,7 @@ import { Executor } from '../../../dsl/runtime/Executor'
 import { Environment } from '../../../dsl/runtime/Environment'
 import type { DslValue, NumberVal, StringVal } from '../../../dsl/runtime/DslValue'
 import type { NoteOperations } from '../../../dsl/runtime/NoteOperations'
-import type { NoteBranch } from '../../../data/Note'
+import type { Note } from "../../../data/Note"
 
 function execute(source: string, env?: Environment): DslValue {
   const tokens = new Lexer(source).tokenize()
@@ -24,39 +24,38 @@ async function executeAsync(source: string, env: Environment): Promise<DslValue>
   return result
 }
 
-function makeNote(overrides: Partial<NoteBranch> & { id: string }): NoteBranch {
+function makeNote(overrides: Partial<Note> & { id: string }): Note {
   return {
     userId: 'user1',
     parentId: null,
-    selfLine: overrides.selfLine ?? '',
+    text: '',
     createdAt: null,
     updatedAt: null,
     tags: [],
-    children: [],
+    lines: null,
     state: null,
     path: overrides.path ?? '',
     rootId: null,
     showCompleted: true,
     onceCache: {},
-    childrenBase: null,
     deletionBatchId: null,
     ...overrides,
   }
 }
 
-function createMockNoteOperations(notes: NoteBranch[] = []): NoteOperations {
+function createMockNoteOperations(notes: Note[] = []): NoteOperations {
   const noteMap = new Map(notes.map((n) => [n.id, { ...n }]))
 
   return {
-    createNote: vi.fn(async (path: string, content: string): Promise<NoteBranch> => {
-      const note = makeNote({ id: `new-${Date.now()}`, path, selfLine: content })
+    createNote: vi.fn(async (path: string, content: string): Promise<Note> => {
+      const note = makeNote({ id: `new-${Date.now()}`, path, text: content })
       noteMap.set(note.id, note)
       return note
     }),
-    getNoteById: vi.fn(async (noteId: string): Promise<NoteBranch | null> => {
+    getNoteById: vi.fn(async (noteId: string): Promise<Note | null> => {
       return noteMap.get(noteId) ?? null
     }),
-    findByPath: vi.fn(async (path: string): Promise<NoteBranch | null> => {
+    findByPath: vi.fn(async (path: string): Promise<Note | null> => {
       for (const note of noteMap.values()) {
         if (note.path === path) return note
       }
@@ -68,24 +67,24 @@ function createMockNoteOperations(notes: NoteBranch[] = []): NoteOperations {
       }
       return false
     }),
-    updatePath: vi.fn(async (noteId: string, newPath: string): Promise<NoteBranch> => {
+    updatePath: vi.fn(async (noteId: string, newPath: string): Promise<Note> => {
       const note = noteMap.get(noteId)
       if (!note) throw new Error(`Note not found: ${noteId}`)
       const updated = { ...note, path: newPath }
       noteMap.set(noteId, updated)
       return updated
     }),
-    updateContent: vi.fn(async (noteId: string, newContent: string): Promise<NoteBranch> => {
+    updateContent: vi.fn(async (noteId: string, newContent: string): Promise<Note> => {
       const note = noteMap.get(noteId)
       if (!note) throw new Error(`Note not found: ${noteId}`)
-      const updated = { ...note, content: newContent }
+      const updated = { ...note, text: newContent }
       noteMap.set(noteId, updated)
       return updated
     }),
-    appendToNote: vi.fn(async (noteId: string, text: string): Promise<NoteBranch> => {
+    appendToNote: vi.fn(async (noteId: string, text: string): Promise<Note> => {
       const note = noteMap.get(noteId)
       if (!note) throw new Error(`Note not found: ${noteId}`)
-      const updated = { ...note, content: note.selfLine + '\n' + text }
+      const updated = { ...note, text: note.text + '\n' + text }
       noteMap.set(noteId, updated)
       return updated
     }),
@@ -139,7 +138,7 @@ describe('NoteMutation', () => {
 
   describe('property assignment - path', () => {
     it('should assign path property', () => {
-      const note = makeNote({ id: 'n1', path: 'old/path', selfLine: 'Test' })
+      const note = makeNote({ id: 'n1', path: 'old/path', text: 'Test' })
       const ops = createMockNoteOperations([note])
       const env = Environment.withAll([note], note, ops)
 
@@ -153,7 +152,7 @@ describe('NoteMutation', () => {
 
   describe('property assignment - name', () => {
     it('should assign name property', () => {
-      const note = makeNote({ id: 'n1', path: 'test', selfLine: 'Old Name\nLine 2' })
+      const note = makeNote({ id: 'n1', path: 'test', text: 'Old Name\nLine 2' })
       const ops = createMockNoteOperations([note])
       const env = Environment.withAll([note], note, ops)
 
@@ -165,7 +164,7 @@ describe('NoteMutation', () => {
 
   describe('method calls - append', () => {
     it('should call append method', () => {
-      const note = makeNote({ id: 'n1', path: 'test', selfLine: 'Initial' })
+      const note = makeNote({ id: 'n1', path: 'test', text: 'Initial' })
       const ops = createMockNoteOperations([note])
       const env = Environment.withAll([note], note, ops)
 
@@ -197,7 +196,7 @@ describe('NoteMutation', () => {
     })
 
     it('should throw when note already exists', async () => {
-      const existing = makeNote({ id: 'n1', path: 'test/existing', selfLine: 'Existing' })
+      const existing = makeNote({ id: 'n1', path: 'test/existing', text: 'Existing' })
       const ops = createMockNoteOperations([existing])
       const env = Environment.withNoteOperations(ops)
 
@@ -225,7 +224,7 @@ describe('NoteMutation', () => {
     })
 
     it('should return existing note when it exists', async () => {
-      const existing = makeNote({ id: 'n1', path: 'test/existing', selfLine: 'Existing' })
+      const existing = makeNote({ id: 'n1', path: 'test/existing', text: 'Existing' })
       const ops = createMockNoteOperations([existing])
       const env = Environment.withNoteOperations(ops)
 
@@ -266,7 +265,7 @@ describe('NoteMutation', () => {
     })
 
     it('should use note variables in expressions', () => {
-      const note = makeNote({ id: 'n1', path: 'tasks/daily', selfLine: 'My Task' })
+      const note = makeNote({ id: 'n1', path: 'tasks/daily', text: 'My Task' })
       const env = Environment.withNotesAndCurrentNote([note], note)
 
       const result = execute('[n: .; n.path]', env)
@@ -275,7 +274,7 @@ describe('NoteMutation', () => {
     })
 
     it('should access note name via property', () => {
-      const note = makeNote({ id: 'n1', path: 'test', selfLine: 'Note Title\nBody' })
+      const note = makeNote({ id: 'n1', path: 'test', text: 'Note Title\nBody' })
       const env = Environment.withNotesAndCurrentNote([note], note)
 
       const result = execute('[.name]', env)
@@ -284,7 +283,7 @@ describe('NoteMutation', () => {
     })
 
     it('should access note id via property', () => {
-      const note = makeNote({ id: 'n1', path: 'test', selfLine: 'Content' })
+      const note = makeNote({ id: 'n1', path: 'test', text: 'Content' })
       const env = Environment.withNotesAndCurrentNote([note], note)
 
       const result = execute('[.id]', env)
