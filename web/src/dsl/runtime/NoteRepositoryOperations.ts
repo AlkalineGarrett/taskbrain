@@ -104,8 +104,8 @@ export class NoteRepositoryOperations implements NoteOperations {
 
   async appendToNote(noteId: string, text: string): Promise<NoteBranch> {
     const note = await this.fetchNote(noteId)
-    const newContent = note.content.length > 0
-      ? note.content + '\n' + text
+    const newContent = note.selfLine.length > 0
+      ? note.selfLine + '\n' + text
       : text
     return this.updateAndFetch(noteId, { content: newContent })
   }

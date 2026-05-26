@@ -39,7 +39,7 @@ export function hashField(note: NoteBranch, field: NoteField): string {
   let value: string
   switch (field) {
     case NoteField.NAME:
-      value = note.content.split('\n')[0] ?? ''
+      value = note.selfLine.split('\n')[0] ?? ''
       break
     case NoteField.PATH:
       value = note.path
@@ -60,7 +60,7 @@ export function computeContentHashes(
   needsNonFirstLine: boolean,
 ): ContentHashes {
   return {
-    firstLineHash: needsFirstLine ? hashFirstLine(note.content) : null,
-    nonFirstLineHash: needsNonFirstLine ? hashNonFirstLine(note.content) : null,
+    firstLineHash: needsFirstLine ? hashFirstLine(note.selfLine) : null,
+    nonFirstLineHash: needsNonFirstLine ? hashNonFirstLine(note.selfLine) : null,
   }
 }

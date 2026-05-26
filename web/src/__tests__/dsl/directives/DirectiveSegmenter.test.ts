@@ -322,7 +322,7 @@ function directiveSegment(sourceText: string, result: DirectiveResult | null): D
 }
 
 const dummyNote: NoteBranch = {
-  id: 'n1', userId: 'u1', parentId: null, content: 'test',
+  id: 'n1', userId: 'u1', parentId: null, selfLine: 'test',
   createdAt: null, updatedAt: null,
   tags: [], children: [], state: null, path: '/test',
   rootId: null, showCompleted: true, onceCache: {},

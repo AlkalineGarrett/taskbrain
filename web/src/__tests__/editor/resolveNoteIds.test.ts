@@ -8,9 +8,9 @@ describe('resolveNoteIds', () => {
       ['Line A', 'Line B', 'Line C'],
       [['id1'], ['id2'], ['id3']],
     )
-    expect(result[0]!.noteId).toBe('id1')
-    expect(result[1]!.noteId).toBe('id2')
-    expect(result[2]!.noteId).toBe('id3')
+    expect(result[0]!.branchId).toBe('id1')
+    expect(result[1]!.branchId).toBe('id2')
+    expect(result[2]!.branchId).toBe('id3')
   })
 
   it('gives a fresh split sentinel to lines without branchIds', () => {
@@ -18,10 +18,10 @@ describe('resolveNoteIds', () => {
       ['Line A', 'New line', 'Line C'],
       [['id1'], [], ['id3']],
     )
-    expect(result[0]!.noteId).toBe('id1')
-    expect(isSentinelBranchId(result[1]!.noteId)).toBe(true)
-    expect(originOfSentinel(result[1]!.noteId)).toBe('split')
-    expect(result[2]!.noteId).toBe('id3')
+    expect(result[0]!.branchId).toBe('id1')
+    expect(isSentinelBranchId(result[1]!.branchId)).toBe(true)
+    expect(originOfSentinel(result[1]!.branchId)).toBe('split')
+    expect(result[2]!.branchId).toBe('id3')
   })
 
   it('resolves duplicate branchIds by longest content (loser becomes split sentinel)', () => {
@@ -29,9 +29,9 @@ describe('resolveNoteIds', () => {
       ['He', 'Hello World'],
       [['id1'], ['id1']],
     )
-    expect(isSentinelBranchId(result[0]!.noteId)).toBe(true)
-    expect(originOfSentinel(result[0]!.noteId)).toBe('split')
-    expect(result[1]!.noteId).toBe('id1')
+    expect(isSentinelBranchId(result[0]!.branchId)).toBe(true)
+    expect(originOfSentinel(result[0]!.branchId)).toBe('split')
+    expect(result[1]!.branchId).toBe('id1')
   })
 
   it('excludes prefix when computing content length', () => {
@@ -41,8 +41,8 @@ describe('resolveNoteIds', () => {
     )
     // "\tShort" content = "Short" (5 chars)
     // "Much longer content here" content = 24 chars
-    expect(isSentinelBranchId(result[0]!.noteId)).toBe(true)
-    expect(result[1]!.noteId).toBe('id1')
+    expect(isSentinelBranchId(result[0]!.branchId)).toBe(true)
+    expect(result[1]!.branchId).toBe('id1')
   })
 
   it('uses first (primary) noteId from merges', () => {
@@ -50,7 +50,7 @@ describe('resolveNoteIds', () => {
       ['Merged content'],
       [['idA', 'idB']],
     )
-    expect(result[0]!.noteId).toBe('idA')
+    expect(result[0]!.branchId).toBe('idA')
   })
 
   it('deduplicates when merged primary appears on multiple lines', () => {
@@ -58,8 +58,8 @@ describe('resolveNoteIds', () => {
       ['Long merged content', 'Short'],
       [['idA', 'idB'], ['idA']],
     )
-    expect(result[0]!.noteId).toBe('idA')
-    expect(isSentinelBranchId(result[1]!.noteId)).toBe(true)
+    expect(result[0]!.branchId).toBe('idA')
+    expect(isSentinelBranchId(result[1]!.branchId)).toBe(true)
   })
 
   it('returns empty for empty inputs', () => {
@@ -72,9 +72,9 @@ describe('resolveNoteIds', () => {
       ['Line A', 'Line B', 'Line C'],
       [['id1']],
     )
-    expect(result[0]!.noteId).toBe('id1')
-    expect(isSentinelBranchId(result[1]!.noteId)).toBe(true)
-    expect(isSentinelBranchId(result[2]!.noteId)).toBe(true)
+    expect(result[0]!.branchId).toBe('id1')
+    expect(isSentinelBranchId(result[1]!.branchId)).toBe(true)
+    expect(isSentinelBranchId(result[2]!.branchId)).toBe(true)
   })
 
   it('preserves content in output', () => {
@@ -94,6 +94,6 @@ describe('resolveNoteIds', () => {
       ['\t☐ Todo 2'],  // indented version
       [['id1']],        // noteId preserved by editor
     )
-    expect(result[0]!.noteId).toBe('id1')
+    expect(result[0]!.branchId).toBe('id1')
   })
 })

@@ -63,6 +63,6 @@ export function resolveNoteIds(
       primaryId != null && noteIdWinner.get(primaryId) === index
         ? primaryId
         : newSentinelBranchId('split')
-    return { content, noteId: resolvedId }
+    return { content, branchId: resolvedId }
   })
 }

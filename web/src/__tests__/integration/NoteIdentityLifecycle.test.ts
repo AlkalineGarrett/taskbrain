@@ -28,7 +28,7 @@ class FakeNoteRepository {
   async loadNoteWithChildren(noteId: string): Promise<NoteLine[]> {
     const stored = this.notes.get(noteId)
     if (!stored || stored.length === 0) {
-      return [{ content: '', noteId: noteId }]
+      return [{ content: '', branchId: noteId }]
     }
     return [...stored]
   }
@@ -40,8 +40,8 @@ class FakeNoteRepository {
     const linesToSave = [...trackedLines]
 
     // Ensure first line has the parent noteId
-    if (linesToSave.length > 0 && linesToSave[0]!.noteId !== noteId) {
-      linesToSave[0] = { ...linesToSave[0]!, noteId: noteId }
+    if (linesToSave.length > 0 && linesToSave[0]!.branchId !== noteId) {
+      linesToSave[0] = { ...linesToSave[0]!, branchId: noteId }
     }
 
     // Allocate IDs for every descendant line that lacks a real one — null
@@ -50,11 +50,11 @@ class FakeNoteRepository {
     const createdIds = new Map<number, string>()
     const finalLines = linesToSave.map((line, index) => {
       if (index === 0) return line
-      const isSentinel = typeof line.noteId === 'string' && line.noteId.startsWith('@')
-      if (line.noteId == null || isSentinel) {
+      const isSentinel = typeof line.branchId === 'string' && line.branchId.startsWith('@')
+      if (line.branchId == null || isSentinel) {
         const newId = `generated_${this.nextId++}`
         createdIds.set(index, newId)
-        return { ...line, noteId: newId }
+        return { ...line, branchId: newId }
       }
       return line
     })
@@ -84,7 +84,7 @@ async function simulateSave(
 
   return newTracked.map((line, index) => {
     const newId = createdIds.get(index)
-    return newId ? { ...line, noteId: newId } : line
+    return newId ? { ...line, branchId: newId } : line
   })
 }
 
@@ -111,9 +111,9 @@ describe('load → save round-trip preserves identity', () => {
   it('save and reload preserves branchIds for unchanged content', async () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
-      { content: 'Parent line', noteId: 'root' },
-      { content: '\tChild A', noteId: 'childA' },
-      { content: '\tChild B', noteId: 'childB' },
+      { content: 'Parent line', branchId: 'root' },
+      { content: '\tChild A', branchId: 'childA' },
+      { content: '\tChild B', branchId: 'childB' },
     ])
 
     // Load
@@ -125,15 +125,15 @@ describe('load → save round-trip preserves identity', () => {
     // Reload
     const reloaded = await repo.loadNoteWithChildren('root')
 
-    expect(reloaded[0]!.noteId).toBe('root')
-    expect(reloaded[1]!.noteId).toBe('childA')
-    expect(reloaded[2]!.noteId).toBe('childB')
+    expect(reloaded[0]!.branchId).toBe('root')
+    expect(reloaded[1]!.branchId).toBe('childA')
+    expect(reloaded[2]!.branchId).toBe('childB')
   })
 
   it('new lines get IDs on save, retain them on reload', async () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
-      { content: 'Parent', noteId: 'root' },
+      { content: 'Parent', branchId: 'root' },
     ])
 
     // Load
@@ -151,12 +151,12 @@ describe('load → save round-trip preserves identity', () => {
     // New line should have gotten an ID
     const newChildLine = updatedTracked.find((l) => l.content === '\tNew child')
     expect(newChildLine).toBeDefined()
-    expect(newChildLine!.noteId).toMatch(/^generated_/)
+    expect(newChildLine!.branchId).toMatch(/^generated_/)
 
     // Reload and verify it persists
     const reloaded = await repo.loadNoteWithChildren('root')
     const reloadedChild = reloaded.find((l) => l.content === '\tNew child')
-    expect(reloadedChild!.noteId).toBe(newChildLine!.noteId)
+    expect(reloadedChild!.branchId).toBe(newChildLine!.branchId)
   })
 })
 
@@ -164,10 +164,10 @@ describe('edit operations preserve identity through save cycle', () => {
   it('reordering lines preserves branchIds after save', async () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
-      { content: 'Parent', noteId: 'root' },
-      { content: '\tTask A', noteId: 'taskA' },
-      { content: '\tTask B', noteId: 'taskB' },
-      { content: '\tTask C', noteId: 'taskC' },
+      { content: 'Parent', branchId: 'root' },
+      { content: '\tTask A', branchId: 'taskA' },
+      { content: '\tTask B', branchId: 'taskB' },
+      { content: '\tTask C', branchId: 'taskC' },
     ])
 
     // Load
@@ -185,18 +185,18 @@ describe('edit operations preserve identity through save cycle', () => {
     // Verify stored order and IDs
     const stored = repo.getStored('root')
     expect(stored[1]!.content).toBe('\tTask C')
-    expect(stored[1]!.noteId).toBe('taskC')
+    expect(stored[1]!.branchId).toBe('taskC')
     expect(stored[2]!.content).toBe('\tTask A')
-    expect(stored[2]!.noteId).toBe('taskA')
+    expect(stored[2]!.branchId).toBe('taskA')
     expect(stored[3]!.content).toBe('\tTask B')
-    expect(stored[3]!.noteId).toBe('taskB')
+    expect(stored[3]!.branchId).toBe('taskB')
   })
 
   it('editing line content uses positional fallback to preserve noteId', async () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
-      { content: 'Parent', noteId: 'root' },
-      { content: '\tOriginal task', noteId: 'task1' },
+      { content: 'Parent', branchId: 'root' },
+      { content: '\tOriginal task', branchId: 'task1' },
     ])
 
     // Load
@@ -210,14 +210,14 @@ describe('edit operations preserve identity through save cycle', () => {
 
     const stored = repo.getStored('root')
     expect(stored[1]!.content).toBe('\tModified task')
-    expect(stored[1]!.noteId).toBe('task1') // preserved via positional fallback
+    expect(stored[1]!.branchId).toBe('task1') // preserved via positional fallback
   })
 
   it('split line creates new note on save, original keeps longer fragment', async () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
-      { content: 'Parent', noteId: 'root' },
-      { content: '\tHello World', noteId: 'task1' },
+      { content: 'Parent', branchId: 'root' },
+      { content: '\tHello World', branchId: 'task1' },
     ])
 
     // Load
@@ -241,8 +241,8 @@ describe('edit operations preserve identity through save cycle', () => {
 
     const stored = repo.getStored('root')
     // One of the fragments should get task1, the other gets a new ID
-    const task1Lines = stored.filter((l) => l.noteId === 'task1')
-    const generatedLines = stored.filter((l) => l.noteId?.startsWith('generated_'))
+    const task1Lines = stored.filter((l) => l.branchId === 'task1')
+    const generatedLines = stored.filter((l) => l.branchId?.startsWith('generated_'))
     expect(task1Lines.length).toBe(1)
     expect(generatedLines.length).toBe(1)
   })
@@ -250,9 +250,9 @@ describe('edit operations preserve identity through save cycle', () => {
   it('merge preserves primary noteId after save', async () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
-      { content: 'Parent', noteId: 'root' },
-      { content: '\tFirst part', noteId: 'noteA' },
-      { content: '\tSecond', noteId: 'noteB' },
+      { content: 'Parent', branchId: 'root' },
+      { content: '\tFirst part', branchId: 'noteA' },
+      { content: '\tSecond', branchId: 'noteB' },
     ])
 
     // Load
@@ -275,15 +275,15 @@ describe('edit operations preserve identity through save cycle', () => {
     expect(stored.length).toBe(2) // parent + merged line
     expect(stored[1]!.content).toBe('\tFirst partSecond')
     // matchLinesToIds won't find exact match, uses positional: line 1 gets noteA
-    expect(stored[1]!.noteId).toBe('noteA')
+    expect(stored[1]!.branchId).toBe('noteA')
   })
 
   it('delete line removes it from saved note', async () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
-      { content: 'Parent', noteId: 'root' },
-      { content: '\tKeep this', noteId: 'keep' },
-      { content: '\tDelete this', noteId: 'delete' },
+      { content: 'Parent', branchId: 'root' },
+      { content: '\tKeep this', branchId: 'keep' },
+      { content: '\tDelete this', branchId: 'delete' },
     ])
 
     // Load
@@ -297,10 +297,10 @@ describe('edit operations preserve identity through save cycle', () => {
 
     const stored = repo.getStored('root')
     expect(stored.length).toBe(2)
-    expect(stored[0]!.noteId).toBe('root')
-    expect(stored[1]!.noteId).toBe('keep')
+    expect(stored[0]!.branchId).toBe('root')
+    expect(stored[1]!.branchId).toBe('keep')
     // 'delete' noteId is gone
-    expect(stored.find((l) => l.noteId === 'delete')).toBeUndefined()
+    expect(stored.find((l) => l.branchId === 'delete')).toBeUndefined()
   })
 })
 
@@ -308,9 +308,9 @@ describe('multi-save cycles maintain stable identity', () => {
   it('multiple edits and saves keep branchIds stable', async () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
-      { content: 'Parent', noteId: 'root' },
-      { content: '\tTask A', noteId: 'taskA' },
-      { content: '\tTask B', noteId: 'taskB' },
+      { content: 'Parent', branchId: 'root' },
+      { content: '\tTask A', branchId: 'taskA' },
+      { content: '\tTask B', branchId: 'taskB' },
     ])
 
     // Load
@@ -320,7 +320,7 @@ describe('multi-save cycles maintain stable identity', () => {
     state.lines[1]!.updateFull('\tTask A modified', '\tTask A modified'.length)
     tracked = await simulateSave(repo, 'root', state, tracked)
 
-    expect(repo.getStored('root')[1]!.noteId).toBe('taskA')
+    expect(repo.getStored('root')[1]!.branchId).toBe('taskA')
 
     // Edit 2: add a new line
     const { LineState } = await import('../../editor/LineState')
@@ -329,8 +329,8 @@ describe('multi-save cycles maintain stable identity', () => {
 
     const newLine = repo.getStored('root').find((l) => l.content === '\tTask A.5')
     expect(newLine).toBeDefined()
-    expect(newLine!.noteId).toMatch(/^generated_/)
-    const newLineId = newLine!.noteId!
+    expect(newLine!.branchId).toMatch(/^generated_/)
+    const newLineId = newLine!.branchId!
 
     // Edit 3: reorder — move the new line to the end
     state.moveLinesInternal(2, 2, state.lines.length)
@@ -338,16 +338,16 @@ describe('multi-save cycles maintain stable identity', () => {
 
     // All IDs should be stable
     const stored = repo.getStored('root')
-    expect(stored.find((l) => l.content === '\tTask A modified')!.noteId).toBe('taskA')
-    expect(stored.find((l) => l.content === '\tTask B')!.noteId).toBe('taskB')
-    expect(stored.find((l) => l.content === '\tTask A.5')!.noteId).toBe(newLineId)
+    expect(stored.find((l) => l.content === '\tTask A modified')!.branchId).toBe('taskA')
+    expect(stored.find((l) => l.content === '\tTask B')!.branchId).toBe('taskB')
+    expect(stored.find((l) => l.content === '\tTask A.5')!.branchId).toBe(newLineId)
   })
 
   it('save after undo restores original identity', async () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
-      { content: 'Parent', noteId: 'root' },
-      { content: '\tTask A', noteId: 'taskA' },
+      { content: 'Parent', branchId: 'root' },
+      { content: '\tTask A', branchId: 'taskA' },
     ])
 
     // Load
@@ -369,7 +369,7 @@ describe('multi-save cycles maintain stable identity', () => {
 
     const stored = repo.getStored('root')
     expect(stored[1]!.content).toBe('\tTask A')
-    expect(stored[1]!.noteId).toBe('taskA')
+    expect(stored[1]!.branchId).toBe('taskA')
   })
 })
 
@@ -377,10 +377,10 @@ describe('cross-platform parity: branchIds in editor match save output', () => {
   it('editor branchIds align with matchLinesToIds output', async () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
-      { content: 'Parent', noteId: 'root' },
-      { content: '\tLine 1', noteId: 'id1' },
-      { content: '\tLine 2', noteId: 'id2' },
-      { content: '\tLine 3', noteId: 'id3' },
+      { content: 'Parent', branchId: 'root' },
+      { content: '\tLine 1', branchId: 'id1' },
+      { content: '\tLine 2', branchId: 'id2' },
+      { content: '\tLine 3', branchId: 'id3' },
     ])
 
     const { tracked, state } = await simulateLoad(repo, 'root')
@@ -397,18 +397,18 @@ describe('cross-platform parity: branchIds in editor match save output', () => {
     const currentTexts = state.lines.map((l) => l.text)
     const matched = matchLinesToIds('root', tracked, currentTexts)
 
-    expect(matched[1]!.noteId).toBe('id3')
-    expect(matched[2]!.noteId).toBe('id1')
-    expect(matched[3]!.noteId).toBe('id2')
+    expect(matched[1]!.branchId).toBe('id3')
+    expect(matched[2]!.branchId).toBe('id1')
+    expect(matched[3]!.branchId).toBe('id2')
   })
 
   it('editor branchIds survive full round-trip: load → move → save → reload → verify', async () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
-      { content: 'Root note', noteId: 'root' },
-      { content: '\tAlpha', noteId: 'alpha' },
-      { content: '\tBeta', noteId: 'beta' },
-      { content: '\tGamma', noteId: 'gamma' },
+      { content: 'Root note', branchId: 'root' },
+      { content: '\tAlpha', branchId: 'alpha' },
+      { content: '\tBeta', branchId: 'beta' },
+      { content: '\tGamma', branchId: 'gamma' },
     ])
 
     // First session: load, reorder, save

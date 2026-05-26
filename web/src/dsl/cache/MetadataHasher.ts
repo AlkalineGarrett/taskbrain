@@ -61,7 +61,7 @@ export function computeExistenceHash(notes: NoteBranch[]): string {
 
 export function computeAllNamesHash(notes: NoteBranch[]): string {
   const values = sortedNotes(notes).map((n) => {
-    const firstLine = n.content.split('\n')[0] ?? ''
+    const firstLine = n.selfLine.split('\n')[0] ?? ''
     return `${n.id}:${firstLine}`
   })
   return simpleHash(values.join('\n'))

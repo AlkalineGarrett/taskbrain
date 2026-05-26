@@ -69,7 +69,7 @@ export function useSaveCoordinator({
     console.debug(`[useSaveCoordinator] saveInlineSession(${session.noteId}): start`)
     session.controller.sortCompletedToBottom()
     const content = session.getText()
-    noteStore.updateContentIfChanged(session.noteId, content)
+    noteStore.updateNoteText(session.noteId, content)
     // Unmount/beforeunload path. Uses the structural save (NoteLine[] from
     // the session's own LineStates) rather than the content-matching legacy
     // `saveNoteWithFullContent` — Phase 3 D1 fix.
@@ -147,7 +147,7 @@ export function useSaveCoordinator({
           deletionSources: main.deletionSources,
           applyResult: main.applyResult,
         })
-        noteStore.updateContentIfChanged(noteId, main.text)
+        noteStore.updateNoteText(noteId, main.text)
       }
 
       // Inline session tracked lines come from session.getTrackedLines() —
@@ -174,7 +174,7 @@ export function useSaveCoordinator({
       for (let i = 0; i < dirtySessions.length; i++) {
         const session = dirtySessions[i]!
         slots.push(inlineSlots[i]!)
-        noteStore.updateContentIfChanged(session.noteId, session.getText())
+        noteStore.updateNoteText(session.noteId, session.getText())
       }
 
       const items = slots.map((s) => ({

@@ -26,9 +26,9 @@ export class InlineEditSession {
    * last synced to. Compared against `editorState.text` to compute `isDirty`.
    *
    * **Shape contract**: this MUST be the multi-line joined content, the
-   * same shape as `editorState.text` and as `noteStore.getNoteById(id).content`
+   * same shape as `editorState.text` and as `noteStore.getNote(id).selfLine`
    * (the reconstructed NoteBranch). NEVER set this to
-   * `noteStore.getRawNoteById(id).content`, which is the first-line-only
+   * `noteStore.getBranch(id).selfLine`, which is the first-line-only
    * Firestore field — that asymmetry was the 581c5a1 regression. See
    * `InlineSessionManager.test.ts` for the invariants that pin this.
    */
@@ -43,7 +43,7 @@ export class InlineEditSession {
 
   constructor(noteId: string, lines: NoteLine[]) {
     this.noteId = noteId
-    this.localBases = noteStore.snapshotLocalBases(noteId)
+    this.localBases = noteStore.snapshotChildrenBases(noteId)
     this.editorState = new EditorState()
     this.undoManager = new UndoManager()
     this.controller = new EditorController(this.editorState, this.undoManager)
@@ -51,7 +51,7 @@ export class InlineEditSession {
     const texts: string[] = new Array(lines.length)
     const editorLines = lines.map((l, i) => {
       texts[i] = l.content
-      return { text: l.content, branchIds: [l.noteId] }
+      return { text: l.content, branchIds: [l.branchId] }
     })
     this.originalContent = texts.join('\n')
     this.editorState.initFromNoteLines(editorLines)
@@ -135,8 +135,8 @@ export class InlineEditSession {
     const tracked = resolveNoteIds(contentLines, lineNoteIds)
 
     // Ensure first line always maps to the parent noteId
-    if (tracked.length > 0 && tracked[0]!.noteId !== this.noteId) {
-      tracked[0] = { ...tracked[0]!, noteId: this.noteId }
+    if (tracked.length > 0 && tracked[0]!.branchId !== this.noteId) {
+      tracked[0] = { ...tracked[0]!, branchId: this.noteId }
     }
     return tracked
   }
@@ -153,8 +153,8 @@ export class InlineEditSession {
     const sentinelToReal = new Map<string, string>()
     for (const [lineIndex, realId] of createdIds) {
       const tracked = trackedLines[lineIndex]
-      if (tracked && isSentinelBranchId(tracked.noteId)) {
-        sentinelToReal.set(tracked.noteId, realId)
+      if (tracked && isSentinelBranchId(tracked.branchId)) {
+        sentinelToReal.set(tracked.branchId, realId)
       }
     }
     this.editorState.replaceSentinelIds(sentinelToReal)

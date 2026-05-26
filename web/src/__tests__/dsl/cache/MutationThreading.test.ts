@@ -24,7 +24,7 @@ function makeNote(id: string, content = 'Content', path = `path/${id}`): NoteBra
     id,
     userId: 'user1',
     parentId: null,
-    content,
+    selfLine: content,
     createdAt: Timestamp.fromMillis(1000),
     updatedAt: Timestamp.fromMillis(2000),
     tags: [],

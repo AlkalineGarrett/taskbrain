@@ -29,10 +29,10 @@ vi.mock('@/data/NoteRepository', () => {
 vi.mock('@/data/NoteStore', () => ({
   noteStore: {
     updateNote: updateNoteSpy,
-    updateContentIfChanged: updateContentIfChangedSpy,
-    getNoteById: getNoteByIdSpy,
-    getRawNoteById: getNoteByIdSpy,
-    snapshotLocalBases: () => new Map(),
+    updateNoteText: updateContentIfChangedSpy,
+    getNote: getNoteByIdSpy,
+    getBranch: getNoteByIdSpy,
+    snapshotChildrenBases: () => new Map(),
     trackSave: trackSaveSpy,
     getNoteLinesById: getNoteLinesByIdSpy,
     enqueueSave: enqueueSaveSpy,
@@ -85,7 +85,7 @@ describe('useSaveCoordinator', () => {
     vi.clearAllMocks()
     saveChildrenSpy.mockResolvedValue({ createdIds: new Map<number, string>(), postSaveContainedNotes: new Map() })
     multiSaveSpy.mockResolvedValue(new Map<string, Map<number, string>>())
-    getNoteByIdSpy.mockReturnValue(note({ id: 'note-1', content: 'old' }))
+    getNoteByIdSpy.mockReturnValue(note({ id: 'note-1', selfLine: 'old' }))
     getNoteLinesByIdSpy.mockReturnValue(undefined)
   })
 
@@ -132,8 +132,8 @@ describe('useSaveCoordinator', () => {
   it('reports partial-error and logs when the batched save rejects', async () => {
     const sessionManager = new InlineSessionManager()
     await sessionManager.ensureSessions(
-      [note({ id: 'view1', content: 'orig' })],
-      async (id) => [{ content: 'orig', noteId: id }],
+      [note({ id: 'view1', selfLine: 'orig' })],
+      async (id) => [{ content: 'orig', branchId: id }],
     )
     const session = sessionManager.getSession('view1')!
     session.editorState.lines[0]!.updateFull('mutated', 7)
@@ -171,8 +171,8 @@ describe('useSaveCoordinator', () => {
 
     rerender({ dirty: false })
     await sessionManager.ensureSessions(
-      [note({ id: 'view2', content: 'a' })],
-      async (id) => [{ content: 'a', noteId: id }],
+      [note({ id: 'view2', selfLine: 'a' })],
+      async (id) => [{ content: 'a', branchId: id }],
     )
     sessionManager.getSession('view2')!.editorState.lines[0]!.updateFull('b', 1)
     rerender({ dirty: false })
@@ -182,15 +182,15 @@ describe('useSaveCoordinator', () => {
   it('saving a dirty inline session optimistically updates the store and persists via the atomic batch', async () => {
     const sessionManager = new InlineSessionManager()
     await sessionManager.ensureSessions(
-      [note({ id: 'viewX', content: 'orig\nline2' })],
+      [note({ id: 'viewX', selfLine: 'orig\nline2' })],
       async (id) => [
-        { content: 'orig', noteId: id },
-        { content: 'line2', noteId: `${id}-l1` },
+        { content: 'orig', branchId: id },
+        { content: 'line2', branchId: `${id}-l1` },
       ],
     )
     const session = sessionManager.getSession('viewX')!
     session.editorState.lines[0]!.updateFull('changed', 7)
-    getNoteByIdSpy.mockImplementation((id: string) => note({ id, content: 'old' }))
+    getNoteByIdSpy.mockImplementation((id: string) => note({ id, selfLine: 'old' }))
 
     const { result, invalidate } = setup({ sessionManager })
     await act(async () => { await result.current.saveAll() })
@@ -218,17 +218,17 @@ describe('useSaveCoordinator', () => {
   it('passes the editor per-line branchIds through saveMultipleNotes (cross-session paste)', async () => {
     const sessionManager = new InlineSessionManager()
     await sessionManager.ensureSessions(
-      [note({ id: 'sessB', content: 'b root\nb child' })],
+      [note({ id: 'sessB', selfLine: 'b root\nb child' })],
       async (id) => [
-        { content: 'b root', noteId: id },
-        { content: 'b child', noteId: `${id}-l1` },
+        { content: 'b root', branchId: id },
+        { content: 'b child', branchId: `${id}-l1` },
       ],
     )
     const session = sessionManager.getSession('sessB')!
     // Simulate a cross-session paste: a line carrying a foreign real id.
     session.editorState.lines[1]!.branchIds = ['cut_from_sessA']
     session.editorState.lines[1]!.updateFull('pasted line', 11)
-    getNoteByIdSpy.mockImplementation((id: string) => note({ id, content: 'old' }))
+    getNoteByIdSpy.mockImplementation((id: string) => note({ id, selfLine: 'old' }))
 
     const { result } = setup({ sessionManager })
     await act(async () => { await result.current.saveAll() })
@@ -239,7 +239,7 @@ describe('useSaveCoordinator', () => {
         expect.objectContaining({
           noteId: 'sessB',
           trackedLines: expect.arrayContaining([
-            expect.objectContaining({ noteId: 'cut_from_sessA' }),
+            expect.objectContaining({ branchId: 'cut_from_sessA' }),
           ]),
         }),
       ]),
@@ -249,8 +249,8 @@ describe('useSaveCoordinator', () => {
   it('on unmount, dirty inline sessions are auto-saved via saveNoteWithChildren', async () => {
     const sessionManager = new InlineSessionManager()
     await sessionManager.ensureSessions(
-      [note({ id: 'viewU', content: 'orig' })],
-      async (id) => [{ content: 'orig', noteId: id }],
+      [note({ id: 'viewU', selfLine: 'orig' })],
+      async (id) => [{ content: 'orig', branchId: id }],
     )
     const session = sessionManager.getSession('viewU')!
     session.editorState.lines[0]!.updateFull('changed', 7)
@@ -260,7 +260,7 @@ describe('useSaveCoordinator', () => {
     await waitFor(() =>
       expect(saveChildrenSpy).toHaveBeenCalledWith(
         'viewU',
-        expect.arrayContaining([expect.objectContaining({ content: 'changed', noteId: 'viewU' })]),
+        expect.arrayContaining([expect.objectContaining({ content: 'changed', branchId: 'viewU' })]),
         null,
         expect.any(Map),
       ),

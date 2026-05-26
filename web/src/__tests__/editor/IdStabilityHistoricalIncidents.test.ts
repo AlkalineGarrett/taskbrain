@@ -36,9 +36,9 @@ describe('regression: feedback_save_after_switch_gate (id-match-by-sentinel-not-
     const lineNoteIds = [['shared_real_id'], ['shared_real_id']]
     const result = resolveNoteIds(contentLines, lineNoteIds)
     // Longer content wins the real id.
-    expect(result[1]!.noteId).toBe('shared_real_id')
+    expect(result[1]!.branchId).toBe('shared_real_id')
     // Loser gets a fresh `split` sentinel — not a positional reassignment.
-    expect(isSentinelBranchId(result[0]!.noteId)).toBe(true)
+    expect(isSentinelBranchId(result[0]!.branchId)).toBe(true)
   })
 
   it('resolveNoteIds leaves position-based assignment alone; loser is a fresh sentinel', () => {
@@ -48,10 +48,10 @@ describe('regression: feedback_save_after_switch_gate (id-match-by-sentinel-not-
       ['a', 'b', 'c'],
       [['real_a'], [], ['real_c']],
     )
-    expect(result[0]!.noteId).toBe('real_a')
-    expect(result[2]!.noteId).toBe('real_c')
+    expect(result[0]!.branchId).toBe('real_a')
+    expect(result[2]!.branchId).toBe('real_c')
     // Middle line had no id; resolveNoteIds gives it a `split` sentinel.
-    expect(isSentinelBranchId(result[1]!.noteId)).toBe(true)
+    expect(isSentinelBranchId(result[1]!.branchId)).toBe(true)
   })
 
   it('sentinel replacement uses sentinel id, not array index', () => {
@@ -63,7 +63,7 @@ describe('regression: feedback_save_after_switch_gate (id-match-by-sentinel-not-
     const contentLines = ['parent line', 'new line']
     const lineNoteIds = [['parent_real'], [sentinelId]]
     const result = resolveNoteIds(contentLines, lineNoteIds)
-    expect(result[1]!.noteId).toBe(sentinelId)
+    expect(result[1]!.branchId).toBe(sentinelId)
     // Pre-fix: this would have been clobbered to a positional default.
     // Post-fix: the sentinel passes through verbatim.
   })
@@ -151,8 +151,8 @@ describe('regression: matchLinesToIds does not alias a sentinel to an existing l
     // The first-line forced override doesn't apply here because we look at
     // index 1+.
     const existing: NoteLine[] = [
-      { content: 'Root', noteId: 'root_id' },
-      { content: '\tDuplicate', noteId: 'dup_id' },
+      { content: 'Root', branchId: 'root_id' },
+      { content: '\tDuplicate', branchId: 'dup_id' },
     ]
     // Editor passes a sentinel for the new line at index 2; same content as
     // existing[1]. matchLinesToIds Phase 0 skips sentinels. Phase 1 sees
@@ -166,10 +166,10 @@ describe('regression: matchLinesToIds does not alias a sentinel to an existing l
       ['Root', '\tDuplicate', '\tDuplicate'],
       editorNoteIds,
     )
-    expect(result[0]!.noteId).toBe('root_id')
-    expect(result[1]!.noteId).toBe('dup_id')
+    expect(result[0]!.branchId).toBe('root_id')
+    expect(result[1]!.branchId).toBe('dup_id')
     // The KEY assertion: result[2] is a sentinel, NOT dup_id.
-    expect(result[2]!.noteId).not.toBe('dup_id')
-    expect(isSentinelBranchId(result[2]!.noteId)).toBe(true)
+    expect(result[2]!.branchId).not.toBe('dup_id')
+    expect(isSentinelBranchId(result[2]!.branchId)).toBe(true)
   })
 })

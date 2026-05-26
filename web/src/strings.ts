@@ -69,7 +69,7 @@ export const SAVING = 'Saving\u2026'
 export const SAVED = 'Saved'
 export const UNSAVED = 'Unsaved'
 export const NEEDS_FIX = 'Fix'
-export const TAB_NEEDS_FIX_INDICATOR = 'NoteBranch was auto-healed — save to persist the fix'
+export const TAB_NEEDS_FIX_INDICATOR = 'Note was auto-healed — save to persist the fix'
 export const LOADING = 'Loading\u2026'
 export const LOADING_NOTE = 'Loading note\u2026'
 export const REFRESHING = 'Refreshing\u2026'
@@ -80,7 +80,7 @@ export const ERROR_UNKNOWN = 'Unknown error'
 export const ERROR_AN_ERROR_OCCURRED = 'An error occurred'
 export const ERROR_LOAD = 'Load Error'
 export const ERROR_SAVE = 'Save Error'
-export const ERROR_CREATE_NOTE = 'Create NoteBranch Error'
+export const ERROR_CREATE_NOTE = 'Create Note Error'
 export const ERROR_TABS = 'Tabs Error'
 export const ERROR_ALARM = 'Alarm Error'
 
@@ -92,7 +92,7 @@ export const CLEAR_DELETED_CONFIRM_TITLE = 'Permanently delete all?'
 export const CLEAR_DELETED_CONFIRM_MESSAGE =
   'Every note in the deleted section will be removed from Firestore. This cannot be undone.'
 export const clearedDeletedCount = (count: number) => `Cleared ${count} deleted note(s)`
-export const NOTE_MENU = 'NoteBranch menu'
+export const NOTE_MENU = 'Note menu'
 
 // NoteBranch editor (Android: new_note, close_tab, tab_menu, empty_line)
 export const NEW_NOTE = 'New Note'
@@ -222,7 +222,7 @@ export const SAVE_ERROR_BANNER = 'Your changes may not have been saved'
 export const SAVE_ERROR_DISMISS = 'Dismiss'
 
 // Sync error (Android: warning_sync_error)
-export const SYNC_ERROR_BANNER = 'NoteBranch sync interrupted — changes from other devices may not appear'
+export const SYNC_ERROR_BANNER = 'Note sync interrupted — changes from other devices may not appear'
 
 // Search (Android: action_search, search_hint, search_filter_name, search_filter_content, search_go, search_no_results, search_history, search_history_button)
 export const SEARCH = 'Search'

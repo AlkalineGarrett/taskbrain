@@ -3,9 +3,9 @@ import { NoteStore } from '../../data/NoteStore'
 import type { NoteBranch } from '../../data/Note'
 import { note } from '../factories'
 
-const noteA = note({ id: 'a', content: 'Alpha' })
-const noteB = note({ id: 'b', content: 'Beta' })
-const noteC = note({ id: 'c', content: 'Charlie' })
+const noteA = note({ id: 'a', selfLine: 'Alpha' })
+const noteB = note({ id: 'b', selfLine: 'Beta' })
+const noteC = note({ id: 'c', selfLine: 'Charlie' })
 
 /** Helper: pre-populate a store by adding notes directly. */
 function populateStore(store: NoteStore, notes: NoteBranch[]) {
@@ -50,7 +50,7 @@ describe('NoteStore', () => {
     it('notifies listeners on updateNote', () => {
       const listener = vi.fn()
       store.subscribe(listener)
-      store.updateNote('a', { ...noteA, content: 'Updated' })
+      store.updateNote('a', { ...noteA, selfLine: 'Updated' })
       expect(listener).toHaveBeenCalledTimes(1)
     })
 
@@ -58,7 +58,7 @@ describe('NoteStore', () => {
       const listener = vi.fn()
       const unsub = store.subscribe(listener)
       unsub()
-      store.updateNote('a', { ...noteA, content: 'Updated' })
+      store.updateNote('a', { ...noteA, selfLine: 'Updated' })
       expect(listener).not.toHaveBeenCalled()
     })
   })
@@ -73,7 +73,7 @@ describe('NoteStore', () => {
 
     it('returns a new array reference', () => {
       const before = store.getSnapshot()
-      store.updateNote('a', { ...noteA, content: 'Changed' })
+      store.updateNote('a', { ...noteA, selfLine: 'Changed' })
       expect(store.getSnapshot()).not.toBe(before)
     })
 
@@ -99,13 +99,13 @@ describe('NoteStore', () => {
     })
   })
 
-  describe('getNoteById', () => {
+  describe('getNote', () => {
     it('returns the note', () => {
-      expect(store.getNoteById('b')).toEqual(noteB)
+      expect(store.getNote('b')).toEqual(noteB)
     })
 
     it('returns undefined for unknown ID', () => {
-      expect(store.getNoteById('unknown')).toBeUndefined()
+      expect(store.getNote('unknown')).toBeUndefined()
     })
   })
 
@@ -237,22 +237,22 @@ describe('NoteStore', () => {
     })
 
     it('returns lines for a fully-loaded tree', () => {
-      const root = note({ id: 'root', content: 'Root', children: ['c1', 'c2'] })
-      const c1 = note({ id: 'c1', content: 'Child 1', parentId: 'root', rootId: 'root' })
-      const c2 = note({ id: 'c2', content: 'Child 2', parentId: 'root', rootId: 'root' })
+      const root = note({ id: 'root', selfLine: 'Root', children: ['c1', 'c2'] })
+      const c1 = note({ id: 'c1', selfLine: 'Child 1', parentId: 'root', rootId: 'root' })
+      const c2 = note({ id: 'c2', selfLine: 'Child 2', parentId: 'root', rootId: 'root' })
       s.applyDeltaForTest([root, c1, c2])
 
       expect(s.getNoteLinesById('root')).toEqual([
-        { content: 'Root', noteId: 'root' },
-        { content: 'Child 1', noteId: 'c1' },
-        { content: 'Child 2', noteId: 'c2' },
+        { content: 'Root', branchId: 'root' },
+        { content: 'Child 1', branchId: 'c1' },
+        { content: 'Child 2', branchId: 'c2' },
       ])
       expect(s.getNotesNeedingFixSnapshot().has('root')).toBe(false)
     })
 
-    it('returns undefined when a declared child is missing from rawNotes', () => {
-      const root = note({ id: 'root', content: 'Root', children: ['c1', 'c2'] })
-      const c1 = note({ id: 'c1', content: 'Child 1', parentId: 'root', rootId: 'root' })
+    it('returns undefined when a declared child is missing from branches', () => {
+      const root = note({ id: 'root', selfLine: 'Root', children: ['c1', 'c2'] })
+      const c1 = note({ id: 'c1', selfLine: 'Child 1', parentId: 'root', rootId: 'root' })
       // c2 declared but never delivered — mid-pull race or orphan id.
       s.applyDeltaForTest([root, c1])
 
@@ -262,8 +262,8 @@ describe('NoteStore', () => {
 
     it('returns undefined when a stray child is appended', () => {
       // Stray: parentId points at root but id not in children.
-      const root = note({ id: 'root', content: 'Root', children: [] })
-      const stray = note({ id: 's', content: 'Stray', parentId: 'root', rootId: 'root' })
+      const root = note({ id: 'root', selfLine: 'Root', children: [] })
+      const stray = note({ id: 's', selfLine: 'Stray', parentId: 'root', rootId: 'root' })
       s.applyDeltaForTest([root, stray])
 
       expect(s.getNoteLinesById('root')).toBeUndefined()
@@ -281,61 +281,61 @@ describe('NoteStore', () => {
   // The root cause of the 581c5a1 regression was conflating two different
   // projections of the same note:
   //
-  //   getRawNoteById(id)?.content   → FIRST LINE ONLY (Firestore-stored field)
-  //   getNoteById(id)?.content      → FULL multi-line reconstructed content
+  //   getBranch(id)?.content   → FIRST LINE ONLY (Firestore-stored field)
+  //   getNote(id)?.content      → FULL multi-line reconstructed content
   //   getNoteLinesById(id)          → list of all reconstructed lines
   //
   // Any code that compares "the note's content" against the editor's full
   // text must use the multi-line reconstruction, NOT the raw doc field.
   // These tests pin that contract so a future change can't silently
   // re-introduce the asymmetry.
-  describe('content shape: getRawNoteById vs getNoteById', () => {
+  describe('content shape: getBranch vs getNote', () => {
     let s: NoteStore
 
     beforeEach(() => {
       s = new NoteStore()
     })
 
-    it('getRawNoteById.content is the first line only (Firestore field semantics)', () => {
-      const root = note({ id: 'root', content: 'First line only', children: ['c1', 'c2'] })
-      const c1 = note({ id: 'c1', content: 'second line', parentId: 'root', rootId: 'root' })
-      const c2 = note({ id: 'c2', content: 'third line', parentId: 'root', rootId: 'root' })
+    it('getBranch.content is the first line only (Firestore field semantics)', () => {
+      const root = note({ id: 'root', selfLine: 'First line only', children: ['c1', 'c2'] })
+      const c1 = note({ id: 'c1', selfLine: 'second line', parentId: 'root', rootId: 'root' })
+      const c2 = note({ id: 'c2', selfLine: 'third line', parentId: 'root', rootId: 'root' })
       s.applyDeltaForTest([root, c1, c2])
-      expect(s.getRawNoteById('root')?.content).toBe('First line only')
+      expect(s.getBranch('root')?.selfLine).toBe('First line only')
     })
 
-    it('getNoteById.content is the full reconstructed multi-line content', () => {
-      const root = note({ id: 'root', content: 'First line only', children: ['c1', 'c2'] })
-      const c1 = note({ id: 'c1', content: 'second line', parentId: 'root', rootId: 'root' })
-      const c2 = note({ id: 'c2', content: 'third line', parentId: 'root', rootId: 'root' })
+    it('getNote.content is the full reconstructed multi-line content', () => {
+      const root = note({ id: 'root', selfLine: 'First line only', children: ['c1', 'c2'] })
+      const c1 = note({ id: 'c1', selfLine: 'second line', parentId: 'root', rootId: 'root' })
+      const c2 = note({ id: 'c2', selfLine: 'third line', parentId: 'root', rootId: 'root' })
       s.applyDeltaForTest([root, c1, c2])
-      expect(s.getNoteById('root')?.content).toBe('First line only\nsecond line\nthird line')
+      expect(s.getNote('root')?.selfLine).toBe('First line only\nsecond line\nthird line')
     })
 
-    it('getRawNoteById and getNoteById diverge on content for multi-line notes', () => {
+    it('getBranch and getNote diverge on content for multi-line notes', () => {
       // Pin the divergence explicitly — if these ever return the same
       // thing, either (a) one accessor's semantics changed and downstream
       // code that depended on the difference is now broken, or (b) the
       // test setup got simplified to a single-line note that masks the
       // distinction. Either way, the divergence is load-bearing.
-      const root = note({ id: 'root', content: 'alpha', children: ['c1'] })
-      const c1 = note({ id: 'c1', content: 'beta', parentId: 'root', rootId: 'root' })
+      const root = note({ id: 'root', selfLine: 'alpha', children: ['c1'] })
+      const c1 = note({ id: 'c1', selfLine: 'beta', parentId: 'root', rootId: 'root' })
       s.applyDeltaForTest([root, c1])
-      expect(s.getRawNoteById('root')?.content).not.toBe(s.getNoteById('root')?.content)
+      expect(s.getBranch('root')?.selfLine).not.toBe(s.getNote('root')?.selfLine)
     })
 
-    it('updateContentIfChanged updates reconstructed only — raw unchanged', () => {
+    it('updateNoteText updates reconstructed only — raw unchanged', () => {
       // This is the optimistic-update path: saveAll writes full text to
       // the reconstructed list before Firestore confirms. RawNotes stays
       // at the first-line-only Firestore field. A future change that
-      // routes optimistic updates through rawNotes would break
+      // routes optimistic updates through branches would break
       // syncExternalChanges' contract; pin it here.
-      const root = note({ id: 'root', content: 'First line only', children: ['c1'] })
-      const c1 = note({ id: 'c1', content: 'second line', parentId: 'root', rootId: 'root' })
+      const root = note({ id: 'root', selfLine: 'First line only', children: ['c1'] })
+      const c1 = note({ id: 'c1', selfLine: 'second line', parentId: 'root', rootId: 'root' })
       s.applyDeltaForTest([root, c1])
-      s.updateContentIfChanged('root', 'First line only\nsecond line edited')
-      expect(s.getNoteById('root')?.content).toBe('First line only\nsecond line edited')
-      expect(s.getRawNoteById('root')?.content).toBe('First line only')
+      s.updateNoteText('root', 'First line only\nsecond line edited')
+      expect(s.getNote('root')?.selfLine).toBe('First line only\nsecond line edited')
+      expect(s.getBranch('root')?.selfLine).toBe('First line only')
     })
   })
 })

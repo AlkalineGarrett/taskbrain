@@ -31,7 +31,7 @@ export function useDirectiveMutations(
           case MutationType.CONTENT_CHANGED: {
             const first = editorState.lines[0]
             if (first) {
-              first.updateFull(mutation.updatedNote.content, mutation.updatedNote.content.length)
+              first.updateFull(mutation.updatedNote.selfLine, mutation.updatedNote.selfLine.length)
             }
             editorState.requestFocusUpdate()
             editorState.notifyChange()

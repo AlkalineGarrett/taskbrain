@@ -52,7 +52,7 @@ describe('NoteStore error subscription', () => {
     store.subscribe(noteListener)
     store.subscribeError(errorListener)
 
-    store.addNote(note({ id: 'a', content: 'test' }))
+    store.addNote(note({ id: 'a', selfLine: 'test' }))
     expect(noteListener).toHaveBeenCalledTimes(1)
 
     store.detach()

@@ -21,7 +21,7 @@ export function useNavigateToNote(): (noteId: string) => void {
       try {
         const { rootId, targetId } = resolveNavigationTarget(
           noteId,
-          (id) => noteStore.getRawNoteById(id),
+          (id) => noteStore.getBranch(id),
         )
         const path = rootId === targetId
           ? `/note/${rootId}`

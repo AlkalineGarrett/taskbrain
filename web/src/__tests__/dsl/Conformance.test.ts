@@ -61,7 +61,7 @@ function noteFromSpec(spec: NoteSpec) {
     id: spec.id,
     userId: 'conformance-user',
     path: spec.path ?? '',
-    content: spec.content ?? '',
+    selfLine: spec.content ?? '',
   })
 }
 

@@ -28,11 +28,11 @@ vi.mock('react-router-dom', () => ({
 
 import { NoteListScreen } from '@/screens/NoteListScreen'
 
-function makeNote(overrides: Partial<NoteBranch> & { id: string; content: string }): NoteBranch {
+function makeNote(overrides: Partial<NoteBranch> & { id: string; selfLine: string }): NoteBranch {
   return {
     id: overrides.id,
     userId: 'user',
-    content: overrides.content,
+    selfLine: overrides.selfLine,
     parentId: null,
     rootId: null,
     children: [],
@@ -72,7 +72,7 @@ describe('NoteListScreen', () => {
       activeNotes: [
         makeNote({
           id: 'n1',
-          content: 'First line shown\nSecond line hidden\nThird line hidden',
+          selfLine: 'First line shown\nSecond line hidden\nThird line hidden',
         }),
       ],
       deletedNotes: [],
@@ -101,7 +101,7 @@ describe('NoteListScreen', () => {
       deletedNotes: [
         makeNote({
           id: 'd1',
-          content: 'Deleted first line\nDeleted second line',
+          selfLine: 'Deleted first line\nDeleted second line',
           state: 'deleted',
         }),
       ],

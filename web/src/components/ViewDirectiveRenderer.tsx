@@ -71,7 +71,7 @@ export function ViewDirectiveRenderer({ viewVal, onEditDirective, parentNoteIdTe
     const allNotes = noteStore.getSnapshot()
     const resultsByNoteId = new Map<string, Map<string, DirectiveResult>>()
     for (const note of notes) {
-      const lines = note.content.split('\n')
+      const lines = note.selfLine.split('\n')
       const results = new Map<string, DirectiveResult>()
       for (const line of lines) {
         for (const directive of findDirectives(line)) {
@@ -180,16 +180,16 @@ function ViewNoteSection({
   }, [parentShowCompletedArg, preCreatedSession])
 
   useEffect(() => {
-    // note.content is the directive's reconstructed multi-line view of the
+    // note.selfLine is the directive's reconstructed multi-line view of the
     // note (sourced from `notes.value`, which reflects optimistic
-    // updateContentIfChanged writes). Pass it as the comparison anchor so
+    // updateNoteText writes). Pass it as the comparison anchor so
     // post-save markSaved → directive-re-eval doesn't trigger a spurious
     // reload — both sides of the equality are the same full-content shape.
     // See InlineSessionManager.syncExternalChanges for the full contract
     // and the 581c5a1 post-mortem.
-    sessionManager.syncExternalChanges(note.id, note.content, isSaveInFlight)
+    sessionManager.syncExternalChanges(note.id, note.selfLine, isSaveInFlight)
     setRenderVersion(v => v + 1)
-  }, [note.content, note.id, sessionManager, isSaveInFlight])
+  }, [note.selfLine, note.id, sessionManager, isSaveInFlight])
 
   useEffect(() => {
     try {
@@ -226,11 +226,11 @@ function ViewNoteSection({
     if (!e.relatedTarget) return
     if (containerRef.current?.contains(e.relatedTarget as Node)) return
     if (preCreatedSession.isDirty) {
-      const existing = noteStore.getNoteById(preCreatedSession.noteId)
+      const existing = noteStore.getNote(preCreatedSession.noteId)
       if (existing) {
         noteStore.updateNoteSilently(preCreatedSession.noteId, {
           ...existing,
-          content: preCreatedSession.getText(),
+          selfLine: preCreatedSession.getText(),
         })
       }
     }

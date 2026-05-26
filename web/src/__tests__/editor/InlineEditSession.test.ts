@@ -151,8 +151,8 @@ describe('InlineEditSession', () => {
     // Simulate a freshly-typed child line carrying a sentinel pre-save.
     session.editorState.lines[1]!.branchIds = ['@typed_abc']
     const tracked = [
-      { content: 'root', noteId: 'note1' },
-      { content: 'child', noteId: '@typed_abc' },
+      { content: 'root', branchId: 'note1' },
+      { content: 'child', branchId: '@typed_abc' },
     ]
     session.applyCreatedIds(tracked, new Map([[1, 'real_id_xyz']]))
     expect(session.editorState.lines[1]!.branchIds).toEqual(['real_id_xyz'])
@@ -167,8 +167,8 @@ describe('InlineEditSession', () => {
     // The save planner wouldn't put 'existing_real_id' in createdIds (not a
     // sentinel), so the sentinel→real map ends up empty.
     const tracked = [
-      { content: 'root', noteId: 'note1' },
-      { content: 'child', noteId: 'existing_real_id' },
+      { content: 'root', branchId: 'note1' },
+      { content: 'child', branchId: 'existing_real_id' },
     ]
     session.applyCreatedIds(tracked, new Map([[2, 'unused']]))
     expect(session.editorState.lines[1]!.branchIds).toEqual(['existing_real_id'])
@@ -184,8 +184,8 @@ describe('InlineEditSession', () => {
     session.editorState.lines[1]!.branchIds = ['@typed_original']
     // Prepare-time snapshot: only 2 lines.
     const tracked = [
-      { content: 'root', noteId: 'note1' },
-      { content: 'child', noteId: '@typed_original' },
+      { content: 'root', branchId: 'note1' },
+      { content: 'child', branchId: '@typed_original' },
     ]
     // Mid-save: a new line inserts at index 1, pushing 'child' to index 2.
     session.editorState.lines.splice(1, 0,

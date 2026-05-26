@@ -76,8 +76,8 @@ export class InlineSessionManager {
    *
    * The [newContent] argument is the comparison anchor and must be the FULL
    * reconstructed multi-line content of the note — typically the directive
-   * evaluation's `note.content` (sourced from `notes.value`, the
-   * reconstructed list that reflects [NoteStore.updateContentIfChanged]'s
+   * evaluation's `note.selfLine` (sourced from `notes.value`, the
+   * reconstructed list that reflects [NoteStore.updateNoteText]'s
    * optimistic save-time updates). After a successful save's `markSaved`
    * sets `session.originalContent = editorState.text`, the next directive
    * re-evaluation re-emits the same multi-line content as [newContent];
@@ -85,10 +85,10 @@ export class InlineSessionManager {
    * preserved.
    *
    * DO NOT switch the comparison or the sync write to
-   * `noteStore.getRawNoteById(id).content`. Per the foundational invariant
-   * in CLAUDE.md, a raw note's `content` field is the FIRST LINE ONLY (the
+   * `noteStore.getBranch(id).selfLine`. Per the foundational invariant
+   * in CLAUDE.md, a raw branch's `selfLine` field is the FIRST LINE ONLY (the
    * Firestore-stored parent doc's content; additional lines are separate
-   * child docs joined by reconstruction). And raw notes do NOT reflect
+   * child docs joined by reconstruction). And raw branches do NOT reflect
    * optimistic content updates — those only touch the reconstructed list.
    * Either mismatch (shape OR staleness) makes the session permanently
    * dirty and triggers a reload that drops in-progress edits the next

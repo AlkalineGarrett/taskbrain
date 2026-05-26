@@ -89,7 +89,7 @@ describe('id stability — backspace-merge', () => {
 
 describe('id stability — matchLinesToIds first-line forced override', () => {
   it('always assigns parentId to line 0, even if editorNoteIds provides a different real id', () => {
-    const existing: NoteLine[] = [{ content: 'Old root', noteId: 'parent_real' }]
+    const existing: NoteLine[] = [{ content: 'Old root', branchId: 'parent_real' }]
     // Pretend the editor passed a different real id for line 0 (foreign-paste scenario)
     const result = matchLinesToIds(
       'parent_real',
@@ -99,14 +99,14 @@ describe('id stability — matchLinesToIds first-line forced override', () => {
     )
     // Line 0 is forced back to parentId — the foreign id is silently dropped.
     // This is documented behavior; see catalog Section C "first-line forced override".
-    expect(result[0]!.noteId).toBe('parent_real')
-    expect(result[0]!.noteId).not.toBe('foreign_id_from_another_tree')
+    expect(result[0]!.branchId).toBe('parent_real')
+    expect(result[0]!.branchId).not.toBe('foreign_id_from_another_tree')
   })
 
   it('Phase 0 preserves a foreign real id on a non-root line if it is not in the target tree', () => {
     const existing: NoteLine[] = [
-      { content: 'Root', noteId: 'root_id' },
-      { content: '\tExisting child', noteId: 'existing_child_id' },
+      { content: 'Root', branchId: 'root_id' },
+      { content: '\tExisting child', branchId: 'existing_child_id' },
     ]
     const result = matchLinesToIds(
       'root_id',
@@ -114,9 +114,9 @@ describe('id stability — matchLinesToIds first-line forced override', () => {
       ['Root', '\tPasted from elsewhere'],
       [null, 'pasted_real_id_from_other_tree'],
     )
-    expect(result[0]!.noteId).toBe('root_id')
+    expect(result[0]!.branchId).toBe('root_id')
     // Foreign real id NOT in target tree → Phase 0 preserves it.
-    expect(result[1]!.noteId).toBe('pasted_real_id_from_other_tree')
+    expect(result[1]!.branchId).toBe('pasted_real_id_from_other_tree')
   })
 
   it('Phase 0 SKIPS a foreign id if it already exists in the target tree (silent fallback to content match)', () => {
@@ -124,8 +124,8 @@ describe('id stability — matchLinesToIds first-line forced override', () => {
     // exists in the target tree. Phase 0 condition `!existingNoteIdSet.has`
     // fails, and the line falls through to Phase 1/2/3.
     const existing: NoteLine[] = [
-      { content: 'Root', noteId: 'root_id' },
-      { content: '\tOrphan with same id', noteId: 'shared_id' },
+      { content: 'Root', branchId: 'root_id' },
+      { content: '\tOrphan with same id', branchId: 'shared_id' },
     ]
     const result = matchLinesToIds(
       'root_id',
@@ -133,7 +133,7 @@ describe('id stability — matchLinesToIds first-line forced override', () => {
       ['Root', '\tDifferent content from another tree'],
       [null, 'shared_id'], // editor passed the SAME id that's already in the tree
     )
-    expect(result[0]!.noteId).toBe('root_id')
+    expect(result[0]!.branchId).toBe('root_id')
     // Phase 0 condition fails; Phase 1 (exact content) doesn't match;
     // Phase 2 may or may not match; Phase 3 positional fallback assigns
     // existing[1].noteId = 'shared_id' to result[1]. NET: the same id ends
@@ -141,7 +141,7 @@ describe('id stability — matchLinesToIds first-line forced override', () => {
     // is concerned about, but for *this specific case* the editor's intent
     // (line 1 has 'shared_id') happens to match positional outcome — no
     // observable bug. Document the behavior.
-    expect(result[1]!.noteId).toBe('shared_id')
+    expect(result[1]!.branchId).toBe('shared_id')
   })
 })
 
@@ -167,9 +167,9 @@ describe('id stability — matchLinesToIds content-matching divergence (KNOWN BU
     // lands, flip this test from "documents current buggy behavior" to
     // "verifies the fix" (i.e. the new content gets a fresh sentinel).
     const existing: NoteLine[] = [
-      { content: 'Root', noteId: 'root_id' },
-      { content: '\tBuy milk', noteId: 'milk_id' },
-      { content: '\tBuy bread', noteId: 'bread_id' },
+      { content: 'Root', branchId: 'root_id' },
+      { content: '\tBuy milk', branchId: 'milk_id' },
+      { content: '\tBuy bread', branchId: 'bread_id' },
     ]
     // User edited so substantially that neither line 1 nor line 2 matches
     // either old line by exact content or by similarity. Phase 3 positional
@@ -179,14 +179,14 @@ describe('id stability — matchLinesToIds content-matching divergence (KNOWN BU
       existing,
       ['Root', '\tBuy milk', '\tCompletely different — call the dentist'],
     )
-    expect(result[0]!.noteId).toBe('root_id')
+    expect(result[0]!.branchId).toBe('root_id')
     // Phase 1 exact match: result[1] = 'milk_id'.
-    expect(result[1]!.noteId).toBe('milk_id')
+    expect(result[1]!.branchId).toBe('milk_id')
     // Phase 3 positional fallback: result[2] inherits existing[2].noteId
     // ('bread_id'), even though semantically it's "call the dentist" — NOT
     // a bread-related task. This is the swap. After Step 4, this should be
     // a fresh sentinel instead.
-    expect(result[2]!.noteId).toBe('bread_id')
+    expect(result[2]!.branchId).toBe('bread_id')
     // KNOWN BUG ASSERT: change `bread_id` to a sentinel match once Step 4 lands.
   })
 
@@ -195,18 +195,18 @@ describe('id stability — matchLinesToIds content-matching divergence (KNOWN BU
     // exact match, similarity may or may not catch it. Phase 3 positional
     // assigns the original id by position.
     const existing: NoteLine[] = [
-      { content: 'Root', noteId: 'root_id' },
-      { content: '\tThe original phrasing here', noteId: 'orig_id' },
+      { content: 'Root', branchId: 'root_id' },
+      { content: '\tThe original phrasing here', branchId: 'orig_id' },
     ]
     const result = matchLinesToIds(
       'root_id',
       existing,
       ['Root', '\tCompletely unrelated content with no overlap'],
     )
-    expect(result[0]!.noteId).toBe('root_id')
+    expect(result[0]!.branchId).toBe('root_id')
     // Phase 2 (similarity) may match; if not, Phase 3 positional assigns.
     // Either way, the result keeps 'orig_id' rather than allocating fresh.
-    expect(result[1]!.noteId === 'orig_id' || isSentinelBranchId(result[1]!.noteId)).toBe(true)
+    expect(result[1]!.branchId === 'orig_id' || isSentinelBranchId(result[1]!.branchId)).toBe(true)
     // Document the current outcome — the test will need adjusting if
     // similarity threshold or matching logic changes.
   })
@@ -215,42 +215,42 @@ describe('id stability — matchLinesToIds content-matching divergence (KNOWN BU
 describe('id stability — matchLinesToIds correct behavior (no bug)', () => {
   it('new line appended at the end gets a fresh sentinel (no positional fallback when no old line at that index)', () => {
     const existing: NoteLine[] = [
-      { content: 'Root', noteId: 'root_id' },
-      { content: '\tExisting', noteId: 'existing_id' },
+      { content: 'Root', branchId: 'root_id' },
+      { content: '\tExisting', branchId: 'existing_id' },
     ]
     const result = matchLinesToIds('root_id', existing, ['Root', '\tExisting', '\tNew'])
-    expect(result[0]!.noteId).toBe('root_id')
-    expect(result[1]!.noteId).toBe('existing_id')
+    expect(result[0]!.branchId).toBe('root_id')
+    expect(result[1]!.branchId).toBe('existing_id')
     // result[2] is at an index past existingLines, so Phase 3 positional
     // doesn't apply. It gets a fresh sentinel.
-    expect(isSentinelBranchId(result[2]!.noteId)).toBe(true)
-    expect(originOfSentinel(result[2]!.noteId)).toBe('typed')
+    expect(isSentinelBranchId(result[2]!.branchId)).toBe(true)
+    expect(originOfSentinel(result[2]!.branchId)).toBe('typed')
   })
 
   it('reorder by exact content preserves all real ids', () => {
     const existing: NoteLine[] = [
-      { content: 'Root', noteId: 'root_id' },
-      { content: '\tA', noteId: 'a_id' },
-      { content: '\tB', noteId: 'b_id' },
-      { content: '\tC', noteId: 'c_id' },
+      { content: 'Root', branchId: 'root_id' },
+      { content: '\tA', branchId: 'a_id' },
+      { content: '\tB', branchId: 'b_id' },
+      { content: '\tC', branchId: 'c_id' },
     ]
     const result = matchLinesToIds('root_id', existing, ['Root', '\tC', '\tA', '\tB'])
-    expect(result[0]!.noteId).toBe('root_id')
-    expect(result[1]!.noteId).toBe('c_id')
-    expect(result[2]!.noteId).toBe('a_id')
-    expect(result[3]!.noteId).toBe('b_id')
+    expect(result[0]!.branchId).toBe('root_id')
+    expect(result[1]!.branchId).toBe('c_id')
+    expect(result[2]!.branchId).toBe('a_id')
+    expect(result[3]!.branchId).toBe('b_id')
   })
 
   it('duplicate-content existing lines: each new copy consumes one old id (no aliasing)', () => {
     const existing: NoteLine[] = [
-      { content: 'Root', noteId: 'root_id' },
-      { content: '\tSame', noteId: 'same1_id' },
-      { content: '\tSame', noteId: 'same2_id' },
+      { content: 'Root', branchId: 'root_id' },
+      { content: '\tSame', branchId: 'same1_id' },
+      { content: '\tSame', branchId: 'same2_id' },
     ]
     const result = matchLinesToIds('root_id', existing, ['Root', '\tSame', '\tSame'])
-    expect(result[0]!.noteId).toBe('root_id')
-    expect(result[1]!.noteId).toBe('same1_id')
-    expect(result[2]!.noteId).toBe('same2_id')
+    expect(result[0]!.branchId).toBe('root_id')
+    expect(result[1]!.branchId).toBe('same1_id')
+    expect(result[2]!.branchId).toBe('same2_id')
   })
 })
 
@@ -345,7 +345,7 @@ describe('id stability — D1 fix regression: inline-edit session preserves iden
   // is the line's structural identity, not its content.
   it('substantially-edited line in a session retains its real id (no content match)', () => {
     // We use the EditorState directly (not InlineEditSession, which would
-    // pull in NoteStore for snapshotLocalBases). The mechanism is the same
+    // pull in NoteStore for snapshotChildrenBases). The mechanism is the same
     // — resolveNoteIds operates on lineNoteIds[i], not on content match.
     const c = controllerWith(
       { text: 'parent', branchIds: ['parent_real'] },
@@ -362,8 +362,8 @@ describe('id stability — D1 fix regression: inline-edit session preserves iden
       lines.map((l) => l.text),
       lines.map((l) => l.branchIds),
     )
-    expect(tracked[0]!.noteId).toBe('parent_real')
-    expect(tracked[1]!.noteId).toBe('line_real') // preserved despite content divergence
+    expect(tracked[0]!.branchId).toBe('parent_real')
+    expect(tracked[1]!.branchId).toBe('line_real') // preserved despite content divergence
   })
 })
 

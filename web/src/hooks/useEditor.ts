@@ -119,7 +119,7 @@ export function useEditor(noteId: string | undefined) {
   // external-change reload, and after a successful save.
   const localBasesRef = useRef<Map<string, string[]> | null>(null)
   const captureLocalBase = useCallback((targetNoteId: string) => {
-    localBasesRef.current = noteStore.snapshotLocalBases(targetNoteId)
+    localBasesRef.current = noteStore.snapshotChildrenBases(targetNoteId)
   }, [])
 
   // Load note
@@ -198,7 +198,7 @@ export function useEditor(noteId: string | undefined) {
           // also absent — a missing-from-rawNotes case is anomalous,
           // whereas getNoteLinesById returning undefined for a present-
           // but-healed tree is the documented null-on-partial contract.
-          if (noteStore.isLoaded() && !noteStore.getRawNoteById(noteId)) {
+          if (noteStore.isLoaded() && !noteStore.getBranch(noteId)) {
             console.warn(
               `[useEditor] cached-dirty refresh: note ${noteId} missing from ` +
               `loaded NoteStore. Editor line IDs will be stale until next save.\n` +
@@ -210,7 +210,7 @@ export function useEditor(noteId: string | undefined) {
         const freshContent = storeLines.map((l) => l.content).join('\n')
         const currentContent = editorState.lines.map((l) => l.text).join('\n')
         if (freshContent === currentContent) {
-          editorState.updateNoteIds(storeLines.map((l) => [l.noteId]))
+          editorState.updateNoteIds(storeLines.map((l) => [l.branchId]))
           setDirty(false)
         }
       })()
@@ -229,7 +229,7 @@ export function useEditor(noteId: string | undefined) {
         if (cancelled) return
 
         if (noteStore.isLoaded()) {
-          const rawNote = noteStore.getRawNoteById(noteId)
+          const rawNote = noteStore.getBranch(noteId)
           const storeLines = rawNote ? noteStore.getNoteLinesById(noteId) : undefined
           if (rawNote && storeLines) {
             setShowCompleted(rawNote.showCompleted ?? true)
@@ -273,11 +273,11 @@ export function useEditor(noteId: string | undefined) {
       if (dirtyRef.current) return
       if (savingRef.current) return
 
-      const storeNote = noteStore.getNoteById(noteId)
+      const storeNote = noteStore.getNote(noteId)
       if (!storeNote) return
 
       const currentContent = editorState.lines.map((l) => l.text).join('\n')
-      if (storeNote.content === currentContent) return
+      if (storeNote.selfLine === currentContent) return
 
       // External change detected — use NoteStore's in-memory tree for noteId mappings
       const storeLines = noteStore.getNoteLinesById(noteId)
@@ -325,8 +325,8 @@ export function useEditor(noteId: string | undefined) {
     const currentLines = editorState.lines.map((l) => l.text)
     const currentNoteIds = editorState.lines.map((l) => l.branchIds)
     let newTracked = resolveNoteIds(currentLines, currentNoteIds)
-    if (newTracked.length > 0 && newTracked[0]!.noteId !== targetNoteId) {
-      newTracked = [{ ...newTracked[0]!, noteId: targetNoteId }, ...newTracked.slice(1)]
+    if (newTracked.length > 0 && newTracked[0]!.branchId !== targetNoteId) {
+      newTracked = [{ ...newTracked[0]!, branchId: targetNoteId }, ...newTracked.slice(1)]
     }
 
     const localBases = localBasesRef.current
@@ -344,8 +344,8 @@ export function useEditor(noteId: string | undefined) {
       const sentinelToReal = new Map<string, string>()
       for (const [lineIndex, realId] of result.createdIds) {
         const trackedLine = newTracked[lineIndex]
-        if (trackedLine && isSentinelBranchId(trackedLine.noteId)) {
-          sentinelToReal.set(trackedLine.noteId, realId)
+        if (trackedLine && isSentinelBranchId(trackedLine.branchId)) {
+          sentinelToReal.set(trackedLine.branchId, realId)
         }
       }
       editorState.replaceSentinelIds(sentinelToReal)
@@ -426,10 +426,10 @@ export function useEditor(noteId: string | undefined) {
         // the async save completes. Use silent update to avoid triggering
         // a re-render of the outgoing screen (the destination note's render
         // will pick up the new snapshot via getSnapshot()).
-        const existing = noteStore.getNoteById(capturedNoteId)
+        const existing = noteStore.getNote(capturedNoteId)
         if (existing) {
           const dirtyContent = editorState.lines.map((l) => l.text).join('\n')
-          noteStore.updateNoteSilently(capturedNoteId, { ...existing, content: dirtyContent })
+          noteStore.updateNoteSilently(capturedNoteId, { ...existing, selfLine: dirtyContent })
         }
 
         void saveNoteById(capturedNoteId).catch((err) => {

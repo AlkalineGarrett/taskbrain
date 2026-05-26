@@ -48,7 +48,7 @@ interface SavePlan {
    *  The editor refreshes its `localBases` from this so the next save's
    *  3-way merge has an accurate base — independent of the Firestore
    *  listener echo, which races with applyResult and can leave
-   *  `rawNotes[noteId].children` stale for a brief window after a
+   *  `branches[noteId].children` stale for a brief window after a
    *  newly-created note's first save. */
   postSaveContainedNotes: Map<string, string[]>
 }
@@ -182,7 +182,7 @@ function assertPlanInvariants(
       )
     }
     seenEffective.add(eid)
-    const declared = linesToSave[i]!.noteId
+    const declared = linesToSave[i]!.branchId
     if (declared != null && isRealBranchId(declared) && toDelete.has(declared)) {
       throw new Error(
         `planSave invariant violation [save-vs-delete]: line ${i} of note ${noteId} ` +
@@ -338,7 +338,7 @@ export class NoteRepository {
     // its `changedNoteIds` wait would just burn another NOTE_STORE_AWAIT_MS
     // waiting on a signal the delta-pull is no longer going to emit.
     if (noteStore.isLoaded() && await noteStore.awaitNoteLoaded(noteId)) {
-      const rawNote = noteStore.getRawNoteById(noteId)
+      const rawNote = noteStore.getBranch(noteId)
       const storeLines = rawNote ? noteStore.getNoteLinesById(noteId) : undefined
       if (rawNote && storeLines) {
         return {
@@ -361,7 +361,7 @@ export class NoteRepository {
     const docSnap = await getDoc(this.noteRef(noteId))
     firestoreUsage.recordRead('loadNoteFullyAwait.firestoreOneShot', 'DOC_GET')
     if (!docSnap.exists()) {
-      return { lines: [{ content: '', noteId }], isDeleted: false, showCompleted: true }
+      return { lines: [{ content: '', branchId: noteId }], isDeleted: false, showCompleted: true }
     }
 
     const note = noteFromFirestore(docSnap.id, docSnap.data())
@@ -422,7 +422,7 @@ export class NoteRepository {
     )
 
     if (descendants.length === 0) {
-      return [{ content: note.content, noteId: note.id }]
+      return [{ content: note.selfLine, branchId: note.id }]
     }
 
     const rawById = new Map<string, NoteBranch>([[note.id, note]])
@@ -581,7 +581,7 @@ export class NoteRepository {
       const globalSurvivingIds = new Set<string>()
       for (const item of items) {
         for (const line of item.trackedLines) {
-          if (isRealBranchId(line.noteId)) globalSurvivingIds.add(line.noteId!)
+          if (isRealBranchId(line.branchId)) globalSurvivingIds.add(line.branchId!)
         }
       }
       const baseCtx: SaveContext = {
@@ -672,14 +672,14 @@ export class NoteRepository {
     // allocation" (typed/paste/split). Real ids refer to existing docs.
     const newRefs = new Map<number, DocumentReference>()
     for (let i = 1; i < linesToSave.length; i++) {
-      if (!isRealBranchId(linesToSave[i]!.noteId)) {
+      if (!isRealBranchId(linesToSave[i]!.branchId)) {
         newRefs.set(i, doc(this.notesRef))
       }
     }
 
     function effectiveId(lineIndex: number): string {
       if (lineIndex === 0) return noteId
-      if (isRealBranchId(linesToSave[lineIndex]!.noteId)) return linesToSave[lineIndex]!.noteId!
+      if (isRealBranchId(linesToSave[lineIndex]!.branchId)) return linesToSave[lineIndex]!.branchId!
       return newRefs.get(lineIndex)!.id
     }
 
@@ -708,7 +708,7 @@ export class NoteRepository {
     // Pull existing descendants from in-memory NoteStore — the listener
     // already mirrors Firestore truth, so the save no longer pays a
     // descendant-collection read on every commit.
-    const existingDescendantIds = noteStore.getDescendantIds(noteId)
+    const existingDescendantIds = noteStore.getDescendantBranchIds(noteId)
 
     // Compute surviving IDs upfront so the content-drop guard can run
     // before any batch work; matches the Android save path.
@@ -719,7 +719,7 @@ export class NoteRepository {
     // Subtrees a concurrent client added — at any depth — since the editor
     // captured [localBases] aren't represented in our trackedLines. Without
     // this, the soft-delete pass would wipe their work.
-    for (const id of findConcurrentSubtree(localBases, existingDescendantIds, (n) => noteStore.getRawNoteById(n))) {
+    for (const id of findConcurrentSubtree(localBases, existingDescendantIds, (n) => noteStore.getBranch(n))) {
       survivingIds.add(id)
     }
     // Cut lines awaiting paste in this session aren't local survivors here,
@@ -752,28 +752,28 @@ export class NoteRepository {
     // up concurrent additions by other clients and respects their removals.
     // Sentinel (new) lines have no remote — fall through to the local list.
     const mergedContained: string[][] = childrenOfLine.map((local, i) => {
-      if (i > 0 && !isRealBranchId(linesToSave[i]!.noteId)) return local
+      if (i > 0 && !isRealBranchId(linesToSave[i]!.branchId)) return local
       const id = effectiveId(i)
       const base = localBases?.get(id) ?? null
-      const remote = noteStore.getRawNoteById(id)?.children ?? []
+      const remote = noteStore.getBranch(id)?.children ?? []
       return mergeContainedNotes(local, base, remote)
     })
-    const existingRoot = noteStore.getRawNoteById(noteId)
+    const existingRoot = noteStore.getBranch(noteId)
     const rootUnchanged =
       !hasCycle &&
       existingRoot != null &&
-      existingRoot.content === rootContent &&
+      existingRoot.selfLine === rootContent &&
       stringArraysEqual(existingRoot.children, mergedContained[0]!) &&
       existingRoot.state == null
     const descendantSkipped = new Set<number>()
     for (let i = 1; i < linesToSave.length; i++) {
-      if (!isRealBranchId(linesToSave[i]!.noteId)) continue
-      const existing = noteStore.getRawNoteById(effectiveId(i))
+      if (!isRealBranchId(linesToSave[i]!.branchId)) continue
+      const existing = noteStore.getBranch(effectiveId(i))
       const newContent = linesToSave[i]!.content.replace(/^\t+/, '')
       const newParentId = effectiveId(parentOfLine[i]!)
       if (
         existing != null &&
-        existing.content === newContent &&
+        existing.selfLine === newContent &&
         existing.parentId === newParentId &&
         existing.rootId === noteId &&
         stringArraysEqual(existing.children, mergedContained[i]!) &&
@@ -835,7 +835,7 @@ export class NoteRepository {
       const id = effectiveId(i)
       const parentId = effectiveId(parentOfLine[i]!)
 
-      if (isRealBranchId(linesToSave[i]!.noteId)) {
+      if (isRealBranchId(linesToSave[i]!.branchId)) {
         const base = localBases?.get(id) ?? null
         const data: Record<string, unknown> = {
           content,
@@ -936,7 +936,7 @@ export class NoteRepository {
             }
     const ops: BatchWriteOp[] = []
     for (const id of ids) {
-      if (!noteStore.getRawNoteById(id)) continue
+      if (!noteStore.getBranch(id)) continue
       ops.push({ ref: this.noteRef(id), data, merge: true })
     }
     return ops
@@ -980,7 +980,7 @@ export class NoteRepository {
    * dropping line identities and accidentally wiping the user's content.
    *
    * Compares against `children ∩ existingDescendants`, ignoring orphan
-   * refs (declared but not in rawNotes) so a save of an auto-healed note
+   * refs (declared but not in branches) so a save of an auto-healed note
    * doesn't false-trip.
    */
   private assertNotContentDrop(
@@ -991,7 +991,7 @@ export class NoteRepository {
     survivingIds: Set<string>,
     toDelete: Set<string>,
   ): void {
-    const storeNote = noteStore.getNoteById(noteId)
+    const storeNote = noteStore.getNote(noteId)
     const declaredContainedNotes = new Set(storeNote?.children ?? [])
     const realContainedNotes = new Set<string>()
     for (const id of declaredContainedNotes) {
@@ -1037,14 +1037,14 @@ export class NoteRepository {
    * stack to the console for debugging.
    */
   private warnIfDescendantsLikelyStale(operation: string, noteId: string): void {
-    const rawNote = noteStore.getRawNoteById(noteId)
+    const rawNote = noteStore.getBranch(noteId)
     if (!rawNote) return
     const declared = rawNote.children ?? []
     if (declared.length === 0) return
 
     const missing: string[] = []
     for (const id of declared) {
-      if (!noteStore.getRawNoteById(id)) missing.push(id)
+      if (!noteStore.getBranch(id)) missing.push(id)
     }
     if (missing.length === 0) return
 
@@ -1072,7 +1072,7 @@ export class NoteRepository {
     while (current) {
       if (visited.has(current)) return true
       visited.add(current)
-      current = noteStore.getRawNoteById(current)?.parentId ?? null
+      current = noteStore.getBranch(current)?.parentId ?? null
     }
     return false
   }
@@ -1232,7 +1232,7 @@ export class NoteRepository {
       this.requireUserId()
       this.assertNoteStoreLoaded('softDeleteNote', noteId)
       this.warnIfDescendantsLikelyStale('softDeleteNote', noteId)
-      const idsToDelete = new Set([noteId, ...noteStore.getDescendantIds(noteId)])
+      const idsToDelete = new Set([noteId, ...noteStore.getDescendantBranchIds(noteId)])
       const batchId = newDeletionBatchId(DeletionSource.WHOLE_NOTE)
       const ops = this.buildStateChangeOps(idsToDelete, NoteState.DELETED, batchId)
       await this.commitInBatches('softDeleteNote', ops)
@@ -1270,7 +1270,7 @@ export class NoteRepository {
       }
       // Hard-deleted docs vanish — the delta pull can't observe their absence
       // (it filters by `updatedAt > lastSync` and the docs are gone). Remove
-      // them from this client's local rawNotes so the UI updates immediately;
+      // them from this client's local branches so the UI updates immediately;
       // other clients pick up the divergence at the next count() detection.
       noteStore.removeFromRawNotes(snap.docs.map((d) => d.id))
       // Bump for consistency with the "every notes write triggers a pull"
@@ -1410,7 +1410,7 @@ function buildContentDropDiagnostics(
   for (let i = 0; i < originalTrackedLines.length; i++) {
     const line = originalTrackedLines[i]!
     const preview = line.content.slice(0, 60).replace(/\n/g, '\\n')
-    lines.push(`  [${i}] noteId=${line.noteId} content='${preview}'`)
+    lines.push(`  [${i}] noteId=${line.branchId} content='${preview}'`)
   }
 
   lines.push('--- NoteStore state ---')
@@ -1418,7 +1418,7 @@ function buildContentDropDiagnostics(
     lines.push(`  parentId: ${storeNote.parentId ?? 'null'}`)
     lines.push(`  rootId: ${storeNote.rootId ?? 'null'}`)
     lines.push(`  state: ${storeNote.state ?? 'active'}`)
-    const storeLines = storeNote.content.split('\n')
+    const storeLines = storeNote.selfLine.split('\n')
     lines.push(`  content lines: ${storeLines.length}`)
     for (let i = 0; i < storeLines.length; i++) {
       lines.push(`  [${i}] '${storeLines[i]!.slice(0, 60)}'`)
@@ -1446,7 +1446,7 @@ export function matchLinesToIds(
   if (existingLines.length === 0 && !editorNoteIds) {
     return newLinesContent.map((content, index) => ({
       content,
-      noteId: index === 0 ? parentId : newSentinelBranchId('typed'),
+      branchId: index === 0 ? parentId : newSentinelBranchId('typed'),
     }))
   }
 
@@ -1461,7 +1461,7 @@ export function matchLinesToIds(
   })
 
   // Build set of branchIds known to this tree so we can detect foreign (reparented) IDs
-  const existingNoteIdSet = new Set(existingLines.map(l => l.noteId))
+  const existingNoteIdSet = new Set(existingLines.map(l => l.branchId))
 
   const newIds: (string | null)[] = new Array(newLinesContent.length).fill(null) as (string | null)[]
   const oldConsumed = new Array(existingLines.length).fill(false) as boolean[]
@@ -1486,7 +1486,7 @@ export function matchLinesToIds(
     const indices = contentToOldIndices.get(content)
     if (indices && indices.length > 0) {
       const oldIdx = indices.shift()!
-      newIds[index] = existingLines[oldIdx]!.noteId
+      newIds[index] = existingLines[oldIdx]!.branchId
       oldConsumed[oldIdx] = true
     }
   })
@@ -1498,7 +1498,7 @@ export function matchLinesToIds(
     (idx) => existingLines[idx]!.content,
     (idx) => newLinesContent[idx]!,
     (oldIdx, newIdx) => {
-      newIds[newIdx] = existingLines[oldIdx]!.noteId
+      newIds[newIdx] = existingLines[oldIdx]!.branchId
       oldConsumed[oldIdx] = true
     },
   )
@@ -1509,7 +1509,7 @@ export function matchLinesToIds(
   const positionalIdx: number[] = []
   for (let i = 0; i < newLinesContent.length; i++) {
     if (newIds[i] == null && i < existingLines.length && !oldConsumed[i]) {
-      newIds[i] = existingLines[i]!.noteId
+      newIds[i] = existingLines[i]!.branchId
       oldConsumed[i] = true
       positionalIdx.push(i)
     }
@@ -1527,7 +1527,7 @@ export function matchLinesToIds(
         newIdx: i,
         oldIdx: i,
         content: newLinesContent[i]!,
-        boundId: existingLines[i]!.noteId,
+        boundId: existingLines[i]!.branchId,
       })),
       stillNullIdx.map(i => ({ i, content: newLinesContent[i]! })),
     ))
@@ -1535,11 +1535,11 @@ export function matchLinesToIds(
 
   const trackedLines = newLinesContent.map((content, index) => ({
     content,
-    noteId: newIds[index] ?? newSentinelBranchId('typed'),
+    branchId: newIds[index] ?? newSentinelBranchId('typed'),
   }))
 
-  if (trackedLines.length > 0 && trackedLines[0]!.noteId !== parentId) {
-    trackedLines[0] = { ...trackedLines[0]!, noteId: parentId }
+  if (trackedLines.length > 0 && trackedLines[0]!.branchId !== parentId) {
+    trackedLines[0] = { ...trackedLines[0]!, branchId: parentId }
   }
 
   return trackedLines
@@ -1578,7 +1578,7 @@ function buildMatchLinesToIdsDiagnostics(
   for (let i = 0; i < Math.min(existingLines.length, 40); i++) {
     const line = existingLines[i]!
     const preview = line.content.slice(0, 60).replace(/\n/g, '\\n')
-    lines.push(`  [${i}] noteId=${line.noteId} content='${preview}'`)
+    lines.push(`  [${i}] noteId=${line.branchId} content='${preview}'`)
   }
   if (existingLines.length > 40) lines.push(`  ... (${existingLines.length - 40} more)`)
 

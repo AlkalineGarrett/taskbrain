@@ -22,7 +22,7 @@ vi.mock('@/data/NoteRepository', () => {
 
 vi.mock('@/data/NoteStore', () => ({
   noteStore: {
-    getNoteById: getNoteByIdSpy,
+    getNote: getNoteByIdSpy,
     updateNote: updateNoteSpy,
   },
 }))

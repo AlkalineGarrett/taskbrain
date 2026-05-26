@@ -93,8 +93,8 @@ describe('useUnifiedUndo', () => {
     // Add the inline session, then force a re-render so the
     // hook's effect picks it up and registers the inline controller.
     await sessionManager.ensureSessions(
-      [note({ id: 'view1', content: 'A' })],
-      async (id) => [{ content: 'A', noteId: id }],
+      [note({ id: 'view1', selfLine: 'A' })],
+      async (id) => [{ content: 'A', branchId: id }],
     )
     rerender()
     const session = sessionManager.getSession('view1')!

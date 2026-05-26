@@ -49,7 +49,7 @@ export function isStale(
   for (const noteId of deps.firstLineNotes) {
     const note = currentNotes.find((n) => n.id === noteId)
     if (!note) return true // deleted
-    const currentHash = hashFirstLine(note.content)
+    const currentHash = hashFirstLine(note.selfLine)
     const cachedHash = cached.noteContentHashes.get(noteId)?.firstLineHash
     if (!cachedHash || currentHash !== cachedHash) return true
   }
@@ -57,7 +57,7 @@ export function isStale(
   for (const noteId of deps.nonFirstLineNotes) {
     const note = currentNotes.find((n) => n.id === noteId)
     if (!note) return true
-    const currentHash = hashNonFirstLine(note.content)
+    const currentHash = hashNonFirstLine(note.selfLine)
     const cachedHash = cached.noteContentHashes.get(noteId)?.nonFirstLineHash
     if (!cachedHash || currentHash !== cachedHash) return true
   }

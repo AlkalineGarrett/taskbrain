@@ -45,7 +45,7 @@ export function searchNotes(
   for (const note of notes) {
     if (note.parentId != null) continue
 
-    const lines = note.content.split('\n')
+    const lines = note.selfLine.split('\n')
     const firstLine = lines[0] ?? ''
     const nameMatches = searchByName ? findMatches(firstLine, query, 0) : []
     const contentSnippets = searchByContent ? findContentSnippets(lines, query) : []

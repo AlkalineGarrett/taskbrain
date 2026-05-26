@@ -53,12 +53,12 @@ export class NoteStoreNotLoadedError extends Error {
 /**
  * Singleton reactive store for all notes with reconstructed content.
  * Sync architecture: see `docs/live-cross-platform-sync.md`.
- * - rawNotes: every Firestore doc indexed by id
+ * - branches: every Firestore doc indexed by id
  * - reconstructedNotes: top-level notes reconstructed from their tree
  */
 export class NoteStore {
   /** All notes from Firestore, indexed by ID (including descendants). */
-  private rawNotes = new Map<string, NoteBranch>()
+  private branches = new Map<string, NoteBranch>()
   /** Top-level notes with reconstructed multi-line content. */
   private reconstructedNotes: NoteBranch[] = []
   /**
@@ -151,21 +151,21 @@ export class NoteStore {
   /** Sink for [DeltaPullEngine]: how to update the NoteStore cache. */
   private readonly noteSink: DeltaPullSink<NoteBranch> = {
     applyFullPull: (items: NoteBranch[]) => {
-      this.rawNotes.clear()
-      for (const note of items) this.rawNotes.set(note.id, note)
+      this.branches.clear()
+      for (const note of items) this.branches.set(note.id, note)
       this.rebuildAll()
     },
     applyDelta: (items: NoteBranch[]) => {
       if (items.length === 0) return
       const affectedRoots = new Set<string>()
       for (const note of items) {
-        this.rawNotes.set(note.id, note)
+        this.branches.set(note.id, note)
         affectedRoots.add(note.rootId ?? note.id)
       }
       this.rebuildAffected(affectedRoots)
       if (affectedRoots.size > 0) this.emitChangedNoteIds(affectedRoots)
     },
-    localCount: () => this.rawNotes.size,
+    localCount: () => this.branches.size,
     raiseSyncWarning: (message: string) => {
       this._error = message
       this.emitErrorChange()
@@ -225,7 +225,7 @@ export class NoteStore {
   }
 
   /**
-   * Remove the given ids from rawNotes locally. Used by hard-delete paths
+   * Remove the given ids from branches locally. Used by hard-delete paths
    * whose vanished docs the delta pull can't observe (the doc is gone, so
    * `updatedAt > lastSync` won't return it). Remote clients catch up via
    * count-detection on their next attach.
@@ -235,10 +235,10 @@ export class NoteStore {
     const affectedRoots = new Set<string>()
     let changed = false
     for (const id of branchIds) {
-      const note = this.rawNotes.get(id)
+      const note = this.branches.get(id)
       if (!note) continue
       affectedRoots.add(note.rootId ?? note.id)
-      this.rawNotes.delete(id)
+      this.branches.delete(id)
       changed = true
     }
     if (!changed) return
@@ -286,7 +286,7 @@ export class NoteStore {
     this.pendingAuthUnsub = null
     this.pullEngine.clear()
     SignalListener.clear()
-    this.rawNotes.clear()
+    this.branches.clear()
     this.reconstructedNotes = []
     this._error = null
     this._notesNeedingFix = new Set()
@@ -306,10 +306,10 @@ export class NoteStore {
    * Optimistic content-only update for save paths. Skips when the in-memory
    * content already matches so subscribers don't recompose for no-op writes.
    */
-  updateContentIfChanged(noteId: string, content: string): void {
-    const existing = this.getNoteById(noteId)
-    if (!existing || existing.content === content) return
-    this.updateNote(noteId, { ...existing, content })
+  updateNoteText(noteId: string, content: string): void {
+    const existing = this.getNote(noteId)
+    if (!existing || existing.selfLine === content) return
+    this.updateNote(noteId, { ...existing, selfLine: content })
   }
 
   /**
@@ -320,12 +320,12 @@ export class NoteStore {
    * not just additions to the root). Returns an empty Map if the root
    * isn't loaded yet.
    */
-  snapshotLocalBases(rootId: string): Map<string, string[]> {
+  snapshotChildrenBases(rootId: string): Map<string, string[]> {
     const result = new Map<string, string[]>()
-    const root = this.getRawNoteById(rootId)
+    const root = this.getBranch(rootId)
     if (root) result.set(rootId, root.children.slice())
-    for (const id of this.getDescendantIds(rootId)) {
-      const note = this.getRawNoteById(id)
+    for (const id of this.getDescendantBranchIds(rootId)) {
+      const note = this.getBranch(id)
       if (note) result.set(id, note.children.slice())
     }
     return result
@@ -435,14 +435,14 @@ export class NoteStore {
    * root of the 581c5a1 regression; see `NoteStore.test.ts`'s
    * content-shape asymmetry tests and the data/CLAUDE.md anti-pattern note.
    */
-  getNoteById(noteId: string): NoteBranch | undefined {
+  getNote(noteId: string): NoteBranch | undefined {
     return this.reconstructedNotes.find(n => n.id === noteId)
   }
 
   /** All live (non-deleted) descendants of [rootId] keyed by their parentId. */
   getLiveDescendantsByParent(rootId: string): Map<string, NoteBranch[]> {
     const result = new Map<string, NoteBranch[]>()
-    for (const note of this.rawNotes.values()) {
+    for (const note of this.branches.values()) {
       if (note.rootId !== rootId) continue
       if (!isLive(note.state)) continue
       const p = note.parentId
@@ -456,29 +456,29 @@ export class NoteStore {
 
   /**
    * The raw Firestore doc by ID, **unreconstructed**. The returned
-   * `NoteBranch.content` is the doc's `content` field as stored — i.e. the
+   * `NoteBranch.selfLine` is the doc's `content` field as stored — i.e. the
    * **first line only** for a multi-line note (per the foundational
    * invariant: additional lines are separate child docs). Includes
-   * notes filtered from the top-level list (children, deleted, etc.).
-   * Does NOT reflect `updateContentIfChanged` optimistic writes —
+   * branches filtered from the top-level list (children, deleted, etc.).
+   * Does NOT reflect `updateNoteText` optimistic writes —
    * those only mutate the reconstructed list.
    *
    * Use this when you actually need the per-doc Firestore field (e.g.,
    * `children`, `parentId`, deletion state). **Don't use
-   * `getRawNoteById().content` as a comparison anchor against an
+   * `getBranch().selfLine` as a comparison anchor against an
    * editor's joined multi-line text** — they're different shapes, and
-   * (separately) raw notes don't see optimistic writes. That
+   * (separately) raw branches don't see optimistic writes. That
    * conflation is the 581c5a1 bug; see the data/CLAUDE.md anti-pattern
    * note.
    */
-  getRawNoteById(noteId: string): NoteBranch | undefined {
-    return this.rawNotes.get(noteId)
+  getBranch(noteId: string): NoteBranch | undefined {
+    return this.branches.get(noteId)
   }
 
   /** IDs of all non-deleted notes whose rootId matches [noteId]. */
-  getDescendantIds(noteId: string): Set<string> {
+  getDescendantBranchIds(noteId: string): Set<string> {
     const result = new Set<string>()
-    for (const note of this.rawNotes.values()) {
+    for (const note of this.branches.values()) {
       if (note.rootId === noteId && isLive(note.state)) result.add(note.id)
     }
     return result
@@ -487,7 +487,7 @@ export class NoteStore {
   /** IDs of all descendants of [noteId] including soft-deleted ones. */
   getAllDescendantIds(noteId: string): Set<string> {
     const result = new Set<string>()
-    for (const note of this.rawNotes.values()) {
+    for (const note of this.branches.values()) {
       if (note.rootId === noteId) result.add(note.id)
     }
     return result
@@ -507,11 +507,11 @@ export class NoteStore {
    * caller contract.
    */
   getNoteLinesById(noteId: string): NoteLine[] | undefined {
-    const note = this.rawNotes.get(noteId)
+    const note = this.branches.get(noteId)
     if (!note) return undefined
     const includeBatch = !isLive(note.state) ? note.deletionBatchId : null
-    const childrenByParent = indexChildrenByParent(this.rawNotes, includeBatch)
-    const [lines, fixed] = reconstructNoteLines(note, this.rawNotes, childrenByParent)
+    const childrenByParent = indexChildrenByParent(this.branches, includeBatch)
+    const [lines, fixed] = reconstructNoteLines(note, this.branches, childrenByParent)
     if (fixed && !this._notesNeedingFix.has(noteId)) {
       const next = new Set(this._notesNeedingFix)
       next.add(noteId)
@@ -539,13 +539,13 @@ export class NoteStore {
 
   /**
    * Resolve once [noteId] AND every doc it references (transitively via
-   * `children`) is loaded into rawNotes, or `false` after [timeoutMs].
+   * `children`) is loaded into branches, or `false` after [timeoutMs].
    * Editors call this at session start so the listener has a chance to
    * deliver the whole tree before we fall through to a Firestore one-shot
    * read.
    *
    * Why walk the full tree, not just the parent: the listener can deliver
-   * a parent doc before all its children land in rawNotes. Returning true
+   * a parent doc before all its children land in branches. Returning true
    * on parent-only means a session can initialize from a partial tree —
    * the user then edits over children that still exist server-side, and
    * the next save treats them as deletions (content-drop guard catches it,
@@ -555,7 +555,7 @@ export class NoteStore {
    */
   async awaitNoteLoaded(noteId: string, timeoutMs: number = NOTE_STORE_AWAIT_MS): Promise<boolean> {
     const fullyLoaded = (): boolean => {
-      const root = this.getRawNoteById(noteId)
+      const root = this.getBranch(noteId)
       if (root == null) return false
       const visited = new Set<string>([root.id])
       const stack: NoteBranch[] = [root]
@@ -563,7 +563,7 @@ export class NoteStore {
         const current = stack.pop()!
         for (const childId of current.children) {
           if (childId === '') continue
-          const child = this.getRawNoteById(childId)
+          const child = this.getBranch(childId)
           if (child == null) return false
           if (!visited.has(childId)) {
             visited.add(childId)
@@ -626,9 +626,9 @@ export class NoteStore {
 
   // --- Internal reconstruction ---
 
-  /** Rebuild all reconstructed notes from rawNotes. Used on initial load. */
+  /** Rebuild all reconstructed notes from branches. Used on initial load. */
   private rebuildAll(): void {
-    const result = rebuildAllNotes(this.rawNotes)
+    const result = rebuildAllNotes(this.branches)
     this.reconstructedNotes = result.notes
     this.emitChange()
     this.setNotesNeedingFix(result.notesNeedingFix)
@@ -637,7 +637,7 @@ export class NoteStore {
   /** Rebuild only the top-level notes whose trees were affected by a change. */
   private rebuildAffected(rootIds: Set<string>): void {
     const previous = this.reconstructedNotes
-    const result = rebuildAffectedNotes(previous, rootIds, this.rawNotes)
+    const result = rebuildAffectedNotes(previous, rootIds, this.branches)
     const defended = this.preservePartialReconstructions(previous, result, rootIds)
     if (defended.notes !== this.reconstructedNotes) {
       this.reconstructedNotes = defended.notes
@@ -648,7 +648,7 @@ export class NoteStore {
 
   /**
    * Guard against partial-snapshot windows where descendants haven't arrived
-   * in rawNotes yet: if reconstruction would shrink a tree from many lines
+   * in branches yet: if reconstruction would shrink a tree from many lines
    * to a near-empty single line, keep the previous reconstructed entry and
    * flag needsFix instead of surfacing empty content to the editor. Mirrors
    * NoteStore.preservePartialReconstructions on Android.
@@ -668,9 +668,9 @@ export class NoteStore {
       const next = result.notes.find(n => n.id === rootId)
       if (!prev || !next || prev === next) continue
 
-      const prevLineCount = prev.content.split('\n').length
-      const nextLineCount = next.content.split('\n').length
-      const rootNoteIdDescendantsPresent = Array.from(this.rawNotes.values()).some(
+      const prevLineCount = prev.selfLine.split('\n').length
+      const nextLineCount = next.selfLine.split('\n').length
+      const rootNoteIdDescendantsPresent = Array.from(this.branches.values()).some(
         n => n.rootId === rootId && isLive(n.state),
       )
       const suspicious = prevLineCount >= 3 && nextLineCount <= 1 && rootNoteIdDescendantsPresent

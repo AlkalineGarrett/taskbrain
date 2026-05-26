@@ -9,7 +9,7 @@ function makeNote(overrides: Partial<NoteBranch> = {}): NoteBranch {
     id: 'note1',
     userId: 'user1',
     parentId: null,
-    content: 'First line\nSecond line\nThird line',
+    selfLine: 'First line\nSecond line\nThird line',
     createdAt: Timestamp.fromMillis(1000000),
     updatedAt: Timestamp.fromMillis(2000000),
     tags: [],
@@ -81,12 +81,12 @@ describe('ContentHasher', () => {
 
   describe('hashField', () => {
     it('hashes NAME field (first line of content)', () => {
-      const note = makeNote({ content: 'My NoteBranch Title\nBody text' })
+      const note = makeNote({ selfLine: 'My NoteBranch Title\nBody text' })
       const hash = hashField(note, NoteField.NAME)
       expect(hash).toMatch(/^[0-9a-f]{8}$/)
 
       // Same first line should produce same hash
-      const note2 = makeNote({ content: 'My NoteBranch Title\nDifferent body' })
+      const note2 = makeNote({ selfLine: 'My NoteBranch Title\nDifferent body' })
       expect(hashField(note2, NoteField.NAME)).toBe(hash)
     })
 

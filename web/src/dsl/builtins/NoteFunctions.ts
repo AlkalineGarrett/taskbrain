@@ -18,7 +18,7 @@ const linkFunction: BuiltinFunction = {
   schema: { positionals: [{ name: 'note', type: 'note' }] },
   call: (bound) => {
     const note = bound.pos<NoteVal>(0).note
-    return linkVal(note.id, firstLineOf(note.content))
+    return linkVal(note.id, firstLineOf(note.selfLine))
   },
 }
 
@@ -57,7 +57,7 @@ const findFunction: BuiltinFunction = {
       if (currentNoteId && note.id === currentNoteId) return false
       return (
         matchesFilter(pathArg, note.path) &&
-        matchesFilter(nameArg, note.content.split('\n')[0] ?? '') &&
+        matchesFilter(nameArg, note.selfLine.split('\n')[0] ?? '') &&
         evaluateWhereLambda(whereArg, note, env)
       )
     })
@@ -137,7 +137,7 @@ const viewFunction: BuiltinFunction = {
 }
 
 function renderNoteContent(viewedNote: NoteBranch, env: Environment): string {
-  const content = viewedNote.content
+  const content = viewedNote.selfLine
   const directives = findDirectives(content)
   if (directives.length === 0) return content
 

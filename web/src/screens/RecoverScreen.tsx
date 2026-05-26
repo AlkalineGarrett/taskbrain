@@ -114,10 +114,10 @@ function buildRecoverGroups(allNotes: NoteBranch[]): RecoverGroup[] {
   for (const { reason, rootId, notes } of orphanBuckets.values()) {
     for (const cluster of clusterByTime(notes, noteUpdatedTime)) {
       const sharedRoot = cluster.every(n => (n.rootId ?? n.id) === rootId) ? rootId : null
-      const rootTitle = sharedRoot ? (noteMap.get(sharedRoot)?.content.split('\n')[0] ?? '') : ''
+      const rootTitle = sharedRoot ? (noteMap.get(sharedRoot)?.selfLine.split('\n')[0] ?? '') : ''
       groups.push({
         label: reason,
-        notes: cluster.sort((a, b) => a.content.localeCompare(b.content)),
+        notes: cluster.sort((a, b) => a.selfLine.localeCompare(b.selfLine)),
         timestamp: cluster[0]!.updatedAt?.toDate() ?? new Date(),
         rootId: sharedRoot,
         rootNoteTitle: rootTitle,
@@ -130,10 +130,10 @@ function buildRecoverGroups(allNotes: NoteBranch[]): RecoverGroup[] {
   for (const cluster of clusterByTime(deleted, noteUpdatedTime, 3)) {
     const rootIds = new Set(cluster.map(n => n.rootId ?? n.id))
     const sharedRoot = rootIds.size === 1 ? [...rootIds][0]! : null
-    const rootTitle = sharedRoot ? (noteMap.get(sharedRoot)?.content.split('\n')[0] ?? '') : ''
+    const rootTitle = sharedRoot ? (noteMap.get(sharedRoot)?.selfLine.split('\n')[0] ?? '') : ''
     groups.push({
       label: 'batch-deleted',
-      notes: cluster.sort((a, b) => a.content.localeCompare(b.content)),
+      notes: cluster.sort((a, b) => a.selfLine.localeCompare(b.selfLine)),
       timestamp: cluster[0]!.updatedAt?.toDate() ?? new Date(),
       rootId: sharedRoot,
       rootNoteTitle: rootTitle,
@@ -154,10 +154,10 @@ function buildRecoverGroups(allNotes: NoteBranch[]): RecoverGroup[] {
   }
   for (const [rootId, notes] of cutByRoot) {
     const latestMs = notes.reduce((max, n) => Math.max(max, noteUpdatedTime(n)), 0)
-    const rootTitle = noteMap.get(rootId)?.content.split('\n')[0] ?? ''
+    const rootTitle = noteMap.get(rootId)?.selfLine.split('\n')[0] ?? ''
     groups.push({
       label: 'parked-cuts',
-      notes: notes.sort((a, b) => a.content.localeCompare(b.content)),
+      notes: notes.sort((a, b) => a.selfLine.localeCompare(b.selfLine)),
       timestamp: new Date(latestMs),
       rootId: rootId,
       rootNoteTitle: rootTitle,
@@ -208,8 +208,8 @@ export function RecoverScreen() {
       const repo = new NoteRepository(getDb(), auth)
       const noteId = await repo.createNote()
       const trackedLines = [
-        { content: title, noteId },
-        ...group.notes.map(n => ({ content: n.content, noteId: newSentinelBranchId('recover') })),
+        { content: title, branchId: noteId },
+        ...group.notes.map(n => ({ content: n.selfLine, branchId: newSentinelBranchId('recover') })),
       ]
       // Fresh note — no pre-existing edit-session anchor.
       await noteStore.enqueueSave(() => repo.saveNoteWithChildren(noteId, trackedLines, null))
@@ -304,7 +304,7 @@ export function RecoverScreen() {
                   className={`${styles.noteItem} ${n.parentId ? styles.child : ''}`}
                 >
                   <span className={styles.noteIdCell} title={n.id}>{n.id}</span>
-                  <span className={styles.noteContent}>{n.content || '(empty)'}</span>
+                  <span className={styles.noteContent}>{n.selfLine || '(empty)'}</span>
                 </div>
               ))}
             </div>

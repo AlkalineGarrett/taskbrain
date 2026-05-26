@@ -25,7 +25,7 @@ export function useNoteDeletion(noteId: string | null | undefined) {
     try {
       const noteRepo = new NoteRepository(getDb(), auth)
       await noteRepo.undeleteNote(noteId)
-      const existing = noteStore.getNoteById(noteId)
+      const existing = noteStore.getNote(noteId)
       if (existing) {
         noteStore.updateNote(noteId, { ...existing, state: null })
       }

@@ -14,9 +14,9 @@ const TAB_ANIMATION_MS = 250
  */
 function refreshDisplayTexts(tabs: RecentTab[]): RecentTab[] {
   return tabs.map((tab) => {
-    const note = noteStore.getNoteById(tab.noteId)
+    const note = noteStore.getNote(tab.noteId)
     if (!note) return tab
-    const freshDisplayText = extractDisplayText(note.content)
+    const freshDisplayText = extractDisplayText(note.selfLine)
     if (freshDisplayText !== tab.displayText) {
       console.log(`[RecentTabs] refreshDisplayTexts: stale displayText for ${tab.noteId}: "${tab.displayText}" -> "${freshDisplayText}"`)
       void repo.updateTabDisplayText(tab.noteId, freshDisplayText)

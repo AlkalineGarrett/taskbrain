@@ -32,7 +32,7 @@ export interface NoteBranch {
    * editor's `editorState.text` or `InlineEditSession.getOriginalContent`,
    * use the reconstructed accessor.
    */
-  content: string
+  selfLine: string
   createdAt: Timestamp | null
   updatedAt: Timestamp | null
   tags: string[]
@@ -75,7 +75,7 @@ export interface NoteBranch {
  */
 export interface NoteLine {
   content: string
-  noteId: string
+  branchId: string
 }
 
 /** Shape consumed by `EditorState.initFromNoteLines`. */
@@ -85,7 +85,7 @@ export interface EditorLineInput {
 }
 
 export function toEditorLines(lines: NoteLine[]): EditorLineInput[] {
-  return lines.map(l => ({ text: l.content, branchIds: [l.noteId] }))
+  return lines.map(l => ({ text: l.content, branchIds: [l.branchId] }))
 }
 
 export function firstLineOf(content: string): string {
@@ -97,7 +97,7 @@ export function noteFromFirestore(id: string, data: Record<string, unknown>): No
     id,
     userId: (data.userId as string) ?? '',
     parentId: (data.parentNoteId as string) ?? null,
-    content: (data.content as string) ?? '',
+    selfLine: (data.content as string) ?? '',
     createdAt: (data.createdAt as Timestamp) ?? null,
     updatedAt: (data.updatedAt as Timestamp) ?? null,
     tags: (data.tags as string[]) ?? [],

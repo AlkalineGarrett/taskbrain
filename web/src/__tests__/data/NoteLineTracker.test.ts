@@ -9,7 +9,7 @@ const parentId = 'parent_123'
  *  used in [toEqual] checks. NoteLine itself disallows null at runtime;
  *  [unsentinelize] folds sentinel-shaped ids back to null for these
  *  structural assertions. */
-type FixtureLine = { content: string; noteId: string | null }
+type FixtureLine = { content: string; branchId: string | null }
 
 function tracked(lines: FixtureLine[], newContent: string): NoteLine[] {
   // Test inputs only contain real ids; the FixtureLine `null` slot is just
@@ -18,13 +18,13 @@ function tracked(lines: FixtureLine[], newContent: string): NoteLine[] {
 }
 
 function lines(...pairs: [string, string | null][]): FixtureLine[] {
-  return pairs.map(([content, noteId]) => ({ content, noteId }))
+  return pairs.map(([content, branchId]) => ({ content, branchId }))
 }
 
 function unsentinelize(actual: NoteLine[]): FixtureLine[] {
   return actual.map((l) => ({
     content: l.content,
-    noteId: isSentinelBranchId(l.noteId) ? null : l.noteId,
+    branchId: isSentinelBranchId(l.branchId) ? null : l.branchId,
   }))
 }
 
@@ -113,7 +113,7 @@ describe('matchLinesToIds', () => {
       ['Line 2', 'child_1'],
     )
     const result = tracked(existing, 'Modified first\nLine 2')
-    expect(result[0]!.noteId).toBe(parentId)
+    expect(result[0]!.branchId).toBe(parentId)
   })
 
   it('multiple insertions all get null IDs', () => {
@@ -183,8 +183,8 @@ describe('matchLinesToIds', () => {
       ['Line 3', 'child_2'],
     )
     const result = tracked(existing, 'Line 2\nLine 3')
-    expect(result[0]!.noteId).toBe(parentId)
-    expect(result[1]!.noteId).toBe('child_2')
+    expect(result[0]!.branchId).toBe(parentId)
+    expect(result[1]!.branchId).toBe('child_2')
   })
 
   // Requirement: when a line is split, the fragment with more original content keeps the ID
@@ -245,6 +245,6 @@ describe('matchLinesToIds', () => {
     const result = tracked(existing, 'Line 1\n   \nLine 3')
     expect(result).toHaveLength(3)
     expect(result[1]!.content).toBe('   ')
-    expect(unsentinelize(result)[1]!.noteId).toBeNull()
+    expect(unsentinelize(result)[1]!.branchId).toBeNull()
   })
 })

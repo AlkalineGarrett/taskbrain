@@ -601,48 +601,48 @@ describe('deleteSelection preserves branchIds', () => {
 describe('matchLinesToIds integration', () => {
   it('matches reordered lines by content', () => {
     const existing: NoteLine[] = [
-      { content: 'Parent', noteId: 'parent1' },
-      { content: '\tChild A', noteId: 'childA' },
-      { content: '\tChild B', noteId: 'childB' },
+      { content: 'Parent', branchId: 'parent1' },
+      { content: '\tChild A', branchId: 'childA' },
+      { content: '\tChild B', branchId: 'childB' },
     ]
     const newContent = ['Parent', '\tChild B', '\tChild A']
 
     const result = matchLinesToIds('parent1', existing, newContent)
 
-    expect(result[0]!.noteId).toBe('parent1')
-    expect(result[1]!.noteId).toBe('childB')
-    expect(result[2]!.noteId).toBe('childA')
+    expect(result[0]!.branchId).toBe('parent1')
+    expect(result[1]!.branchId).toBe('childB')
+    expect(result[2]!.branchId).toBe('childA')
   })
 
   it('assigns a fresh sentinel to genuinely new lines', () => {
     const existing: NoteLine[] = [
-      { content: 'Parent', noteId: 'parent1' },
+      { content: 'Parent', branchId: 'parent1' },
     ]
     const newContent = ['Parent', '\tNew child']
 
     const result = matchLinesToIds('parent1', existing, newContent)
 
-    expect(result[0]!.noteId).toBe('parent1')
-    expect(result[1]!.noteId).toMatch(/^@/)
+    expect(result[0]!.branchId).toBe('parent1')
+    expect(result[1]!.branchId).toMatch(/^@/)
   })
 
   it('uses positional fallback for modified lines', () => {
     const existing: NoteLine[] = [
-      { content: 'Parent', noteId: 'parent1' },
-      { content: '\tOriginal child', noteId: 'child1' },
+      { content: 'Parent', branchId: 'parent1' },
+      { content: '\tOriginal child', branchId: 'child1' },
     ]
     const newContent = ['Parent', '\tModified child']
 
     const result = matchLinesToIds('parent1', existing, newContent)
 
-    expect(result[0]!.noteId).toBe('parent1')
-    expect(result[1]!.noteId).toBe('child1') // positional fallback
+    expect(result[0]!.branchId).toBe('parent1')
+    expect(result[1]!.branchId).toBe('child1') // positional fallback
   })
 
   it('ensures first line always gets parentId', () => {
     const existing: NoteLine[] = [
-      { content: 'Old parent', noteId: 'parent1' },
-      { content: 'New parent', noteId: 'child1' },
+      { content: 'Old parent', branchId: 'parent1' },
+      { content: 'New parent', branchId: 'child1' },
     ]
     // Content of line 0 changed to match what was line 1
     const newContent = ['New parent', 'Old parent']
@@ -650,7 +650,7 @@ describe('matchLinesToIds integration', () => {
     const result = matchLinesToIds('parent1', existing, newContent)
 
     // Even though "New parent" exact-matches child1, line 0 must be parent1
-    expect(result[0]!.noteId).toBe('parent1')
+    expect(result[0]!.branchId).toBe('parent1')
   })
 })
 

@@ -13,13 +13,13 @@ export function getProperty(nv: NoteVal, property: string, env: Environment): Ds
   switch (property) {
     case 'id': return stringVal(note.id)
     case 'path': return stringVal(note.path)
-    case 'name': return stringVal(note.content.split('\n')[0] ?? '')
+    case 'name': return stringVal(note.selfLine.split('\n')[0] ?? '')
     case 'created': {
-      if (!note.createdAt) throw new ExecutionException('NoteBranch has no created date')
+      if (!note.createdAt) throw new ExecutionException('Note has no created date')
       return dateTimeVal(note.createdAt.toDate().toISOString().slice(0, 19))
     }
     case 'modified': {
-      if (!note.updatedAt) throw new ExecutionException('NoteBranch has no modified date')
+      if (!note.updatedAt) throw new ExecutionException('Note has no modified date')
       return dateTimeVal(note.updatedAt.toDate().toISOString().slice(0, 19))
     }
     case 'up': return getUp(note, 1, env)
@@ -44,7 +44,7 @@ export async function setProperty(nv: NoteVal, property: string, value: DslValue
       if (value.kind !== 'StringVal') throw new ExecutionException('name must be a string')
       const freshNote = await ops.getNoteById(note.id)
       if (!freshNote) throw new ExecutionException(`Note not found: ${note.id}`)
-      const lines = freshNote.content.split('\n')
+      const lines = freshNote.selfLine.split('\n')
       const newContent = lines.length <= 1 ? value.value : [value.value, ...lines.slice(1)].join('\n')
       const updatedNote = await ops.updateContent(note.id, newContent)
       env.registerMutation({ noteId: note.id, updatedNote, mutationType: MutationType.CONTENT_CHANGED })

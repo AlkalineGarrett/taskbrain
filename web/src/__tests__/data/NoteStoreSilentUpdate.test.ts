@@ -3,8 +3,8 @@ import type { NoteBranch } from '../../data/Note'
 import { NoteStore } from '../../data/NoteStore'
 import { note } from '../factories'
 
-const noteA = note({ id: 'a', content: 'Alpha' })
-const noteB = note({ id: 'b', content: 'Beta' })
+const noteA = note({ id: 'a', selfLine: 'Alpha' })
+const noteB = note({ id: 'b', selfLine: 'Beta' })
 
 function populateStore(store: NoteStore, notes: NoteBranch[]) {
   for (const n of notes) {
@@ -29,7 +29,7 @@ describe('NoteStore.updateNoteSilently', () => {
   it('does not notify subscribers', () => {
     const listener = vi.fn()
     store.subscribe(listener)
-    store.updateNoteSilently('a', { ...noteA, content: 'Silent' })
+    store.updateNoteSilently('a', { ...noteA, selfLine: 'Silent' })
     expect(listener).not.toHaveBeenCalled()
   })
 
@@ -40,26 +40,26 @@ describe('NoteStore.updateNoteSilently', () => {
     expect(store.getSnapshot()).toBe(before)
   })
 
-  it('updated note is visible to getNoteById', () => {
+  it('updated note is visible to getNote', () => {
     const updated = { ...noteA, content: 'Silent update' }
     store.updateNoteSilently('a', updated)
-    expect(store.getNoteById('a')).toEqual(updated)
+    expect(store.getNote('a')).toEqual(updated)
   })
 
   it('subsequent updateNote emits to listeners after silent update', () => {
     const listener = vi.fn()
     store.subscribe(listener)
 
-    store.updateNoteSilently('a', { ...noteA, content: 'Silent' })
+    store.updateNoteSilently('a', { ...noteA, selfLine: 'Silent' })
     expect(listener).not.toHaveBeenCalled()
 
-    store.updateNote('b', { ...noteB, content: 'Loud' })
+    store.updateNote('b', { ...noteB, selfLine: 'Loud' })
     expect(listener).toHaveBeenCalledTimes(1)
   })
 
   it('creates a new array reference', () => {
     const before = store.getSnapshot()
-    store.updateNoteSilently('a', { ...noteA, content: 'Changed' })
+    store.updateNoteSilently('a', { ...noteA, selfLine: 'Changed' })
     expect(store.getSnapshot()).not.toBe(before)
   })
 })

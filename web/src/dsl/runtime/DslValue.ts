@@ -245,7 +245,7 @@ export function toDisplayString(val: DslValue): string {
     case 'NoteVal': {
       const note = val.note
       if (note.path.length > 0) return note.path
-      if (note.content.length > 0) return note.content.split('\n')[0] ?? note.id
+      if (note.selfLine.length > 0) return note.selfLine.split('\n')[0] ?? note.id
       return note.id
     }
     case 'ListVal': {
@@ -253,7 +253,7 @@ export function toDisplayString(val: DslValue): string {
       return `[${val.items.map(toDisplayString).join(', ')}]`
     }
     case 'ViewVal': {
-      const contents = val.renderedContents ?? val.notes.map((n) => n.content)
+      const contents = val.renderedContents ?? val.notes.map((n) => n.selfLine)
       if (contents.length === 0) return '[empty view]'
       if (contents.length === 1) return contents[0]!
       return contents.join('\n---\n')
@@ -317,7 +317,7 @@ function serializeInner(val: DslValue): unknown {
       id: val.note.id,
       userId: val.note.userId,
       path: val.note.path,
-      content: val.note.content,
+      content: val.note.selfLine,
       createdAt: val.note.createdAt?.toDate().getTime() ?? null,
       updatedAt: val.note.updatedAt?.toDate().getTime() ?? null,
     }
@@ -327,7 +327,7 @@ function serializeInner(val: DslValue): unknown {
         id: note.id,
         userId: note.userId,
         path: note.path,
-        content: note.content,
+        content: note.selfLine,
         createdAt: note.createdAt?.toDate().getTime() ?? null,
         updatedAt: note.updatedAt?.toDate().getTime() ?? null,
       })),
@@ -381,7 +381,7 @@ function deserializeNoteVal(map: Record<string, unknown>): NoteVal {
     userId: (map.userId as string) ?? '',
     parentId: null,
     path: (map.path as string) ?? '',
-    content: (map.content as string) ?? '',
+    selfLine: (map.content as string) ?? '',
     createdAt: map.createdAt != null ? Timestamp.fromMillis(map.createdAt as number) : null,
     updatedAt: map.updatedAt != null ? Timestamp.fromMillis(map.updatedAt as number) : null,
     tags: [],
@@ -404,7 +404,7 @@ function deserializeViewVal(map: Record<string, unknown>): ViewVal {
     userId: (noteMap.userId as string) ?? '',
     parentId: null,
     path: (noteMap.path as string) ?? '',
-    content: (noteMap.content as string) ?? '',
+    selfLine: (noteMap.content as string) ?? '',
     createdAt: noteMap.createdAt != null ? Timestamp.fromMillis(noteMap.createdAt as number) : null,
     updatedAt: noteMap.updatedAt != null ? Timestamp.fromMillis(noteMap.updatedAt as number) : null,
     tags: [] as string[],

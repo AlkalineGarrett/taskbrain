@@ -10,6 +10,6 @@ import type { NoteLine } from '@/data/Note'
 export function linesFromContent(noteId: string, content: string): NoteLine[] {
   return content.split('\n').map((c, i) => ({
     content: c,
-    noteId: i === 0 ? noteId : `${noteId}-l${i}`,
+    branchId: i === 0 ? noteId : `${noteId}-l${i}`,
   }))
 }

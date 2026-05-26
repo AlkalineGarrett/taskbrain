@@ -8,7 +8,7 @@ function makeNote(id: string, path: string): NoteBranch {
     id,
     userId: 'user1',
     parentId: null,
-    content: `Note ${id}`,
+    selfLine: `Note ${id}`,
     createdAt: null,
     updatedAt: null,
     tags: [],

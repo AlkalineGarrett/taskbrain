@@ -17,7 +17,7 @@ function makeNote(id: string, overrides: Partial<NoteBranch> = {}): NoteBranch {
     id,
     userId: 'user1',
     parentId: null,
-    content: `Note ${id}\nBody`,
+    selfLine: `Note ${id}\nBody`,
     createdAt: Timestamp.fromMillis(1000),
     updatedAt: Timestamp.fromMillis(2000),
     tags: [],
@@ -96,12 +96,12 @@ describe('MetadataHasher', () => {
 
   describe('computeAllNamesHash', () => {
     it('changes when first line content changes', () => {
-      const modified = [makeNote('a', { content: 'Different Name\nBody' }), makeNote('b'), makeNote('c')]
+      const modified = [makeNote('a', { selfLine: 'Different Name\nBody' }), makeNote('b'), makeNote('c')]
       expect(computeAllNamesHash(modified)).not.toBe(computeAllNamesHash(notes))
     })
 
     it('does not change when non-first line changes', () => {
-      const modified = [makeNote('a', { content: 'Note a\nDifferent body' }), makeNote('b'), makeNote('c')]
+      const modified = [makeNote('a', { selfLine: 'Note a\nDifferent body' }), makeNote('b'), makeNote('c')]
       // The first line is still "Note a" so hash should be same
       expect(computeAllNamesHash(modified)).toBe(computeAllNamesHash(notes))
     })

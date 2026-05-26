@@ -9,12 +9,12 @@ import { numberVal } from '../../../dsl/runtime/DslValue'
 import type { NoteBranch } from '../../../data/Note'
 import { Timestamp } from 'firebase/firestore'
 
-function makeNote(id: string, content = 'NoteBranch content', path = `path/${id}`): NoteBranch {
+function makeNote(id: string, content = 'Note content', path = `path/${id}`): NoteBranch {
   return {
     id,
     userId: 'user1',
     parentId: null,
-    content,
+    selfLine: content,
     createdAt: Timestamp.fromMillis(1000),
     updatedAt: Timestamp.fromMillis(2000),
     tags: [],
@@ -88,7 +88,7 @@ describe('StalenessChecker', () => {
     it('detects staleness when first line changes', () => {
       const note = makeNote('a', 'First line\nSecond line')
       const deps: DirectiveDependencies = { ...EMPTY_DEPENDENCIES, firstLineNotes: new Set(['a']) }
-      const contentHashes = new Map([['a', { firstLineHash: hashFirstLine(note.content), nonFirstLineHash: null }]])
+      const contentHashes = new Map([['a', { firstLineHash: hashFirstLine(note.selfLine), nonFirstLineHash: null }]])
       const cached = cachedResultSuccess(numberVal(1), deps, contentHashes)
 
       // Change first line
@@ -99,7 +99,7 @@ describe('StalenessChecker', () => {
     it('not stale when first line is same', () => {
       const note = makeNote('a', 'Same first\nSecond line')
       const deps: DirectiveDependencies = { ...EMPTY_DEPENDENCIES, firstLineNotes: new Set(['a']) }
-      const contentHashes = new Map([['a', { firstLineHash: hashFirstLine(note.content), nonFirstLineHash: null }]])
+      const contentHashes = new Map([['a', { firstLineHash: hashFirstLine(note.selfLine), nonFirstLineHash: null }]])
       const cached = cachedResultSuccess(numberVal(1), deps, contentHashes)
 
       // Same first line, different body
@@ -110,7 +110,7 @@ describe('StalenessChecker', () => {
     it('detects staleness when non-first line changes', () => {
       const note = makeNote('a', 'First line\nSecond line')
       const deps: DirectiveDependencies = { ...EMPTY_DEPENDENCIES, nonFirstLineNotes: new Set(['a']) }
-      const contentHashes = new Map([['a', { firstLineHash: null, nonFirstLineHash: hashNonFirstLine(note.content) }]])
+      const contentHashes = new Map([['a', { firstLineHash: null, nonFirstLineHash: hashNonFirstLine(note.selfLine) }]])
       const cached = cachedResultSuccess(numberVal(1), deps, contentHashes)
 
       const modified = [makeNote('a', 'First line\nChanged second')]
@@ -120,7 +120,7 @@ describe('StalenessChecker', () => {
     it('detects staleness when tracked note is deleted', () => {
       const note = makeNote('a', 'Content')
       const deps: DirectiveDependencies = { ...EMPTY_DEPENDENCIES, firstLineNotes: new Set(['a']) }
-      const contentHashes = new Map([['a', { firstLineHash: hashFirstLine(note.content), nonFirstLineHash: null }]])
+      const contentHashes = new Map([['a', { firstLineHash: hashFirstLine(note.selfLine), nonFirstLineHash: null }]])
       const cached = cachedResultSuccess(numberVal(1), deps, contentHashes)
 
       // NoteBranch 'a' is gone

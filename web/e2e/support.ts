@@ -140,7 +140,7 @@ export async function waitForNoteInStore(page: Page, noteId: string, timeoutMs =
   await page.waitForFunction(
     async (id: string) => {
       const mod = await import('/src/data/NoteStore.ts')
-      const inRaw = mod.noteStore.getRawNoteById(id) != null
+      const inRaw = mod.noteStore.getBranch(id) != null
       const inReconstructed = mod.noteStore.getSnapshot().some((n) => n.id === id)
       // A non-root child note will be in raw but not reconstructed; the
       // tests only seed root notes, so require both.
@@ -195,7 +195,7 @@ export async function waitForNoteInStoreContaining(
   await page.waitForFunction(
     async (s: string) => {
       const mod = await import('/src/data/NoteStore.ts')
-      return mod.noteStore.getSnapshot().some((n) => n.content.includes(s))
+      return mod.noteStore.getSnapshot().some((n) => n.selfLine.includes(s))
     },
     substr,
     { timeout: timeoutMs },

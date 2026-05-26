@@ -94,8 +94,8 @@ function sortByPrecomputedScore(notes: NoteBranch[], score: (n: NoteBranch) => n
 /** Empty first lines sort to the end so named notes lead the list. */
 export function sortByFirstLineAlphabetical(notes: NoteBranch[]): NoteBranch[] {
   return [...notes].sort((a, b) => {
-    const af = firstLineOf(a.content)
-    const bf = firstLineOf(b.content)
+    const af = firstLineOf(a.selfLine)
+    const bf = firstLineOf(b.selfLine)
     if (af === '' && bf !== '') return 1
     if (bf === '' && af !== '') return -1
     return af.localeCompare(bf, undefined, { sensitivity: 'base' })

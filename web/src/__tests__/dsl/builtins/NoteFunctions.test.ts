@@ -41,8 +41,8 @@ describe('NoteFunctions', () => {
     })
 
     it('should find note by exact path', () => {
-      const note1 = makeNote({ id: 'n1', path: 'tasks/daily', content: 'Daily Tasks' })
-      const note2 = makeNote({ id: 'n2', path: 'tasks/weekly', content: 'Weekly Tasks' })
+      const note1 = makeNote({ id: 'n1', path: 'tasks/daily', selfLine: 'Daily Tasks' })
+      const note2 = makeNote({ id: 'n2', path: 'tasks/weekly', selfLine: 'Weekly Tasks' })
       const env = Environment.withNotes([note1, note2])
       const result = execute('[find(path: "tasks/daily")]', env) as ListVal
       expect(result.kind).toBe('ListVal')
@@ -51,9 +51,9 @@ describe('NoteFunctions', () => {
     })
 
     it('should find notes by pattern match on path', () => {
-      const note1 = makeNote({ id: 'n1', path: 'tasks/daily', content: 'Daily' })
-      const note2 = makeNote({ id: 'n2', path: 'tasks/weekly', content: 'Weekly' })
-      const note3 = makeNote({ id: 'n3', path: 'notes/misc', content: 'Misc' })
+      const note1 = makeNote({ id: 'n1', path: 'tasks/daily', selfLine: 'Daily' })
+      const note2 = makeNote({ id: 'n2', path: 'tasks/weekly', selfLine: 'Weekly' })
+      const note3 = makeNote({ id: 'n3', path: 'notes/misc', selfLine: 'Misc' })
       const env = Environment.withNotes([note1, note2, note3])
       const result = execute('[find(path: pattern("tasks/" any*any))]', env) as ListVal
       expect(result.kind).toBe('ListVal')
@@ -61,8 +61,8 @@ describe('NoteFunctions', () => {
     })
 
     it('should find notes by name filter', () => {
-      const note1 = makeNote({ id: 'n1', path: 'a', content: 'Daily Tasks' })
-      const note2 = makeNote({ id: 'n2', path: 'b', content: 'Weekly Tasks' })
+      const note1 = makeNote({ id: 'n1', path: 'a', selfLine: 'Daily Tasks' })
+      const note2 = makeNote({ id: 'n2', path: 'b', selfLine: 'Weekly Tasks' })
       const env = Environment.withNotes([note1, note2])
       const result = execute('[find(name: "Daily Tasks")]', env) as ListVal
       expect(result.kind).toBe('ListVal')
@@ -71,9 +71,9 @@ describe('NoteFunctions', () => {
     })
 
     it('should combine path and name filters', () => {
-      const note1 = makeNote({ id: 'n1', path: 'tasks/a', content: 'Alpha' })
-      const note2 = makeNote({ id: 'n2', path: 'tasks/b', content: 'Beta' })
-      const note3 = makeNote({ id: 'n3', path: 'other/c', content: 'Alpha' })
+      const note1 = makeNote({ id: 'n1', path: 'tasks/a', selfLine: 'Alpha' })
+      const note2 = makeNote({ id: 'n2', path: 'tasks/b', selfLine: 'Beta' })
+      const note3 = makeNote({ id: 'n3', path: 'other/c', selfLine: 'Alpha' })
       const env = Environment.withNotes([note1, note2, note3])
       const result = execute('[find(path: pattern("tasks/" any*any), name: "Alpha")]', env) as ListVal
       expect(result.kind).toBe('ListVal')
@@ -82,8 +82,8 @@ describe('NoteFunctions', () => {
     })
 
     it('should find all notes without path filter', () => {
-      const note1 = makeNote({ id: 'n1', path: 'a', content: 'One' })
-      const note2 = makeNote({ id: 'n2', path: 'b', content: 'Two' })
+      const note1 = makeNote({ id: 'n1', path: 'a', selfLine: 'One' })
+      const note2 = makeNote({ id: 'n2', path: 'b', selfLine: 'Two' })
       const env = Environment.withNotes([note1, note2])
       const result = execute('[find()]', env) as ListVal
       expect(result.kind).toBe('ListVal')
@@ -91,9 +91,9 @@ describe('NoteFunctions', () => {
     })
 
     it('should exclude soft-deleted notes from results', () => {
-      const note1 = makeNote({ id: 'n1', path: 'a', content: 'Active Note' })
-      const note2 = makeNote({ id: 'n2', path: 'b', content: 'Deleted Note', state: 'deleted' })
-      const note3 = makeNote({ id: 'n3', path: 'c', content: 'Another Active' })
+      const note1 = makeNote({ id: 'n1', path: 'a', selfLine: 'Active Note' })
+      const note2 = makeNote({ id: 'n2', path: 'b', selfLine: 'Deleted Note', state: 'deleted' })
+      const note3 = makeNote({ id: 'n3', path: 'c', selfLine: 'Another Active' })
       const env = Environment.withNotes([note1, note2, note3])
       const result = execute('[find()]', env) as ListVal
       expect(result.kind).toBe('ListVal')
@@ -105,8 +105,8 @@ describe('NoteFunctions', () => {
     })
 
     it('should exclude soft-deleted notes even when matching by name pattern', () => {
-      const note1 = makeNote({ id: 'n1', path: 'a', content: 'examples of things' })
-      const note2 = makeNote({ id: 'n2', path: 'b', content: 'examples deleted', state: 'deleted' })
+      const note1 = makeNote({ id: 'n1', path: 'a', selfLine: 'examples of things' })
+      const note2 = makeNote({ id: 'n2', path: 'b', selfLine: 'examples deleted', state: 'deleted' })
       const env = Environment.withNotes([note1, note2])
       const result = execute('[find(name: pattern("examples" any*any))]', env) as ListVal
       expect(result.kind).toBe('ListVal')
@@ -115,8 +115,8 @@ describe('NoteFunctions', () => {
     })
 
     it('should exclude current note from results', () => {
-      const note1 = makeNote({ id: 'n1', path: 'a', content: 'One' })
-      const note2 = makeNote({ id: 'n2', path: 'b', content: 'Two' })
+      const note1 = makeNote({ id: 'n1', path: 'a', selfLine: 'One' })
+      const note2 = makeNote({ id: 'n2', path: 'b', selfLine: 'Two' })
       const env = Environment.withNotesAndCurrentNote([note1, note2], note1)
       const result = execute('[find()]', env) as ListVal
       expect(result.kind).toBe('ListVal')
@@ -127,12 +127,12 @@ describe('NoteFunctions', () => {
 
   describe('note(id:)', () => {
     it('returns the note for a live id', () => {
-      const note = makeNote({ id: 'abc', path: 'inbox', content: 'Hello' })
+      const note = makeNote({ id: 'abc', path: 'inbox', selfLine: 'Hello' })
       const env = Environment.withNotes([note])
       const result = execute('[note(id: "abc")]', env) as NoteVal
       expect(result.kind).toBe('NoteVal')
       expect(result.note.id).toBe('abc')
-      expect(result.note.content).toBe('Hello')
+      expect(result.note.selfLine).toBe('Hello')
     })
 
     it('raises "Invalid note: <id>" for an unknown id', () => {
@@ -141,7 +141,7 @@ describe('NoteFunctions', () => {
     })
 
     it('raises "Invalid note: <id>" for a soft-deleted id', () => {
-      const note = makeNote({ id: 'abc', content: 'gone', state: 'deleted' })
+      const note = makeNote({ id: 'abc', selfLine: 'gone', state: 'deleted' })
       const env = Environment.withNotes([note])
       expect(() => execute('[note(id: "abc")]', env)).toThrow('Invalid note: abc')
     })
@@ -149,7 +149,7 @@ describe('NoteFunctions', () => {
     it('returns the current note if its id matches (no current-note filter applies)', () => {
       // Divergence from find/view, which both filter the current note out;
       // note(id:) is a direct lookup and must round-trip its own id.
-      const cur = makeNote({ id: 'cur', path: 'cur', content: 'Self' })
+      const cur = makeNote({ id: 'cur', path: 'cur', selfLine: 'Self' })
       const env = Environment.withNotesAndCurrentNote([cur], cur)
       const result = execute('[note(id: "cur")]', env) as NoteVal
       expect(result.kind).toBe('NoteVal')
@@ -167,7 +167,7 @@ describe('NoteFunctions', () => {
     })
 
     it('feeds into view() via scalar→list coercion', () => {
-      const note = makeNote({ id: 'abc', path: 'inbox', content: 'Visible' })
+      const note = makeNote({ id: 'abc', path: 'inbox', selfLine: 'Visible' })
       const env = Environment.withNotes([note])
       const result = execute('[view(note(id: "abc"))]', env) as ViewVal
       expect(result.kind).toBe('ViewVal')
@@ -178,7 +178,7 @@ describe('NoteFunctions', () => {
 
   describe('link()', () => {
     it('returns a LinkVal with the note id and first-line label', () => {
-      const note = makeNote({ id: 'abc', content: 'Hello world\nmore' })
+      const note = makeNote({ id: 'abc', selfLine: 'Hello world\nmore' })
       const env = Environment.withNotes([note])
       const result = execute('[link(note(id: "abc"))]', env) as LinkVal
       expect(result.kind).toBe('LinkVal')
@@ -187,26 +187,26 @@ describe('NoteFunctions', () => {
     })
 
     it('falls back to empty label when the note has no first-line content', () => {
-      const note = makeNote({ id: 'empty', content: '' })
+      const note = makeNote({ id: 'empty', selfLine: '' })
       const env = Environment.withNotes([note])
       const result = execute('[link(note(id: "empty"))]', env) as LinkVal
       expect(result.label).toBe('')
     })
 
     it('display string uses the label when present', () => {
-      const note = makeNote({ id: 'abc', content: 'Quick brown fox' })
+      const note = makeNote({ id: 'abc', selfLine: 'Quick brown fox' })
       const env = Environment.withNotes([note])
       expect(display('[link(note(id: "abc"))]', env)).toBe('Quick brown fox')
     })
 
     it('display string falls back to the id when label is empty', () => {
-      const note = makeNote({ id: 'anon', content: '' })
+      const note = makeNote({ id: 'anon', selfLine: '' })
       const env = Environment.withNotes([note])
       expect(display('[link(note(id: "anon"))]', env)).toBe('anon')
     })
 
     it('roundtrips through serializeValue / deserializeValue', () => {
-      const note = makeNote({ id: 'abc', content: 'Persisted label' })
+      const note = makeNote({ id: 'abc', selfLine: 'Persisted label' })
       const env = Environment.withNotes([note])
       const result = execute('[link(note(id: "abc"))]', env) as LinkVal
       const serialized = serializeValue(result)
@@ -222,7 +222,7 @@ describe('NoteFunctions', () => {
     })
 
     it('rejects a list argument (no list→scalar coercion)', () => {
-      const note = makeNote({ id: 'abc', content: 'X' })
+      const note = makeNote({ id: 'abc', selfLine: 'X' })
       const env = Environment.withNotes([note])
       // find() returns a list; link expects a single NoteVal positional.
       expect(() => execute('[link(find(name: "X"))]', env)).toThrow(/must be a note, got list/)
@@ -231,19 +231,19 @@ describe('NoteFunctions', () => {
 
   describe('NoteVal display strings', () => {
     it('should display note with path', () => {
-      const note = makeNote({ id: 'n1', path: 'tasks/daily', content: 'Daily Tasks' })
+      const note = makeNote({ id: 'n1', path: 'tasks/daily', selfLine: 'Daily Tasks' })
       const nv = noteVal(note)
       expect(toDisplayString(nv)).toBe('tasks/daily')
     })
 
     it('should display note without path using first content line', () => {
-      const note = makeNote({ id: 'n1', path: '', content: 'My Note\nLine 2' })
+      const note = makeNote({ id: 'n1', path: '', selfLine: 'My Note\nLine 2' })
       const nv = noteVal(note)
       expect(toDisplayString(nv)).toBe('My Note')
     })
 
     it('should display note with empty path and empty content using id', () => {
-      const note = makeNote({ id: 'n1', path: '', content: '' })
+      const note = makeNote({ id: 'n1', path: '', selfLine: '' })
       const nv = noteVal(note)
       expect(toDisplayString(nv)).toBe('n1')
     })
@@ -263,14 +263,14 @@ describe('NoteFunctions', () => {
   describe('NoteVal serialization', () => {
     it('should serialize and deserialize note', () => {
       const ts = Timestamp.fromDate(new Date(2025, 0, 15))
-      const note = makeNote({ id: 'n1', path: 'tasks/daily', content: 'Daily', createdAt: ts, updatedAt: ts })
+      const note = makeNote({ id: 'n1', path: 'tasks/daily', selfLine: 'Daily', createdAt: ts, updatedAt: ts })
       const nv = noteVal(note)
       const serialized = serializeValue(nv)
       const deserialized = deserializeValue(serialized)
       expect(deserialized.kind).toBe('NoteVal')
       expect((deserialized as NoteVal).note.id).toBe('n1')
       expect((deserialized as NoteVal).note.path).toBe('tasks/daily')
-      expect((deserialized as NoteVal).note.content).toBe('Daily')
+      expect((deserialized as NoteVal).note.selfLine).toBe('Daily')
     })
   })
 
@@ -282,17 +282,17 @@ describe('NoteFunctions', () => {
     })
 
     it('should create view with single note', () => {
-      const note = makeNote({ id: 'n1', path: 'test', content: 'Hello World' })
+      const note = makeNote({ id: 'n1', path: 'test', selfLine: 'Hello World' })
       const env = Environment.withNotes([note])
       const result = execute('[view(find())]', env) as ViewVal
       expect(result.kind).toBe('ViewVal')
       expect(result.notes).toHaveLength(1)
-      expect(result.notes[0]!.content).toBe('Hello World')
+      expect(result.notes[0]!.selfLine).toBe('Hello World')
     })
 
     it('should create view with multiple notes', () => {
-      const note1 = makeNote({ id: 'n1', path: 'a', content: 'NoteBranch A' })
-      const note2 = makeNote({ id: 'n2', path: 'b', content: 'NoteBranch B' })
+      const note1 = makeNote({ id: 'n1', path: 'a', selfLine: 'Note A' })
+      const note2 = makeNote({ id: 'n2', path: 'b', selfLine: 'Note B' })
       const env = Environment.withNotes([note1, note2])
       const result = execute('[view(find())]', env) as ViewVal
       expect(result.kind).toBe('ViewVal')
@@ -300,8 +300,8 @@ describe('NoteFunctions', () => {
     })
 
     it('should create view with sorted notes', () => {
-      const note1 = makeNote({ id: 'n1', path: 'b', content: 'NoteBranch B' })
-      const note2 = makeNote({ id: 'n2', path: 'a', content: 'NoteBranch A' })
+      const note1 = makeNote({ id: 'n1', path: 'b', selfLine: 'Note B' })
+      const note2 = makeNote({ id: 'n2', path: 'a', selfLine: 'Note A' })
       const env = Environment.withNotes([note1, note2])
       const result = execute('[view(sort(find()))]', env) as ViewVal
       expect(result.kind).toBe('ViewVal')
@@ -313,21 +313,21 @@ describe('NoteFunctions', () => {
     })
 
     it('should display single note view', () => {
-      const note = makeNote({ id: 'n1', path: 'test', content: 'Hello' })
+      const note = makeNote({ id: 'n1', path: 'test', selfLine: 'Hello' })
       const env = Environment.withNotes([note])
       expect(display('[view(find())]', env)).toBe('Hello')
     })
 
     it('should display multiple note view with separator', () => {
-      const note1 = makeNote({ id: 'n1', path: 'a', content: 'First' })
-      const note2 = makeNote({ id: 'n2', path: 'b', content: 'Second' })
+      const note1 = makeNote({ id: 'n1', path: 'a', selfLine: 'First' })
+      const note2 = makeNote({ id: 'n2', path: 'b', selfLine: 'Second' })
       const env = Environment.withNotes([note1, note2])
       expect(display('[view(find())]', env)).toBe('First\n---\nSecond')
     })
 
     it('should exclude current note from view', () => {
-      const note1 = makeNote({ id: 'n1', path: 'a', content: 'First' })
-      const note2 = makeNote({ id: 'n2', path: 'b', content: 'Second' })
+      const note1 = makeNote({ id: 'n1', path: 'a', selfLine: 'First' })
+      const note2 = makeNote({ id: 'n2', path: 'b', selfLine: 'Second' })
       const env = Environment.withNotesAndCurrentNote([note1, note2], note1)
       const result = execute('[view(find())]', env) as ViewVal
       expect(result.notes).toHaveLength(1)
@@ -337,7 +337,7 @@ describe('NoteFunctions', () => {
 
   describe('ViewVal serialization', () => {
     it('should serialize and deserialize view', () => {
-      const note = makeNote({ id: 'n1', path: 'test', content: 'Hello' })
+      const note = makeNote({ id: 'n1', path: 'test', selfLine: 'Hello' })
       const vv = viewVal([note], ['Hello'])
       const serialized = serializeValue(vv)
       const deserialized = deserializeValue(serialized)
@@ -359,7 +359,7 @@ describe('NoteFunctions', () => {
 
   describe('circular dependency detection', () => {
     it('should detect circular view dependency', () => {
-      const note1 = makeNote({ id: 'n1', path: 'a', content: 'Content A' })
+      const note1 = makeNote({ id: 'n1', path: 'a', selfLine: 'Content A' })
       const env = Environment.withNotes([note1])
       // Push n1 onto the view stack, then try to view n1 again
       const envWithStack = env.pushViewStack('n1')

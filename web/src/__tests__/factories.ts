@@ -8,7 +8,7 @@ export function note(overrides: Partial<NoteBranch> & { id: string }): NoteBranc
   return {
     userId: '',
     parentId: null,
-    content: '',
+    selfLine: '',
     createdAt: null,
     updatedAt: null,
     tags: [],

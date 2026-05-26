@@ -34,7 +34,7 @@ describe('useDirectiveMutations', () => {
     const mutations: NoteMutation[] = [
       {
         noteId: 'other',
-        updatedNote: note({ id: 'other', content: 'X' }),
+        updatedNote: note({ id: 'other', selfLine: 'X' }),
         mutationType: MutationType.CONTENT_CHANGED,
       },
     ]
@@ -48,7 +48,7 @@ describe('useDirectiveMutations', () => {
     const mutations: NoteMutation[] = [
       {
         noteId: 'current',
-        updatedNote: note({ id: 'current', content: 'new title' }),
+        updatedNote: note({ id: 'current', selfLine: 'new title' }),
         mutationType: MutationType.CONTENT_CHANGED,
       },
     ]
@@ -65,7 +65,7 @@ describe('useDirectiveMutations', () => {
     const mutations: NoteMutation[] = [
       {
         noteId: 'current',
-        updatedNote: note({ id: 'current', content: 'old title\nchild line\nappended A\nappended B' }),
+        updatedNote: note({ id: 'current', selfLine: 'old title\nchild line\nappended A\nappended B' }),
         mutationType: MutationType.CONTENT_APPENDED,
         appendedText: 'appended A\nappended B',
       },
@@ -103,7 +103,7 @@ describe('useDirectiveMutations', () => {
     const mutations: NoteMutation[] = [
       {
         noteId: 'someone-else',
-        updatedNote: note({ id: 'someone-else', content: 'irrelevant' }),
+        updatedNote: note({ id: 'someone-else', selfLine: 'irrelevant' }),
         mutationType: MutationType.CONTENT_CHANGED,
       },
     ]
