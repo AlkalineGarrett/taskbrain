@@ -1,6 +1,6 @@
 # Data Model Overview
 
-> **Vocabulary note.** This file's prose still uses legacy `Note`/`noteId`-for-everything vocabulary. The *code* has mostly migrated (Landing 1a, 2026-05-25): every raw Firestore record is now a `NoteBranch`, per-doc ids are `branchId`, NoteStore accessors are renamed. What's NOT yet done is the type-level split between `NoteBranch` (persistence) and a distinct user-facing `Note` (the reconstructed whole) — `getNote(noteId)` still returns a `NoteBranch`. Target vocabulary and the rename map: [`note-types.md`](note-types.md). When reading the legacy phrasing below: "raw Note" = `NoteBranch`; "reconstructed Note" = still `NoteBranch` today, becomes `Note` after Landing 1b.
+> **Vocabulary note.** This file's prose may still use legacy `Note`/`noteId`-for-everything vocabulary in places. The *code* has migrated to the target schema (Landings 1a + 1b, 2026-05-25 and 2026-05-26): every raw Firestore record is a `NoteBranch`, per-doc ids are `branchId`, NoteStore accessors are renamed, and the reconstructed projection is now a distinct user-facing `Note` type with `text` (joined) and `lines` (per-line). `getNote(noteId)` returns `Note?`; `getBranch(noteId)` returns `NoteBranch?`. The 581c5a1 conflation is structurally impossible. Target vocabulary and the rename map: [`note-types.md`](note-types.md). When reading the legacy phrasing below: "raw Note" = `NoteBranch`; "reconstructed Note" = `Note` (the new type).
 
 Architectural summary of the TaskBrain data model. For detailed Firestore collection schemas, see [schema.md](schema.md).
 

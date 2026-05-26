@@ -2,8 +2,10 @@ import type { Note, NoteLine } from '@/data/Note'
 import type { NoteBranch } from '@/data/NoteBranch'
 
 /**
- * Build a fully-populated NoteBranch for tests, defaulting every required field so
- * call sites only specify what matters to their assertions.
+ * Build a fully-populated `NoteBranch` (one Firestore doc — the persistence
+ * record) for tests, defaulting every required field so call sites only
+ * specify what matters to their assertions. For the user-facing `Note`
+ * (reconstructed whole), use [note] below.
  */
 export function branch(overrides: Partial<NoteBranch> & { id: string }): NoteBranch {
   return {

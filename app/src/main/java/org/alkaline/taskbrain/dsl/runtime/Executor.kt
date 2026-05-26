@@ -324,7 +324,7 @@ class Executor {
      * Evaluate a method call on an expression.
      * Example: [.append("text")], [note.append("text")], [date.plus(days: 7)]
      *
-     * NoteBranch method calls.
+     * Note method calls.
      * Extended to support methods on all value types via MethodHandler.
      */
     private fun evaluateMethodCall(expr: MethodCall, env: Environment): DslValue {

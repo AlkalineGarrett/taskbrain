@@ -1,7 +1,7 @@
 package org.alkaline.taskbrain.data
 
 /**
- * Lifecycle states for a NoteBranch document.
+ * Lifecycle states for a NoteBranch document (one Firestore doc — a single branch within a Note tree).
  *
  * - [ACTIVE]: the note is part of a live tree (no `state` field, or `state == null`).
  *   Stored as `null` in Firestore — the absence of a state field is the active state.

@@ -90,7 +90,7 @@ class NoteDirectiveManager(
     private var pendingOnceCacheEntries: Map<String, Map<String, Any?>>? = null
     private var pendingOnceCacheNoteId: String? = null
 
-    // NoteBranch operations for DSL mutations
+    // Note operations for DSL mutations
     // Use injected provider for testing, or create from Firebase for production
     private val noteOperations: NoteRepositoryOperations?
         get() {

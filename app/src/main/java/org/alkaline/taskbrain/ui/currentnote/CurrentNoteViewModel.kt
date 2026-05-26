@@ -508,7 +508,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 },
                 onFailure = { e ->
                     if (isPermissionDenied(e)) {
-                        // NoteBranch belongs to a different user (stale SharedPreferences
+                        // Note belongs to a different user (stale SharedPreferences
                         // from a previous sign-in). Clear the stale pref and create
                         // a fresh note for the current user.
                         Log.w(TAG, "Permission denied loading note $noteId — creating new note for current user")

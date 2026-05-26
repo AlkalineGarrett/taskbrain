@@ -18,9 +18,9 @@ data class NoteMutation(
  * Types of mutations that can occur during directive execution.
  */
 enum class MutationType {
-    /** NoteBranch path was changed */
+    /** Note path was changed */
     PATH_CHANGED,
-    /** NoteBranch content was changed (includes name changes) */
+    /** Note content (text) was changed (includes name changes) */
     CONTENT_CHANGED,
     /** Content was appended to the note */
     CONTENT_APPENDED

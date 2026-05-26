@@ -12,9 +12,9 @@ package org.alkaline.taskbrain.dsl.cache
  */
 data class DirectiveDependencies(
     // Per-note content dependencies
-    /** NoteBranch IDs where first line (name) was accessed */
+    /** Note IDs where first line (name) was accessed */
     val firstLineNotes: Set<String> = emptySet(),
-    /** NoteBranch IDs where content beyond first line was accessed */
+    /** Note IDs where content beyond first line was accessed */
     val nonFirstLineNotes: Set<String> = emptySet(),
 
     // Metadata dependencies (true = this directive depends on this field)
@@ -99,7 +99,7 @@ sealed class HierarchyPath {
 }
 
 /**
- * NoteBranch fields that can be accessed for dependency tracking.
+ * Note fields that can be accessed for dependency tracking.
  */
 enum class NoteField {
     /** First line of content (note name) */

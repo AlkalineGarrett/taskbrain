@@ -345,7 +345,7 @@ private fun ExecutionHistoryItem(execution: EnrichedExecution) {
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                // NoteBranch name (primary identifier)
+                // Note name (primary identifier)
                 Text(
                     text = execution.noteName.ifEmpty { stringResource(R.string.schedule_unknown_note) },
                     style = MaterialTheme.typography.bodyMedium,
@@ -353,7 +353,7 @@ private fun ExecutionHistoryItem(execution: EnrichedExecution) {
                     overflow = TextOverflow.Ellipsis
                 )
 
-                // NoteBranch path (if set)
+                // Note path (if set)
                 if (execution.notePath.isNotEmpty()) {
                     Text(
                         text = execution.notePath,
@@ -489,7 +489,7 @@ private fun MissedExecutionItem(
             Spacer(modifier = Modifier.width(8.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                // NoteBranch name (primary identifier)
+                // Note name (primary identifier)
                 Text(
                     text = execution.noteName.ifEmpty { stringResource(R.string.schedule_unknown_note) },
                     style = MaterialTheme.typography.bodyMedium,
@@ -497,7 +497,7 @@ private fun MissedExecutionItem(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                // NoteBranch path (if set)
+                // Note path (if set)
                 if (execution.notePath.isNotEmpty()) {
                     Text(
                         text = execution.notePath,

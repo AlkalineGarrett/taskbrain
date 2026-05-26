@@ -103,7 +103,7 @@ object StalenessChecker {
         // Check per-note content dependencies
         for (noteId in deps.firstLineNotes) {
             val note = currentNotes.find { it.id == noteId }
-            if (note == null) return true // NoteBranch deleted
+            if (note == null) return true // Note deleted
 
             val currentHash = ContentHasher.hashFirstLine(note.text)
             val cachedHash = cached.noteContentHashes[noteId]?.firstLineHash
@@ -114,7 +114,7 @@ object StalenessChecker {
 
         for (noteId in deps.nonFirstLineNotes) {
             val note = currentNotes.find { it.id == noteId }
-            if (note == null) return true // NoteBranch deleted
+            if (note == null) return true // Note deleted
 
             val currentHash = ContentHasher.hashNonFirstLine(note.text)
             val cachedHash = cached.noteContentHashes[noteId]?.nonFirstLineHash

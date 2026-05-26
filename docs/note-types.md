@@ -2,21 +2,25 @@
 
 This is the **target vocabulary** for the three core types in TaskBrain's data model. It is the reference any other doc, code comment, or agent should align to when describing the note model.
 
-## Status: terminology migration partially landed
+## Status: type-level migration landed, auxiliary renames pending
 
-As of 2026-05-25, Landing 1a (mechanical renames) is done on both platforms. The vocabulary in *code* now matches the target for everything except the type-level split between the persistence record and the user-facing whole:
+As of 2026-05-26, Landings 1a (mechanical renames) and 1b (architectural — new user-facing `Note` type) are both done on both platforms. The vocabulary in *code* now matches the target for everything **except** the auxiliary names (`InlineEditSession.savedBaseline`, `saveNote`, `SaveResult.createdBranchIds`, etc.) that are scoped to Landing 2:
 
-- `NoteBranch` (type) ✓ — every raw Firestore record is now a `NoteBranch`
+- `NoteBranch` (type) ✓ — every raw Firestore record is a `NoteBranch`
 - `NoteBranch` fields (`selfLine`, `children`, `parentId`, `rootId`, `childrenBase`) ✓
+- `Note` (user-facing whole) ✓ — distinct type with `text` (joined) and `lines: List<NoteLine>?` (null-on-fix)
+- `NoteReconstruction` returns `Note` ✓
+- `NoteStore._notes: List<Note>` ✓ ; `getNote(): Note?` ✓
+- `getNoteLinesById` deleted ✓ — callers go through `getNote(id)?.lines`
 - `NoteLine.branchId` ✓
 - `LineState.branchIds` ✓
 - `BranchIdSentinel` ✓
 - `NoteStore` accessors (`branches`, `getBranch`, `getNote`, `updateNoteText`, `snapshotChildrenBases`, `getDescendantBranchIds`) ✓
-- **`Note` as a distinct user-facing type with `lines` / `text` shape** — NOT YET. The reconstructed projection from `NoteStore.getNote` / `notes.value` / directive `viewNotes` still returns `NoteBranch` instances (with the joined multi-line content squatting on `.selfLine`). **The conflation 581c5a1 surfaced is still present in the type system**, just wearing the renamed `NoteBranch` label.
+- **The 581c5a1 conflation is now structurally impossible** — mixing `NoteBranch.selfLine` (first-line-only) with `Note.text` (joined) is a compile error.
 
-Landing 1b (the architectural step that breaks the conflation by giving the reconstructed projection its own type) is documented in [`note-types-migration-plan.md`](note-types-migration-plan.md) §Landing 1b. Landing 2 (auxiliary renames: `InlineEditSession.savedBaseline`, `saveNote`, `SaveResult.createdBranchIds`, etc.) is also not started.
+Landing 2 (auxiliary renames) is the remaining work. Documented in [`note-types-migration-plan.md`](note-types-migration-plan.md) §Landing 2.
 
-Rename mapping for anything still using old names — **most current code matches the "target" column already**:
+Rename mapping for anything still using old names:
 
 | target | current code | status |
 |---|---|---|
@@ -26,19 +30,19 @@ Rename mapping for anything still using old names — **most current code matche
 | `NoteBranch.parentId` | `NoteBranch.parentId` ✓ | landed |
 | `NoteBranch.rootId` | `NoteBranch.rootId` ✓ | landed |
 | `NoteBranch.childrenBase` | `NoteBranch.childrenBase` ✓ | landed |
-| `Note` (the user-facing whole, distinct type) | `NoteBranch` (still — reconstructed projection on `getNote` etc.) | **Landing 1b** |
-| `Note.text` (full joined-lines content) | `NoteBranch.selfLine` (on a reconstructed branch — same field, multi-line value) | **Landing 1b** |
-| `Note.lines: List<NoteLine>` | derived via `getNoteLinesById` | **Landing 1b** (delete `getNoteLinesById` after `Note.lines` lands) |
+| `Note` (the user-facing whole, distinct type) | `Note` ✓ — distinct data class | landed |
+| `Note.text` (full joined-lines content) | `Note.text` ✓ | landed |
+| `Note.lines: List<NoteLine>?` | `Note.lines` ✓ — null when reconstruction healed (mirrors the old null-on-fix contract) | landed |
 | `NoteLine.branchId` | `NoteLine.branchId` ✓ | landed |
 | `BranchIdSentinel` | `BranchIdSentinel` ✓ | landed |
 | `branchId` (variable / parameter name) | `branchId` ✓ (in the per-line / sentinel layer) | landed |
 | `noteId` (variable / parameter name) | `noteId` ✓ — unchanged, correct for whole-Note id | landed |
 | `NoteStore.branches` | `NoteStore.branches` ✓ (private field) | landed |
-| `NoteStore.notes` (typed `List<Note>`) | `NoteStore.notes` ✓ — but typed `List<NoteBranch>`, not the new `Note` | **Landing 1b** types it correctly |
-| `NoteStore.getBranch(branchId)` | `NoteStore.getBranch(noteId)` ✓ (param kept as `noteId` per executor's call; either reads fine here) | landed |
-| `NoteStore.getNote(noteId)` | `NoteStore.getNote(noteId): NoteBranch?` ✓ — return type flips to `Note?` in Landing 1b | partial |
-| `NoteStore.updateNoteText(noteId, text)` | `NoteStore.updateNoteText(noteId, content)` ✓ — param name still `content`; cosmetic | landed |
-| `NoteStore.getNoteLinesById` | still present | Landing 1b deletes it once `Note.lines` is the canonical source |
+| `NoteStore.notes: StateFlow<List<Note>>` | `NoteStore.notes` ✓ | landed |
+| `NoteStore.getBranch(branchId)` | `NoteStore.getBranch(noteId)` ✓ (param kept as `noteId`; either reads fine here) | landed |
+| `NoteStore.getNote(noteId): Note?` | `NoteStore.getNote(noteId): Note?` ✓ | landed |
+| `NoteStore.updateNoteText(noteId, text)` | `NoteStore.updateNoteText(noteId, text)` ✓ (web); `(noteId, text)` ✓ (Android) | landed |
+| `getNoteLinesById` deleted | deleted on both platforms ✓ — callers use `getNote(id)?.lines` | landed |
 | `InlineEditSession.savedBaseline` | `InlineEditSession.originalContent` | **Landing 2** |
 | `InlineEditSession.resetBaseline(text)` | `InlineEditSession.syncOriginalContent(content)` | **Landing 2** |
 | `InlineEditSession.text` | `InlineEditSession.currentContent` | **Landing 2** |

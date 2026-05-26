@@ -10,7 +10,7 @@ import org.alkaline.taskbrain.dsl.runtime.NoteMethodHandler
 import org.alkaline.taskbrain.dsl.runtime.NotePropertyHandler
 
 /**
- * A note value, wrapping a NoteBranch object from the data layer.
+ * A note value, wrapping a user-facing Note object from the data layer.
  * Created by the find() function or note references.
  *
  * Basic NoteVal with serialization.

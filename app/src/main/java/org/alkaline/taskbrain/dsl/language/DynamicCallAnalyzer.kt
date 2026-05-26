@@ -62,7 +62,7 @@ object DynamicCallAnalyzer {
                 // Method calls are dynamic if:
                 // 1. The target is dynamic
                 // 2. OR any argument is dynamic
-                // NoteBranch: NoteBranch mutation methods (like append) don't return temporal values,
+                // Note: note mutation methods (like append) don't return temporal values,
                 // so we don't need special handling for them here
                 containsDynamicCalls(expr.target) ||
                     expr.args.any { containsDynamicCalls(it) } ||
