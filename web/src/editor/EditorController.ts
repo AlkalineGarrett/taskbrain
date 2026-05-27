@@ -504,7 +504,7 @@ export class EditorController {
    * Move the focused line's logical block (or eligible selection) past the
    * contiguous same-state same-indent siblings that follow. Returns false
    * when there's nothing to leapfrog. Each call is its own undo entry —
-   * consecutive recycles are deliberately not grouped (see docs/recycle-primitive.md).
+   * consecutive recycles are deliberately not grouped (see docs/archive/recycle-primitive.md).
    *
    * Focus stays at the original line *index* (the position the cursor was
    * in), not on the moved line. Recycle's UX is "defer this task and bring

@@ -3,11 +3,11 @@
 Seven-phase sequence culminating in the **hopper directive** — a focused-view feature for ADHD-friendly task management. Each phase delivers independent user-visible or developer-experience value; together they build the foundation hopper needs without bundling unrelated work into the headline feature.
 
 Individual phase plans:
-- `docs/recycle-primitive.md`
-- `docs/dsl-parity.md`
-- `docs/line-id-stability-audit.md`
-- `docs/id-as-reference.md`
-- `docs/deep-link-navigation.md`
+- `docs/archive/recycle-primitive.md`
+- `docs/archive/dsl-parity.md`
+- `docs/archive/line-id-stability-audit.md`
+- `docs/archive/id-as-reference.md`
+- `docs/archive/deep-link-navigation.md`
 - `docs/hierarchical-storage.md` (pre-implementation audit: `docs/hierarchical-storage-audit.md`)
 - `docs/hopper.md`
 
@@ -29,11 +29,11 @@ No new "hopper type" at the storage layer. No special screens. No bespoke UI. Ev
 
 | # | Phase | Plan | Independent value |
 |---|---|---|---|
-| 1 | Recycle primitive | `recycle-primitive.md` | Defer an item without checking it — useful in any note |
-| 2 | DSL parity catch-up | `dsl-parity.md` | Web/Android DSL identical; schema-driven arg binding; scalar→list coercion; conformance tests |
-| 3 | Line-id stability audit | `line-id-stability-audit.md` (plan), `line-id-stability-catalog.md` (audit output) | **Audit complete 2026-05-13.** 84 torture tests (42 web + 42 Android), `planSave` runtime assertion landed on both platforms, 4 bugs fixed; 2 known bugs (inline-edit `matchLinesToIds`, web Gap B) documented with reproduction tests and queued for follow-up. |
-| 4 | id-as-reference DSL | `id-as-reference.md` | **Complete 2026-05-13.** `note(id: "…")` builtin on both platforms; "Copy reference" action in the note menu writes `note(id: "<id>")` to the clipboard; conformance corpus extended to support a `notes` env fixture; mindl docs updated. |
-| 5 | Deep-link navigation + link directive | `deep-link-navigation.md` | **Complete 2026-05-14.** `link(note(id: "…"))` builtin + `LinkVal` value type on both platforms; web reads `?target=<id>` from the URL and scrolls to the matching line on load; Android uses a pending-scroll-target on the screen and the existing `scrollIntoView` mechanism. Embedded `view` sections render a top-right "open" affordance per note. Resolution uses the stored `rootNoteId` (no parent-chain walk); broken references surface as Toast (Android) / `window.alert` (web). Conformance corpus extended with a `link()` case. |
+| 1 | Recycle primitive | `archive/recycle-primitive.md` | Defer an item without checking it — useful in any note |
+| 2 | DSL parity catch-up | `archive/dsl-parity.md` | Web/Android DSL identical; schema-driven arg binding; scalar→list coercion; conformance tests |
+| 3 | Line-id stability audit | `archive/line-id-stability-audit.md` (plan), `line-id-stability-catalog.md` (audit output) | **Audit complete 2026-05-13.** 84 torture tests (42 web + 42 Android), `planSave` runtime assertion landed on both platforms, 4 bugs fixed; 2 known bugs (inline-edit `matchLinesToIds`, web Gap B) documented with reproduction tests and queued for follow-up. |
+| 4 | id-as-reference DSL | `archive/id-as-reference.md` | **Complete 2026-05-13.** `note(id: "…")` builtin on both platforms; "Copy reference" action in the note menu writes `note(id: "<id>")` to the clipboard; conformance corpus extended to support a `notes` env fixture; mindl docs updated. |
+| 5 | Deep-link navigation + link directive | `archive/deep-link-navigation.md` | **Complete 2026-05-14.** `link(note(id: "…"))` builtin + `LinkVal` value type on both platforms; web reads `?target=<id>` from the URL and scrolls to the matching line on load; Android uses a pending-scroll-target on the screen and the existing `scrollIntoView` mechanism. Embedded `view` sections render a top-right "open" affordance per note. Resolution uses the stored `rootNoteId` (no parent-chain walk); broken references surface as Toast (Android) / `window.alert` (web). Conformance corpus extended with a `link()` case. |
 | 6 | Hierarchical storage | `hierarchical-storage.md` (audit: `hierarchical-storage-audit.md`) | Outline-shaped data; structural indent; tabs out of text; depth-aware paste |
 | 7 | Hopper directive | `hopper.md` | The headline feature |
 

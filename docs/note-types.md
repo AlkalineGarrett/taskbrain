@@ -18,7 +18,7 @@ As of 2026-05-26, Landings 1a (mechanical renames), 1b (architectural — new us
 - `NoteStore` accessors (`branches`, `getBranch`, `getNote`, `updateNoteText`, `snapshotChildrenBases`, `getDescendantBranchIds`) ✓
 - **The 581c5a1 conflation is now structurally impossible** — mixing `NoteBranch.selfLine` (first-line-only) with `Note.text` (joined) is a compile error.
 
-Landings 1a + 1b + 2 are done. The full target schema is in place: InlineEditSession uses `savedBaseline` / `resetBaseline` / `text` / `childrenBases` / `refreshChildrenBase`; NoteRepository exposes `saveNote` / `saveNotes` / `saveNoteFromText` / `loadNote` / `loadNoteAwait` (returns `Result<Note>`); SaveResult/SavePlan/SaveContext use `createdBranchIds` / `postSaveChildren` / `survivingBranchIds` / `globalSurvivingBranchIds`. Documented in [`note-types-migration-plan.md`](note-types-migration-plan.md).
+Landings 1a + 1b + 2 are done. The full target schema is in place: InlineEditSession uses `savedBaseline` / `resetBaseline` / `text` / `childrenBases` / `refreshChildrenBase`; NoteRepository exposes `saveNote` / `saveNotes` / `saveNoteFromText` / `loadNote` / `loadNoteAwait` (returns `Result<Note>`); SaveResult/SavePlan/SaveContext use `createdBranchIds` / `postSaveChildren` / `survivingBranchIds` / `globalSurvivingBranchIds`. Documented in [`archive/note-types-migration-plan.md`](archive/note-types-migration-plan.md).
 
 Rename mapping for anything still using old names:
 

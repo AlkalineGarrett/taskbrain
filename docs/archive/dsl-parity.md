@@ -2,7 +2,7 @@
 
 Plan for closing the parity gap between web and Android DSL implementations, introducing schema-driven argument binding (which carries the language-wide scalar→list coercion rule), and adding cross-platform conformance tests. Written against the alpha codebase after a doc-update agent revealed substantial Android/web divergence.
 
-> Known DSL non-parity items (intentional or open-gap) live in [`cross-platform-non-parity.md`](cross-platform-non-parity.md). Conformance tests must mark known-divergent directives explicitly rather than asserting equality.
+> Known DSL non-parity items (intentional or open-gap) live in [`cross-platform-non-parity.md`](../cross-platform-non-parity.md). Conformance tests must mark known-divergent directives explicitly rather than asserting equality.
 
 ## Why this exists
 

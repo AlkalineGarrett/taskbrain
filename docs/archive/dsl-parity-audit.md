@@ -1,6 +1,6 @@
 # Mindl DSL parity audit — Step 1 of `dsl-parity.md`
 
-Status: 2026-05-12. Three audit passes — builtins, runtime values, parser/language — plus targeted spot checks. Produced as the input to Steps 2+ of `docs/dsl-parity.md`. Reconciliation decisions are recorded per item; they are proposals, not commitments.
+Status: 2026-05-12. Three audit passes — builtins, runtime values, parser/language — plus targeted spot checks. Produced as the input to Steps 2+ of `docs/archive/dsl-parity.md`. Reconciliation decisions are recorded per item; they are proposals, not commitments.
 
 ## TL;DR
 
@@ -57,7 +57,7 @@ Side-by-side of `web/src/dsl/cache/` vs `app/src/main/java/org/alkaline/taskbrai
 - Android: `RefreshScheduler.kt` polls every 60s, invalidates cache when a registered `TimeTrigger` fires; `RefreshTriggerAnalyzer.kt` walks the AST extracting `time.gt(...)` / `date.eq(...)` thresholds to know when to re-fire. Wired from `NoteDirectiveManager.kt:75` and registered at `:229` and `:352`.
 - Web: `evaluateRefresh` at `web/src/dsl/runtime/Executor.ts:113-115` is a pass-through — `return this.evaluate(expr.body, env)`. No analyzer, no scheduler, no time-driven invalidation anywhere in `web/src/dsl/`, `web/src/hooks/`, or `web/src/data/`.
 - User-visible consequence: `refresh[if(time.gt("12:00"), "afternoon", "morning")]` on web returns whatever it evaluated to on initial load and never updates as the clock passes 12:00. On Android it re-fires at 12:00. The web pass-through is a partial implementation that masquerades as parity.
-- Decision: documented as a known gap in [`cross-platform-non-parity.md`](cross-platform-non-parity.md). Conformance harness (step 6) should mark `refresh[]` test cases as known-divergent rather than asserting equality.
+- Decision: documented as a known gap in [`cross-platform-non-parity.md`](../cross-platform-non-parity.md). Conformance harness (step 6) should mark `refresh[]` test cases as known-divergent rather than asserting equality.
 
 **Hash algorithm divergence — not a parity issue, internal.**
 - Web `ContentHasher.ts` / `MetadataHasher.ts` use a fast DJB2-style string hash → 8-char hex. Android uses `Sha256Hasher.hash(...)`.
@@ -66,7 +66,7 @@ Side-by-side of `web/src/dsl/cache/` vs `app/src/main/java/org/alkaline/taskbrai
 
 **EditSessionManager API shape — minor, no port required for conformance.**
 - Android `requestInvalidation(noteId, reason, directiveKeys)` supports per-directive invalidation; web is note-level only.
-- Affects performance under churn (web invalidates more than necessary) but produces correct results either way. Not a step-5 item. Tracked in [`cross-platform-non-parity.md`](cross-platform-non-parity.md).
+- Affects performance under churn (web invalidates more than necessary) but produces correct results either way. Not a step-5 item. Tracked in [`cross-platform-non-parity.md`](../cross-platform-non-parity.md).
 
 **HierarchyResolver organization — not a gap.**
 - Web: separate `HierarchyResolver.ts` file with exported functions.

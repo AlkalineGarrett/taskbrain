@@ -37,7 +37,7 @@ When you add or remove an entry here, also update the link from any nested doc t
 - **Android:** `app/src/main/java/org/alkaline/taskbrain/dsl/cache/RefreshScheduler.kt` polls every 60s. `RefreshTriggerAnalyzer.kt` walks the AST extracting `time.gt(...)` / `date.eq(...)` thresholds. `TimeTrigger.kt` is the sealed hierarchy. Wired in `NoteDirectiveManager.kt`.
 - **Web:** `evaluateRefresh` at `web/src/dsl/runtime/Executor.ts:113-115` is a pass-through (`return this.evaluate(expr.body, env)`). No analyzer, no scheduler, no time-driven invalidation anywhere in `web/src/dsl/`, `web/src/hooks/`, or `web/src/data/`.
 - **User-visible consequence:** `refresh[if(time.gt("12:00"), "afternoon", "morning")]` on web returns whatever it evaluated to on initial load and never updates as the clock passes 12:00. On Android it re-fires at 12:00 and re-evaluates.
-- **Status:** Open. Identified during the DSL parity audit (`docs/dsl-parity-audit.md`). Decision deferred pending phase-2 scope. Conformance harness (step 6 of `dsl-parity.md`) should mark `refresh[]` directives as known-divergent rather than asserting equality.
+- **Status:** Open. Identified during the DSL parity audit (`docs/archive/dsl-parity-audit.md`). Decision deferred pending phase-2 scope. Conformance harness (step 6 of `docs/archive/dsl-parity.md`) should mark `refresh[]` directives as known-divergent rather than asserting equality.
 
 ### DSL `pattern(punct)` matching
 

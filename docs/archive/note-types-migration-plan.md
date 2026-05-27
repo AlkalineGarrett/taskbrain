@@ -1,6 +1,6 @@
 # Note Types Migration — Execution Plan
 
-Runbook for migrating from the overloaded `Note` type to the three-type model (`Note` / `NoteBranch` / `NoteLine`). The target schema is documented in [`note-types.md`](note-types.md); this doc is how that schema gets into the code.
+Runbook for migrating from the overloaded `Note` type to the three-type model (`Note` / `NoteBranch` / `NoteLine`). The target schema is documented in [`note-types.md`](../note-types.md); this doc is how that schema gets into the code.
 
 ## Status
 
@@ -13,7 +13,7 @@ Runbook for migrating from the overloaded `Note` type to the three-type model (`
 
 Landing 1a was split from Landing 1 mid-execution: the mechanical renames could land cleanly on top of the existing conflated shape (every `Note` reference, raw or reconstructed, became `NoteBranch`). The architectural step (introducing a separate user-facing `Note` type that diverges in shape) was Landing 1b, which has now also landed. Both platforms now have `NoteBranch` (one Firestore doc) and `Note` (user-facing whole) as distinct types — the conflation that 581c5a1 surfaced is no longer expressible.
 
-Picked up cold? Read [`note-types.md`](note-types.md) first (target schema, identity convention, anti-patterns). Read this doc second (execution mechanics). Reference [`refactoring-backlog.md`](refactoring-backlog.md) item #16 for the high-level summary.
+Picked up cold? Read [`note-types.md`](../note-types.md) first (target schema, identity convention, anti-patterns). Read this doc second (execution mechanics). Reference [`refactoring-backlog.md`](../refactoring-backlog.md) item #16 for the high-level summary.
 
 ## What actually happened in Landing 1a (executor notes)
 
@@ -36,7 +36,7 @@ These apply to both Landings 1 and 2.
 
 ### Cross-platform parity is non-negotiable
 
-Both platforms MUST land in the same PR. Per [`cross-platform-parity.md`](cross-platform-parity.md). Half-renaming the codebase across the parity boundary is strictly worse than the original conflation — agents reading one platform and inferring the other will produce wrong code. Resist the urge to "land Android first to validate, then do web."
+Both platforms MUST land in the same PR. Per [`cross-platform-parity.md`](../cross-platform-parity.md). Half-renaming the codebase across the parity boundary is strictly worse than the original conflation — agents reading one platform and inferring the other will produce wrong code. Resist the urge to "land Android first to validate, then do web."
 
 ### Firestore on-disk field names DO NOT change
 
@@ -606,7 +606,7 @@ Listed by probability × severity.
 - [ ] Branch is clean; main is up to date
 - [ ] Firebase emulator is running (`scripts/test-env-up.sh`); will be needed for round-trip check
 - [ ] Android emulator is running (or `--with-avd`); will be needed for instrumentation suite
-- [ ] You've read [`note-types.md`](note-types.md) end to end, including the anti-pattern list
+- [ ] You've read [`note-types.md`](../note-types.md) end to end, including the anti-pattern list
 - [ ] You've read this doc's executor notes for both [Landing 1a](#what-actually-happened-in-landing-1a-executor-notes) and [Landing 1b](#what-actually-happened-in-landing-1b-executor-notes) — that's 14 documented failure modes between them, and the Landing 1b ones are the more recent.
 - [ ] You understand `NoteBranch` (raw, single Firestore doc) vs `Note` (user-facing whole, reconstructed) — if not, re-read the 581c5a1 post-mortem in the relevant `data/CLAUDE.md` files
 - [ ] **Use IDE Refactor → Rename, not regex.** This is non-optional. The Landing 1b executor learned this the hard way; don't repeat the lesson.

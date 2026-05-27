@@ -2,7 +2,7 @@
 
 Long-lived subsystems sync via a **signal-listener + delta-pull** architecture, factored on Android into the generic `DeltaPullEngine<T>`. Each subsystem provides a `DeltaPullSink<T>` implementing the type-specific bits (parser, cache shape, apply hook) and the engine handles everything else: signal subscription, hydrate from persistent cache, watermarked delta pull, count() detection, foreground observer, and lifecycle scope. Each channel has its own field on `users/{uid}` and its own watermark in `LastSyncStorage`.
 
-The collection-level snapshot listener pattern (`notes WHERE userId = X`) was retired for these subsystems because a resume token older than ~30 minutes bills full target size on reconnect. Notes and alarms are on signal+pull; recurringAlarms, openTabs, and other small subcollections still use direct listeners (their target size doesn't justify the migration cost). See `docs/note-sync-pull-migration.md`.
+The collection-level snapshot listener pattern (`notes WHERE userId = X`) was retired for these subsystems because a resume token older than ~30 minutes bills full target size on reconnect. Notes and alarms are on signal+pull; recurringAlarms, openTabs, and other small subcollections still use direct listeners (their target size doesn't justify the migration cost). See `docs/archive/note-sync-pull-migration.md`.
 
 ## Channels
 

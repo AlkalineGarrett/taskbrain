@@ -1,6 +1,6 @@
 # DSL conformance corpus
 
-Step 6 of [`docs/dsl-parity.md`](../docs/dsl-parity.md). A shared corpus of Mindl directives + expected results, exercised by both platforms' test suites to lock down cross-platform parity.
+Step 6 of [`docs/archive/dsl-parity.md`](../docs/archive/dsl-parity.md). A shared corpus of Mindl directives + expected results, exercised by both platforms' test suites to lock down cross-platform parity.
 
 - Web runner: [`web/src/__tests__/dsl/Conformance.test.ts`](../web/src/__tests__/dsl/Conformance.test.ts) (Vitest).
 - Android runner: [`app/src/test/java/org/alkaline/taskbrain/dsl/ConformanceTest.kt`](../app/src/test/java/org/alkaline/taskbrain/dsl/ConformanceTest.kt) (JUnit).

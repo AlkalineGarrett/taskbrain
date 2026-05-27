@@ -2,7 +2,7 @@
 
 > **Vocabulary note.** Code has migrated (Landings 1a + 1b, 2026-05-25 and 2026-05-26): per-line/per-document ids are now `branchId` in source (`NoteLine.branchId`, `LineState.branchIds`, `BranchIdSentinel`), and `Note` (user-facing) is now a distinct type from `NoteBranch` (persistence). This doc's prose may still use `noteId` in many places — read it as `branchId` whenever the context is "the id of a Firestore doc / a tree node," and as `noteId` only when the context is "the id of a whole user-visible Note (= the root branch's id)." See [`note-types.md`](note-types.md) for the full target vocabulary.
 
-Canonical list of every line-mutation code path on both platforms, with each path's id-preservation contract and where it's enforced. Output of Phase 3 / Step 1 (`docs/line-id-stability-audit.md`). Supersedes the historical analysis in `docs/save-robustness-architecture.md`.
+Canonical list of every line-mutation code path on both platforms, with each path's id-preservation contract and where it's enforced. Output of Phase 3 / Step 1 (`docs/archive/line-id-stability-audit.md`). Supersedes the historical analysis in `docs/save-robustness-architecture.md`.
 
 This doc is what reviewers consult when touching the editor, save planner, NoteStore listener, or any line-creating/mutating site. CLAUDE.md's "Line identity invariant" section is the short version; this is the comprehensive version.
 
