@@ -70,7 +70,7 @@ Inline edit blur → saveInlineNoteContent() → NoteStore.updateNote(persist=fa
 
 ### Bug 4: Racing debounced persists
 
-**Problem:** Two `saveNoteWithFullContent` calls for the same note could complete out of order, causing the older (stale) content to win in Firestore.
+**Problem:** Two `saveNoteFromText` calls for the same note could complete out of order, causing the older (stale) content to win in Firestore.
 
 **Solution:**
 - Debounce captures content at schedule time (not re-reads from NoteStore at fire time)
@@ -125,7 +125,7 @@ Inline edit blur → saveInlineNoteContent() → NoteStore.updateNote(persist=fa
 
 **Problem:** The `LaunchedEffect(isEditing)` that starts inline edit sessions checked `!hasActiveSession` — if an old session existed, it wasn't recreated even when the note's content changed externally.
 
-**Solution:** Compare `existingSession.originalContent != editContent`. If they differ, create a new session.
+**Solution:** Compare `existingSession.savedBaseline != noteText`. If they differ, create a new session.
 
 ### Bug 12: Session EditorState cleared by Compose snapshot revert
 
@@ -167,7 +167,7 @@ Inline edit blur → saveInlineNoteContent() → NoteStore.updateNote(persist=fa
 
 **Problem:** The `DataLoadingEffects` `LaunchedEffect` saved the inline session's content on tab switch. If the user had edited the note directly (on another tab) since the session was created, the stale session content would overwrite the direct edit.
 
-**Solution:** Before saving, compare NoteStore's current content with the session's `originalContent`. If NoteStore changed (direct edit happened), skip the inline save — NoteStore already has newer content.
+**Solution:** Before saving, compare NoteStore's current content with the session's `savedBaseline`. If NoteStore changed (direct edit happened), skip the inline save — NoteStore already has newer content.
 
 ### Bug 18: External change detector resets cursor after save
 
@@ -233,7 +233,7 @@ Inline edit blur → saveInlineNoteContent() → NoteStore.updateNote(persist=fa
 ### Inline Editing
 
 1. **InlineEditSession is ephemeral** — reads on creation, writes on save/blur, never intermediate
-2. **Always compare `originalContent` vs `editContent`** when deciding to create a new session
+2. **Always compare `savedBaseline` vs `noteText`** when deciding to create a new session
 3. **Before saving session content on tab switch, verify NoteStore hasn't changed** — skip if the note was edited directly
 4. **`getEffectiveDisplayContent` always returns `displayContent`** — never session content (session content can be stale)
 

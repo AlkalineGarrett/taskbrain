@@ -58,7 +58,7 @@ fun reconstructNoteLines(
 ): Pair<List<NoteLine>, Boolean>
 
 // Flat indented lines -> tree mutations for save:
-// inlined in NoteRepository.saveNoteWithChildren (tab depth → parent chain,
+// inlined in NoteRepository.saveNote (tab depth → parent chain,
 // new nodes get fresh document refs, orphaned descendants get soft-deleted).
 ```
 

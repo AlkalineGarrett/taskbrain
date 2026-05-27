@@ -63,7 +63,7 @@ Scripts are idempotent.
 
 *Editor layer (`LineState.branchIds`):* list-valued (`string[]` on web, `List<String>` on Android). `branchIds[0]` is the head — the line's primary identity. Trailing entries are merge-history (which docs this line *also* claims, retained for accurate re-split semantics). Mutates in place. Conversion to NoteLine at the save boundary always goes through `resolveNoteIds` (structural, longest-content-wins arbiter for collisions) — both the main editor and inline-edit sessions use this path. `matchLinesToIds` (content-matching) remains in `NoteRepository` for non-session callers (agent output, persist callbacks) that only have content + parentNoteId; new code should not reach for it from a session site.
 
-*Editor sessions* are initialized only from structurally-valid tracked lines. Inline-edit / view-directive sessions resolve real ids via `NoteRepository.loadNoteLinesAwait` (awaits the listener, falls back to a Firestore one-shot read on timeout). Synthesizing lines from a content string is forbidden.
+*Editor sessions* are initialized only from structurally-valid tracked lines. Inline-edit / view-directive sessions resolve real ids via `NoteRepository.loadNoteAwait` (awaits the listener, falls back to a Firestore one-shot read on timeout). Synthesizing lines from a content string is forbidden.
 
 *Split-arbitration* (content-length-wins): when a line splits, the longer half retains the original id and the shorter half gets a sentinel. This is structural identity logic, not the prohibited content-matching — it decides which child of a 1→2 topology inherits the original id, using content length as the arbiter.
 

@@ -20,7 +20,7 @@ Reference: `RecentTabsRepository.ts` / `RecentTabsRepository.kt` (`ensureListene
 
 When a screen needs a specific note before the listener has delivered its first snapshot, the wrong fix is a parallel `getDoc` — that's a billed server fetch for data the listener is about to deliver from cache for free. The right fix is to wait briefly (≤1500ms) for `ensureLoaded()` and then serve from the in-memory store. Only fall through to a direct read if the wait times out or the store doesn't have the note (e.g., a brand-new doc not yet echoed back).
 
-Reference: `NoteRepository.loadNoteWithChildren` on both platforms — `if (!noteStore.isLoaded()) await ensureLoaded()` with timeout, then `getRawNoteById` / `getNoteLinesById`, then fall back to Firestore.
+Reference: `NoteRepository.loadNote` on both platforms — `if (!noteStore.isLoaded()) await ensureLoaded()` with timeout, then `getRawNoteById` / `getNoteLinesById`, then fall back to Firestore.
 
 ### 3. Dedup against persistent state, not transient state
 
@@ -48,7 +48,7 @@ Reference: every listener that records reads checks `snapshot.metadata.hasPendin
 
 ### 7. Instrument every read and write
 
-A read that isn't counted is a regression that won't be caught. Every `getDoc`, `getDocs`, `setDoc`, `updateDoc`, `deleteDoc`, batched commit, transaction, and snapshot delivery records to `FirestoreUsage`. The operation name should match the function (`loadNoteWithChildren`, `enforceTabLimit`, `RecentTabsRepo.listener`) so the report points at code, not symptoms. Listener events are tagged by initial-vs-update and fresh-vs-cached so the user can see at a glance whether the IndexedDB persistence layer is doing its job.
+A read that isn't counted is a regression that won't be caught. Every `getDoc`, `getDocs`, `setDoc`, `updateDoc`, `deleteDoc`, batched commit, transaction, and snapshot delivery records to `FirestoreUsage`. The operation name should match the function (`loadNote`, `enforceTabLimit`, `RecentTabsRepo.listener`) so the report points at code, not symptoms. Listener events are tagged by initial-vs-update and fresh-vs-cached so the user can see at a glance whether the IndexedDB persistence layer is doing its job.
 
 If you add a new code path that touches Firestore and skip instrumentation, the next usage audit will see a hole.
 

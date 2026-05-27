@@ -17,7 +17,7 @@ logic, state-machine transitions, and assertion failures. It cannot catch:
   Firestore client rejects part of the batch.
 - **Multi-client concurrency.** Two clients mutating the same note's
   `containedNotes` and observing each other through the listener.
-- **Cold-cache cross-session behavior.** A deep-link hits `loadNoteLinesAwait`
+- **Cold-cache cross-session behavior.** A deep-link hits `loadNoteAwait`
   before the listener has heard of the note; the await + Firestore-read
   fallback paths fire in production realistically.
 - **Persistence + offline.** Edits queued offline survive process restart
@@ -68,12 +68,12 @@ emulator**, **setup**, and **assertions**.
 
 ### Phase 0 — line identity foundation
 
-#### IT-0a `loadNoteWithChildren returns real ids end-to-end`
+#### IT-0a `loadNote returns real ids end-to-end`
 - **Why emulator:** real listener delivers descendant docs; verifies the
   reconstruction walk on real `containedNotes` arrays.
 - **Setup:** seed root + 3 descendants via repo; `clear()` NoteStore;
   re-attach listener.
-- **Assert:** `loadNoteLinesAwait(rootId)` returns lines whose `noteId`
+- **Assert:** `loadNoteAwait(rootId)` returns lines whose `noteId`
   fields are the real Firestore doc ids; no sentinels, no nulls.
 
 #### IT-0b `editor session-init survives the listener gap via repo fallback`
@@ -81,7 +81,7 @@ emulator**, **setup**, and **assertions**.
   in Firestore but listener hasn't echoed.
 - **Setup:** create note via repo; immediately `NoteStore.clear()` to
   drop the in-memory mirror; do **not** reattach the listener.
-- **Assert:** `repo.loadNoteLinesAwait(noteId)` resolves successfully
+- **Assert:** `repo.loadNoteAwait(noteId)` resolves successfully
   within a bounded time and returns real ids (timeout path → Firestore
   one-shot read).
 
@@ -98,19 +98,19 @@ emulator**, **setup**, and **assertions**.
 
 ### Phase 2 — atomic batched multi-note save
 
-#### IT-2a `saveMultipleNotes commits all docs in one batch`
+#### IT-2a `saveNotes commits all docs in one batch`
 - **Why emulator:** real `WriteBatch.commit()` semantics.
 - **Setup:** seed two roots + two children. Edit both. Call
-  `saveMultipleNotes(items)`.
+  `saveNotes(items)`.
 - **Assert:** post-commit, all four docs reflect the new state. The four
   docs share the same `lastWriterOpId` (proves they came from one batch).
 
-#### IT-2b `saveMultipleNotes rolls back when one item trips the content-drop guard`
+#### IT-2b `saveNotes rolls back when one item trips the content-drop guard`
 - **Why emulator:** unit test mocks the throw; emulator confirms the
   pre-commit assertion blocks the batch before any doc is written.
 - **Setup:** seed root with 4 children; build a SaveItem for it that drops
   3 children (trips the guard); pair with a benign second item.
-- **Assert:** `saveMultipleNotes` returns failure with `ContentDropAbortException`;
+- **Assert:** `saveNotes` returns failure with `ContentDropAbortException`;
   no docs in the emulator changed (read each doc, confirm `version` and
   `containedNotes` unchanged from seed).
 
@@ -141,7 +141,7 @@ emulator**, **setup**, and **assertions**.
 - **Why emulator:** two real clients mutating the same root's
   `containedNotes`.
 - **Setup:** seed root with [c1]. Both clients load, both have
-  `localBases[root] = [c1]`. Client A's save writes
+  `childrenBases[root] = [c1]`. Client A's save writes
   `containedNotes=[c1, c2]`. Client B's save writes `containedNotes=[c1, c3]`.
 - **Assert:** final remote `root.containedNotes` contains all of c1, c2, c3
   (regardless of order). Neither client's child was orphaned.
@@ -209,7 +209,7 @@ emulator**, **setup**, and **assertions**.
   - `A.containedNotes == [a1]`, `C.containedNotes == [a2, c1, c2]`.
   - All three notes' writes share the same `lastWriterOpId` (proves
     one batch).
-  - Reload via `repo.loadNoteLinesAwait` for each note; line content
+  - Reload via `repo.loadNoteAwait` for each note; line content
     matches; no soft-deletes for `a2`.
 
 ### Async-only fix
@@ -218,15 +218,15 @@ emulator**, **setup**, and **assertions**.
 - **Why emulator:** validates the awaitNoteLoaded primitive against real
   listener delivery.
 - **Setup:** create note N via repo. Without explicit wait, immediately
-  call `loadNoteLinesAwait(N.id)`.
+  call `loadNoteAwait(N.id)`.
 - **Assert:** resolves with real lines (no synth, no null ids); the
   awaitPendingSave fast-path was hit (via inspection of timing or counters).
 
-#### IT-Ab `loadNoteLinesAwait falls back to Firestore on listener timeout`
+#### IT-Ab `loadNoteAwait falls back to Firestore on listener timeout`
 - **Why emulator:** the timeout → repo fallback path fires only with real
   Firestore.
 - **Setup:** clear the listener (so it can never deliver), keep the
-  pending-save tracker empty. Call `loadNoteLinesAwait(existingNoteId)`.
+  pending-save tracker empty. Call `loadNoteAwait(existingNoteId)`.
 - **Assert:** resolves successfully (within ~2× `NOTE_STORE_AWAIT_MS`)
   via the Firestore one-shot read; lines have real ids.
 
@@ -337,7 +337,7 @@ merge-conflict test in this plan.
 1. IT-3a (echo suppression during typing) — the most expensive bug if it
    regresses; impossible to catch in unit tests.
 2. IT-5a (cut/paste round-trip) — full Phase 5 cross-note identity flow.
-3. IT-Aa (loadNoteLinesAwait pending-save fast path).
+3. IT-Aa (loadNoteAwait pending-save fast path).
 
 **P1 — Behavior verification for high-traffic phases:**
 4. IT-2a (atomic multi-note batch).

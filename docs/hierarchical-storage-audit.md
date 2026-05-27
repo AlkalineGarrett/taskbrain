@@ -133,10 +133,10 @@ The central change. Both platforms' save planners are stack-based depth derivati
 
 ### Today
 
-- `web/src/data/NoteRepository.ts:planSave` (lines 637–883) and Android equivalent `planSaveNoteWithChildren` (lines 558–812).
-- Inputs: `trackedLines: NoteLine[]` (flat, with effective ids), `localBases: Map<string, string[]> | null` (3-way-merge anchors).
+- `web/src/data/NoteRepository.ts:planSave` (lines 637–883) and Android equivalent `planSave` (lines 558–812).
+- Inputs: `trackedLines: NoteLine[]` (flat, with effective ids), `childrenBases: Map<string, string[]> | null` (3-way-merge anchors).
 - Steps: parse tabs → build `parentOfLine[]` via stack → group children → fetch existing descendants → compute soft-delete set → 3-way-merge `containedNotes` for root + each real-id descendant → emit batch writes.
-- Output: `SavePlan` with batch ops and `postSaveContainedNotes` map.
+- Output: `SavePlan` with batch ops and `postSaveChildren` map.
 - **Assumes all lines belong to one parent note** (the root). Cross-note moves arrive as new sentinels in the destination.
 
 ### `Note` doc shape (no parent pointer per line today)

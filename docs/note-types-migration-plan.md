@@ -462,6 +462,28 @@ Landing 1b was executed by an AI agent (Claude) against the recommendation in th
 
 The takeaway: **for Landing 2, follow the executor warning and use IDE refactor.** Field renames like `originalContent → savedBaseline` and `currentContent → text` are exactly the cases the IDE was built for. Resist the temptation to think "I can do this faster with perl." You cannot.
 
+## What actually happened in Landing 2 (executor notes)
+
+Landed 2026-05-26 in commit `c24515d`. Executed by an AI agent (Claude) collaborating with the user as the IDE driver — the user ran Shift+F6 / F2 renames in Android Studio and VS Code one batch at a time, and the agent verified between batches, handled non-mechanical work (return-type evolution, prose cleanup, test fixture updates), and surfaced compile errors. **This split worked dramatically better than the agent-driven approach in Landing 1b** — minimal test-file churn, no chained-perl token corruption, no `git checkout` rollbacks. Pre-merge tests all green: 1920 web unit + 2955 Android unit + 65 Android instrumentation + 11 web e2e.
+
+Failure modes specific to Landing 2, in addition to those from 1a and 1b:
+
+1. **IDE field renames don't cascade to local variables of the same name in unrelated scopes.** When the user renamed `SavePlan.survivingIds` → `survivingBranchIds`, the IDE caught `plan.survivingIds` and named-argument call sites cleanly. But `val survivingIds = mutableSetOf<String>()` inside `planSave`'s body stayed (different scope, different symbol). Same pattern for `globalSurvivingIds`, `postSaveContainedNotes`, `createdIds`. Cleaned up with a targeted word-boundary perl pass scoped to the file. **Mitigation: after a field/parameter rename, grep the same file for the old name's local-var declarations and rename them too for naming consistency, even though the code compiles either way.**
+
+2. **Destructure-rename aliasing.** When `SaveItem.localBases` → `childrenBases` cascaded into a destructure site (`const { trackedLines, localBases, ... } = item`), the IDE produced `const { trackedLines, childrenBases: localBases, ... } = item` — preserving the local-var name `localBases` so existing references in the function body kept working. Functionally correct, awkward to read, and asymmetric with same-named field on the source object. Cleaned up by editing the destructure to use the new name directly and updating in-body references. **Mitigation: after a field rename, grep `\b<oldName>:\s` in the file to spot destructure-aliasing introduced by the IDE.**
+
+3. **Object literal keys with structural typing drift.** When `SaveItem.localBases` → `childrenBases` cascaded, TS caught most call sites by type-inference. But an array-map building `SaveItem[]` in `useSaveCoordinator.ts` had `localBases: s.childrenBases,` after the rename — the object-literal key wasn't renamed because the IDE couldn't trace the outer `SaveItem[]` inference. Caught at TS compile. **Mitigation: after every IDE field rename, run TS / Kotlin compile; grep the file for the old key name as a literal.**
+
+4. **Test mocks return old-shape values, silently.** `saveChildrenSpy.mockResolvedValue({ createdIds: ..., postSaveContainedNotes: ... })` — typed as `any` (via vitest's spy), so TS didn't flag the stale keys. Consumer reads the new field names → undefined → silent runtime divergence. Caught by a real test exercising the mock's payload. **Mitigation: when a public interface field renames, grep test files for `\b<oldName>:\s` inside object literals; mocks need explicit updates.**
+
+5. **`loadNoteAwait` return-type evolution was non-mechanical.** Plan called for `Result<List<NoteLine>>` → `Result<Note>`. Refactored the private `loadNoteFullyAwait` to return `Note` directly (instead of a slim `NoteLoadResult`); `loadNote` now derives `NoteLoadResult` from the returned Note for backward compatibility with main-editor load callers. The Firestore "doc doesn't exist" branch is new code — synthesizes an empty Note with `userId` from `requireUserId()` and empty/null defaults for the rest. Verified by emulator instrumentation but worth watching during dev for brand-new-note creation flows.
+
+6. **Test file rename was a separate manual step.** `LoadNoteLinesAwaitTest.kt` → `LoadNoteAwaitTest.kt` — IDE Shift+F6 on the class renames the symbol but not the file. Did this with `git mv` + Edit to update the class name inside. **Mitigation: in Android Studio, refactor a class via "Rename" with "Search in comments and strings" checked, then let it rename the file too — or do the file rename explicitly.**
+
+7. **`cd` slip recurred.** Agent slipped on `cd /Users/alkaline9/workspace/taskbrain && perl -i -pe ...` even though perl accepts absolute file paths directly. User rejected the tool call; agent updated `feedback_agent_prompts_no_cd.md` with the 2026-05-26 date. Same lesson as Landing 1b: **scan every shell command for the literal token `cd ` before invoking Bash.**
+
+The takeaway: **the IDE-driven + agent-verified collaboration model is the recommended approach for any future rename batches.** Agent drafts the rename list with exact line numbers; user runs the IDE refactor; agent verifies, handles non-mechanical bits, and surfaces compile errors. Faster, cleaner, and avoids the regex-token-corruption failure mode that haunted 1b.
+
 ---
 
 ## Landing 2 — Auxiliaries
@@ -533,13 +555,14 @@ Subset of Landing 1's inventory — mainly:
 
 ### Verification checklist (Landing 2)
 
-- [ ] Kotlin compiles, TypeScript type-checks
-- [ ] Android unit tests pass, web unit tests pass
-- [ ] Android emulator tests pass (modulo pre-existing IME flake)
-- [ ] `ViewDirectiveInlineSessionCleanFlowTest` still passes (load-bearing)
-- [ ] `loadNoteAwait` callers all read `.lines` from the returned Note (no callsite treats the result as a list directly)
-- [ ] `markSaved` callsites are unchanged in behavior — the only change is the field name inside the method body
-- [ ] No leftover `originalContent`, `syncOriginalContent`, `currentContent`, `editContent`, `saveNoteWithChildren`, `saveMultipleNotes`, `saveNoteWithFullContent`, `loadNoteLinesAwait`, `localBases`, `globalSurvivingIds`, `postSaveContainedNotes`, `createdIds`, `survivingIds` references in non-doc files
+- [x] Kotlin compiles, TypeScript type-checks
+- [x] Android unit tests pass (2955), web unit tests pass (1920 + 2 skipped)
+- [x] Android emulator tests pass (65/65; documented `UndeleteSkipsEarlierBatchFlowTest` IME flake did not fire on this run)
+- [x] Web e2e tests pass (11/11)
+- [x] `ViewDirectiveInlineSessionCleanFlowTest` still passes (load-bearing)
+- [x] `loadNoteAwait` callers all read `.lines` from the returned Note (no callsite treats the result as a list directly)
+- [x] `markSaved` callsites are unchanged in behavior — the only change is the field name inside the method body
+- [x] No leftover `originalContent`, `syncOriginalContent`, `currentContent`, `editContent`, `saveNoteWithChildren`, `saveMultipleNotes`, `saveNoteWithFullContent`, `loadNoteLinesAwait`, `localBases`, `globalSurvivingIds`, `postSaveContainedNotes`, `createdIds`, `survivingIds` references in non-doc files (the still-present `currentContent` / `originalContent` matches are independent symbols in `PrompterAgent`, `ViewContentTracker`, `DisplayedNoteIdState`, and `useEditor`-local vars — pre-existing and out of scope)
 
 ### Commit boundaries
 

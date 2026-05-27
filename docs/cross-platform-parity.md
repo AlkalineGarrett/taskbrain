@@ -67,7 +67,7 @@ The two editors are deliberately structured the same way: state object, controll
 
 ### Save / load / sync
 
-- `saveNoteWithChildren` and `saveMultipleNotes` exist on both platforms with the same signature shape. The `deletionSources` parameter is plumbed through both.
+- `saveNote` and `saveNotes` exist on both platforms with the same signature shape. The `deletionSources` parameter is plumbed through both.
 - `softDeleteNote` stamps a `whole-note_<uuid>` `deletionBatchId`; `undeleteNote` reads root state authoritatively from Firestore (not the local NoteStore — listener lag races) and restores only same-batch descendants.
 - `NoteStore` mirrors Firestore truth on both sides — no filtering, no hot/cool. See `docs/live-cross-platform-sync.md`.
 

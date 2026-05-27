@@ -97,7 +97,7 @@ Two distinct shapes the bug could take, distinguishable by the
 ## Diagnostic flag
 
 A flag-gated save-plan log was added to
-`web/src/data/NoteRepository.ts` inside `saveNoteWithChildren`. Enable with:
+`web/src/data/NoteRepository.ts` inside `saveNote`. Enable with:
 
 ```js
 localStorage.setItem('taskbrainDebugSaves', '1')
@@ -112,7 +112,7 @@ localStorage.removeItem('taskbrainDebugSaves')
 When enabled, every save logs:
 
 ```
-[debugSave] saveNoteWithChildren(<noteId>)
+[debugSave] saveNote(<noteId>)
   [i] eid=<id> content=<first 40 chars> parentLine=<i> children=[<ids>] skip=<bool>
   ...
   existingDescendants=[<ids>]
@@ -152,7 +152,7 @@ When enabled, every save logs:
 
 ## Files involved
 
-- `web/src/data/NoteRepository.ts` — `saveNoteWithChildren` (the indent-tree
+- `web/src/data/NoteRepository.ts` — `saveNote` (the indent-tree
   build, the descendantSkipped check, the transaction).
 - `web/src/data/NoteReconstruction.ts` — `reconstructNoteLines` (where the
   orphan-ref warning is emitted).

@@ -26,25 +26,25 @@ The save system relies on editor-tracked noteIds (line -> Firestore document ID 
 
 **Current defenses:**
 - Content drop guard (Android only, aborts if >50% of direct children would be deleted)
-- `saveNoteWithFullContent` (content-matching save path, but only used for inline editing)
+- `saveNoteFromText` (content-matching save path, but only used for inline editing)
 - NoteLineTracker two-phase matching (exact content, then positional fallback) — works at load time but not at save time
 
 **Critical gap:** Web has NO content drop guard at all.
 
 ## Approach 1: Verify-Before-Save
 
-**Core idea**: Add a `verifyAndRepairNoteIds()` step at the top of `saveNoteWithChildren`. Count how many editor noteIds are null; if >50% are missing, fall back to content-matching via `NoteStore.getNoteLinesById()` + `matchLinesToIds()`.
+**Core idea**: Add a `verifyAndRepairNoteIds()` step at the top of `saveNote`. Count how many editor noteIds are null; if >50% are missing, fall back to content-matching via `NoteStore.getNoteLinesById()` + `matchLinesToIds()`.
 
-**Where it acts**: Inside `saveNoteWithChildren`, before the transaction. Plus diagnostics in `EditorState.toNoteLines()`.
+**Where it acts**: Inside `saveNote`, before the transaction. Plus diagnostics in `EditorState.toNoteLines()`.
 
 **Changes:**
-- `NoteRepository.kt` / `.ts`: Add `verifyAndRepairNoteIds()` private method using `NoteStore.getNoteLinesById()` + `matchLinesToIds()`. Call at top of `saveNoteWithChildren()`.
+- `NoteRepository.kt` / `.ts`: Add `verifyAndRepairNoteIds()` private method using `NoteStore.getNoteLinesById()` + `matchLinesToIds()`. Call at top of `saveNote()`.
 - `EditorState.kt` / `.ts`: Add diagnostic logging in `toNoteLines()` when a loaded note suddenly has most noteIds missing.
 
 **Strengths:**
 - Zero-cost happy path (just a count check, no Firestore reads)
 - Uses existing `matchLinesToIds` and `NoteStore.getNoteLinesById` — no new infrastructure
-- Transparent to all callers of `saveNoteWithChildren`
+- Transparent to all callers of `saveNote`
 
 **Weaknesses:**
 - Recovery is all-or-nothing (threshold-based)
@@ -55,10 +55,10 @@ The save system relies on editor-tracked noteIds (line -> Firestore document ID 
 
 **Core idea**: Same verification as #1, but explicitly scoped. Uses `existingDescendantIds` already fetched by the save transaction for zero-cost verification. Adds the missing content drop guard to web.
 
-**Where it acts**: Inside `saveNoteWithChildren` on both platforms, plus porting content drop guard to web.
+**Where it acts**: Inside `saveNote` on both platforms, plus porting content drop guard to web.
 
 **Changes:**
-- `NoteRepository.kt` / `.ts`: Add `verifyNoteIdIntegrity()` pure function. Integrate into `saveNoteWithChildren()`.
+- `NoteRepository.kt` / `.ts`: Add `verifyNoteIdIntegrity()` pure function. Integrate into `saveNote()`.
 - `NoteRepository.ts` (web): Port the content drop guard from Android.
 - Return structured error types (not generic exceptions) so the UI can offer "retry with recovery."
 
@@ -81,7 +81,7 @@ The save system relies on editor-tracked noteIds (line -> Firestore document ID 
 
 ### Layer 1: SaveValidator (save-time verification + recovery)
 
-New `SaveValidator` module (`SaveValidator.kt` / `.ts`) called inside `saveNoteWithChildren` before the transaction.
+New `SaveValidator` module (`SaveValidator.kt` / `.ts`) called inside `saveNote` before the transaction.
 
 1. **NoteId deficit detection**: Compare proposed noteIds against `existingDescendantIds`. If `validCount < existingCount * 0.5`, trigger recovery.
 2. **Content-based recovery**: `recoverLostNoteIds(parentNoteId, proposedLines, existingLines)` — matches editor content against NoteStore's authoritative tree data to re-derive noteIds.

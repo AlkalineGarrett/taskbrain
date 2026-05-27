@@ -19,7 +19,7 @@ This audit identifies every code path that transforms note lines ↔ text, categ
   - `NoteRepository.matchLinesToIds()` on Web (lossy text→lines reconstruction)
   - `InlineSessionManager.syncExternalChanges()` on Web (fallback to updateFromText)
   - `PasteHandler.applySingleLinePaste()` on Web (round-trip through text)
-  - `NoteRepository.saveNoteWithFullContent()` on Web (lossy text split)
+  - `NoteRepository.saveNoteFromText()` on Web (lossy text split)
 
 - **MEDIUM** (visible to user, lossy but less critical): 8 instances
   - Paste handling with `rebuildWithNoteIds()` (content-match lossy)
@@ -65,7 +65,7 @@ val content = trackedLines.joinToString("\n") { it.content }
 - **Round-trip risk**: LOW (save is terminal, no round-trip)
 - **Risk level**: LOW (save output, not re-parsed)
 
-#### 3. **NoteRepository.reconcileNullNoteIdsByContent()** (line 521 in saveNoteWithChildren)
+#### 3. **NoteRepository.reconcileNullNoteIdsByContent()** (line 521 in saveNote)
 ```kotlin
 val linesToSave = reconcileNullNoteIdsByContent(noteId, linesToSaveUnreconciled)
 // Later: NoteStore.updateNote(..., existing.copy(content = content), ...)
@@ -291,7 +291,7 @@ export function parseInternalLines(text: string): ParsedLine[] {
 - **Preserves noteIds**: N/A (creates new ParsedLine, not LineState)
 - **Risk level**: LOW (parse only, noteIds assigned later)
 
-#### 4. **NoteRepository.saveNoteWithFullContent()** (line 409)
+#### 4. **NoteRepository.saveNoteFromText()** (line 409)
 ```typescript
 const newLinesContent = newContent.split('\n')
 const trackedLines = matchLinesToIds(noteId, existingLinesNoTrailing, newLinesContent, editorNoteIds)
@@ -380,7 +380,7 @@ export function matchLinesToIds(
 }
 ```
 - **Direction**: text → lines (multi-phase lossy matching)
-- **Caller**: saveNoteWithFullContent, inline save fallback
+- **Caller**: saveNoteFromText, inline save fallback
 - **Purpose**: Match inline-edited content back to existing lines
 - **Preserves noteIds**: **NO** (falls back to positional match, then null)
 - **Round-trip risk**: **HIGH** (lossy with positional fallback)
@@ -439,7 +439,7 @@ insertText(lineIndex: number, text: string): void {
 |---|------|------|-----------|--------|-------|
 | 1 | `EditorState.kt` | 691 | text→lines | **YES** | `@Deprecated updateFromText()` – reconciliation drops unmatched |
 | 2 | `CurrentNoteViewModel.kt` | 451 | text→lines | **YES** | Agent rewrite path – lossy updateTrackedLines |
-| 3 | `NoteRepository.ts` | 409 | text→lines | **YES** | `saveNoteWithFullContent()` – matchLinesToIds lossy |
+| 3 | `NoteRepository.ts` | 409 | text→lines | **YES** | `saveNoteFromText()` – matchLinesToIds lossy |
 | 4 | `EditorState.ts` | 424 | text→lines | **YES** | `@deprecated updateFromText()` – still used (InlineSessionManager line 77) |
 | 5 | `PasteHandler.ts` | 107 | lines→text→lines | **YES** | `applySingleLinePaste()` – round-trip with selection, lossy rebuild |
 | 6 | `InlineSessionManager.ts` | 77 | text→lines | **YES** | Fallback to `updateFromText()` when NoteStore empty |

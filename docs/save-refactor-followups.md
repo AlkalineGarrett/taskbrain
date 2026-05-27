@@ -30,9 +30,9 @@ Organized by phase, with priority hints:
 
 ## Phase 2 (atomic batched save)
 
-- **`extraOpsBuilder` hardcoded `null` in `saveMultipleNotes`.** Multi-note
+- **`extraOpsBuilder` hardcoded `null` in `saveNotes`.** Multi-note
   batched saves can't carry alarm/extra ops today — only the single-note
-  `saveNoteWithChildren` path supports them. If we ever want an inline-session
+  `saveNote` path supports them. If we ever want an inline-session
   save to also create an alarm doc atomically with the main note's save in
   one batch, this needs threading. **Medium** (no live caller hits this
   today, but it's a gap).
@@ -103,7 +103,7 @@ Organized by phase, with priority hints:
   merge now runs uniformly at every depth instead of just the root.
   - `NoteStore.snapshotLocalBases(rootId)` captures `containedNotes` for
     the root + every live descendant in a single map (keyed by id).
-  - `SaveItem.localBases: Map<id, base>` replaces the previous
+  - `SaveItem.childrenBases: Map<id, base>` replaces the previous
     `localBase + descendantBases` split — root and descendants travel as
     one anchor; null on legacy paths (RecoverScreen, etc.).
   - `findConcurrentSubtree` takes the same map and BFS-expands seeds drawn

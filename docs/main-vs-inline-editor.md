@@ -4,7 +4,7 @@
 
 The canonical list of behaviors that differ between the **main editor** (a note's primary editing surface, rendered via `HangingIndentEditor` inside `NoteEditorBody`) and the **inline editor** (a note rendered editable inside another note's `[view(...)]` directive, via `InlineNoteEditor` inside `ViewDirectiveContent.EditableViewNoteSection`).
 
-The default expectation is **convergence**: both surfaces share `EditorState` + `EditorController`, the same `ControlledLineView`, the same `UnifiedUndoManager`, and the same save batching path (`saveMultipleNotes` with `session.getTrackedLines()`). Anything that diverges should appear here, marked either **by design** (don't propose parity work) or as an **open follow-up** (parity intended, not yet implemented).
+The default expectation is **convergence**: both surfaces share `EditorState` + `EditorController`, the same `ControlledLineView`, the same `UnifiedUndoManager`, and the same save batching path (`saveNotes` with `session.getTrackedLines()`). Anything that diverges should appear here, marked either **by design** (don't propose parity work) or as an **open follow-up** (parity intended, not yet implemented).
 
 When you add or remove an entry, also update the link from any nested doc that previously asserted the divergence inline. Web has the same architecture distinction (`useEditor` for main, `useInlineEditSession` for inline) — the entries below apply to both platforms unless noted, and parity work that lands on Android should also land on web (see `docs/cross-platform-parity.md`).
 
@@ -27,10 +27,10 @@ When you add or remove an entry, also update the link from any nested doc that p
 ### Partial-tree defense: `getNoteLinesById` returns null on incomplete reconstruction; `loadNoteFullyAwait` is the shared recovery path
 
 - **`NoteStore.getNoteLinesById`** returns null/undefined on the missing-note case AND on any heal (orphan drop, empty-string entry, stray-by-parentNoteId, cycle). The contract is encoded at the source — see the kdoc/jsdoc.
-- **Both repository entry points** (`loadNoteLinesAwait`, `loadNoteWithChildren`) route through `loadNoteFullyAwait`: prime via `NoteStore.ensureLoaded`, then `awaitNoteLoaded` (full-tree walk), then on miss/timeout a one-shot Firestore read that bypasses NoteStore.
+- **Both repository entry points** (`loadNoteAwait`, `loadNote`) route through `loadNoteFullyAwait`: prime via `NoteStore.ensureLoaded`, then `awaitNoteLoaded` (full-tree walk), then on miss/timeout a one-shot Firestore read that bypasses NoteStore.
 - **Why**: pre-fix, NoteStore returned partial lines silently while flipping `notesNeedingFix` — editor and save would proceed with the partial view, allocate fresh docs for typed-over children, and the content-drop guard would fire (see `logs/content-drop-guard-1.log`). Returning null forces *initial load* callers through the authoritative repository path.
 - **Cost**: orphan-bearing notes pay one extra Firestore `DOC_GET` per *load* — session-init, tab switch, inline-edit start. The external-change handlers (`useEditor.ts` `subscribeChangedNoteIds`, `CurrentNoteViewModel.kt` `changedNoteIds.collect`, inline reload effects) short-circuit on null instead of re-loading, so echoes are free — at the price of a stale view for an orphan-bearing note whose content actually changes externally. The `notesNeedingFix` banner is the user-facing cue; healing happens on the next save (`planSave` rewrites `containedNotes`). Visibility tag: `loadNoteFullyAwait.firestoreOneShot`. Open follow-up: patch `softDeleteNote` / `undeleteNote` for non-root targets so new orphans can't be created.
-- **How to apply**: don't add a separate cache or fast-path in callers — go through `loadNoteLinesAwait` / `loadNoteWithChildren`. If a new path reads NoteStore directly, treat null as "fall through to the repository" — never synthesize a default tree.
+- **How to apply**: don't add a separate cache or fast-path in callers — go through `loadNoteAwait` / `loadNote`. If a new path reads NoteStore directly, treat null as "fall through to the repository" — never synthesize a default tree.
 
 ## Open follow-ups (parity intended, not implemented)
 

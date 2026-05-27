@@ -44,7 +44,7 @@ Severities reflect what we'd notice today on a realistic workspace:
 - **Path:** `InlineEditState.viewSessions` (Android) /
   `InlineSessionManager.sessions` (web). One `InlineEditSession` per
   view-directive note, each owning an `EditorState`, `EditorController`,
-  `UndoManager`, plus a `localBases` snapshot.
+  `UndoManager`, plus a `childrenBases` snapshot.
 - **Cost:** O(K) memory; each session also holds undo history.
 - **Severity:** **Low** for typical K (≤20). A view directive returning
   hundreds of notes would balloon undo memory specifically.
@@ -118,7 +118,7 @@ Severities reflect what we'd notice today on a realistic workspace:
   `Map<noteId, List<resolver>>`. Listener loop drains the relevant entry
   on every emission. One pass over the changed set, per snapshot.
 
-### `awaitPendingSave` per `loadNoteLinesAwait` call
+### `awaitPendingSave` per `loadNoteAwait` call
 - **Path:** Each `awaitNoteLoaded` first awaits any pending save for the
   same id. With K parallel awaits during view-directive load, K serialized
   awaits on the cut-paste mutex.
@@ -149,9 +149,9 @@ Severities reflect what we'd notice today on a realistic workspace:
   optimization paths (batch under a single doc, defer empty-line writes)
   are off the table for now.
 
-### `loadNoteLinesAwait` Firestore fallback — N round trips on listener stall
+### `loadNoteAwait` Firestore fallback — N round trips on listener stall
 - **Path:** When `awaitNoteLoaded` times out (1500ms), each waiting note
-  falls through to its own `loadNoteWithChildren` (one Firestore doc-get +
+  falls through to its own `loadNote` (one Firestore doc-get +
   one collection-group query for descendants).
 - **Cost:** With K parallel timeouts during a sluggish snapshot delivery,
   K round trips with no batching.
@@ -175,10 +175,10 @@ Severities reflect what we'd notice today on a realistic workspace:
 
 ## Editor / Compose
 
-### `useEditor.ts` clean-load duplicates the `loadNoteLinesAwait` pattern
+### `useEditor.ts` clean-load duplicates the `loadNoteAwait` pattern
 - **Path:** Lines 226–260 hand-roll the same three-step sequence
   (`awaitPendingSave` → `getRawNoteById` + `getNoteLinesById` →
-  `loadNoteWithChildren`) that `loadNoteLinesAwait` now centralizes.
+  `loadNote`) that `loadNoteAwait` now centralizes.
 - **Cost:** Code duplication, not a runtime cost.
 - **Severity:** **Low.** Filed as a future cleanup; both paths await the
   same NoteStore primitive, so behavior is consistent.
