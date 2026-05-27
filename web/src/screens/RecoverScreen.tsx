@@ -212,7 +212,7 @@ export function RecoverScreen() {
         ...group.notes.map(n => ({ content: n.selfLine, branchId: newSentinelBranchId('recover') })),
       ]
       // Fresh note — no pre-existing edit-session anchor.
-      await noteStore.enqueueSave(() => repo.saveNoteWithChildren(noteId, trackedLines, null))
+      await noteStore.enqueueSave(() => repo.saveNote(noteId, trackedLines, null))
       setGroups(prev => prev.filter((_, i) => i !== index))
     } catch (e) {
       console.error('Create note failed:', e)

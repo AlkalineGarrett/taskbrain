@@ -1737,7 +1737,7 @@ class EditorController(
     /**
      * After a save, replace sentinel-or-empty branchIds on the editor's
      * lines with the freshly-allocated real Firestore doc ids returned
-     * by the save (`saveNoteWithChildren`'s `createdIds`, keyed by line
+     * by the save (`saveNote`'s `createdBranchIds`, keyed by line
      * index). Real ids are never overwritten.
      *
      * Without this, lines stay stuck on the prior sentinel and every

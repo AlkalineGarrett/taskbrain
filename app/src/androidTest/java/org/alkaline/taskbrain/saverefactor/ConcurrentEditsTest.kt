@@ -63,7 +63,7 @@ class ConcurrentEditsTest {
         }
 
         // Client A edits a1's content. Save uses the captured base.
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             rootId,
             listOf(
                 NoteLine("R", rootId),
@@ -71,7 +71,7 @@ class ConcurrentEditsTest {
                 NoteLine("\ta2-from-other-client", a2),  // A's editor saw the update
             ),
             extraOpsBuilder = null,
-            localBases = mapOf(rootId to listOf(a1, a2)),
+            childrenBases = mapOf(rootId to listOf(a1, a2)),
         ).getOrThrow()
 
         assertEquals("a1-edited-by-A", readRawNote(a1)!!["content"])
@@ -96,15 +96,15 @@ class ConcurrentEditsTest {
                 "updatedAt" to FieldValue.serverTimestamp(),
             ),
         ).await()
-        // Don't wait for the listener — A's localBases were captured BEFORE
+        // Don't wait for the listener — A's childrenBases were captured BEFORE
         // B's write arrived. This simulates A and B saving near-simultaneously.
 
         // Client A saves "A-version". This commits AFTER B; A wins.
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             rootId,
             listOf(NoteLine("R", rootId), NoteLine("\tA-version", a1)),
             extraOpsBuilder = null,
-            localBases = mapOf(rootId to listOf(a1)),
+            childrenBases = mapOf(rootId to listOf(a1)),
         ).getOrThrow()
 
         assertEquals(
@@ -139,7 +139,7 @@ class ConcurrentEditsTest {
         }
 
         // Client A reorders, picking up B's content via the listener echo.
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             rootId,
             listOf(
                 NoteLine("R", rootId),
@@ -147,7 +147,7 @@ class ConcurrentEditsTest {
                 NoteLine("\ta1-edited-by-B", a1),
             ),
             extraOpsBuilder = null,
-            localBases = mapOf(rootId to listOf(a1, a2)),
+            childrenBases = mapOf(rootId to listOf(a1, a2)),
         ).getOrThrow()
 
         @Suppress("UNCHECKED_CAST")
@@ -158,10 +158,10 @@ class ConcurrentEditsTest {
 
     /**
      * IT-C5 — IT-C1's scenario routed through the editor's actual save
-     * pipeline (`loadNoteLinesAwait` + `prepareInlineEditTrackedLines`)
+     * pipeline (`loadNoteAwait` + `prepareInlineEditTrackedLines`)
      * rather than hand-built `NoteLine` objects. After Client B's
      * external edit lands via the listener, Client A's editor reloads
-     * via `loadNoteLinesAwait` — that's the call shape `useEditor`
+     * via `loadNoteAwait` — that's the call shape `useEditor`
      * uses on external-change reload — then drives the save through
      * `prepareInlineEditTrackedLines`. A regression in the loader
      * (e.g., reconstruction dropping the externally-edited line) or
@@ -185,11 +185,11 @@ class ConcurrentEditsTest {
             NoteStore.getBranch(a2)?.selfLine == "a2-from-other-client"
         }
 
-        // Editor's external-change handler reloads via loadNoteLinesAwait,
+        // Editor's external-change handler reloads via loadNoteAwait,
         // then the editor renders the reloaded lines. Verify both lines
         // are present (a regression where the loader dropped a remote-
         // edited line would be caught here).
-        val reloaded = repo().loadNoteLinesAwait(rootId).getOrThrow()
+        val reloaded = repo().loadNoteAwait(rootId).getOrThrow().lines!!
         assertEquals(
             "loader returns root + 2 children with the remote edit applied",
             listOf("R", "a1", "a2-from-other-client"),
@@ -203,9 +203,9 @@ class ConcurrentEditsTest {
             rootId, "R\n\ta1-edited-by-A\n\ta2-from-other-client", "test",
             editorNoteIds = listOf(rootId, a1, a2),
         )
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             rootId, tracked, extraOpsBuilder = null,
-            localBases = mapOf(rootId to listOf(a1, a2)),
+            childrenBases = mapOf(rootId to listOf(a1, a2)),
         ).getOrThrow()
 
         assertEquals("a1-edited-by-A", readRawNote(a1)!!["content"])
@@ -220,7 +220,7 @@ class ConcurrentEditsTest {
      * `docs/save-refactor-followups.md`. Reconstruction resolves it by
      * dropping the orphan ref on c2 (because x.parentId points
      * elsewhere). This test pins both: A's write wins on x, AND
-     * `loadNoteLinesAwait` returns a tree with x under c1 only.
+     * `loadNoteAwait` returns a tree with x under c1 only.
      */
     @Test
     fun contradictoryReparents_lastWriterWinsAndReconstructionResolves() = runBlocking {
@@ -256,8 +256,8 @@ class ConcurrentEditsTest {
         }
 
         // Client A: save tree where x is now under c1 (via Tab indent into c1).
-        // A's localBases reflect the pre-conflict state.
-        repo().saveNoteWithChildren(
+        // A's childrenBases reflect the pre-conflict state.
+        repo().saveNote(
             rootId,
             listOf(
                 NoteLine("R", rootId),
@@ -266,7 +266,7 @@ class ConcurrentEditsTest {
                 NoteLine("\tc2", c2),
             ),
             extraOpsBuilder = null,
-            localBases = mapOf(
+            childrenBases = mapOf(
                 rootId to listOf(c1, c2, x),
                 c1 to emptyList(),
             ),
@@ -282,7 +282,7 @@ class ConcurrentEditsTest {
         // save didn't touch). This is the documented move-vs-move
         // limitation. Reconstruction resolves it by dropping the orphan
         // ref because x.parentId no longer points at c2.
-        val reloaded = repo().loadNoteLinesAwait(rootId).getOrThrow()
+        val reloaded = repo().loadNoteAwait(rootId).getOrThrow().lines!!
         val xPositions = reloaded.indices.filter { reloaded[it].branchId == x }
         assertEquals(
             "reconstruction must render x exactly once: got positions $xPositions",

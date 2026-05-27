@@ -39,42 +39,42 @@ interface BatchWriteOp {
 interface SavePlan {
   noteId: string
   ops: BatchWriteOp[]
-  createdIds: Map<number, string>
+  createdBranchIds: Map<number, string>
   /** Doc ids the plan keeps alive: local survivors + concurrent-subtree
    *  preservation. Used by [NoteRepository.buildCutDeleteOps] to decide
    *  whether a pendingCut is being revived in this batch. */
-  survivingIds: Set<string>
+  survivingBranchIds: Set<string>
   /** Post-write `children` for every saved id (root + each
    *  descendant in the plan), keyed by the post-allocate effective id.
-   *  The editor refreshes its `localBases` from this so the next save's
+   *  The editor refreshes its `childrenBases` from this so the next save's
    *  3-way merge has an accurate base — independent of the Firestore
    *  listener echo, which races with applyResult and can leave
    *  `branches[noteId].children` stale for a brief window after a
    *  newly-created note's first save. */
-  postSaveContainedNotes: Map<string, string[]>
+  postSaveChildren: Map<string, string[]>
 }
 
 /**
  * Outcome of a successful save: the line-index → newly-allocated-id
- * map [createdIds], plus [postSaveContainedNotes] (see [SavePlan])
- * which the editor uses to refresh its localBases without going
+ * map [createdBranchIds], plus [postSaveChildren] (see [SavePlan])
+ * which the editor uses to refresh its childrenBases without going
  * through the listener cache.
  */
 export interface SaveResult {
-  createdIds: Map<number, string>
-  postSaveContainedNotes: Map<string, string[]>
+  createdBranchIds: Map<number, string>
+  postSaveChildren: Map<string, string[]>
 }
 
 /**
  * Per-batch context shared by every [planSave] in a single
- * `saveNoteWithChildren` or `saveMultipleNotes` invocation. Bundling these
+ * `saveNote` or `saveNotes` invocation. Bundling these
  * together keeps the planner signatures from sprawling and ensures every plan
  * in the batch sees the same userId / cut-buffer snapshot.
  */
 interface SaveContext {
   userId: string
   pendingCuts: Map<string, string>
-  /** Real branchIds claimed by ANY session in the same `saveMultipleNotes`
+  /** Real branchIds claimed by ANY session in the same `saveNotes`
    *  batch. A line moved cross-note via paste-with-tryReclaim consumes its
    *  pendingCut entry at paste time, so by save time the cut buffer is
    *  empty — the source's planSave would otherwise add the line to its
@@ -83,7 +83,7 @@ interface SaveContext {
    *  this set from toDelete prevents the soft-delete from racing against
    *  the destination's reparent write in the same batch. Empty for
    *  single-note saves where cross-session coordination doesn't apply. */
-  globalSurvivingIds: Set<string>
+  globalSurvivingBranchIds: Set<string>
   /** Per-line deletion source contributed by the editor (noteId → source).
    *  Lines in this save's toDelete look up their source here; unmatched
    *  ids fall back to UNKNOWN. Empty when the caller didn't instrument
@@ -92,7 +92,7 @@ interface SaveContext {
 }
 
 /**
- * One unit of work for [NoteRepository.saveMultipleNotes]: the note id, the
+ * One unit of work for [NoteRepository.saveNotes]: the note id, the
  * editor's tracked lines, and the `children` snapshots captured at
  * edit-session start (root + every live descendant, keyed by id). The
  * snapshots anchor a 3-way merge in [planSave] at every depth so concurrent
@@ -102,7 +102,7 @@ interface SaveContext {
 export interface SaveItem {
   noteId: string
   trackedLines: NoteLine[]
-  localBases: Map<string, string[]> | null
+  childrenBases: Map<string, string[]> | null
   /** Per-line deletion source recorded by the editor (noteId → source).
    *  Used by the save planner to stamp source-tagged deletionBatchIds on
    *  this item's `toDelete` set. Empty when no source-recording removals
@@ -197,7 +197,7 @@ function assertPlanInvariants(
  * IDs of every doc whose ancestor chain reaches a `children` entry
  * added by a concurrent client at any anchored parent in [bases] — i.e. an
  * item present in that parent's remote `children` but not in its
- * recorded base. Used to extend [survivingIds] in [planSave] so the
+ * recorded base. Used to extend [survivingBranchIds] in [planSave] so the
  * soft-delete pass doesn't wipe subtrees a different client just created.
  *
  * The BFS walks within [existingDescendantIds] so survivors are bounded to
@@ -314,7 +314,7 @@ export class NoteRepository {
   // ── Load operations ─────────────────────────────────────────────────
 
   /**
-   * Shared load path for [loadNoteLinesAwait] and [loadNoteWithChildren].
+   * Shared load path for [loadNoteAwait] and [loadNote].
    * Awaits [noteStore.awaitNoteLoaded] (which walks the full
    * `children` tree); on miss or timeout, falls through to a
    * one-shot Firestore read that bypasses NoteStore so an in-flight
@@ -324,8 +324,8 @@ export class NoteRepository {
    * until the next save heals `children`. Tag:
    * `firestoreUsage.recordRead('loadNoteFullyAwait.firestoreOneShot')`.
    */
-  private async loadNoteFullyAwait(noteId: string): Promise<NoteLoadResult> {
-    this.requireUserId()
+  private async loadNoteFullyAwait(noteId: string): Promise<Note> {
+    const userId = this.requireUserId()
 
     if (!noteStore.isLoaded()) {
       let timer: ReturnType<typeof setTimeout> | undefined
@@ -341,15 +341,10 @@ export class NoteRepository {
     if (noteStore.isLoaded() && await noteStore.awaitNoteLoaded(noteId)) {
       const rawNote = noteStore.getBranch(noteId)
       const storeNote = rawNote ? noteStore.getNote(noteId) : undefined
-      const storeLines = storeNote?.lines
-      if (rawNote && storeLines) {
-        return {
-          lines: storeLines,
-          isDeleted: rawNote.state === NoteState.DELETED,
-          showCompleted: rawNote.showCompleted ?? true,
-        }
+      if (rawNote && storeNote?.lines) {
+        return storeNote
       }
-      if (rawNote && !storeLines) {
+      if (rawNote && !storeNote?.lines) {
         console.warn(
           `[NoteStore inconsistency] loadNoteFullyAwait(noteId=${noteId}): ` +
             `getBranch returned a branch but getNote(...)?.lines was unavailable ` +
@@ -364,36 +359,68 @@ export class NoteRepository {
     const docSnap = await getDoc(this.noteRef(noteId))
     firestoreUsage.recordRead('loadNoteFullyAwait.firestoreOneShot', 'DOC_GET')
     if (!docSnap.exists()) {
-      return { lines: [{ content: '', branchId: noteId }], isDeleted: false, showCompleted: true }
+      return {
+        id: noteId,
+        userId,
+        parentId: null,
+        rootId: null,
+        path: '',
+        text: '',
+        lines: [{ content: '', branchId: noteId }],
+        state: null,
+        showCompleted: true,
+        tags: [],
+        onceCache: {},
+        createdAt: null,
+        updatedAt: null,
+        deletionBatchId: null,
+      }
     }
 
-    const note = noteFromFirestore(docSnap.id, docSnap.data())
+    const branch = noteFromFirestore(docSnap.id, docSnap.data())
+    const lines = await this.loadNoteLines(branch)
     return {
-      lines: await this.loadNoteLines(note),
-      isDeleted: note.state === NoteState.DELETED,
-      showCompleted: note.showCompleted ?? true,
+      id: noteId,
+      userId: branch.userId,
+      parentId: branch.parentId,
+      rootId: branch.rootId,
+      path: branch.path,
+      text: lines.map((l) => l.content).join('\n'),
+      lines,
+      state: branch.state,
+      showCompleted: branch.showCompleted ?? true,
+      tags: branch.tags,
+      onceCache: branch.onceCache,
+      createdAt: branch.createdAt,
+      updatedAt: branch.updatedAt,
+      deletionBatchId: branch.deletionBatchId,
     }
   }
 
   /**
-   * Editor session-init entry point. Returns the lines portion of
-   * [loadNoteFullyAwait] — see that function for the wait + Firestore-
-   * bypass semantics.
+   * Editor session-init entry point. Returns the full [Note] — see
+   * [loadNoteFullyAwait] for the wait + Firestore-bypass semantics.
+   * Callers that only need lines pull `.lines` from the returned Note.
    */
-  async loadNoteLinesAwait(noteId: string): Promise<NoteLine[]> {
-    return this.logged('loadNoteLinesAwait', async () => {
-      return (await this.loadNoteFullyAwait(noteId)).lines
+  async loadNoteAwait(noteId: string): Promise<Note> {
+    return this.logged('loadNoteAwait', async () => {
+      return this.loadNoteFullyAwait(noteId)
     })
   }
 
   /**
-   * Main editor load entry point. Returns the full [NoteLoadResult]
+   * Main editor load entry point. Returns the slim [NoteLoadResult]
    * (lines + isDeleted + showCompleted) — see [loadNoteFullyAwait] for
    * the wait + Firestore-bypass semantics.
    */
-  async loadNoteWithChildren(noteId: string): Promise<NoteLoadResult> {
-    return this.logged('loadNoteWithChildren', async () => {
-      return this.loadNoteFullyAwait(noteId)
+  async loadNote(noteId: string): Promise<NoteLoadResult> {
+    return this.logged('loadNote', async () => {
+      const note = await this.loadNoteFullyAwait(noteId)
+      return {
+        lines: note.lines ?? [{ content: '', branchId: noteId }],
+        isDeleted: note.state === NoteState.DELETED,
+        showCompleted: note.showCompleted,
+      }
     })
   }
 
@@ -527,38 +554,38 @@ export class NoteRepository {
    * Saves a note with tree structure derived from tab-indented lines.
    * Returns a map of line indices to newly created note IDs.
    *
-   * [localBases] is the `children` snapshot the editor captured at
+   * [childrenBases] is the `children` snapshot the editor captured at
    * edit-session start (root + every live descendant, keyed by id), used by
    * [planSave] for a 3-way merge at every depth so concurrent edits from
    * other clients aren't silently overwritten. Pass `null` only at startup
    * paths that have no edit-session anchor (no merges happen).
    */
-  async saveNoteWithChildren(
+  async saveNote(
     noteId: string,
     trackedLines: NoteLine[],
-    localBases: Map<string, string[]> | null,
+    childrenBases: Map<string, string[]> | null,
     deletionSources: Map<string, DeletionSource> = new Map(),
   ): Promise<SaveResult> {
-    return this.logged('saveNoteWithChildren', async () => {
-      console.debug(`[NoteRepository] saveNoteWithChildren(${noteId}): start (${trackedLines.length} lines)`)
+    return this.logged('saveNote', async () => {
+      console.debug(`[NoteRepository] saveNote(${noteId}): start (${trackedLines.length} lines)`)
       if (trackedLines.length === 0) {
-        return { createdIds: new Map(), postSaveContainedNotes: new Map() }
+        return { createdBranchIds: new Map(), postSaveChildren: new Map() }
       }
       const userId = this.requireUserId()
       // Single-note save: no cross-session reparent coordination needed.
       const ctx: SaveContext = {
         userId,
         pendingCuts: noteStore.getPendingCuts(),
-        globalSurvivingIds: new Set(),
+        globalSurvivingBranchIds: new Set(),
         deletionSources,
       }
-      const plan = this.planSave({ noteId, trackedLines, localBases }, ctx)
-      const cutDeleteOps = this.buildCutDeleteOps([plan.survivingIds], ctx)
-      await this.commitInBatches('saveNoteWithChildren', [...plan.ops, ...cutDeleteOps.ops])
+      const plan = this.planSave({ noteId, trackedLines, childrenBases: childrenBases }, ctx)
+      const cutDeleteOps = this.buildCutDeleteOps([plan.survivingBranchIds], ctx)
+      await this.commitInBatches('saveNote', [...plan.ops, ...cutDeleteOps.ops])
       for (const id of cutDeleteOps.committedCutIds) noteStore.clearPendingCut(id)
       return {
-        createdIds: plan.createdIds,
-        postSaveContainedNotes: plan.postSaveContainedNotes,
+        createdBranchIds: plan.createdBranchIds,
+        postSaveChildren: plan.postSaveChildren,
       }
     })
   }
@@ -570,27 +597,27 @@ export class NoteRepository {
    * leave the user with stale content in some notes and saved content in
    * others. Returns per-noteId line-index→new-id maps.
    */
-  async saveMultipleNotes(
+  async saveNotes(
     items: SaveItem[],
   ): Promise<Map<string, SaveResult>> {
-    return this.logged('saveMultipleNotes', async () => {
-      console.debug(`[NoteRepository] saveMultipleNotes: start (${items.length} items: ${items.map(i => i.noteId).join(',')})`)
+    return this.logged('saveNotes', async () => {
+      console.debug(`[NoteRepository] saveNotes: start (${items.length} items: ${items.map(i => i.noteId).join(',')})`)
       if (items.length === 0) return new Map()
       const userId = this.requireUserId()
       // Pre-compute the union of real branchIds claimed across every session's
       // trackedLines so each session's planSave can exclude them from
-      // toDelete — see SaveContext.globalSurvivingIds for the race this
+      // toDelete — see SaveContext.globalSurvivingBranchIds for the race this
       // prevents.
-      const globalSurvivingIds = new Set<string>()
+      const globalSurvivingBranchIds = new Set<string>()
       for (const item of items) {
         for (const line of item.trackedLines) {
-          if (isRealBranchId(line.branchId)) globalSurvivingIds.add(line.branchId!)
+          if (isRealBranchId(line.branchId)) globalSurvivingBranchIds.add(line.branchId!)
         }
       }
       const baseCtx: SaveContext = {
         userId,
         pendingCuts: noteStore.getPendingCuts(),
-        globalSurvivingIds,
+        globalSurvivingBranchIds: globalSurvivingBranchIds,
         deletionSources: new Map(),
       }
       const plans = items
@@ -601,15 +628,15 @@ export class NoteRepository {
             deletionSources: item.deletionSources ?? new Map(),
           }),
         )
-      const cutDeleteOps = this.buildCutDeleteOps(plans.map((p) => p.survivingIds), baseCtx)
+      const cutDeleteOps = this.buildCutDeleteOps(plans.map((p) => p.survivingBranchIds), baseCtx)
       const allOps = plans.flatMap((p) => p.ops).concat(cutDeleteOps.ops)
-      await this.commitInBatches('saveMultipleNotes', allOps)
+      await this.commitInBatches('saveNotes', allOps)
       for (const id of cutDeleteOps.committedCutIds) noteStore.clearPendingCut(id)
       const result = new Map<string, SaveResult>()
       for (const plan of plans) {
         result.set(plan.noteId, {
-          createdIds: plan.createdIds,
-          postSaveContainedNotes: plan.postSaveContainedNotes,
+          createdBranchIds: plan.createdBranchIds,
+          postSaveChildren: plan.postSaveChildren,
         })
       }
       return result
@@ -646,11 +673,11 @@ export class NoteRepository {
 
   /**
    * Builds the writes for a single-note save without committing them. Shared
-   * by [saveNoteWithChildren] (single note) and [saveMultipleNotes] (combined
+   * by [saveNote] (single note) and [saveNotes] (combined
    * batch). Assertions throw inline so a bad item in a multi-note save aborts
    * the whole batch before any commit.
    *
-   * [item.localBases], when non-null, is the `children` snapshot the
+   * [item.childrenBases], when non-null, is the `children` snapshot the
    * editor observed at edit-session start (root + every live descendant);
    * used to 3-way merge against the current remote at every depth so
    * concurrent edits from other clients aren't silently overwritten.
@@ -663,9 +690,9 @@ export class NoteRepository {
     ctx: SaveContext,
   ): SavePlan {
     const { userId, pendingCuts } = ctx
-    const { noteId, trackedLines, localBases } = item
-    this.assertNoteStoreLoaded('saveNoteWithChildren', noteId)
-    this.warnIfDescendantsLikelyStale('saveNoteWithChildren', noteId)
+    const { noteId, trackedLines, childrenBases } = item
+    this.assertNoteStoreLoaded('saveNote', noteId)
+    this.warnIfDescendantsLikelyStale('saveNote', noteId)
 
     const parentRef = this.noteRef(noteId)
     const rootContent = trackedLines[0]!.content.replace(/^\t+/, '')
@@ -715,31 +742,31 @@ export class NoteRepository {
 
     // Compute surviving IDs upfront so the content-drop guard can run
     // before any batch work; matches the Android save path.
-    const survivingIds = new Set<string>()
+    const survivingBranchIds = new Set<string>()
     for (let i = 1; i < linesToSave.length; i++) {
-      survivingIds.add(effectiveId(i))
+      survivingBranchIds.add(effectiveId(i))
     }
     // Subtrees a concurrent client added — at any depth — since the editor
-    // captured [localBases] aren't represented in our trackedLines. Without
+    // captured [childrenBases] aren't represented in our trackedLines. Without
     // this, the soft-delete pass would wipe their work.
-    for (const id of findConcurrentSubtree(localBases, existingDescendantIds, (n) => noteStore.getBranch(n))) {
-      survivingIds.add(id)
+    for (const id of findConcurrentSubtree(childrenBases, existingDescendantIds, (n) => noteStore.getBranch(n))) {
+      survivingBranchIds.add(id)
     }
     // Cut lines awaiting paste in this session aren't local survivors here,
-    // but their destination's planSave (or saveMultipleNotes' cut-delete pass)
+    // but their destination's planSave (or saveNotes' cut-delete pass)
     // handles them — exclude from toDelete so this save doesn't soft-delete
-    // a line that's being moved cross-note. globalSurvivingIds covers the
+    // a line that's being moved cross-note. globalSurvivingBranchIds covers the
     // case where the cut buffer was already drained by tryReclaim at paste
     // time but the destination still claims the line in this batch.
     const toDelete = new Set<string>()
     for (const id of existingDescendantIds) {
-      if (survivingIds.has(id)) continue
+      if (survivingBranchIds.has(id)) continue
       if (pendingCuts.has(id)) continue
-      if (ctx.globalSurvivingIds.has(id)) continue
+      if (ctx.globalSurvivingBranchIds.has(id)) continue
       toDelete.add(id)
     }
 
-    this.assertNotContentDrop(noteId, trackedLines, linesToSave, existingDescendantIds, survivingIds, toDelete)
+    this.assertNotContentDrop(noteId, trackedLines, linesToSave, existingDescendantIds, survivingBranchIds, toDelete)
 
     // Fix parent cycles: if this note's parent chain loops back
     // to itself, clear parentId/rootId to make it a root note.
@@ -757,7 +784,7 @@ export class NoteRepository {
     const mergedContained: string[][] = childrenOfLine.map((local, i) => {
       if (i > 0 && !isRealBranchId(linesToSave[i]!.branchId)) return local
       const id = effectiveId(i)
-      const base = localBases?.get(id) ?? null
+      const base = childrenBases?.get(id) ?? null
       const remote = noteStore.getBranch(id)?.children ?? []
       return mergeContainedNotes(local, base, remote)
     })
@@ -792,7 +819,7 @@ export class NoteRepository {
         (linesToSave.length - 1 - descendantSkipped.size) +
         toDelete.size
       console.log(
-        `saveNoteWithChildren(${noteId}): skipped ${skippedUnchanged} unchanged docs of ${linesToSave.length}, writing ${writeCount}`,
+        `saveNote(${noteId}): skipped ${skippedUnchanged} unchanged docs of ${linesToSave.length}, writing ${writeCount}`,
       )
     }
     if (typeof localStorage !== 'undefined' && localStorage.getItem('taskbrainDebugSaves') === '1') {
@@ -806,7 +833,7 @@ export class NoteRepository {
         ? Array.from(existingDescendantIds).slice(0, 20).join(',') + (existingDescendantIds.size > 20 ? `+${existingDescendantIds.size - 20}` : '')
         : '(none)'
       console.log(
-        `[debugSave] saveNoteWithChildren(${noteId})\n` +
+        `[debugSave] saveNote(${noteId})\n` +
         lineDump + '\n' +
         `  existingDescendants=[${existingContained}]\n` +
         `  toDelete=[${Array.from(toDelete).join(',')}]`
@@ -816,7 +843,7 @@ export class NoteRepository {
     const ops: BatchWriteOp[] = []
 
     if (!rootUnchanged) {
-      const rootBase = localBases?.get(noteId) ?? null
+      const rootBase = childrenBases?.get(noteId) ?? null
       const rootData: Record<string, unknown> = {
         ...this.baseNoteData(userId, rootContent),
         containedNotes: mergedContained[0]!,
@@ -839,7 +866,7 @@ export class NoteRepository {
       const parentId = effectiveId(parentOfLine[i]!)
 
       if (isRealBranchId(linesToSave[i]!.branchId)) {
-        const base = localBases?.get(id) ?? null
+        const base = childrenBases?.get(id) ?? null
         const data: Record<string, unknown> = {
           content,
           parentNoteId: parentId,
@@ -892,18 +919,18 @@ export class NoteRepository {
       })
     }
 
-    const createdIds = new Map<number, string>()
+    const createdBranchIds = new Map<number, string>()
     for (const [lineIndex, ref] of newRefs) {
-      createdIds.set(lineIndex, ref.id)
+      createdBranchIds.set(lineIndex, ref.id)
     }
-    const postSaveContainedNotes = new Map<string, string[]>()
-    postSaveContainedNotes.set(noteId, mergedContained[0]!)
+    const postSaveChildren = new Map<string, string[]>()
+    postSaveChildren.set(noteId, mergedContained[0]!)
     for (let i = 1; i < linesToSave.length; i++) {
-      postSaveContainedNotes.set(effectiveId(i), mergedContained[i]!)
+      postSaveChildren.set(effectiveId(i), mergedContained[i]!)
     }
 
     assertPlanInvariants(noteId, linesToSave, toDelete, effectiveId)
-    return { noteId, ops, createdIds, survivingIds, postSaveContainedNotes }
+    return { noteId, ops, createdBranchIds: createdBranchIds, survivingBranchIds: survivingBranchIds, postSaveChildren: postSaveChildren }
   }
 
   /**
@@ -991,7 +1018,7 @@ export class NoteRepository {
     originalTrackedLines: NoteLine[],
     linesToSave: NoteLine[],
     existingDescendantIds: Set<string>,
-    survivingIds: Set<string>,
+    survivingBranchIds: Set<string>,
     toDelete: Set<string>,
   ): void {
     const storeNote = noteStore.getNote(noteId)
@@ -1007,20 +1034,20 @@ export class NoteRepository {
     }
     if (orphanRefs.length > 0) {
       console.warn(
-        `saveNoteWithChildren(${noteId}): ignoring ${orphanRefs.length} orphan ` +
+        `saveNote(${noteId}): ignoring ${orphanRefs.length} orphan ` +
         `children refs for content-drop guard (no live child): ` +
         `[${orphanRefs.join(', ')}]`,
       )
     }
     const directToDelete = new Set<string>()
     for (const id of realContainedNotes) {
-      if (!survivingIds.has(id)) directToDelete.add(id)
+      if (!survivingBranchIds.has(id)) directToDelete.add(id)
     }
     if (realContainedNotes.size < 3) return
     if (directToDelete.size <= realContainedNotes.size / 2) return
 
     const diagnostics = buildContentDropDiagnostics(
-      noteId, originalTrackedLines, linesToSave, existingDescendantIds, survivingIds, toDelete, storeNote, rootBranch,
+      noteId, originalTrackedLines, linesToSave, existingDescendantIds, survivingBranchIds, toDelete, storeNote, rootBranch,
     )
     console.error(diagnostics)
     throw new ContentDropAbortError(
@@ -1085,27 +1112,27 @@ export class NoteRepository {
    * Saves a note with full multi-line content.
    * Used for inline editing of notes within view directives.
    */
-  async saveNoteWithFullContent(
+  async saveNoteFromText(
     noteId: string,
-    newContent: string,
+    text: string,
     editorNoteIds?: (string | null)[],
   ): Promise<Map<number, string>> {
-    return this.logged('saveNoteWithFullContent', async () => {
-      console.debug(`[NoteRepository] saveNoteWithFullContent(${noteId}): start (${newContent.length} chars)`)
+    return this.logged('saveNoteFromText', async () => {
+      console.debug(`[NoteRepository] saveNoteFromText(${noteId}): start (${text.length} chars)`)
       const trackedLines = await this.prepareInlineEditTrackedLines(
-        noteId, newContent, 'saveNoteWithFullContent', editorNoteIds,
+        noteId, text, 'saveNoteFromText', editorNoteIds,
       )
       // No edit-session anchor on this legacy path — skip the 3-way merge.
-      const result = await this.saveNoteWithChildren(noteId, trackedLines, null)
-      return result.createdIds
+      const result = await this.saveNote(noteId, trackedLines, null)
+      return result.createdBranchIds
     })
   }
 
   /**
    * Builds tracked lines for an inline-edited note by matching its flat
    * editor content against the existing tree (preserving grandchild
-   * relationships). Mirrors the load+match step inside [saveNoteWithFullContent].
-   * Exposed so callers can pre-build planning input for [saveMultipleNotes]
+   * relationships). Mirrors the load+match step inside [saveNoteFromText].
+   * Exposed so callers can pre-build planning input for [saveNotes]
    * without committing each session separately. Falls back to a Firestore
    * read when the note isn't in NoteStore yet (post-create, pre-listener).
    */
@@ -1120,7 +1147,7 @@ export class NoteRepository {
     this.warnIfDescendantsLikelyStale(operation, noteId)
 
     const existingLines = noteStore.getNote(noteId)?.lines
-      ?? (await this.loadNoteWithChildren(noteId)).lines
+      ?? (await this.loadNote(noteId)).lines
 
     return matchLinesToIds(noteId, existingLines, newContent.split('\n'), editorNoteIds)
   }
@@ -1371,7 +1398,7 @@ export class NoteRepository {
 
 
 /**
- * Thrown when [NoteRepository.saveNoteWithChildren] aborts because the save
+ * Thrown when [NoteRepository.saveNote] aborts because the save
  * would soft-delete an unreasonable number of declared child notes,
  * indicating either an editor bug that wiped line identities or a partial-
  * sync race. Mirrors the Android `ContentDropAbortException`.
@@ -1388,7 +1415,7 @@ function buildContentDropDiagnostics(
   originalTrackedLines: NoteLine[],
   linesToSave: NoteLine[],
   existingDescendantIds: Set<string>,
-  survivingIds: Set<string>,
+  survivingBranchIds: Set<string>,
   toDelete: Set<string>,
   storeNote: Note | undefined,
   rootBranch: NoteBranch | undefined,
@@ -1399,7 +1426,7 @@ function buildContentDropDiagnostics(
   lines.push(`originalTrackedLines: ${originalTrackedLines.length}`)
   lines.push(`linesToSave: ${linesToSave.length}`)
   lines.push(`existingDescendants (rootId in NoteStore): ${existingDescendantIds.size} ${[...existingDescendantIds].join(', ')}`)
-  lines.push(`survivingIds: ${survivingIds.size} ${[...survivingIds].join(', ')}`)
+  lines.push(`survivingBranchIds: ${survivingBranchIds.size} ${[...survivingBranchIds].join(', ')}`)
   lines.push(`toDelete: ${toDelete.size} ${[...toDelete].join(', ')}`)
 
   lines.push('--- children guard ---')
@@ -1407,7 +1434,7 @@ function buildContentDropDiagnostics(
   lines.push(`  children: ${children.length} [${children.join(', ')}]`)
   const directToDelete: string[] = []
   for (const id of children) {
-    if (!survivingIds.has(id)) directToDelete.push(id)
+    if (!survivingBranchIds.has(id)) directToDelete.push(id)
   }
   lines.push(`  directToDelete (children − surviving): ${directToDelete.length} [${directToDelete.join(', ')}]`)
 

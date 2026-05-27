@@ -21,14 +21,14 @@ import org.junit.Test
  *
  * Exercises the intersection of:
  *  - Phase 5 cross-note cut/paste identity (cut-delete reclaim).
- *  - Phase 2 atomic multi-note save (saveMultipleNotes packs the source,
+ *  - Phase 2 atomic multi-note save (saveNotes packs the source,
  *    destination, and host all in one batch).
  *  - Async-only fix's `ensureSessionsForNotes` populating sessions for
  *    each viewed note (we simulate the post-population state directly
  *    rather than driving the Composable).
  *
  * The test bypasses the InlineEditState / Composable layer and drives
- * `saveMultipleNotes` directly with the SaveItems the editor would
+ * `saveNotes` directly with the SaveItems the editor would
  * produce after the user's cut+paste+saveAll.
  */
 class ViewDirectiveCutPasteTest {
@@ -50,8 +50,8 @@ class ViewDirectiveCutPasteTest {
         val cId = repo().createMultiLineNote("C\n\tc1\n\tc2").getOrThrow()
         waitForListener(aId); waitForListener(bId); waitForListener(cId)
 
-        val aLines = repo().loadNoteLinesAwait(aId).getOrThrow()
-        val cLines = repo().loadNoteLinesAwait(cId).getOrThrow()
+        val aLines = repo().loadNoteAwait(aId).getOrThrow().lines!!
+        val cLines = repo().loadNoteAwait(cId).getOrThrow().lines!!
         // a2 is the bottom of A; c1 is the top child of C.
         val a2Id = aLines[2].branchId
         val c1Id = cLines[1].branchId
@@ -79,16 +79,16 @@ class ViewDirectiveCutPasteTest {
         // saveAll: source A + destination C in one batch. B is unedited
         // and stays out of the batch (matches CurrentNoteViewModel.saveAll
         // which only includes dirty sessions).
-        repo().saveMultipleNotes(listOf(
+        repo().saveNotes(listOf(
             NoteRepository.SaveItem(
                 noteId = aId,
                 trackedLines = aLinesAfterCut,
-                localBases = mapOf(aId to listOf(a1Id, a2Id)),
+                childrenBases = mapOf(aId to listOf(a1Id, a2Id)),
             ),
             NoteRepository.SaveItem(
                 noteId = cId,
                 trackedLines = cLinesAfterPaste,
-                localBases = mapOf(cId to listOf(c1Id, c2Id)),
+                childrenBases = mapOf(cId to listOf(c1Id, c2Id)),
             ),
         )).getOrThrow()
 
@@ -113,14 +113,14 @@ class ViewDirectiveCutPasteTest {
         // Reload via the same path the editor uses. Reconstruction returns
         // line content without indent tabs (the editor adds them at render
         // time based on tree depth) — assert on the stripped form.
-        val aReloaded = repo().loadNoteLinesAwait(aId).getOrThrow()
+        val aReloaded = repo().loadNoteAwait(aId).getOrThrow().lines!!
         assertEquals(listOf("A", "a1"), aReloaded.map { it.content })
-        val cReloaded = repo().loadNoteLinesAwait(cId).getOrThrow()
+        val cReloaded = repo().loadNoteAwait(cId).getOrThrow().lines!!
         assertEquals(listOf("C", "a2", "c1", "c2"), cReloaded.map { it.content })
         assertEquals(a2Id, cReloaded[1].branchId)
 
         // B is unedited — confirm we didn't touch it.
-        val bReloaded = repo().loadNoteLinesAwait(bId).getOrThrow()
+        val bReloaded = repo().loadNoteAwait(bId).getOrThrow().lines!!
         assertEquals(listOf("B", "b1", "b2"), bReloaded.map { it.content })
 
         // pendingCuts is drained on commit (CutDeleteOps.committedCutIds).

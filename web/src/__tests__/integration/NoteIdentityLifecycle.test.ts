@@ -12,8 +12,8 @@ import { toEditorLines, type NoteLine } from '../../data/Note'
  * empty lines. There is no auto-appended trailing-empty UI affordance and no
  * trailing-empty stripping on save.
  *
- * - loadNoteWithChildren: returns stored lines verbatim
- * - saveNoteWithChildren: stores lines, assigns IDs to every null-noteId
+ * - loadNote: returns stored lines verbatim
+ * - saveNote: stores lines, assigns IDs to every null-noteId
  *   descendant (empty or not), returns map of newly assigned IDs
  */
 class FakeNoteRepository {
@@ -25,7 +25,7 @@ class FakeNoteRepository {
     this.notes.set(noteId, lines)
   }
 
-  async loadNoteWithChildren(noteId: string): Promise<NoteLine[]> {
+  async loadNote(noteId: string): Promise<NoteLine[]> {
     const stored = this.notes.get(noteId)
     if (!stored || stored.length === 0) {
       return [{ content: '', branchId: noteId }]
@@ -33,7 +33,7 @@ class FakeNoteRepository {
     return [...stored]
   }
 
-  async saveNoteWithChildren(
+  async saveNote(
     noteId: string,
     trackedLines: NoteLine[],
   ): Promise<Map<number, string>> {
@@ -47,20 +47,20 @@ class FakeNoteRepository {
     // Allocate IDs for every descendant line that lacks a real one — null
     // (legacy) or sentinel (`@origin_token`, e.g. typed/split). Real ids
     // pass through.
-    const createdIds = new Map<number, string>()
+    const createdBranchIds = new Map<number, string>()
     const finalLines = linesToSave.map((line, index) => {
       if (index === 0) return line
       const isSentinel = typeof line.branchId === 'string' && line.branchId.startsWith('@')
       if (line.branchId == null || isSentinel) {
         const newId = `generated_${this.nextId++}`
-        createdIds.set(index, newId)
+        createdBranchIds.set(index, newId)
         return { ...line, branchId: newId }
       }
       return line
     })
 
     this.notes.set(noteId, finalLines)
-    return createdIds
+    return createdBranchIds
   }
 
   /** Direct access to stored state for assertions. */
@@ -80,10 +80,10 @@ async function simulateSave(
 ): Promise<NoteLine[]> {
   const currentTexts = editorState.lines.map((l) => l.text)
   const newTracked = matchLinesToIds(noteId, trackedLines, currentTexts)
-  const createdIds = await repo.saveNoteWithChildren(noteId, newTracked)
+  const createdBranchIds = await repo.saveNote(noteId, newTracked)
 
   return newTracked.map((line, index) => {
-    const newId = createdIds.get(index)
+    const newId = createdBranchIds.get(index)
     return newId ? { ...line, branchId: newId } : line
   })
 }
@@ -93,7 +93,7 @@ async function simulateLoad(
   repo: FakeNoteRepository,
   noteId: string,
 ): Promise<{ tracked: NoteLine[]; state: EditorState; controller: EditorController }> {
-  const lines = await repo.loadNoteWithChildren(noteId)
+  const lines = await repo.loadNote(noteId)
   const state = new EditorState()
   const undoManager = new UndoManager()
   const controller = new EditorController(state, undoManager)
@@ -123,7 +123,7 @@ describe('load → save round-trip preserves identity', () => {
     await simulateSave(repo, 'root', state, tracked)
 
     // Reload
-    const reloaded = await repo.loadNoteWithChildren('root')
+    const reloaded = await repo.loadNote('root')
 
     expect(reloaded[0]!.branchId).toBe('root')
     expect(reloaded[1]!.branchId).toBe('childA')
@@ -154,7 +154,7 @@ describe('load → save round-trip preserves identity', () => {
     expect(newChildLine!.branchId).toMatch(/^generated_/)
 
     // Reload and verify it persists
-    const reloaded = await repo.loadNoteWithChildren('root')
+    const reloaded = await repo.loadNote('root')
     const reloadedChild = reloaded.find((l) => l.content === '\tNew child')
     expect(reloadedChild!.branchId).toBe(newChildLine!.branchId)
   })

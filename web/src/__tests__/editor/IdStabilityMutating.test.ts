@@ -151,7 +151,7 @@ describe('id stability — matchLinesToIds content-matching divergence (KNOWN BU
   // session.getTrackedLines() — structural, no content matching. These
   // tests still document the current behavior of `matchLinesToIds` itself
   // because non-session callers (NoteDirectiveManager agent-output paths,
-  // saveNoteWithFullContent without editorNoteIds) still reach it.
+  // saveNoteFromText without editorNoteIds) still reach it.
   //
   // The function's lossy behavior is acceptable for those callers: they
   // genuinely only have content + parentId, no structural input.
@@ -256,7 +256,7 @@ describe('id stability — matchLinesToIds correct behavior (no bug)', () => {
 
 describe('id stability — Gap B fix: replaceSentinelIds matches by id, not index', () => {
   // Phase 3 D6 fix from docs/line-id-stability-catalog.md. The main editor
-  // applyResult now builds a Map<sentinel, real> from the save's createdIds
+  // applyResult now builds a Map<sentinel, real> from the save's createdBranchIds
   // against the prepare-time snapshot, then walks the *current* editor by
   // sentinel id (not by index). Lines inserted between prepare and apply
   // keep their sentinels intact for the next save, instead of being clobbered

@@ -231,7 +231,7 @@ object NoteStore {
      * Marks the note as "hot" so the collection listener won't overwrite it.
      *
      * @param persist If true (default), fires a background Firestore save via [persistCallback].
-     *   Pass false when the caller has its own structured save (e.g., saveNoteWithChildren).
+     *   Pass false when the caller has its own structured save (e.g., saveNote).
      */
     fun updateNote(noteId: String, updatedNote: Note, persist: Boolean = true) {
         val current = _notes.value
@@ -261,7 +261,7 @@ object NoteStore {
     /**
      * `children` snapshot for [rootId] and every live descendant
      * under it, keyed by id. Editors capture this at edit-session start so
-     * the 3-way merge in [NoteRepository.planSaveNoteWithChildren] runs
+     * the 3-way merge in [NoteRepository.planSave] runs
      * uniformly at every depth (concurrent additions another client made
      * under any descendant survive, not just additions to the root). Returns
      * an empty Map if the root isn't loaded yet.
@@ -438,7 +438,7 @@ object NoteStore {
      * deletions (content-drop guard catches it, but the editor state is
      * already wrong by then). Genuine orphan refs (referenced ids that
      * never appear in Firestore at all) time out and route through the
-     * Firestore-only fallback in `loadNoteLinesAwait`.
+     * Firestore-only fallback in `loadNoteAwait`.
      */
     suspend fun awaitNoteLoaded(noteId: String, timeoutMs: Long = NOTE_STORE_AWAIT_MS): Boolean {
         fun fullyLoaded(): Boolean = rawNotesLock.read {
@@ -469,7 +469,7 @@ object NoteStore {
      * Run [operation] after every previously enqueued save has settled.
      *
      * Cross-note operations (cut/paste, move) leave shared docs in flight
-     * between two trees. Two concurrent `saveNoteWithChildren` transactions
+     * between two trees. Two concurrent `saveNote` transactions
      * computing `existingDescendantIds` / `toDelete` / `assertNotContentDrop`
      * from the same NoteStore snapshot can clobber each other — e.g., A's
      * save soft-deletes the moved doc after B has already reparented it.

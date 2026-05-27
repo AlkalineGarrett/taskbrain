@@ -58,7 +58,7 @@ export function ViewDirectiveRenderer({ viewVal, onEditDirective, parentNoteIdTe
   useEffect(() => {
     let cancelled = false
     void sessionManager
-      .ensureSessions(notes, (id) => new NoteRepository(getDb(), auth).loadNoteLinesAwait(id))
+      .ensureSessions(notes, (id) => new NoteRepository(getDb(), auth).loadNoteAwait(id))
       .then(() => { if (!cancelled) setReadyTick((t) => t + 1) })
       .catch((err) => {
         if (!cancelled) console.error('ensureSessions failed:', err)

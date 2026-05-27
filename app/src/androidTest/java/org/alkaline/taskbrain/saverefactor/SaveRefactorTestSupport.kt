@@ -147,7 +147,7 @@ internal object SaveRefactorTestSupport {
 
     /**
      * Detach the live listener and clear NoteStore so the next
-     * `loadNoteLinesAwait` exercises the listener-gap path. Tests that
+     * `loadNoteAwait` exercises the listener-gap path. Tests that
      * want the listener back must call `NoteStore.start(...)` themselves.
      */
     fun forgetListenerSnapshot() {

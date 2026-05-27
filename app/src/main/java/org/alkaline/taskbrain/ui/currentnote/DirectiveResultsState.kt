@@ -86,13 +86,13 @@ fun rememberDirectiveResultsAndSessions(
     // listener's structurally-valid lines (not synthesized null-id lines).
     LaunchedEffect(viewNotes) {
         val newNoteIds = inlineEditState.ensureSessionsForNotes(viewNotes) { noteId ->
-            directiveManager.loadNoteLinesForSession(noteId)
+            directiveManager.loadNoteForSession(noteId)
         }
         val activeNoteIds = viewNotes.map { it.id }.toSet()
         inlineEditState.removeStaleSessionsExcept(activeNoteIds)
         for (noteId in newNoteIds) {
             val session = inlineEditState.viewSessions[noteId] ?: continue
-            directiveManager.executeDirectivesForContent(session.currentContent) { results ->
+            directiveManager.executeDirectivesForContent(session.text) { results ->
                 session.updateDirectiveResults(results)
             }
         }
@@ -112,7 +112,7 @@ fun rememberDirectiveResultsAndSessions(
                     onSuccess = {
                         session.markSaved()
                         onInvalidateCache(session.noteId)
-                        directiveManager.executeDirectivesForContent(session.currentContent) { results ->
+                        directiveManager.executeDirectivesForContent(session.text) { results ->
                             session.updateDirectiveResults(results)
                             directiveManager.forceRefreshAllDirectives {}
                         }

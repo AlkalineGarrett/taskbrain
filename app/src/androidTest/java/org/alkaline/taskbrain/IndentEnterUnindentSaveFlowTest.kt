@@ -34,7 +34,7 @@ import org.junit.runner.RunWith
  *
  * Diagnostic showed every child trackedLine arriving at save as a sentinel
  * — even the 6 lines whose content matched existing Firestore docs — so
- * `planSaveNoteWithChildren` allocated fresh refs for all of them and put
+ * `planSave` allocated fresh refs for all of them and put
  * the originals on `toDelete`, tripping the guard.
  *
  * A controller-only data-layer test (drives `EditorController` directly,
@@ -136,7 +136,7 @@ class IndentEnterUnindentSaveFlowTest {
         //   7. Tap Save.
         //
         // The save fired during this sequence shows the bug pattern in
-        // logcat:  saveNoteWithChildren: sentinel origins={typed=1,
+        // logcat:  saveNote: sentinel origins={typed=1,
         // split=15}   — the same pattern the production crash report
         // had. The visual text-presence wait at step 3 may time out (as
         // it did in the reproducing run) — but the save fires anyway

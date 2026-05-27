@@ -982,8 +982,8 @@ private fun DataLoadingEffects(
                 // inline session was created — NoteStore would have the newer content.
                 // Saving the stale session content would overwrite the direct edit.
                 val storeContent = NoteStore.getNote(session.noteId)?.text
-                val sessionContent = session.currentContent
-                if (storeContent == null || storeContent == session.originalContent || sessionContent == storeContent) {
+                val sessionContent = session.text
+                if (storeContent == null || storeContent == session.savedBaseline || sessionContent == storeContent) {
                     // NoteStore hasn't changed since the session started, or matches session — safe to save
                     if (storeContent != sessionContent) {
                         currentNoteViewModel.directiveManager.saveInlineEditSession(

@@ -49,7 +49,7 @@ class StructuralChangesTest {
         val (a1, a2, a3) = Triple(children[0], children[1], children[2])
 
         // Move a3 to top, a1 to middle: [a3, a1, a2].
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             rootId,
             listOf(
                 NoteLine("R", rootId),
@@ -58,7 +58,7 @@ class StructuralChangesTest {
                 NoteLine("\ta2", a2),
             ),
             extraOpsBuilder = null,
-            localBases = mapOf(rootId to listOf(a1, a2, a3)),
+            childrenBases = mapOf(rootId to listOf(a1, a2, a3)),
         ).getOrThrow()
 
         @Suppress("UNCHECKED_CAST")
@@ -81,7 +81,7 @@ class StructuralChangesTest {
         val (a1, a2) = children[0] to children[1]
 
         // Tracked lines after Tab pressed on a2: depth=2 (under a1).
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             rootId,
             listOf(
                 NoteLine("R", rootId),
@@ -89,7 +89,7 @@ class StructuralChangesTest {
                 NoteLine("\t\ta2", a2),
             ),
             extraOpsBuilder = null,
-            localBases = mapOf(
+            childrenBases = mapOf(
                 rootId to listOf(a1, a2),
                 a1 to emptyList(),
             ),
@@ -116,7 +116,7 @@ class StructuralChangesTest {
         val g1 = NoteStore.getBranch(c1)!!.children.single()
 
         // Outdent g1: depth 2 → depth 1 (sibling of c1, child of root).
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             rootId,
             listOf(
                 NoteLine("R", rootId),
@@ -124,7 +124,7 @@ class StructuralChangesTest {
                 NoteLine("\tg1", g1),
             ),
             extraOpsBuilder = null,
-            localBases = mapOf(
+            childrenBases = mapOf(
                 rootId to listOf(c1),
                 c1 to listOf(g1),
             ),
@@ -160,11 +160,11 @@ class StructuralChangesTest {
         // mirror what the editor produces after paste — the entire subtree
         // is included so planSave can reparent c1 and update g1's parent
         // chain (g1's parentId stays c1; rootId follows c1's).
-        repo().saveMultipleNotes(listOf(
+        repo().saveNotes(listOf(
             NoteRepository.SaveItem(
                 noteId = aId,
                 trackedLines = listOf(NoteLine("A", aId)),
-                localBases = mapOf(aId to listOf(c1)),
+                childrenBases = mapOf(aId to listOf(c1)),
             ),
             NoteRepository.SaveItem(
                 noteId = bId,
@@ -173,7 +173,7 @@ class StructuralChangesTest {
                     NoteLine("\tc1", c1),
                     NoteLine("\t\tg1", g1),
                 ),
-                localBases = mapOf(bId to emptyList()),
+                childrenBases = mapOf(bId to emptyList()),
             ),
         )).getOrThrow()
 

@@ -59,10 +59,10 @@ class DescendantSubtreeSurvivalTest {
             NoteStore.getBranch(midId)?.children?.contains(g2) == true
         }
 
-        // Primary saves an unrelated edit. localBases for mid = [g1].
+        // Primary saves an unrelated edit. childrenBases for mid = [g1].
         // Without per-descendant survivor extension, the planSave
         // soft-delete pass would wipe g2 + g2a.
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             rootId,
             listOf(
                 NoteLine("R", rootId),
@@ -70,7 +70,7 @@ class DescendantSubtreeSurvivalTest {
                 NoteLine("\t\tg1-edited", g1),
             ),
             extraOpsBuilder = null,
-            localBases = mapOf(
+            childrenBases = mapOf(
                 rootId to listOf(midId),
                 midId to listOf(g1),
             ),

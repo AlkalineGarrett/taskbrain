@@ -102,9 +102,9 @@ describe('InlineEditSession', () => {
     expect(session.controller.hiddenIndices.size).toBe(0)
   })
 
-  // --- syncOriginalContent ---
+  // --- resetBaseline ---
 
-  it('syncOriginalContent resets dirty state when content matches editor', () => {
+  it('resetBaseline resets dirty state when content matches editor', () => {
     const session = new InlineEditSession('note1', linesFromContent('note1', 'Hello\nWorld'))
     // Not dirty initially
     expect(session.isDirty).toBe(false)
@@ -114,24 +114,24 @@ describe('InlineEditSession', () => {
     expect(session.isDirty).toBe(true)
 
     // Sync baseline to match editor content
-    session.syncOriginalContent(session.getText())
+    session.resetBaseline(session.getText())
     expect(session.isDirty).toBe(false)
   })
 
-  it('syncOriginalContent with different content leaves session dirty', () => {
+  it('resetBaseline with different content leaves session dirty', () => {
     const session = new InlineEditSession('note1', linesFromContent('note1', 'Hello\nWorld'))
     session.editorState.lines[0]!.updateFull('User edit', 0)
 
     // Sync to external content that differs from editor
-    session.syncOriginalContent('External content')
+    session.resetBaseline('External content')
     expect(session.isDirty).toBe(true)
   })
 
-  it('syncOriginalContent does not modify editor state', () => {
+  it('resetBaseline does not modify editor state', () => {
     const session = new InlineEditSession('note1', linesFromContent('note1', 'Hello\nWorld'))
     const linesBefore = session.editorState.lines.map(l => l.text)
 
-    session.syncOriginalContent('Completely different')
+    session.resetBaseline('Completely different')
 
     const linesAfter = session.editorState.lines.map(l => l.text)
     expect(linesAfter).toEqual(linesBefore)
@@ -164,7 +164,7 @@ describe('InlineEditSession', () => {
       linesFromContent('note1', 'root\nchild'),
     )
     session.editorState.lines[1]!.branchIds = ['existing_real_id']
-    // The save planner wouldn't put 'existing_real_id' in createdIds (not a
+    // The save planner wouldn't put 'existing_real_id' in createdBranchIds (not a
     // sentinel), so the sentinel→real map ends up empty.
     const tracked = [
       { content: 'root', branchId: 'note1' },

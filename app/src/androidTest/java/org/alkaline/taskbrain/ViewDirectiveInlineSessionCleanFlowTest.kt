@@ -25,7 +25,7 @@ import java.util.UUID
  * Surface this test exercises: a parent note's view directive renders a
  * multi-line child note inline; the child's [InlineEditSession] is
  * created by `ensureSessionsForNotes` from the directive evaluation.
- * The session's `originalContent` must match the editor's
+ * The session's `savedBaseline` must match the editor's
  * `editorState.text` (the joined-lines content), NOT the raw Firestore
  * field `note.content` (which is first-line-only per the foundational
  * invariant). The post-save `LaunchedEffect` reload in

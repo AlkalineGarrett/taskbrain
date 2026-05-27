@@ -169,7 +169,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         NoteStore.setPersistCallback { noteId, content ->
             persistJobs[noteId]?.cancel()
             persistJobs[noteId] = viewModelScope.launch {
-                NoteStore.enqueueSave { repository.saveNoteWithFullContent(noteId, content) }
+                NoteStore.enqueueSave { repository.saveNoteFromText(noteId, content) }
                 persistJobs.remove(noteId)
             }
         }
@@ -226,7 +226,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
      * notifying the UI, and syncing alarm line content.
      */
     /**
-     * Builds a sentinel→real id map from a save's `createdIds` (line-index
+     * Builds a sentinel→real id map from a save's `createdBranchIds` (line-index
      * keyed) against the prepare-time `trackedLines`. The map is keyed by
      * sentinel id so a mid-save line insert/delete in `currentNoteLines` or
      * `editorState.lines` doesn't land the real id on the wrong line — see
@@ -234,11 +234,11 @@ class CurrentNoteViewModel @JvmOverloads constructor(
      */
     private fun buildSentinelToReal(
         trackedLines: List<NoteLine>,
-        createdIds: Map<Int, String>,
+        createdBranchIds: Map<Int, String>,
     ): Map<String, String> {
-        if (createdIds.isEmpty()) return emptyMap()
-        val map = HashMap<String, String>(createdIds.size)
-        for ((index, realId) in createdIds) {
+        if (createdBranchIds.isEmpty()) return emptyMap()
+        val map = HashMap<String, String>(createdBranchIds.size)
+        for ((index, realId) in createdBranchIds) {
             val tracked = trackedLines.getOrNull(index) ?: continue
             if (BranchIdSentinel.isSentinel(tracked.branchId)) {
                 map[tracked.branchId] = realId
@@ -265,7 +265,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     ): Result<NoteRepository.SaveResult> {
         Log.d(TAG, "persistCurrentNote($noteId): start (${trackedLines.size} lines)")
         val result = NoteStore.enqueueSave {
-            repository.saveNoteWithChildren(noteId, trackedLines, extraOpsBuilder, currentLocalBases)
+            repository.saveNote(noteId, trackedLines, extraOpsBuilder, currentLocalBases)
         }
         result.fold(
             onSuccess = { saveResult ->
@@ -274,15 +274,15 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 // would cross-pollinate. Saved ids are in Firestore; next load
                 // picks them up.
                 val stillCurrent = currentNoteId == noteId
-                val sentinelToReal = buildSentinelToReal(trackedLines, saveResult.createdIds)
+                val sentinelToReal = buildSentinelToReal(trackedLines, saveResult.createdBranchIds)
                 if (stillCurrent && sentinelToReal.isNotEmpty()) {
                     currentNoteLines = applySentinelReplacements(currentNoteLines, sentinelToReal)
                     _newlyAssignedNoteIds.tryEmit(sentinelToReal)
                 }
                 alarmManager.syncAlarmLineContent(trackedLines)
                 if (stillCurrent) {
-                    // See InlineEditSession.refreshLocalBase.
-                    currentLocalBases = saveResult.postSaveContainedNotes
+                    // See InlineEditSession.refreshChildrenBase.
+                    currentLocalBases = saveResult.postSaveChildren
                     _saveStatus.value = UnifiedSaveStatus.Saved(noteId)
                     _saveCompleted.tryEmit(Unit)
                     markAsSaved()
@@ -313,7 +313,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     /**
      * Snapshot of the current note's `children` at edit-session start,
      * keyed by id for the root and every live descendant. Anchors the 3-way
-     * merge in [NoteRepository.planSaveNoteWithChildren] at every depth.
+     * merge in [NoteRepository.planSave] at every depth.
      * Refreshed on every [applyNoteContent] (load / external-change reload)
      * and after a successful save.
      */
@@ -459,7 +459,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
             // may have created new child notes with IDs we don't have yet)
             val cachedContent = cached.noteLines.joinToString("\n") { it.content }
             viewModelScope.launch {
-                repository.loadNoteWithChildren(noteId).onSuccess { result ->
+                repository.loadNote(noteId).onSuccess { result ->
                     if (noteId != currentNoteId) return@onSuccess
                     val freshContent = result.lines.joinToString("\n") { it.content }
                     if (freshContent == cachedContent) {
@@ -500,7 +500,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         _loadStatus.value = LoadStatus.Loading
 
         viewModelScope.launch {
-            val result = repository.loadNoteWithChildren(noteId)
+            val result = repository.loadNote(noteId)
             result.fold(
                 onSuccess = { (loadedLines, isDeleted, showCompleted) ->
                     applyNoteContent(noteId, loadedLines, isDeleted, showCompleted)
@@ -998,13 +998,13 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 }
                 for ((session, tracked) in inlinePairs) {
                     items.add(NoteRepository.SaveItem(
-                        session.noteId, tracked, session.getLocalBases(),
+                        session.noteId, tracked, session.getChildrenBases(),
                         session.controller.consumePendingSoftDeletes(),
                     ))
                 }
 
                 val result = NoteStore.enqueueSave {
-                    repository.saveMultipleNotes(items)
+                    repository.saveNotes(items)
                 }
 
                 // See persistCurrentNote: skip current-note mutations after a
@@ -1013,7 +1013,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 result.fold(
                     onSuccess = { resultsByNote ->
                         val mainResult = resultsByNote[savedNoteId]
-                        val mainNewIds = mainResult?.createdIds ?: emptyMap()
+                        val mainNewIds = mainResult?.createdBranchIds ?: emptyMap()
                         val sentinelToReal = buildSentinelToReal(trackedLines, mainNewIds)
                         if (stillCurrent && sentinelToReal.isNotEmpty()) {
                             currentNoteLines = applySentinelReplacements(currentNoteLines, sentinelToReal)
@@ -1025,14 +1025,14 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                         for ((session, _) in inlinePairs) {
                             session.markSaved()
                             resultsByNote[session.noteId]?.let {
-                                session.refreshLocalBase(it.postSaveContainedNotes)
+                                session.refreshChildrenBase(it.postSaveChildren)
                             }
                         }
                         directiveManager.endInlineEditSession()
 
                         if (stillCurrent) {
-                            // See InlineEditSession.refreshLocalBase.
-                            mainResult?.let { currentLocalBases = it.postSaveContainedNotes }
+                            // See InlineEditSession.refreshChildrenBase.
+                            mainResult?.let { currentLocalBases = it.postSaveChildren }
                             directiveManager.onSaveCompleted(content)
                             _saveStatus.value = UnifiedSaveStatus.Saved(savedNoteId)
                             _saveCompleted.tryEmit(Unit)

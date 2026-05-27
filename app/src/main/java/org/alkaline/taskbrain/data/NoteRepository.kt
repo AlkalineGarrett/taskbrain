@@ -125,7 +125,7 @@ class NoteRepository(
     )
 
     /**
-     * Shared load path for [loadNoteLinesAwait] and [loadNoteWithChildren].
+     * Shared load path for [loadNoteAwait] and [loadNote].
      * Awaits [NoteStore.awaitNoteLoaded] (which walks the full
      * `children` tree); on miss or timeout, falls through to a
      * one-shot Firestore read that bypasses NoteStore so an in-flight
@@ -135,8 +135,8 @@ class NoteRepository(
      * until the next save heals `children`. Tag:
      * `FirestoreUsage.recordRead("loadNoteFullyAwait.firestoreOneShot")`.
      */
-    private suspend fun loadNoteFullyAwait(noteId: String): NoteLoadResult {
-        requireUserId()
+    private suspend fun loadNoteFullyAwait(noteId: String): Note {
+        val userId = requireUserId()
 
         if (!NoteStore.isLoaded()) {
             withTimeoutOrNull(NOTE_STORE_AWAIT_MS) { NoteStore.ensureLoaded() }
@@ -147,20 +147,16 @@ class NoteRepository(
         // waiting on a signal the delta-pull is no longer going to emit.
         if (NoteStore.isLoaded() && NoteStore.awaitNoteLoaded(noteId)) {
             val rawNote = NoteStore.getBranch(noteId)
-            val storeLines = if (rawNote != null) NoteStore.getNote(noteId)?.lines else null
-            if (rawNote != null && storeLines != null) {
-                return NoteLoadResult(
-                    lines = storeLines,
-                    isDeleted = rawNote.state == NoteState.DELETED,
-                    showCompleted = rawNote.showCompleted,
-                )
+            val storeNote = if (rawNote != null) NoteStore.getNote(noteId) else null
+            if (rawNote != null && storeNote?.lines != null) {
+                return storeNote
             }
-            if (rawNote != null && storeLines == null) {
+            if (rawNote != null && storeNote?.lines == null) {
                 val stack = Throwable("loadNoteFullyAwait NoteStore mismatch").stackTraceToString()
                 Log.w(
                     TAG,
                     "[NoteStore inconsistency] loadNoteFullyAwait(noteId=$noteId): " +
-                        "getBranch returned a note but getNoteLinesById returned null. " +
+                        "getBranch returned a note but getNote(...)?.lines was null. " +
                         "Falling back to Firestore. State: parentId=${rawNote.parentId}, " +
                         "rootId=${rawNote.rootId}, state=${rawNote.state}, " +
                         "children=${rawNote.children.size}.\n$stack"
@@ -170,34 +166,66 @@ class NoteRepository(
 
         val document = noteRef(noteId).get().await()
         FirestoreUsage.recordRead("loadNoteFullyAwait.firestoreOneShot", FirestoreUsage.ReadType.DOC_GET)
-        val note = if (document.exists()) document.toObject(NoteBranch::class.java)?.copy(id = noteId) else null
-        return if (note == null) {
-            NoteLoadResult(listOf(NoteLine("", noteId)), isDeleted = false, showCompleted = true)
+        val branch = if (document.exists()) document.toObject(NoteBranch::class.java)?.copy(id = noteId) else null
+        return if (branch == null) {
+            Note(
+                id = noteId,
+                userId = userId,
+                parentId = null,
+                rootId = null,
+                path = "",
+                text = "",
+                lines = listOf(NoteLine("", noteId)),
+                state = null,
+                showCompleted = true,
+                tags = emptyList(),
+                onceCache = emptyMap(),
+                createdAt = null,
+                updatedAt = null,
+                deletionBatchId = null,
+            )
         } else {
-            NoteLoadResult(
-                lines = loadNoteLines(note),
-                isDeleted = note.state == NoteState.DELETED,
-                showCompleted = note.showCompleted,
+            val lines = loadNoteLines(branch)
+            Note(
+                id = noteId,
+                userId = branch.userId,
+                parentId = branch.parentId,
+                rootId = branch.rootId,
+                path = branch.path,
+                text = lines.joinToString("\n") { it.content },
+                lines = lines,
+                state = branch.state,
+                showCompleted = branch.showCompleted,
+                tags = branch.tags,
+                onceCache = branch.onceCache,
+                createdAt = branch.createdAt,
+                updatedAt = branch.updatedAt,
+                deletionBatchId = branch.deletionBatchId,
             )
         }
     }
 
     /**
-     * Editor session-init entry point. Returns the lines portion of
-     * [loadNoteFullyAwait] — see that function for the wait + Firestore-
-     * bypass semantics.
+     * Editor session-init entry point. Returns the full [Note] — see
+     * [loadNoteFullyAwait] for the wait + Firestore-bypass semantics.
+     * Callers that only need lines pull `.lines` from the result.
      */
-    suspend fun loadNoteLinesAwait(noteId: String): Result<List<NoteLine>> = ioLogged("loadNoteLinesAwait") {
-        loadNoteFullyAwait(noteId).lines
+    suspend fun loadNoteAwait(noteId: String): Result<Note> = ioLogged("loadNoteAwait") {
+        loadNoteFullyAwait(noteId)
     }
 
     /**
-     * Main editor load entry point. Returns the full [NoteLoadResult]
+     * Main editor load entry point. Returns the slim [NoteLoadResult]
      * (lines + isDeleted + showCompleted) — see [loadNoteFullyAwait] for
      * the wait + Firestore-bypass semantics.
      */
-    suspend fun loadNoteWithChildren(noteId: String): Result<NoteLoadResult> = ioLogged("loadNoteWithChildren") {
-        loadNoteFullyAwait(noteId)
+    suspend fun loadNote(noteId: String): Result<NoteLoadResult> = ioLogged("loadNote") {
+        val note = loadNoteFullyAwait(noteId)
+        NoteLoadResult(
+            lines = note.lines ?: listOf(NoteLine("", noteId)),
+            isDeleted = note.state == NoteState.DELETED,
+            showCompleted = note.showCompleted,
+        )
     }
 
     /**
@@ -367,37 +395,37 @@ class NoteRepository(
     private data class SavePlan(
         val noteId: String,
         val ops: List<BatchOp>,
-        val createdIds: Map<Int, String>,
+        val createdBranchIds: Map<Int, String>,
         /** Doc ids the plan keeps alive: local survivors + concurrent-subtree
          *  preservation. Used by [buildCutDeleteOps] to decide whether a
          *  pendingCut is being revived in this batch. */
-        val survivingIds: Set<String>,
+        val survivingBranchIds: Set<String>,
         /** Post-write `children` for every saved id (root + each
          *  descendant in the plan), keyed by the post-allocate effective
-         *  id. The editor refreshes its `localBases` from this so the next
+         *  id. The editor refreshes its `childrenBases` from this so the next
          *  save's 3-way merge has an accurate base — independent of the
          *  Firestore listener echo, which races with applyResult and can
          *  leave `branches[noteId].children` empty for a brief
          *  window after a newly-created note's first save. */
-        val postSaveContainedNotes: Map<String, List<String>>,
+        val postSaveChildren: Map<String, List<String>>,
     )
 
     /**
      * Outcome of a successful save: the line-index → newly-allocated-id
-     * map [createdIds], plus [postSaveContainedNotes] (see [SavePlan])
-     * which the editor uses to refresh its localBases without going
+     * map [createdBranchIds], plus [postSaveChildren] (see [SavePlan])
+     * which the editor uses to refresh its childrenBases without going
      * through the listener cache.
      */
     data class SaveResult(
-        val createdIds: Map<Int, String>,
-        val postSaveContainedNotes: Map<String, List<String>>,
+        val createdBranchIds: Map<Int, String>,
+        val postSaveChildren: Map<String, List<String>>,
     )
 
     /**
-     * One unit of work for [saveMultipleNotes]: the note id, the editor's
+     * One unit of work for [saveNotes]: the note id, the editor's
      * tracked lines, and the `children` snapshots captured at edit-
      * session start (root + every live descendant, keyed by id). The
-     * snapshots anchor a 3-way merge in [planSaveNoteWithChildren] at every
+     * snapshots anchor a 3-way merge in [planSave] at every
      * depth so concurrent edits from other clients aren't silently
      * overwritten. Null on legacy paths (e.g. RecoverScreen) — the planner
      * then writes through without merging.
@@ -405,7 +433,7 @@ class NoteRepository(
     data class SaveItem(
         val noteId: String,
         val trackedLines: List<NoteLine>,
-        val localBases: Map<String, List<String>>?,
+        val childrenBases: Map<String, List<String>>?,
         /** Per-line deletion source recorded by the editor (noteId → source).
          *  Used by the save planner to stamp source-tagged deletionBatchIds
          *  on this item's `toDelete` set. Empty when no source-recording
@@ -414,8 +442,8 @@ class NoteRepository(
     )
 
     /**
-     * Per-batch context shared by every [planSaveNoteWithChildren] in a
-     * single `saveNoteWithChildren` or `saveMultipleNotes` invocation.
+     * Per-batch context shared by every [planSave] in a
+     * single `saveNote` or `saveNotes` invocation.
      * Bundling these together keeps the planner signatures from sprawling
      * and ensures every plan in the batch sees the same userId / cut-buffer
      * snapshot.
@@ -423,7 +451,7 @@ class NoteRepository(
     private data class SaveContext(
         val userId: String,
         val pendingCuts: Map<String, String>,
-        /** Real branchIds claimed by ANY session in the same `saveMultipleNotes`
+        /** Real branchIds claimed by ANY session in the same `saveNotes`
          *  batch. A line moved cross-note via paste-with-tryReclaim consumes
          *  its pendingCut entry at paste time, so by save time the cut buffer
          *  is empty — the source's planSave would otherwise add the line to
@@ -433,7 +461,7 @@ class NoteRepository(
          *  racing against the destination's reparent write in the same batch.
          *  Empty for single-note saves where cross-session coordination
          *  doesn't apply. */
-        val globalSurvivingIds: Set<String>,
+        val globalSurvivingBranchIds: Set<String>,
         /** Per-line deletion source contributed by the editor (noteId →
          *  source). Lines in this save's toDelete look up their source here;
          *  unmatched ids fall back to UNKNOWN. Empty when the caller didn't
@@ -448,30 +476,30 @@ class NoteRepository(
      * Uses batch writes (not transactions) so saves queue offline; batches
      * chunk at 500 ops (Firestore limit).
      *
-     * [localBases] is the `children` snapshot the editor captured at
+     * [childrenBases] is the `children` snapshot the editor captured at
      * edit-session start (root + every live descendant, keyed by id), used
-     * by [planSaveNoteWithChildren] for a 3-way merge at every depth so
+     * by [planSave] for a 3-way merge at every depth so
      * concurrent edits from other clients aren't silently overwritten.
      */
-    suspend fun saveNoteWithChildren(
+    suspend fun saveNote(
         noteId: String,
         trackedLines: List<NoteLine>,
         extraOpsBuilder: ExtraOpsBuilder?,
-        localBases: Map<String, List<String>>?,
+        childrenBases: Map<String, List<String>>?,
         deletionSources: Map<String, DeletionSource> = emptyMap(),
-    ): Result<SaveResult> = ioLogged("saveNoteWithChildren") body@{
-        Log.d(TAG, "saveNoteWithChildren($noteId): start (${trackedLines.size} lines)")
+    ): Result<SaveResult> = ioLogged("saveNote") body@{
+        Log.d(TAG, "saveNote($noteId): start (${trackedLines.size} lines)")
         if (trackedLines.isEmpty()) return@body SaveResult(emptyMap(), emptyMap())
         val userId = requireUserId()
         // Single-note save: no cross-session reparent coordination needed.
         val ctx = SaveContext(userId, NoteStore.getPendingCuts(), emptySet(), deletionSources)
-        val plan = planSaveNoteWithChildren(
-            noteId, trackedLines, extraOpsBuilder, localBases, ctx,
+        val plan = planSave(
+            noteId, trackedLines, extraOpsBuilder, childrenBases, ctx,
         )
-        val cutDelete = buildCutDeleteOps(listOf(plan.survivingIds), ctx)
-        commitInBatches("saveNoteWithChildren", plan.ops + cutDelete.ops)
+        val cutDelete = buildCutDeleteOps(listOf(plan.survivingBranchIds), ctx)
+        commitInBatches("saveNote", plan.ops + cutDelete.ops)
         for (id in cutDelete.committedCutIds) NoteStore.clearPendingCut(id)
-        SaveResult(plan.createdIds, plan.postSaveContainedNotes)
+        SaveResult(plan.createdBranchIds, plan.postSaveChildren)
     }
 
     /**
@@ -481,17 +509,17 @@ class NoteRepository(
      * leave stale content in some notes and saved content in others. Returns
      * per-noteId line-index→new-id maps.
      */
-    suspend fun saveMultipleNotes(
+    suspend fun saveNotes(
         items: List<SaveItem>,
-    ): Result<Map<String, SaveResult>> = ioLogged("saveMultipleNotes") body@{
-        Log.d(TAG, "saveMultipleNotes: start (${items.size} items: ${items.joinToString(",") { it.noteId }})")
+    ): Result<Map<String, SaveResult>> = ioLogged("saveNotes") body@{
+        Log.d(TAG, "saveNotes: start (${items.size} items: ${items.joinToString(",") { it.noteId }})")
         if (items.isEmpty()) return@body emptyMap()
         val userId = requireUserId()
         // Pre-compute the union of real branchIds claimed across every session's
         // trackedLines so each session's planSave can exclude them from
-        // toDelete — see SaveContext.globalSurvivingIds for the race this
+        // toDelete — see SaveContext.globalSurvivingBranchIds for the race this
         // prevents.
-        val globalSurvivingIds = items.asSequence()
+        val globalSurvivingBranchIds = items.asSequence()
             .flatMap { it.trackedLines.asSequence() }
             .map { it.branchId }
             .filter { BranchIdSentinel.isRealBranchId(it) }
@@ -499,23 +527,23 @@ class NoteRepository(
         val baseCtx = SaveContext(
             userId,
             NoteStore.getPendingCuts(),
-            globalSurvivingIds,
+            globalSurvivingBranchIds,
         )
         val plans = items
             .filter { it.trackedLines.isNotEmpty() }
             .map { item ->
-                planSaveNoteWithChildren(
+                planSave(
                     item.noteId, item.trackedLines, extraOpsBuilder = null,
-                    localBases = item.localBases,
+                    childrenBases = item.childrenBases,
                     ctx = baseCtx.copy(deletionSources = item.deletionSources),
                 )
             }
-        val cutDelete = buildCutDeleteOps(plans.map { it.survivingIds }, baseCtx)
+        val cutDelete = buildCutDeleteOps(plans.map { it.survivingBranchIds }, baseCtx)
         val allOps = plans.flatMap { it.ops } + cutDelete.ops
-        commitInBatches("saveMultipleNotes", allOps)
+        commitInBatches("saveNotes", allOps)
         for (id in cutDelete.committedCutIds) NoteStore.clearPendingCut(id)
         plans.associate {
-            it.noteId to SaveResult(it.createdIds, it.postSaveContainedNotes)
+            it.noteId to SaveResult(it.createdBranchIds, it.postSaveChildren)
         }
     }
 
@@ -551,12 +579,12 @@ class NoteRepository(
 
     /**
      * Builds the writes for a single-note save without committing them. Pure
-     * planning step shared by [saveNoteWithChildren] (single note) and
-     * [saveMultipleNotes] (combined batch). Runs the same assertions and
+     * planning step shared by [saveNote] (single note) and
+     * [saveNotes] (combined batch). Runs the same assertions and
      * content-drop guard as before — assertions throw inline so a bad item in
      * a multi-note save aborts the whole batch before any commit.
      *
-     * [localBases], when non-null, is the `children` snapshot the
+     * [childrenBases], when non-null, is the `children` snapshot the
      * editor observed at edit-session start (root + every live descendant);
      * used to 3-way merge against the current remote at every depth so
      * concurrent edits from other clients aren't silently overwritten.
@@ -564,16 +592,16 @@ class NoteRepository(
      * keys from soft-delete so cross-note moves aren't lost when this
      * note's save runs ahead of the destination's.
      */
-    private fun planSaveNoteWithChildren(
+    private fun planSave(
         noteId: String,
         trackedLines: List<NoteLine>,
         extraOpsBuilder: ExtraOpsBuilder?,
-        localBases: Map<String, List<String>>?,
+        childrenBases: Map<String, List<String>>?,
         ctx: SaveContext,
     ): SavePlan {
         val (userId, pendingCuts) = ctx
-        assertNoteStoreLoaded("saveNoteWithChildren", noteId)
-        warnIfDescendantsLikelyStale("saveNoteWithChildren", noteId)
+        assertNoteStoreLoaded("saveNote", noteId)
+        warnIfDescendantsLikelyStale("saveNote", noteId)
 
         // [NoteLine.noteId] is non-nullable, so every descendant arrives with
         // a real id or a sentinel — no null possible. Tally sentinel origins
@@ -587,7 +615,7 @@ class NoteRepository(
             }
         }
         if (sentinelByOrigin.isNotEmpty()) {
-            Log.d(TAG, "saveNoteWithChildren($noteId): sentinel origins=$sentinelByOrigin")
+            Log.d(TAG, "saveNote($noteId): sentinel origins=$sentinelByOrigin")
         }
 
         val parentRef = noteRef(noteId)
@@ -637,23 +665,23 @@ class NoteRepository(
         val existingDescendantIds = NoteStore.getDescendantBranchIds(noteId)
 
         // Compute surviving IDs upfront for the content-drop guard.
-        val survivingIds = mutableSetOf<String>()
+        val survivingBranchIds = mutableSetOf<String>()
         for (i in 1 until linesToSave.size) {
-            survivingIds.add(effectiveId(i))
+            survivingBranchIds.add(effectiveId(i))
         }
         // Subtrees a concurrent client added — at any depth — since the editor
-        // captured [localBases] aren't represented in our trackedLines.
+        // captured [childrenBases] aren't represented in our trackedLines.
         // Without this, the soft-delete pass below would wipe their work.
-        survivingIds += findConcurrentSubtree(localBases, existingDescendantIds, NoteStore::getBranch)
+        survivingBranchIds += findConcurrentSubtree(childrenBases, existingDescendantIds, NoteStore::getBranch)
         // Cut lines awaiting paste in this session aren't local survivors here,
         // but their destination's planSave (or the cut-delete pass) handles
         // them — exclude from toDelete so this save doesn't soft-delete a
         // line that's being moved cross-note.
-        // Cross-session reparent: see SaveContext.globalSurvivingIds. A
+        // Cross-session reparent: see SaveContext.globalSurvivingBranchIds. A
         // line claimed by another session in the same batch is being kept
         // (not deleted from existence), even if pendingCuts is already
         // empty (e.g., paste consumed it via tryReclaim).
-        val toDelete = existingDescendantIds - survivingIds - pendingCuts.keys - ctx.globalSurvivingIds
+        val toDelete = existingDescendantIds - survivingBranchIds - pendingCuts.keys - ctx.globalSurvivingBranchIds
 
         // Content-drop guard: compare against the note's children
         // intersected with real descendants. Orphan refs (children
@@ -668,15 +696,15 @@ class NoteRepository(
         if (orphanRefs.isNotEmpty()) {
             Log.w(
                 TAG,
-                "saveNoteWithChildren($noteId): ignoring ${orphanRefs.size} orphan " +
+                "saveNote($noteId): ignoring ${orphanRefs.size} orphan " +
                     "containedNotes refs for content-drop guard (no live child): $orphanRefs"
             )
         }
 
-        val directToDelete = realContainedNotes - survivingIds
+        val directToDelete = realContainedNotes - survivingBranchIds
         if (realContainedNotes.size >= 3 && directToDelete.size > realContainedNotes.size / 2) {
             val diagnostics = buildContentDropDiagnostics(
-                noteId, trackedLines, linesToSave, existingDescendantIds, survivingIds, toDelete
+                noteId, trackedLines, linesToSave, existingDescendantIds, survivingBranchIds, toDelete
             )
             Log.e(TAG, diagnostics)
             launchDescendantDiagnostics(noteId, toDelete)
@@ -709,7 +737,7 @@ class NoteRepository(
         val mergedContained: List<List<String>> = childrenOfLine.mapIndexed { i, local ->
             if (i > 0 && !BranchIdSentinel.isRealBranchId(linesToSave[i].branchId)) return@mapIndexed local.toList()
             val id = effectiveId(i)
-            val base = localBases?.get(id)
+            val base = childrenBases?.get(id)
             val remote = NoteStore.getBranch(id)?.children ?: emptyList()
             mergeContainedNotes(local = local.toList(), base = base, remote = remote)
         }
@@ -722,7 +750,7 @@ class NoteRepository(
         if (rootUnchanged) {
             skippedUnchanged++
         } else {
-            val rootBase = localBases?.get(noteId)
+            val rootBase = childrenBases?.get(noteId)
             val rootData = baseNoteData(userId, rootContent).apply {
                 put("containedNotes", mergedContained[0])
                 // Stamp childrenBase only when an anchor was recorded —
@@ -743,7 +771,7 @@ class NoteRepository(
 
             if (BranchIdSentinel.isRealBranchId(linesToSave[i].branchId)) {
                 val descId = effectiveId(i)
-                val base = localBases?.get(descId)
+                val base = childrenBases?.get(descId)
                 val existingDescendant = NoteStore.getBranch(descId)
                 val unchanged = existingDescendant != null &&
                     existingDescendant.selfLine == content &&
@@ -782,7 +810,7 @@ class NoteRepository(
             }
         }
         if (skippedUnchanged > 0) {
-            Log.d(TAG, "saveNoteWithChildren($noteId): skipped $skippedUnchanged unchanged docs of ${linesToSave.size}, writing ${ops.size}")
+            Log.d(TAG, "saveNote($noteId): skipped $skippedUnchanged unchanged docs of ${linesToSave.size}, writing ${ops.size}")
         }
 
         // Soft-delete removed notes. Preserve parentId/rootId so the
@@ -812,7 +840,7 @@ class NoteRepository(
             ops.add(BatchOp(extra.ref, extra.data, extra.merge, extra.signalChannel))
         }
 
-        val postSaveContainedNotes = HashMap<String, List<String>>(linesToSave.size).apply {
+        val postSaveChildren = HashMap<String, List<String>>(linesToSave.size).apply {
             put(noteId, mergedContained[0])
             for (i in 1 until linesToSave.size) {
                 put(effectiveId(i), mergedContained[i])
@@ -824,9 +852,9 @@ class NoteRepository(
         return SavePlan(
             noteId = noteId,
             ops = ops,
-            createdIds = newRefs.mapValues { it.value.id },
-            survivingIds = survivingIds,
-            postSaveContainedNotes = postSaveContainedNotes,
+            createdBranchIds = newRefs.mapValues { it.value.id },
+            survivingBranchIds = survivingBranchIds,
+            postSaveChildren = postSaveChildren,
         )
     }
 
@@ -878,17 +906,17 @@ class NoteRepository(
      * Saves a note with full multi-line content, properly handling child notes.
      * Used for inline editing of notes within view directives.
      */
-    suspend fun saveNoteWithFullContent(noteId: String, newContent: String): Result<Unit> = ioLogged("saveNoteWithFullContent") {
-        Log.d(TAG, "saveNoteWithFullContent($noteId): start (${newContent.length} chars)")
+    suspend fun saveNoteFromText(noteId: String, text: String): Result<Unit> = ioLogged("saveNoteFromText") {
+        Log.d(TAG, "saveNoteFromText($noteId): start (${text.length} chars)")
         // No editorNoteIds on this legacy unmount path — content is the only
         // signal we have. Save will fall back to content/positional matching.
         val trackedLines = prepareInlineEditTrackedLines(
-            noteId, newContent, "saveNoteWithFullContent", editorNoteIds = null,
+            noteId, text, "saveNoteFromText", editorNoteIds = null,
         )
         // No edit-session anchor on this legacy path — pass null so planSave
         // skips the 3-way merge and writes through.
-        saveNoteWithChildren(
-            noteId, trackedLines, extraOpsBuilder = null, localBases = null,
+        saveNote(
+            noteId, trackedLines, extraOpsBuilder = null, childrenBases = null,
         ).getOrThrow()
         Log.d(TAG, "Saved note with full content: $noteId (${trackedLines.size} lines)")
     }
@@ -897,8 +925,8 @@ class NoteRepository(
      * Builds tracked lines for an inline-edited note by matching its flat
      * editor content against the existing tree (preserving grandchild
      * relationships). Exposed so callers can pre-build the planning input
-     * for [saveMultipleNotes] without committing each session separately.
-     * Mirrors the load+match step inside [saveNoteWithFullContent].
+     * for [saveNotes] without committing each session separately.
+     * Mirrors the load+match step inside [saveNoteFromText].
      *
      * [operation] tags any [NoteStoreNotLoadedException] thrown from the load
      * step with the caller's name; pass an explicit value so the user-facing
@@ -906,7 +934,7 @@ class NoteRepository(
      */
     suspend fun prepareInlineEditTrackedLines(
         noteId: String,
-        newContent: String,
+        text: String,
         operation: String,
         editorNoteIds: List<String?>?,
     ): List<NoteLine> {
@@ -915,9 +943,9 @@ class NoteRepository(
         warnIfDescendantsLikelyStale(operation, noteId)
 
         val existingLines = NoteStore.getNote(noteId)?.lines
-            ?: loadNoteWithChildren(noteId).getOrThrow().lines
+            ?: loadNote(noteId).getOrThrow().lines
 
-        return matchLinesToIds(noteId, existingLines, newContent.lines(), editorNoteIds)
+        return matchLinesToIds(noteId, existingLines, text.lines(), editorNoteIds)
     }
 
     /**
@@ -1193,7 +1221,7 @@ class NoteRepository(
         originalTrackedLines: List<NoteLine>,
         linesToSave: List<NoteLine>,
         existingDescendantIds: Set<String>,
-        survivingIds: Set<String>,
+        survivingBranchIds: Set<String>,
         toDelete: Set<String>,
     ): String = buildString {
         appendLine("=== CONTENT DROP GUARD TRIGGERED ===")
@@ -1201,7 +1229,7 @@ class NoteRepository(
         appendLine("originalTrackedLines: ${originalTrackedLines.size}")
         appendLine("linesToSave: ${linesToSave.size}")
         appendLine("existingDescendants (rootId query): ${existingDescendantIds.size} $existingDescendantIds")
-        appendLine("survivingIds: ${survivingIds.size} $survivingIds")
+        appendLine("survivingBranchIds: ${survivingBranchIds.size} $survivingBranchIds")
         appendLine("toDelete: ${toDelete.size} $toDelete")
 
         appendLine("--- children guard ---")
@@ -1209,7 +1237,7 @@ class NoteRepository(
         val rootBranch = NoteStore.getBranch(noteId)
         val children = rootBranch?.children ?: emptyList()
         appendLine("  children: ${children.size} $children")
-        val directToDelete = children.toSet() - survivingIds
+        val directToDelete = children.toSet() - survivingBranchIds
         appendLine("  directToDelete (children - surviving): ${directToDelete.size} $directToDelete")
 
         appendLine("--- trackedLines detail ---")
@@ -1447,7 +1475,7 @@ class NoteRepository(
 }
 
 /**
- * Thrown when [NoteRepository.saveNoteWithChildren] aborts because the save
+ * Thrown when [NoteRepository.saveNote] aborts because the save
  * would soft-delete an unreasonable number of descendant notes, indicating
  * a likely race condition or stale editor state.
  */

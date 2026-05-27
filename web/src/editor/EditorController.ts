@@ -97,7 +97,7 @@ export class EditorController {
   /**
    * Per-line deletion source for the next save. Every line-removal site
    * in the editor records its source here before mutating state; the save
-   * layer (`NoteRepository.saveNoteWithChildren`) reads this map to stamp
+   * layer (`NoteRepository.saveNote`) reads this map to stamp
    * source-tagged `deletionBatchId`s onto docs in its `toDelete` set.
    *
    * Stale entries (a tagged id that ends up surviving — e.g., a moved

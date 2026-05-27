@@ -64,7 +64,7 @@ class SoftDeleteUndeleteTest {
         // Reload via the repo; the tree is back. Reconstruction's depth
         // convention: top-level children get no tab prefix; depth ≥ 2
         // (grandchildren) get one tab per level beyond the first child.
-        val lines = repo().loadNoteLinesAwait(rootId).getOrThrow()
+        val lines = repo().loadNoteAwait(rootId).getOrThrow().lines!!
         assertEquals(listOf("R", "c1", "\tg1"), lines.map { it.content })
         assertEquals(rootId, lines[0].branchId)
         assertEquals(c1, lines[1].branchId)

@@ -17,7 +17,7 @@ class InlineEditSessionTest {
         val controller = EditorController(editorState)
         return InlineEditSession(
             noteId = noteId,
-            originalContent = content,
+            savedBaseline = content,
             editorState = editorState,
             controller = controller
         )
@@ -61,12 +61,12 @@ class InlineEditSessionTest {
     }
 
     @Test
-    fun `markSaved updates originalContent to current text`() {
+    fun `markSaved updates savedBaseline to current text`() {
         val session = createSession(content = "Before")
         session.controller.updateLineContent(0, "After", 5)
         session.markSaved()
 
-        assertEquals("After", session.originalContent)
+        assertEquals("After", session.savedBaseline)
     }
 
     @Test
@@ -80,19 +80,19 @@ class InlineEditSessionTest {
         assertTrue(session.isDirty)
     }
 
-    // --- currentContent ---
+    // --- text ---
 
     @Test
-    fun `currentContent reflects editor state`() {
+    fun `text reflects editor state`() {
         val session = createSession(content = "Line 1\nLine 2")
-        assertEquals("Line 1\nLine 2", session.currentContent)
+        assertEquals("Line 1\nLine 2", session.text)
     }
 
     @Test
-    fun `currentContent updates after edit`() {
+    fun `text updates after edit`() {
         val session = createSession(content = "Hello")
         session.controller.updateLineContent(0, "World", 5)
-        assertEquals("World", session.currentContent)
+        assertEquals("World", session.text)
     }
 
     // --- Directive expand/collapse ---
@@ -177,7 +177,7 @@ class InlineEditSessionTest {
     }
 
     @Test
-    fun `sort then currentContent reflects sorted order`() {
+    fun `sort then text reflects sorted order`() {
         val session = createSession(
             content = "Title\n${LinePrefixes.CHECKBOX_CHECKED}done\n${LinePrefixes.CHECKBOX_UNCHECKED}todo"
         )
@@ -186,7 +186,7 @@ class InlineEditSessionTest {
 
         assertEquals(
             "Title\n${LinePrefixes.CHECKBOX_UNCHECKED}todo\n${LinePrefixes.CHECKBOX_CHECKED}done",
-            session.currentContent
+            session.text
         )
     }
 
@@ -242,7 +242,7 @@ class InlineEditStateTest {
         assertTrue(state.isActive)
         assertEquals(session, state.activeSession)
         assertEquals("note1", session.noteId)
-        assertEquals("Content", session.originalContent)
+        assertEquals("Content", session.savedBaseline)
     }
 
     @Test
@@ -289,7 +289,7 @@ class InlineEditStateTest {
         val controller = EditorController(editorState)
         val session = InlineEditSession(
             noteId = "note1",
-            originalContent = "Hello\nWorld",
+            savedBaseline = "Hello\nWorld",
             editorState = editorState,
             controller = controller
         )
@@ -309,7 +309,7 @@ class InlineEditStateTest {
         val controller = EditorController(editorState)
         val session = InlineEditSession(
             noteId = "note1",
-            originalContent = "Content",
+            savedBaseline = "Content",
             editorState = editorState,
             controller = controller
         )
@@ -356,9 +356,9 @@ class InlineEditStateTest {
         assertEquals(gutterState, inlineState.viewGutterStates["note1"])
     }
 
-    // ── 581c5a1 regression: session-creation `originalContent` shape ──
+    // ── 581c5a1 regression: session-creation `savedBaseline` shape ──
     //
-    // Regression: ensureSessionsForNotes set `originalContent = note.content`
+    // Regression: ensureSessionsForNotes set `savedBaseline = note.text`
     // (the parent doc's first-line-only Firestore field) instead of the full
     // joined-lines content. Every multi-line view-rendered note became
     // permanently dirty, then the next save's markSaved → mid-save reload
@@ -381,14 +381,15 @@ class InlineEditStateTest {
             NoteLine("Child 1", "c1"),
             NoteLine("Child 2", "c2"),
         )
-        inlineState.ensureSessionsForNotes(listOf(note.toNote())) { _ -> lines }
+        val loaded = note.toNote().copy(lines = lines, text = lines.joinToString("\n") { it.content })
+        inlineState.ensureSessionsForNotes(listOf(note.toNote())) { _ -> loaded }
         val session = inlineState.viewSessions["n1"]!!
         assertFalse(
             "Freshly-created session must NOT be dirty (regression: " +
-                "originalContent=note.content captured first-line-only)",
+                "savedBaseline captured first-line-only NoteBranch.selfLine)",
             session.isDirty,
         )
-        assertEquals("Parent\nChild 1\nChild 2", session.originalContent)
+        assertEquals("Parent\nChild 1\nChild 2", session.savedBaseline)
     }
 
     @Test
@@ -407,7 +408,8 @@ class InlineEditStateTest {
             NoteLine("walk dog", "c2"),
             NoteLine("file taxes", "c3"),
         )
-        inlineState.ensureSessionsForNotes(listOf(note.toNote())) { _ -> lines }
+        val loaded = note.toNote().copy(lines = lines, text = lines.joinToString("\n") { it.content })
+        inlineState.ensureSessionsForNotes(listOf(note.toNote())) { _ -> loaded }
         val session = inlineState.viewSessions["n1"]!!
         assertFalse(session.isDirty)
     }
@@ -417,7 +419,8 @@ class InlineEditStateTest {
         val inlineState = InlineEditState()
         val note = org.alkaline.taskbrain.data.NoteBranch(id = "n1", selfLine = "hello")
         val lines = listOf(NoteLine("hello", "n1"))
-        inlineState.ensureSessionsForNotes(listOf(note.toNote())) { _ -> lines }
+        val loaded = note.toNote().copy(lines = lines, text = "hello")
+        inlineState.ensureSessionsForNotes(listOf(note.toNote())) { _ -> loaded }
         assertFalse(inlineState.viewSessions["n1"]!!.isDirty)
     }
 }

@@ -59,7 +59,7 @@ class ThreeWayMergeTest {
         )
         otherClientAppendChild(parentId = rootId, childId = c2)
         // Wait for the listener to deliver the external write so our
-        // localBases are still the captured pre-conflict snapshot.
+        // childrenBases are still the captured pre-conflict snapshot.
         waitFor(timeoutMs = 5_000) {
             NoteStore.getBranch(rootId)?.children?.contains(c2) == true
         }
@@ -68,7 +68,7 @@ class ThreeWayMergeTest {
         // Sentinel allocates fresh; planSave's 3-way merge folds the
         // remote-only c2 back into the final children.
         val c3Sentinel = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             rootId,
             listOf(
                 NoteLine("R", rootId),
@@ -76,7 +76,7 @@ class ThreeWayMergeTest {
                 NoteLine("\tc3", c3Sentinel),
             ),
             extraOpsBuilder = null,
-            localBases = mapOf(rootId to listOf(c1)),
+            childrenBases = mapOf(rootId to listOf(c1)),
         ).getOrThrow()
 
         @Suppress("UNCHECKED_CAST")
@@ -118,7 +118,7 @@ class ThreeWayMergeTest {
         // [g1] and adds g3 locally. Per-descendant merge in Phase 9
         // folds in remote-only g2.
         val g3Sentinel = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             rootId,
             listOf(
                 NoteLine("R", rootId),
@@ -127,7 +127,7 @@ class ThreeWayMergeTest {
                 NoteLine("\t\tg3", g3Sentinel),
             ),
             extraOpsBuilder = null,
-            localBases = mapOf(
+            childrenBases = mapOf(
                 rootId to listOf(midId),
                 midId to listOf(g1),
             ),
@@ -170,7 +170,7 @@ class ThreeWayMergeTest {
         }
 
         // Editor view AFTER the listener-driven external-change reload —
-        // text already includes c2 picked up from `loadNoteLinesAwait` —
+        // text already includes c2 picked up from `loadNoteAwait` —
         // then the user types a new line at the bottom. editorNoteIds
         // mirror the real shape: rootId, c1 (real), c2 (real), null for
         // the brand-new line.
@@ -178,12 +178,12 @@ class ThreeWayMergeTest {
             rootId, "R\n\tc1\n\tc2 from other\n\tlocal-new", "test",
             editorNoteIds = listOf(rootId, c1, c2, null),
         )
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             rootId,
             tracked,
             extraOpsBuilder = null,
-            // Editor's localBases reflect the post-reload state (c1 + c2).
-            localBases = mapOf(rootId to listOf(c1, c2)),
+            // Editor's childrenBases reflect the post-reload state (c1 + c2).
+            childrenBases = mapOf(rootId to listOf(c1, c2)),
         ).getOrThrow()
 
         @Suppress("UNCHECKED_CAST")

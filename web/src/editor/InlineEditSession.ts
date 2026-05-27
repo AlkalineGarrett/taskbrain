@@ -13,7 +13,7 @@ import { computeHiddenIndices } from './CompletedLineUtils'
  * isolated from the parent note's editor.
  *
  * Caller must pre-resolve [lines] (typically via
- * `NoteRepository.loadNoteLinesAwait`) so the session is always initialized
+ * `NoteRepository.loadNoteAwait`) so the session is always initialized
  * from structurally-valid lines — never from synthesized null-id lines.
  */
 export class InlineEditSession {
@@ -32,18 +32,18 @@ export class InlineEditSession {
    * Firestore field — that asymmetry was the 581c5a1 regression. See
    * `InlineSessionManager.test.ts` for the invariants that pin this.
    */
-  private originalContent: string
+  private savedBaseline: string
   /**
    * `children` snapshots captured at session start, keyed by id for
    * the root and every live descendant. Anchors the 3-way merge in
    * NoteRepository.planSave at every depth. Refreshed after each save via
-   * [refreshLocalBase].
+   * [refreshChildrenBase].
    */
-  private localBases: Map<string, string[]>
+  private childrenBases: Map<string, string[]>
 
   constructor(noteId: string, lines: NoteLine[]) {
     this.noteId = noteId
-    this.localBases = noteStore.snapshotChildrenBases(noteId)
+    this.childrenBases = noteStore.snapshotChildrenBases(noteId)
     this.editorState = new EditorState()
     this.undoManager = new UndoManager()
     this.controller = new EditorController(this.editorState, this.undoManager)
@@ -53,15 +53,15 @@ export class InlineEditSession {
       texts[i] = l.content
       return { text: l.content, branchIds: [l.branchId] }
     })
-    this.originalContent = texts.join('\n')
+    this.savedBaseline = texts.join('\n')
     this.editorState.initFromNoteLines(editorLines)
     this.undoManager.setBaseline(this.editorState.lines, this.editorState.focusedLineIndex)
 
     this.updateHiddenIndices()
   }
 
-  getLocalBases(): Map<string, string[]> {
-    return this.localBases
+  getChildrenBases(): Map<string, string[]> {
+    return this.childrenBases
   }
 
   /**
@@ -70,8 +70,8 @@ export class InlineEditSession {
    * listener echo: rawNotes may not yet reflect the save, leaving a stale
    * base that causes the next save's 3-way merge to re-add removed items.
    */
-  refreshLocalBase(postSaveContainedNotes: Map<string, string[]>): void {
-    this.localBases = postSaveContainedNotes
+  refreshChildrenBase(postSaveChildren: Map<string, string[]>): void {
+    this.childrenBases = postSaveChildren
   }
 
   /** Recompute hidden indices. When this session is rendered inside a parent
@@ -88,24 +88,24 @@ export class InlineEditSession {
   }
 
   get isDirty(): boolean {
-    return this.getText() !== this.originalContent
+    return this.getText() !== this.savedBaseline
   }
 
   /** Snapshot of the content last loaded/saved — used by external-change
    *  reload logic to decide whether the session is in sync with NoteStore. */
-  getOriginalContent(): string {
-    return this.originalContent
+  getSavedBaseline(): string {
+    return this.savedBaseline
   }
 
   /** Update the baseline content after a successful save.
    *  Accepts optional pre-computed content to avoid redundant getText() calls. */
   markSaved(savedContent?: string): void {
-    this.originalContent = savedContent ?? this.getText()
+    this.savedBaseline = savedContent ?? this.getText()
   }
 
   /** Update the baseline content after an external change was applied to the EditorState. */
-  syncOriginalContent(content: string): void {
-    this.originalContent = content
+  resetBaseline(text: string): void {
+    this.savedBaseline = text
   }
 
   /** Returns the serialized content. Empty lines round-trip as their own
@@ -126,7 +126,7 @@ export class InlineEditSession {
 
   /**
    * Builds tracked lines (content + noteId) from editor state, ready for
-   * saveNoteWithChildren. Mirrors the main editor's save path in useEditor.
+   * saveNote. Mirrors the main editor's save path in useEditor.
    */
   getTrackedLines(): NoteLine[] {
     const lines = this.editorState.lines
@@ -148,10 +148,10 @@ export class InlineEditSession {
    * line. See `docs/line-id-stability-catalog.md` Gap B (D6) and the main
    * editor's `useEditor.applyResult` for the same pattern.
    */
-  applyCreatedIds(trackedLines: NoteLine[], createdIds: Map<number, string>): void {
-    if (createdIds.size === 0) return
+  applyCreatedIds(trackedLines: NoteLine[], createdBranchIds: Map<number, string>): void {
+    if (createdBranchIds.size === 0) return
     const sentinelToReal = new Map<string, string>()
-    for (const [lineIndex, realId] of createdIds) {
+    for (const [lineIndex, realId] of createdBranchIds) {
       const tracked = trackedLines[lineIndex]
       if (tracked && isSentinelBranchId(tracked.branchId)) {
         sentinelToReal.set(tracked.branchId, realId)

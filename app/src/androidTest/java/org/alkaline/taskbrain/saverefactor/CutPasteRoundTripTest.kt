@@ -49,19 +49,19 @@ class CutPasteRoundTripTest {
         val childId = NoteStore.getBranch(aId)!!.children.single()
 
         // Editor flow: NoteStore.recordCut marks the line as moveable;
-        // saveMultipleNotes appends the cut-delete write OR (in the
+        // saveNotes appends the cut-delete write OR (in the
         // same-batch reclaim case) routes it through the destination.
         NoteStore.recordCut(childId, "child-x")
 
         // Atomic batched save: A loses the child, B gains it. Both via
-        // saveMultipleNotes so the cut-delete pass sees the destination.
-        repo().saveMultipleNotes(listOf(
+        // saveNotes so the cut-delete pass sees the destination.
+        repo().saveNotes(listOf(
             // A: drop the child line entirely; pendingCuts excludes it
             // from soft-delete, the destination's revive flips state=null.
             org.alkaline.taskbrain.data.NoteRepository.SaveItem(
                 noteId = aId,
                 trackedLines = listOf(NoteLine("A", aId)),
-                localBases = mapOf(aId to listOf(childId)),
+                childrenBases = mapOf(aId to listOf(childId)),
             ),
             // B: gain the child as its first descendant. The childId
             // arrives as a real id, so the planner reparents it.
@@ -71,7 +71,7 @@ class CutPasteRoundTripTest {
                     NoteLine("B", bId),
                     NoteLine("\tchild-x", childId),
                 ),
-                localBases = mapOf(bId to emptyList()),
+                childrenBases = mapOf(bId to emptyList()),
             ),
         )).getOrThrow()
 
@@ -98,25 +98,25 @@ class CutPasteRoundTripTest {
         val childId = NoteStore.getBranch(aId)!!.children.single()
 
         NoteStore.recordCut(childId, "orphan")
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             aId,
             listOf(NoteLine("A", aId)),
             extraOpsBuilder = null,
-            localBases = mapOf(aId to listOf(childId)),
+            childrenBases = mapOf(aId to listOf(childId)),
         ).getOrThrow()
 
         val raw = readRawNote(childId)!!
         assertEquals(NoteState.CUT_DELETE, raw["state"])
-        // saveNoteWithChildren commits to Firestore + bumps the NOTES signal
+        // saveNote commits to Firestore + bumps the NOTES signal
         // fire-and-forget. The local NoteStore reflects the cut-delete state
         // only after DeltaPullEngine pulls the change, which is async. Wait
         // until the local mirror catches up before reading via
-        // loadNoteLinesAwait (which reads from NoteStore, not Firestore).
+        // loadNoteAwait (which reads from NoteStore, not Firestore).
         waitFor(timeoutMs = 5_000) {
             NoteStore.getBranch(childId)?.state == NoteState.CUT_DELETE
         }
         // Reconstruction must filter cut-delete docs out of A.
-        val aLines = repo().loadNoteLinesAwait(aId).getOrThrow()
+        val aLines = repo().loadNoteAwait(aId).getOrThrow().lines!!
         assertEquals(1, aLines.size)
         assertEquals("A", aLines[0].content)
     }
@@ -138,11 +138,11 @@ class CutPasteRoundTripTest {
 
         // Cut + park as cut-delete (no paste in this commit).
         NoteStore.recordCut(originalChildId, "portable")
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             aId,
             listOf(NoteLine("A", aId)),
             extraOpsBuilder = null,
-            localBases = mapOf(aId to listOf(originalChildId)),
+            childrenBases = mapOf(aId to listOf(originalChildId)),
         ).getOrThrow()
         // Wait for the cut-delete state to land.
         waitForListener(bId) // any settle; the doc should be reachable
@@ -158,14 +158,14 @@ class CutPasteRoundTripTest {
         // emulator test we simulate the paste planner by passing the
         // original childId directly into B's tracked lines — same shape
         // the editor produces when tryReclaim returns the original id.
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             bId,
             listOf(
                 NoteLine("B", bId),
                 NoteLine("\tportable", originalChildId),
             ),
             extraOpsBuilder = null,
-            localBases = mapOf(bId to emptyList()),
+            childrenBases = mapOf(bId to emptyList()),
         ).getOrThrow()
 
         val revived = readRawNote(originalChildId)!!

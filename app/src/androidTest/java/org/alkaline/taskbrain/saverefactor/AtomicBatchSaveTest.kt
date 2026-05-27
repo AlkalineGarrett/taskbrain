@@ -17,7 +17,7 @@ import org.junit.Test
 /**
  * Phase 2 atomic batched multi-note save.
  *
- * IT-2a — saveMultipleNotes commits all docs in one batch.
+ * IT-2a — saveNotes commits all docs in one batch.
  * IT-2b — content-drop guard aborts the whole batch.
  */
 class AtomicBatchSaveTest {
@@ -39,7 +39,7 @@ class AtomicBatchSaveTest {
      * verifies every planned write landed.
      */
     @Test
-    fun saveMultipleNotes_commitsAllDocsInOneBatch() = runBlocking {
+    fun saveNotes_commitsAllDocsInOneBatch() = runBlocking {
         val rId1 = repo().createMultiLineNote("r1\n\tchild1").getOrThrow()
         val rId2 = repo().createMultiLineNote("r2\n\tchild2").getOrThrow()
         waitForListener(rId1); waitForListener(rId2)
@@ -48,16 +48,16 @@ class AtomicBatchSaveTest {
 
         // Edit both root content AND child content so every doc is written
         // (skip-detection skips unchanged docs).
-        repo().saveMultipleNotes(listOf(
+        repo().saveNotes(listOf(
             NoteRepository.SaveItem(
                 noteId = rId1,
                 trackedLines = listOf(NoteLine("r1-edited", rId1), NoteLine("\tchild1-edited", c1)),
-                localBases = mapOf(rId1 to listOf(c1)),
+                childrenBases = mapOf(rId1 to listOf(c1)),
             ),
             NoteRepository.SaveItem(
                 noteId = rId2,
                 trackedLines = listOf(NoteLine("r2-edited", rId2), NoteLine("\tchild2-edited", c2)),
-                localBases = mapOf(rId2 to listOf(c2)),
+                childrenBases = mapOf(rId2 to listOf(c2)),
             ),
         )).getOrThrow()
 
@@ -73,7 +73,7 @@ class AtomicBatchSaveTest {
      * the guard throws before commitInBatches runs.
      */
     @Test
-    fun saveMultipleNotes_contentDropGuardAbortsBatch() = runBlocking {
+    fun saveNotes_contentDropGuardAbortsBatch() = runBlocking {
         // Seed r1 with 4 children so a save of just 1 trips the guard
         // (drops 3 of 4, > half — guard threshold).
         val r1 = repo().createMultiLineNote("r1\n\tA\n\tB\n\tC\n\tD").getOrThrow()
@@ -83,16 +83,16 @@ class AtomicBatchSaveTest {
         assertEquals(4, originalR1Children.size)
         val firstChildId = originalR1Children.first()
 
-        val result = repo().saveMultipleNotes(listOf(
+        val result = repo().saveNotes(listOf(
             NoteRepository.SaveItem(
                 noteId = r1,
                 trackedLines = listOf(NoteLine("r1", r1), NoteLine("\tA", firstChildId)),
-                localBases = mapOf(r1 to originalR1Children),
+                childrenBases = mapOf(r1 to originalR1Children),
             ),
             NoteRepository.SaveItem(
                 noteId = r2,
                 trackedLines = listOf(NoteLine("r2-mutated", r2)),
-                localBases = mapOf(r2 to emptyList()),
+                childrenBases = mapOf(r2 to emptyList()),
             ),
         ))
 

@@ -111,9 +111,9 @@ describe('NoteRepository', () => {
   // region Auth Tests
 
   describe('auth checks', () => {
-    it('loadNoteWithChildren fails when user is not signed in', async () => {
+    it('loadNote fails when user is not signed in', async () => {
       signOut()
-      await expect(repository.loadNoteWithChildren('note_1')).rejects.toThrow('User not signed in')
+      await expect(repository.loadNote('note_1')).rejects.toThrow('User not signed in')
     })
 
     it('createNote fails when user is not signed in', async () => {
@@ -131,7 +131,7 @@ describe('NoteRepository', () => {
 
   // region Load Tests
 
-  describe('loadNoteWithChildren', () => {
+  describe('loadNote', () => {
     it('returns empty line when document does not exist', async () => {
       vi.mocked(mockDoc).mockReturnValue({ id: 'note_1' } as any)
       vi.mocked(mockGetDoc).mockResolvedValue({
@@ -140,7 +140,7 @@ describe('NoteRepository', () => {
         id: 'note_1',
       } as any)
 
-      const { lines } = await repository.loadNoteWithChildren('note_1')
+      const { lines } = await repository.loadNote('note_1')
 
       expect(lines).toEqual([{ content: '', branchId: 'note_1' }])
     })
@@ -153,7 +153,7 @@ describe('NoteRepository', () => {
         id: 'note_1',
       } as any)
 
-      const { lines } = await repository.loadNoteWithChildren('note_1')
+      const { lines } = await repository.loadNote('note_1')
 
       expect(lines).toHaveLength(1)
       expect(lines[0]!.content).toBe('')
@@ -168,7 +168,7 @@ describe('NoteRepository', () => {
         id: 'note_1',
       } as any)
 
-      const { lines } = await repository.loadNoteWithChildren('note_1')
+      const { lines } = await repository.loadNote('note_1')
 
       expect(lines).toHaveLength(1)
       expect(lines[0]!.content).toBe('Parent content')
@@ -257,16 +257,16 @@ describe('NoteRepository', () => {
 
   // region Save Tests
 
-  describe('saveNoteWithChildren', () => {
+  describe('saveNote', () => {
     it('saves parent content via batch commit', async () => {
       const { batch } = setupSaveBatch()
       vi.mocked(mockDoc).mockReturnValue({ id: 'note_1' } as any)
 
-      const result = await repository.saveNoteWithChildren('note_1', [
+      const result = await repository.saveNote('note_1', [
         { content: 'Content', branchId: 'note_1' },
       ], null)
 
-      expect(result.createdIds).toBeInstanceOf(Map)
+      expect(result.createdBranchIds).toBeInstanceOf(Map)
       expect(batch.commit).toHaveBeenCalled()
     })
 
@@ -280,12 +280,12 @@ describe('NoteRepository', () => {
 
       setupSaveBatch()
 
-      const result = await repository.saveNoteWithChildren('note_1', [
+      const result = await repository.saveNote('note_1', [
         { content: 'Parent', branchId: 'note_1' },
         { content: '\tNew child', branchId: newSentinelBranchId('typed') },
       ], null)
 
-      expect(result.createdIds.get(1)).toBe('new_child')
+      expect(result.createdBranchIds.get(1)).toBe('new_child')
     })
 
     it('persists trailing empty lines as docs', async () => {
@@ -297,15 +297,15 @@ describe('NoteRepository', () => {
 
       setupSaveBatch()
 
-      const result = await repository.saveNoteWithChildren('note_1', [
+      const result = await repository.saveNote('note_1', [
         { content: 'Parent', branchId: 'note_1' },
         { content: '\tChild content', branchId: newSentinelBranchId('typed') },
         { content: '', branchId: newSentinelBranchId('typed') },
       ], null)
 
-      expect(result.createdIds.size).toBe(2)
-      expect(result.createdIds.get(1)).toBe('new_1')
-      expect(result.createdIds.get(2)).toBe('new_2')
+      expect(result.createdBranchIds.size).toBe(2)
+      expect(result.createdBranchIds.get(1)).toBe('new_1')
+      expect(result.createdBranchIds.get(2)).toBe('new_2')
     })
 
     it('persists multiple trailing empty lines as docs', async () => {
@@ -317,7 +317,7 @@ describe('NoteRepository', () => {
 
       setupSaveBatch()
 
-      const result = await repository.saveNoteWithChildren('note_1', [
+      const result = await repository.saveNote('note_1', [
         { content: 'Parent', branchId: 'note_1' },
         { content: '\tChild', branchId: newSentinelBranchId('typed') },
         { content: '', branchId: newSentinelBranchId('typed') },
@@ -326,11 +326,11 @@ describe('NoteRepository', () => {
       ], null)
 
       // Child + 3 trailing empties = 4 new docs.
-      expect(result.createdIds.size).toBe(4)
-      expect(result.createdIds.get(1)).toBe('new_1')
-      expect(result.createdIds.get(2)).toBe('new_2')
-      expect(result.createdIds.get(3)).toBe('new_3')
-      expect(result.createdIds.get(4)).toBe('new_4')
+      expect(result.createdBranchIds.size).toBe(4)
+      expect(result.createdBranchIds.get(1)).toBe('new_1')
+      expect(result.createdBranchIds.get(2)).toBe('new_2')
+      expect(result.createdBranchIds.get(3)).toBe('new_3')
+      expect(result.createdBranchIds.get(4)).toBe('new_4')
     })
 
     it('sentinel branchIds are written to a fresh ref via CREATE with userId', async () => {
@@ -345,12 +345,12 @@ describe('NoteRepository', () => {
       const { setSpy } = setupSaveBatch()
 
       const sentinel = '@paste_abc123'
-      const result = await repository.saveNoteWithChildren('note_1', [
+      const result = await repository.saveNote('note_1', [
         { content: 'Parent', branchId: 'note_1' },
         { content: '\tPasted line', branchId: sentinel },
       ], null)
 
-      expect(result.createdIds.get(1)).toBe('fresh_id')
+      expect(result.createdBranchIds.get(1)).toBe('fresh_id')
 
       const writeToFreshRef = setSpy.mock.calls.find((c) => c[0] === freshRef)
       expect(writeToFreshRef).toBeDefined()
@@ -395,12 +395,12 @@ describe('NoteRepository', () => {
       setupSaveBatch()
 
       const sentinel = '@paste_abc123'
-      const result = await repository.saveNoteWithChildren('note_1', [
+      const result = await repository.saveNote('note_1', [
         { content: 'Parent', branchId: 'note_1' },
         { content: '• Item A', branchId: sentinel },
       ], null)
 
-      expect(result.createdIds.get(1)).toBe('fresh_id')
+      expect(result.createdBranchIds.get(1)).toBe('fresh_id')
       // Sentinels carry no null-id signal, so no user-facing warning is raised.
       expect(raiseWarningSpy).not.toHaveBeenCalled()
     })
@@ -413,17 +413,17 @@ describe('NoteRepository', () => {
 
       setupSaveBatch()
 
-      const result = await repository.saveNoteWithChildren('note_1', [
+      const result = await repository.saveNote('note_1', [
         { content: 'Parent', branchId: 'note_1' },
         { content: '\t   ', branchId: newSentinelBranchId('typed') }, // Tab + whitespace — whitespace is content
       ], null)
 
-      expect(result.createdIds.get(1)).toBe('new_child')
+      expect(result.createdBranchIds.get(1)).toBe('new_child')
     })
   })
 
   // Mirror of the Android NoteRepositoryTest "Save diff/skip" region.
-  describe('saveNoteWithChildren - diff/skip', () => {
+  describe('saveNote - diff/skip', () => {
     function setupStore(notes: NoteBranch[], descendantIdsByRoot: Record<string, string[]>) {
       const byId = new Map(notes.map((n) => [n.id, n]))
       vi.spyOn(noteStore, 'getBranch').mockImplementation((id: string) => byId.get(id))
@@ -467,7 +467,7 @@ describe('NoteRepository', () => {
       setupStore([rootNote, child], { note_1: ['c1'] })
       const { setSpy } = captureWrites()
 
-      await repository.saveNoteWithChildren('note_1', [
+      await repository.saveNote('note_1', [
         { content: 'Parent', branchId: 'note_1' },
         { content: '\tUntouched', branchId: 'c1' },
       ], null)
@@ -485,7 +485,7 @@ describe('NoteRepository', () => {
       setupStore([rootNote, c1, c2, c3], { note_1: ['c1', 'c2', 'c3'] })
       const { setSpy } = captureWrites()
 
-      await repository.saveNoteWithChildren('note_1', [
+      await repository.saveNote('note_1', [
         { content: 'Parent', branchId: 'note_1' },
         { content: '\tFirst', branchId: 'c1' },
         { content: '\tSecond EDITED', branchId: 'c2' },
@@ -505,7 +505,7 @@ describe('NoteRepository', () => {
       setupStore([rootNote, c1], { note_1: ['c1'] })
       const { setSpy } = captureWrites()
 
-      await repository.saveNoteWithChildren('note_1', [
+      await repository.saveNote('note_1', [
         { content: 'New parent', branchId: 'note_1' },
         { content: '\tUntouched', branchId: 'c1' },
       ], null)
@@ -522,7 +522,7 @@ describe('NoteRepository', () => {
       setupStore([rootNote, a, b], { note_1: ['a', 'b'] })
       const { setSpy } = captureWrites()
 
-      await repository.saveNoteWithChildren('note_1', [
+      await repository.saveNote('note_1', [
         { content: 'Parent', branchId: 'note_1' },
         { content: '\tB', branchId: 'b' },
         { content: '\tA', branchId: 'a' },
@@ -544,7 +544,7 @@ describe('NoteRepository', () => {
       setupStore([rootNote, a, b], { note_1: ['a', 'b'] })
       const { setSpy } = captureWrites()
 
-      await repository.saveNoteWithChildren('note_1', [
+      await repository.saveNote('note_1', [
         { content: 'Parent', branchId: 'note_1' },
         { content: '\tA', branchId: 'a' },
         { content: '\t\tB', branchId: 'b' },
@@ -565,7 +565,7 @@ describe('NoteRepository', () => {
       setupStore([rootNote, deletedChild], { note_1: ['c1'] })
       const { setSpy } = captureWrites()
 
-      await repository.saveNoteWithChildren('note_1', [
+      await repository.saveNote('note_1', [
         { content: 'Parent', branchId: 'note_1' },
         { content: '\tSame', branchId: 'c1' },
       ], null)
@@ -583,7 +583,7 @@ describe('NoteRepository', () => {
       setupStore([rootNote, orphan], { note_1: ['c1'] })
       const { setSpy } = captureWrites()
 
-      await repository.saveNoteWithChildren('note_1', [
+      await repository.saveNote('note_1', [
         { content: 'Parent', branchId: 'note_1' },
         { content: '\tSame', branchId: 'c1' },
       ], null)
@@ -603,7 +603,7 @@ describe('NoteRepository', () => {
       setupStore([rootNote, child], { note_1: ['c1'] })
       const { setSpy } = captureWrites()
 
-      await repository.saveNoteWithChildren('note_1', [
+      await repository.saveNote('note_1', [
         { content: 'Parent', branchId: 'note_1' },
       ], null)
 
@@ -621,7 +621,7 @@ describe('NoteRepository', () => {
 
   // region Multi-note atomic batched save (Phase 2)
 
-  describe('saveMultipleNotes', () => {
+  describe('saveNotes', () => {
     function setupStore(notes: NoteBranch[], descendantIdsByRoot: Record<string, string[]>) {
       const byId = new Map(notes.map((n) => [n.id, n]))
       vi.spyOn(noteStore, 'getBranch').mockImplementation((id: string) => byId.get(id))
@@ -638,7 +638,7 @@ describe('NoteRepository', () => {
 
     it('returns empty result for empty input without committing', async () => {
       const { batch } = setupSaveBatch()
-      const result = await repository.saveMultipleNotes([])
+      const result = await repository.saveNotes([])
       expect(result.size).toBe(0)
       expect(batch.commit).not.toHaveBeenCalled()
     })
@@ -652,12 +652,12 @@ describe('NoteRepository', () => {
       vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] } as any))
       const { batch, setSpy } = setupSaveBatch()
 
-      const result = await repository.saveMultipleNotes([
-        { noteId: 'r1', localBases: null, trackedLines: [
+      const result = await repository.saveNotes([
+        { noteId: 'r1', childrenBases: null, trackedLines: [
           { content: 'New r1', branchId: 'r1' },
           { content: '\ta', branchId: 'c1' },
         ] },
-        { noteId: 'r2', localBases: null, trackedLines: [
+        { noteId: 'r2', childrenBases: null, trackedLines: [
           { content: 'New r2', branchId: 'r2' },
           { content: '\tb', branchId: 'c2' },
         ] },
@@ -687,12 +687,12 @@ describe('NoteRepository', () => {
       // r1 drops 3 of 4 children → trips guard. r2 is benign. The whole
       // batch must abort before commit so r2 isn't saved alone.
       await expect(
-        repository.saveMultipleNotes([
-          { noteId: 'r1', localBases: null, trackedLines: [
+        repository.saveNotes([
+          { noteId: 'r1', childrenBases: null, trackedLines: [
             { content: 'r1', branchId: 'r1' },
             { content: '\tA', branchId: 'a' },
           ] },
-          { noteId: 'r2', localBases: null, trackedLines: [
+          { noteId: 'r2', childrenBases: null, trackedLines: [
             { content: 'New r2', branchId: 'r2' },
           ] },
         ]),
@@ -706,7 +706,7 @@ describe('NoteRepository', () => {
 
   // region 3-way children merge (Phase 4)
 
-  describe('saveNoteWithChildren — 3-way merge of children', () => {
+  describe('saveNote — 3-way merge of children', () => {
     it('integrates a concurrent root-level addition into the saved children', async () => {
       // Editor loaded with [c1] as children (localBase). Another client
       // added c2 since. The user adds c3 locally. Save should land [c1, c3, c2].
@@ -727,7 +727,7 @@ describe('NoteRepository', () => {
       })
       const { setSpy } = setupSaveBatch()
 
-      await repository.saveNoteWithChildren(
+      await repository.saveNote(
         'note_1',
         [
           { content: 'parent', branchId: 'note_1' },
@@ -770,7 +770,7 @@ describe('NoteRepository', () => {
       vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] } as any))
       const { setSpy } = setupSaveBatch()
 
-      await repository.saveNoteWithChildren(
+      await repository.saveNote(
         'note_1',
         [
           { content: 'parent', branchId: 'note_1' },
@@ -790,7 +790,7 @@ describe('NoteRepository', () => {
       // Editor loaded with [c1, c2]. Other client removed c1 (remote = [c2]).
       // We didn't change anything locally. Save should land children=[c2]
       // (their removal honored). Soft-delete of c1 follows naturally because
-      // it isn't in survivingIds.
+      // it isn't in survivingBranchIds.
       const root = branch({ id: 'note_1', children: ['c2'] })
       const c2 = branch({ id: 'c2', selfLine: 'kept', parentId: 'note_1', rootId: 'note_1' })
       vi.spyOn(noteStore, "getNote").mockImplementation((id): any =>
@@ -803,7 +803,7 @@ describe('NoteRepository', () => {
       vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] } as any))
       const { setSpy } = setupSaveBatch()
 
-      await repository.saveNoteWithChildren(
+      await repository.saveNote(
         'note_1',
         [
           { content: 'parent', branchId: 'note_1' },
@@ -822,7 +822,7 @@ describe('NoteRepository', () => {
     it('merges concurrent additions to a deeply-nested descendant', async () => {
       // Tree at session start: note_1 → c1 → [g1]. Other client added g2 under
       // c1 (remote c1.children = [g1, g2]). User adds g3 locally.
-      // localBases anchors c1 at [g1], so c1's write should merge to
+      // childrenBases anchors c1 at [g1], so c1's write should merge to
       // [g1, g3, g2] — not just overwrite to [g1, g3] as the legacy path did.
       const root = branch({ id: 'note_1', children: ['c1'] })
       const c1 = branch({
@@ -845,7 +845,7 @@ describe('NoteRepository', () => {
       })
       const { setSpy } = setupSaveBatch()
 
-      await repository.saveNoteWithChildren(
+      await repository.saveNote(
         'note_1',
         [
           { content: 'parent', branchId: 'note_1' },
@@ -891,7 +891,7 @@ describe('NoteRepository', () => {
       vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] } as any))
       const { setSpy } = setupSaveBatch()
 
-      await repository.saveNoteWithChildren(
+      await repository.saveNote(
         'note_1',
         [
           { content: 'parent', branchId: 'note_1' },
@@ -908,7 +908,7 @@ describe('NoteRepository', () => {
     })
 
     it('writes through with no merge for descendants added during this session', async () => {
-      // c1 was created during the session, so localBases doesn't have it.
+      // c1 was created during the session, so childrenBases doesn't have it.
       // Its children write should be the local list with no merge and
       // no childrenBase stamp — same as the legacy descendant path.
       const root = branch({ id: 'note_1', children: ['c1'] })
@@ -930,14 +930,14 @@ describe('NoteRepository', () => {
       })
       const { setSpy } = setupSaveBatch()
 
-      await repository.saveNoteWithChildren(
+      await repository.saveNote(
         'note_1',
         [
           { content: 'parent', branchId: 'note_1' },
           { content: '\tmid', branchId: 'c1' },
           { content: '\t\tnew-grandchild', branchId: newSentinelBranchId('typed') },
         ],
-        // c1 NOT in localBases (only the root) — no anchor for it.
+        // c1 NOT in childrenBases (only the root) — no anchor for it.
         new Map([['note_1', ['c1']]]),
       )
 
@@ -953,7 +953,7 @@ describe('NoteRepository', () => {
 
   // region Cross-note move via cut-delete (Phase 5)
 
-  describe('saveNoteWithChildren — cut buffer integration', () => {
+  describe('saveNote — cut buffer integration', () => {
     afterEach(() => {
       // Singleton noteStore — clear the cut buffer so tests don't leak.
       for (const id of noteStore.getPendingCuts().keys()) noteStore.clearPendingCut(id)
@@ -976,7 +976,7 @@ describe('NoteRepository', () => {
       vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] } as any))
       const { setSpy } = setupSaveBatch()
 
-      await repository.saveNoteWithChildren(
+      await repository.saveNote(
         'note_1',
         [{ content: 'parent', branchId: 'note_1' }],
         new Map([['note_1', ['c1']]]),
@@ -1006,7 +1006,7 @@ describe('NoteRepository', () => {
       vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] } as any))
       const { setSpy } = setupSaveBatch()
 
-      await repository.saveNoteWithChildren(
+      await repository.saveNote(
         'note_2',
         [{ content: 'note 2', branchId: 'note_2' }],
         new Map([['note_2', []]]),
@@ -1022,7 +1022,7 @@ describe('NoteRepository', () => {
       // c1 cut from note_1 then pasted into note_2 (same session). Both notes
       // save in the atomic batch: source drops c1 (without soft-delete), dest
       // includes c1 in its tracked lines (revives state=null). buildCutDeleteOps
-      // sees c1 in note_2's survivingIds and skips the cut-delete write.
+      // sees c1 in note_2's survivingBranchIds and skips the cut-delete write.
       const root1 = branch({ id: 'note_1', children: ['c1'] })
       const root2 = branch({ id: 'note_2', children: [] })
       const c1 = branch({ id: 'c1', selfLine: 'moved', parentId: 'note_1', rootId: 'note_1' })
@@ -1039,11 +1039,11 @@ describe('NoteRepository', () => {
       vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] } as any))
       const { setSpy } = setupSaveBatch()
 
-      await repository.saveMultipleNotes([
-        { noteId: 'note_1', localBases: new Map([['note_1', ['c1']]]), trackedLines: [
+      await repository.saveNotes([
+        { noteId: 'note_1', childrenBases: new Map([['note_1', ['c1']]]), trackedLines: [
           { content: 'note 1', branchId: 'note_1' },
         ] },
-        { noteId: 'note_2', localBases: new Map([['note_2', []]]), trackedLines: [
+        { noteId: 'note_2', childrenBases: new Map([['note_2', []]]), trackedLines: [
           { content: 'note 2', branchId: 'note_2' },
           { content: '\tmoved', branchId: 'c1' },
         ] },
@@ -1094,7 +1094,7 @@ describe('NoteRepository', () => {
       setupSaveBatch()
 
       expect(noteStore.getPendingCuts().has('c1')).toBe(true)
-      await repository.saveNoteWithChildren(
+      await repository.saveNote(
         'note_1',
         [{ content: 'note 1', branchId: 'note_1' }],
         new Map([['note_1', []]]),
@@ -1222,7 +1222,7 @@ describe('NoteRepository', () => {
 
   // region Tree-Format Load Tests
 
-  describe('loadNoteWithChildren - tree format', () => {
+  describe('loadNote - tree format', () => {
     it('loads flat children via tree query', async () => {
       vi.mocked(mockDoc).mockImplementation((...args: any[]) => {
         const id = args.length > 1 ? args[args.length - 1] : `auto`
@@ -1241,7 +1241,7 @@ describe('NoteRepository', () => {
         empty: false,
       } as any)
 
-      const { lines } = await repository.loadNoteWithChildren('root')
+      const { lines } = await repository.loadNote('root')
 
       // No more auto-appended trailing empty — the persisted shape is what
       // comes back.
@@ -1270,7 +1270,7 @@ describe('NoteRepository', () => {
         empty: false,
       } as any)
 
-      const { lines } = await repository.loadNoteWithChildren('root')
+      const { lines } = await repository.loadNote('root')
 
       expect(lines).toEqual([
         { content: 'Root', branchId: 'root' },
@@ -1297,7 +1297,7 @@ describe('NoteRepository', () => {
         empty: false,
       } as any)
 
-      const { lines } = await repository.loadNoteWithChildren('root')
+      const { lines } = await repository.loadNote('root')
 
       expect(lines).toHaveLength(2)
       expect(lines[0]).toEqual({ content: 'Root', branchId: 'root' })
@@ -1326,7 +1326,7 @@ describe('NoteRepository', () => {
         empty: false,
       } as any)
 
-      return repository.loadNoteWithChildren('root').then(({ lines }) => {
+      return repository.loadNote('root').then(({ lines }) => {
         expect(lines.map(l => l.content)).toEqual(['Root', 'Declared', 'Stray'])
       })
     })
@@ -1369,11 +1369,11 @@ describe('NoteRepository', () => {
       } as any)
     }
 
-    it('loadNoteWithChildren bypasses NoteStore and reads Firestore when awaitNoteLoaded reports incomplete', async () => {
+    it('loadNote bypasses NoteStore and reads Firestore when awaitNoteLoaded reports incomplete', async () => {
       seedPartialNoteStore()
       seedFirestoreTree()
 
-      const { lines } = await repository.loadNoteWithChildren('root')
+      const { lines } = await repository.loadNote('root')
 
       expect(lines).toEqual([
         { content: 'Root', branchId: 'root' },
@@ -1382,13 +1382,13 @@ describe('NoteRepository', () => {
       ])
     })
 
-    it('loadNoteLinesAwait routes through the same shared loader', async () => {
+    it('loadNoteAwait routes through the same shared loader', async () => {
       seedPartialNoteStore()
       seedFirestoreTree()
 
-      const lines = await repository.loadNoteLinesAwait('root')
+      const loaded = await repository.loadNoteAwait('root')
 
-      expect(lines).toEqual([
+      expect(loaded.lines).toEqual([
         { content: 'Root', branchId: 'root' },
         { content: 'Child 1', branchId: 'c1' },
         { content: 'Child 2', branchId: 'c2' },
@@ -1410,9 +1410,11 @@ describe('NoteRepository', () => {
           { content: 'Root', branchId: 'root' },
           { content: 'Child 1', branchId: 'c1' },
         ],
+        state: null,
+        showCompleted: false,
       } as any)
 
-      const result = await repository.loadNoteWithChildren('root')
+      const result = await repository.loadNote('root')
 
       expect(result.lines).toEqual([
         { content: 'Root', branchId: 'root' },
@@ -1455,7 +1457,7 @@ describe('NoteRepository', () => {
 
   // region Nested Save Tests
 
-  describe('saveNoteWithChildren - nested', () => {
+  describe('saveNote - nested', () => {
     it('saves nested tree structure', async () => {
       let refIdx = 0
       const childIds = ['child_a', 'child_b']
@@ -1464,28 +1466,28 @@ describe('NoteRepository', () => {
         return { id: args[args.length - 1] } as any
       })
 
-      const result = await repository.saveNoteWithChildren('root', [
+      const result = await repository.saveNote('root', [
         { content: 'Root', branchId: 'root' },
         { content: '\tA', branchId: newSentinelBranchId('typed') },
         { content: '\t\tB', branchId: newSentinelBranchId('typed') },
       ], null)
 
-      expect(result.createdIds.get(1)).toBe('child_a')
-      expect(result.createdIds.get(2)).toBe('child_b')
+      expect(result.createdBranchIds.get(1)).toBe('child_a')
+      expect(result.createdBranchIds.get(2)).toBe('child_b')
     })
 
     it('returns empty map for empty lines', async () => {
-      const result = await repository.saveNoteWithChildren('note_1', [], null)
+      const result = await repository.saveNote('note_1', [], null)
 
-      expect(result.createdIds.size).toBe(0)
-      expect(result.postSaveContainedNotes.size).toBe(0)
+      expect(result.createdBranchIds.size).toBe(0)
+      expect(result.postSaveChildren.size).toBe(0)
     })
 
     // Mirrors the Android `StaleLocalBaseRaceTest` post-write contract.
-    // The editor uses `postSaveContainedNotes` to refresh its localBases
+    // The editor uses `postSaveChildren` to refresh its childrenBases
     // without going through the listener cache, side-stepping the race
     // where branches can lag behind a just-committed write.
-    it('returns postSaveContainedNotes for the root and every saved descendant', async () => {
+    it('returns postSaveChildren for the root and every saved descendant', async () => {
       let counter = 0
       vi.mocked(mockDoc).mockImplementation((...args: any[]) => {
         if (args.length === 1) return { id: `child_${++counter}` } as any
@@ -1493,19 +1495,19 @@ describe('NoteRepository', () => {
       })
       setupSaveBatch()
 
-      const result = await repository.saveNoteWithChildren('note_1', [
+      const result = await repository.saveNote('note_1', [
         { content: 'Parent', branchId: 'note_1' },
         { content: '\tA', branchId: newSentinelBranchId('typed') },
         { content: '\tB', branchId: newSentinelBranchId('typed') },
       ], null)
 
-      const aId = result.createdIds.get(1)!
-      const bId = result.createdIds.get(2)!
+      const aId = result.createdBranchIds.get(1)!
+      const bId = result.createdBranchIds.get(2)!
       expect(aId).toBe('child_1')
       expect(bId).toBe('child_2')
-      expect(result.postSaveContainedNotes.get('note_1')).toEqual([aId, bId])
-      expect(result.postSaveContainedNotes.get(aId)).toEqual([])
-      expect(result.postSaveContainedNotes.get(bId)).toEqual([])
+      expect(result.postSaveChildren.get('note_1')).toEqual([aId, bId])
+      expect(result.postSaveChildren.get(aId)).toEqual([])
+      expect(result.postSaveChildren.get(bId)).toEqual([])
     })
   })
 
@@ -1594,7 +1596,7 @@ describe('NoteRepository', () => {
       setupBatch()
 
       await expect(
-        repository.saveNoteWithChildren('root', [
+        repository.saveNote('root', [
           { content: 'Root', branchId: 'root' },
           { content: '\tonly survivor', branchId: 'c1' },
         ], null),
@@ -1610,12 +1612,12 @@ describe('NoteRepository', () => {
       vi.spyOn(noteStore, 'getDescendantBranchIds').mockReturnValue(new Set(['c1', 'c2', 'c3', 'c4']))
       setupBatch()
 
-      const result = await repository.saveNoteWithChildren('root', [
+      const result = await repository.saveNote('root', [
         { content: 'Root', branchId: 'root' },
         { content: '\tc1', branchId: 'c1' },
         { content: '\tc2', branchId: 'c2' },
       ], null)
-      expect(result.createdIds).toBeInstanceOf(Map)
+      expect(result.createdBranchIds).toBeInstanceOf(Map)
     })
 
     it('does not trip when fewer than 3 declared children exist', async () => {
@@ -1627,10 +1629,10 @@ describe('NoteRepository', () => {
       vi.spyOn(noteStore, 'getDescendantBranchIds').mockReturnValue(new Set(['c1', 'c2']))
       setupBatch()
 
-      const result = await repository.saveNoteWithChildren(
+      const result = await repository.saveNote(
         'root', [{ content: 'Root', branchId: 'root' }], null,
       )
-      expect(result.createdIds).toBeInstanceOf(Map)
+      expect(result.createdBranchIds).toBeInstanceOf(Map)
     })
 
     it('ignores orphan children refs (declared but not in NoteStore)', async () => {
@@ -1644,11 +1646,11 @@ describe('NoteRepository', () => {
       vi.spyOn(noteStore, 'getDescendantBranchIds').mockReturnValue(new Set(['c1']))
       setupBatch()
 
-      const result = await repository.saveNoteWithChildren('root', [
+      const result = await repository.saveNote('root', [
         { content: 'Root', branchId: 'root' },
         { content: '\tc1', branchId: 'c1' },
       ], null)
-      expect(result.createdIds).toBeInstanceOf(Map)
+      expect(result.createdBranchIds).toBeInstanceOf(Map)
     })
   })
 
@@ -1657,13 +1659,13 @@ describe('NoteRepository', () => {
   // region NoteStore-loaded invariant guard
 
   describe('NoteStore-loaded invariant', () => {
-    it('saveNoteWithChildren throws NoteStoreNotLoadedError when NoteStore not loaded', async () => {
+    it('saveNote throws NoteStoreNotLoadedError when NoteStore not loaded', async () => {
       vi.spyOn(noteStore, 'isLoaded').mockReturnValue(false)
       await expect(
-        repository.saveNoteWithChildren('note_1', [{ content: 'Hello', branchId: 'note_1' }], null),
+        repository.saveNote('note_1', [{ content: 'Hello', branchId: 'note_1' }], null),
       ).rejects.toMatchObject({
         name: 'NoteStoreNotLoadedError',
-        operation: 'saveNoteWithChildren',
+        operation: 'saveNote',
         noteId: 'note_1',
       })
     })
@@ -1684,13 +1686,13 @@ describe('NoteRepository', () => {
       })
     })
 
-    it('saveNoteWithFullContent throws NoteStoreNotLoadedError when NoteStore not loaded', async () => {
+    it('saveNoteFromText throws NoteStoreNotLoadedError when NoteStore not loaded', async () => {
       vi.spyOn(noteStore, 'isLoaded').mockReturnValue(false)
       await expect(
-        repository.saveNoteWithFullContent('note_1', 'Hello'),
+        repository.saveNoteFromText('note_1', 'Hello'),
       ).rejects.toMatchObject({
         name: 'NoteStoreNotLoadedError',
-        operation: 'saveNoteWithFullContent',
+        operation: 'saveNoteFromText',
       })
     })
 

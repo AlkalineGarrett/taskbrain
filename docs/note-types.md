@@ -2,9 +2,9 @@
 
 This is the **target vocabulary** for the three core types in TaskBrain's data model. It is the reference any other doc, code comment, or agent should align to when describing the note model.
 
-## Status: type-level migration landed, auxiliary renames pending
+## Status: all landings complete
 
-As of 2026-05-26, Landings 1a (mechanical renames) and 1b (architectural — new user-facing `Note` type) are both done on both platforms. The vocabulary in *code* now matches the target for everything **except** the auxiliary names (`InlineEditSession.savedBaseline`, `saveNote`, `SaveResult.createdBranchIds`, etc.) that are scoped to Landing 2:
+As of 2026-05-26, Landings 1a (mechanical renames), 1b (architectural — new user-facing `Note` type), and 2 (auxiliary renames) are all done on both platforms. The vocabulary in *code* fully matches the target schema:
 
 - `NoteBranch` (type) ✓ — every raw Firestore record is a `NoteBranch`
 - `NoteBranch` fields (`selfLine`, `children`, `parentId`, `rootId`, `childrenBase`) ✓
@@ -18,7 +18,7 @@ As of 2026-05-26, Landings 1a (mechanical renames) and 1b (architectural — new
 - `NoteStore` accessors (`branches`, `getBranch`, `getNote`, `updateNoteText`, `snapshotChildrenBases`, `getDescendantBranchIds`) ✓
 - **The 581c5a1 conflation is now structurally impossible** — mixing `NoteBranch.selfLine` (first-line-only) with `Note.text` (joined) is a compile error.
 
-Landing 2 (auxiliary renames) is the remaining work. Documented in [`note-types-migration-plan.md`](note-types-migration-plan.md) §Landing 2.
+Landings 1a + 1b + 2 are done. The full target schema is in place: InlineEditSession uses `savedBaseline` / `resetBaseline` / `text` / `childrenBases` / `refreshChildrenBase`; NoteRepository exposes `saveNote` / `saveNotes` / `saveNoteFromText` / `loadNote` / `loadNoteAwait` (returns `Result<Note>`); SaveResult/SavePlan/SaveContext use `createdBranchIds` / `postSaveChildren` / `survivingBranchIds` / `globalSurvivingBranchIds`. Documented in [`note-types-migration-plan.md`](note-types-migration-plan.md).
 
 Rename mapping for anything still using old names:
 
@@ -43,9 +43,15 @@ Rename mapping for anything still using old names:
 | `NoteStore.getNote(noteId): Note?` | `NoteStore.getNote(noteId): Note?` ✓ | landed |
 | `NoteStore.updateNoteText(noteId, text)` | `NoteStore.updateNoteText(noteId, text)` ✓ (web); `(noteId, text)` ✓ (Android) | landed |
 | `getNoteLinesById` deleted | deleted on both platforms ✓ — callers use `getNote(id)?.lines` | landed |
-| `InlineEditSession.savedBaseline` | `InlineEditSession.originalContent` | **Landing 2** |
-| `InlineEditSession.resetBaseline(text)` | `InlineEditSession.syncOriginalContent(content)` | **Landing 2** |
-| `InlineEditSession.text` | `InlineEditSession.currentContent` | **Landing 2** |
+| `InlineEditSession.savedBaseline` | `InlineEditSession.savedBaseline` ✓ | landed |
+| `InlineEditSession.resetBaseline(text)` | `InlineEditSession.resetBaseline(text)` ✓ | landed |
+| `InlineEditSession.text` (Android) / `getSavedBaseline()` (web) | landed ✓ | landed |
+| `InlineEditSession.childrenBases` / `refreshChildrenBase(postSaveChildren)` | landed ✓ | landed |
+| `NoteRepository.saveNote` / `saveNotes` / `saveNoteFromText` | landed ✓ | landed |
+| `NoteRepository.loadNote` / `loadNoteAwait(): Result<Note>` | landed ✓ | landed |
+| `SaveResult.createdBranchIds` / `postSaveChildren` | landed ✓ | landed |
+| `SavePlan.survivingBranchIds` / `createdBranchIds` / `postSaveChildren` | landed ✓ | landed |
+| `SaveContext.globalSurvivingBranchIds` | landed ✓ | landed |
 
 ## The model in one paragraph
 

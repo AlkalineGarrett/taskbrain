@@ -54,11 +54,11 @@ class ComplexResolutionTest {
 
         // User cuts a1 (recorded in pending cuts), then pastes at the
         // bottom — same note, different position. The save's
-        // saveMultipleNotes-style cut-delete pass sees a1 in the
+        // saveNotes-style cut-delete pass sees a1 in the
         // surviving set (it's coming back as a child of A) and skips
         // the cut-delete write.
         NoteStore.recordCut(a1, "a1")
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             aId,
             listOf(
                 NoteLine("A", aId),
@@ -66,7 +66,7 @@ class ComplexResolutionTest {
                 NoteLine("\ta1", a1),
             ),
             extraOpsBuilder = null,
-            localBases = mapOf(aId to listOf(a1, a2)),
+            childrenBases = mapOf(aId to listOf(a1, a2)),
         ).getOrThrow()
 
         // No soft-delete or cut-delete on a1.
@@ -81,7 +81,7 @@ class ComplexResolutionTest {
     }
 
     /**
-     * IT-R2 — primary captures localBases=[c1] before another client adds
+     * IT-R2 — primary captures childrenBases=[c1] before another client adds
      * c2 remotely. Primary edits c1's content and saves. The 3-way merge
      * folds c2 back into root.children; nothing is soft-deleted.
      */
@@ -92,7 +92,7 @@ class ComplexResolutionTest {
         waitForListener(rootId)
         val c1 = NoteStore.getBranch(rootId)!!.children.single()
 
-        // Capture localBases at this point — we'll save with these later.
+        // Capture childrenBases at this point — we'll save with these later.
         val basesAtCapture = mapOf(rootId to listOf(c1))
 
         // Other client adds c2.
@@ -108,14 +108,14 @@ class ComplexResolutionTest {
 
         // Primary saves with the STALE base — only knows c1. Content
         // edit on c1.
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             rootId,
             listOf(
                 NoteLine("R", rootId),
                 NoteLine("\tc1-edited", c1),
             ),
             extraOpsBuilder = null,
-            localBases = basesAtCapture,
+            childrenBases = basesAtCapture,
         ).getOrThrow()
 
         @Suppress("UNCHECKED_CAST")
@@ -145,11 +145,11 @@ class ComplexResolutionTest {
             collected.clear()
 
             for (i in 1..3) {
-                repo().saveNoteWithChildren(
+                repo().saveNote(
                     rootId,
                     listOf(NoteLine("seed v$i", rootId)),
                     extraOpsBuilder = null,
-                    localBases = null,
+                    childrenBases = null,
                 ).getOrThrow()
             }
 

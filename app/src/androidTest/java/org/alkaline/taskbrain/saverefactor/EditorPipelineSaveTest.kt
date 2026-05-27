@@ -35,7 +35,7 @@ import org.junit.Test
  *
  * These tests start from a real `InlineEditSession`, fire the actual
  * controller methods, then drive the result through
- * `prepareInlineEditTrackedLines` + `saveNoteWithChildren` — the same
+ * `prepareInlineEditTrackedLines` + `saveNote` — the same
  * call shape `CurrentNoteViewModel.saveAll` uses — and assert against
  * the wire state.
  */
@@ -52,13 +52,13 @@ class EditorPipelineSaveTest {
 
     /** Constructs an InlineEditSession from a freshly-loaded note. */
     private suspend fun openSession(noteId: String): InlineEditSession {
-        val lines = repo().loadNoteLinesAwait(noteId).getOrThrow()
+        val lines = repo().loadNoteAwait(noteId).getOrThrow().lines!!
         val editorState = EditorState()
         editorState.initFromNoteLines(lines, preserveCursor = false)
         val controller = EditorController(editorState)
         return InlineEditSession(
             noteId = noteId,
-            originalContent = lines.joinToString("\n") { it.content },
+            savedBaseline = lines.joinToString("\n") { it.content },
             editorState = editorState,
             controller = controller,
         )
@@ -67,8 +67,8 @@ class EditorPipelineSaveTest {
     /**
      * Drives a session through the same pipeline `CurrentNoteViewModel.saveAll`
      * uses — `prepareInlineEditTrackedLines` with editor-shape
-     * `editorNoteIds`, then `saveNoteWithChildren` with the captured
-     * `localBases`.
+     * `editorNoteIds`, then `saveNote` with the captured
+     * `childrenBases`.
      */
     private suspend fun savePipeline(session: InlineEditSession): NoteRepository.SaveResult {
         val tracked = repo().prepareInlineEditTrackedLines(
@@ -77,11 +77,11 @@ class EditorPipelineSaveTest {
             "EditorPipelineSaveTest",
             session.getEditorNoteIds(),
         )
-        return repo().saveNoteWithChildren(
+        return repo().saveNote(
             session.noteId,
             tracked,
             extraOpsBuilder = null,
-            localBases = session.getLocalBases(),
+            childrenBases = session.getChildrenBases(),
         ).getOrThrow()
     }
 
@@ -101,7 +101,7 @@ class EditorPipelineSaveTest {
         val session = openSession(rootId)
         // Reconstruction is depth-asymmetric: direct children of the root
         // arrive WITHOUT tab prefixes (the editor adds them at render time
-        // based on stack-computed depth). After `loadNoteLinesAwait` lines
+        // based on stack-computed depth). After `loadNoteAwait` lines
         // are ["R", "c1", "c2"]. Indent on line 2 adds a single tab,
         // making c2 a depth-1 child of c1 in planSave's stack model.
         session.editorState.focusedLineIndex = 2

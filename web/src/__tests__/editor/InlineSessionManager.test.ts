@@ -10,7 +10,7 @@ import { branch, note } from "../factories"
  * caller-supplied `newContent` parameter and read
  * `noteStore.getBranch(id).content` (the Firestore-stored
  * first-line-only field) instead, comparing that against
- * `session.getOriginalContent()` (full joined-lines content). Two
+ * `session.getSavedBaseline()` (full joined-lines content). Two
  * problems compounded:
  *
  *   1. SHAPE asymmetry — first-line-only on one side, full multi-line on
@@ -53,7 +53,7 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     seedMultiLineNote('n1')
     const manager = new InlineSessionManager()
     const noteForView = note({ id: 'n1', text: joinedContent('n1') })
-    await manager.ensureSessions([noteForView], async (id) => noteStore.getNote(id)?.lines!)
+    await manager.ensureSessions([noteForView], async (id) => noteStore.getNote(id)!)
     const session = manager.getSession('n1')!
     expect(session.isDirty).toBe(false)
   })
@@ -63,7 +63,7 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     const manager = new InlineSessionManager()
     const fullContent = joinedContent('n1')
     const noteForView = note({ id: 'n1', text: fullContent })
-    await manager.ensureSessions([noteForView], async (id) => noteStore.getNote(id)?.lines!)
+    await manager.ensureSessions([noteForView], async (id) => noteStore.getNote(id)!)
     const session = manager.getSession('n1')!
     const editorTextBefore = session.editorState.text
 
@@ -77,7 +77,7 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     seedMultiLineNote('n1')
     const manager = new InlineSessionManager()
     const noteForView = note({ id: 'n1', text: joinedContent('n1') })
-    await manager.ensureSessions([noteForView], async (id) => noteStore.getNote(id)?.lines!)
+    await manager.ensureSessions([noteForView], async (id) => noteStore.getNote(id)!)
     const session = manager.getSession('n1')!
 
     // External change: a new child arrives in NoteStore. The directive
@@ -101,7 +101,7 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     seedMultiLineNote('n1')
     const manager = new InlineSessionManager()
     const noteForView = note({ id: 'n1', text: joinedContent('n1') })
-    await manager.ensureSessions([noteForView], async (id) => noteStore.getNote(id)?.lines!)
+    await manager.ensureSessions([noteForView], async (id) => noteStore.getNote(id)!)
     const session = manager.getSession('n1')!
     const editorTextBefore = session.editorState.text
 
@@ -122,7 +122,7 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     seedMultiLineNote('n1')
     const manager = new InlineSessionManager()
     const noteForView = note({ id: 'n1', text: joinedContent('n1') })
-    await manager.ensureSessions([noteForView], async (id) => noteStore.getNote(id)?.lines!)
+    await manager.ensureSessions([noteForView], async (id) => noteStore.getNote(id)!)
     const session = manager.getSession('n1')!
 
     // User types — session becomes dirty.
@@ -145,7 +145,7 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
 
   // Key regression test: simulate the exact sequence from the bug report.
   // Optimistic update writes to the reconstructed list (the directive's
-  // source). markSaved sets originalContent = editorState.text. Then the
+  // source). markSaved sets savedBaseline = editorState.text. Then the
   // directive re-evaluation fires syncExternalChanges with note.content
   // sourced from the reconstructed list. Both ends of the equality match;
   // no reload; user's edit preserved.
@@ -153,7 +153,7 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     seedMultiLineNote('n1')
     const manager = new InlineSessionManager()
     const noteForView = note({ id: 'n1', text: joinedContent('n1') })
-    await manager.ensureSessions([noteForView], async (id) => noteStore.getNote(id)?.lines!)
+    await manager.ensureSessions([noteForView], async (id) => noteStore.getNote(id)!)
     const session = manager.getSession('n1')!
 
     // User edits line 1.
@@ -168,7 +168,7 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     expect(session.isDirty).toBe(false)
 
     // Directive re-evaluates after save. The caller passes the directive's
-    // reconstructed note.content as newContent — equal to session.originalContent.
+    // reconstructed note.text as newContent — equal to session.savedBaseline.
     const newContentFromDirective = noteStore.getNote('n1')!.text
     expect(newContentFromDirective).toBe(editorTextWithEdit)
     manager.syncExternalChanges('n1', newContentFromDirective, false)

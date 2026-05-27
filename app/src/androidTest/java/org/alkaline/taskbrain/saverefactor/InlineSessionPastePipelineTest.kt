@@ -60,16 +60,16 @@ class InlineSessionPastePipelineTest {
             listOf(cId, a2Id, c1Id, c2Id),
         )
 
-        repo().saveMultipleNotes(listOf(
+        repo().saveNotes(listOf(
             NoteRepository.SaveItem(
                 noteId = aId,
                 trackedLines = aTracked,
-                localBases = mapOf(aId to listOf(a1Id, a2Id)),
+                childrenBases = mapOf(aId to listOf(a1Id, a2Id)),
             ),
             NoteRepository.SaveItem(
                 noteId = cId,
                 trackedLines = cTracked,
-                localBases = mapOf(cId to listOf(c1Id, c2Id)),
+                childrenBases = mapOf(cId to listOf(c1Id, c2Id)),
             ),
         )).getOrThrow()
 

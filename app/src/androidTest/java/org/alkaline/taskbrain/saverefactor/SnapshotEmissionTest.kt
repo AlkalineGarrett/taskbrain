@@ -67,11 +67,11 @@ class SnapshotEmissionTest {
         waitForListener(rootId)
         collected.clear()
 
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             rootId,
             listOf(NoteLine("second version", rootId)),
             extraOpsBuilder = null,
-            localBases = null,
+            childrenBases = null,
         ).getOrThrow()
 
         waitFor(timeoutMs = 5_000) { collected.any { rootId in it } }

@@ -15,7 +15,7 @@ import org.junit.Test
 /**
  * `childrenBase` round-trips through the emulator — it's the anchor
  * the receiving client uses for the 3-way merge in
- * [NoteRepository.planSaveNoteWithChildren].
+ * [NoteRepository.planSave].
  */
 class SchemaFieldsTest {
 
@@ -33,14 +33,14 @@ class SchemaFieldsTest {
         val rootId = repo().createMultiLineNote("hello\n\tchild").getOrThrow()
         waitForListener(rootId)
 
-        // Save again with localBases set; verify the base was persisted.
+        // Save again with childrenBases set; verify the base was persisted.
         val childId = NoteStore.getBranch(rootId)!!.children.single()
         val basesAtCapture = mapOf(rootId to listOf(childId))
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             rootId,
             listOf(NoteLine("hello-edited", rootId), NoteLine("\tchild", childId)),
             extraOpsBuilder = null,
-            localBases = basesAtCapture,
+            childrenBases = basesAtCapture,
         ).getOrThrow()
 
         @Suppress("UNCHECKED_CAST")

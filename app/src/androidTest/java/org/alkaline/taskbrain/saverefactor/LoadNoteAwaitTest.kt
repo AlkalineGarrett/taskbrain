@@ -17,13 +17,13 @@ import org.junit.Test
 
 /**
  * Emulator coverage for the async-only fix's session-init contract:
- * `NoteRepository.loadNoteLinesAwait` must resolve to structurally-valid
+ * `NoteRepository.loadNoteAwait` must resolve to structurally-valid
  * lines (real ids only) regardless of whether the listener has delivered
  * the note yet.
  *
  * Maps to IT-Aa and IT-Ab in `docs/save-refactor-emulator-test-plan.md`.
  */
-class LoadNoteLinesAwaitTest {
+class LoadNoteAwaitTest {
 
     companion object {
         @JvmStatic
@@ -39,11 +39,11 @@ class LoadNoteLinesAwaitTest {
      * via the awaitPendingSave/listener fast path before any timeout.
      */
     @Test
-    fun loadNoteLinesAwait_resolvesViaListenerFastPath() = runBlocking {
+    fun loadNoteAwait_resolvesViaListenerFastPath() = runBlocking {
         val rootId = repo().createMultiLineNote("parent\n\tchild a\n\tchild b").getOrThrow()
         // Don't wait for the listener — exercise the awaitNoteLoaded path
         // (which awaits pendingSave first, then changedNoteIds).
-        val lines = repo().loadNoteLinesAwait(rootId).getOrThrow()
+        val lines = repo().loadNoteAwait(rootId).getOrThrow().lines!!
         assertEquals(3, lines.size)
         assertEquals(rootId, lines[0].branchId)
         // Descendants must carry real ids — never sentinels, never the
@@ -56,11 +56,11 @@ class LoadNoteLinesAwaitTest {
 
     /**
      * IT-Ab — listener-gone fallback: forget the listener snapshot so
-     * `awaitNoteLoaded` times out, then `loadNoteLinesAwait` falls back
+     * `awaitNoteLoaded` times out, then `loadNoteAwait` falls back
      * to a one-shot Firestore read. Lines still carry real ids.
      */
     @Test
-    fun loadNoteLinesAwait_fallsBackToFirestoreReadOnTimeout() = runBlocking {
+    fun loadNoteAwait_fallsBackToFirestoreReadOnTimeout() = runBlocking {
         // Seed via repo and let the listener echo populate NoteStore so
         // we know the doc is committed.
         val rootId = repo().createMultiLineNote("parent\n\tchild").getOrThrow()
@@ -71,8 +71,8 @@ class LoadNoteLinesAwaitTest {
 
         // Without restarting the listener, awaitNoteLoaded will time out
         // after NOTE_STORE_AWAIT_MS (1500ms) and the helper falls through
-        // to loadNoteWithChildren's one-shot Firestore read.
-        val lines = repo().loadNoteLinesAwait(rootId).getOrThrow()
+        // to loadNote's one-shot Firestore read.
+        val lines = repo().loadNoteAwait(rootId).getOrThrow().lines!!
         assertEquals(2, lines.size)
         assertEquals(rootId, lines[0].branchId)
         assertNotNull(lines[1].branchId)
@@ -85,12 +85,12 @@ class LoadNoteLinesAwaitTest {
      * the timeout path.
      */
     @Test
-    fun loadNoteLinesAwait_bridgesPendingSaveToListenerEcho() = runBlocking {
+    fun loadNoteAwait_bridgesPendingSaveToListenerEcho() = runBlocking {
         val rootId = repo().createMultiLineNote("p\n\tc1").getOrThrow()
         // The pending save Deferred for createMultiLineNote settled when
         // createMultiLineNote returned. Issue another save to set up a
         // genuine in-flight state.
-        val anchor = repo().loadNoteLinesAwait(rootId).getOrThrow()
+        val anchor = repo().loadNoteAwait(rootId).getOrThrow().lines!!
         assertEquals(2, anchor.size)
         // Single-doc round-trip wait: ensure the second call doesn't
         // accidentally allocate fresh ids due to a missed echo.
@@ -122,7 +122,7 @@ class LoadNoteLinesAwaitTest {
         assertTrue(raw.children.contains(c2Id))
         assertEquals(null, NoteStore.getBranch(c2Id))
 
-        val linesA = repo().loadNoteLinesAwait(rootId).getOrThrow()
+        val linesA = repo().loadNoteAwait(rootId).getOrThrow().lines!!
         assertEquals(3, linesA.size)
         assertEquals(rootId, linesA[0].branchId)
         assertEquals(c1Id, linesA[1].branchId)
@@ -132,7 +132,7 @@ class LoadNoteLinesAwaitTest {
         forgetListenerSnapshot()
         NoteStore.applyDeltaForTest(listOf(rootNote, c1Note))
 
-        val resultB = repo().loadNoteWithChildren(rootId).getOrThrow()
+        val resultB = repo().loadNote(rootId).getOrThrow()
         assertEquals(3, resultB.lines.size)
         assertEquals(rootId, resultB.lines[0].branchId)
         assertEquals(c1Id, resultB.lines[1].branchId)

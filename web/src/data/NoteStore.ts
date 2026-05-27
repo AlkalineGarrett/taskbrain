@@ -19,7 +19,7 @@ import {
 } from './NoteReconstruction'
 
 /** Cap for waiting on the engine to surface a specific note. Mirrors the
- *  Android NoteStore constant; also reused by NoteRepository.loadNoteWithChildren. */
+ *  Android NoteStore constant; also reused by NoteRepository.loadNote. */
 const NOTE_STORE_AWAIT_MS = 1500
 
 /**
@@ -339,7 +339,7 @@ export class NoteStore {
    *   - Cut: editor calls [recordCut] for each cut line that has a real noteId.
    *   - Paste: editor calls [tryReclaim] per pasted text line; on hit, the
    *     line keeps its original noteId instead of getting a fresh sentinel.
-   *   - Save: planSave excludes [pendingCutIds] from soft-delete; saveMultipleNotes
+   *   - Save: planSave excludes [pendingCutIds] from soft-delete; saveNotes
    *     appends a `state='cut-delete'` write for any unreclaimed entries so
    *     the line is parked rather than orphaned.
    *
@@ -531,7 +531,7 @@ export class NoteStore {
    * the next save treats them as deletions (content-drop guard catches it,
    * but the editor state is already wrong by then). Genuine orphan refs
    * (referenced ids that never appear in Firestore at all) time out and
-   * route through the Firestore-only fallback in `loadNoteLinesAwait`.
+   * route through the Firestore-only fallback in `loadNoteAwait`.
    */
   async awaitNoteLoaded(noteId: string, timeoutMs: number = NOTE_STORE_AWAIT_MS): Promise<boolean> {
     const fullyLoaded = (): boolean => {
@@ -576,7 +576,7 @@ export class NoteStore {
    * Run [operation] after every previously enqueued save has settled.
    *
    * Cross-note operations (cut/paste, move) leave shared docs in flight
-   * between two trees. Two concurrent `saveNoteWithChildren` transactions
+   * between two trees. Two concurrent `saveNote` transactions
    * computing `existingDescendantIds` / `toDelete` / `assertNotContentDrop`
    * from the same NoteStore snapshot can clobber each other — e.g., A's
    * save soft-deletes the moved doc after B has already reparented it.

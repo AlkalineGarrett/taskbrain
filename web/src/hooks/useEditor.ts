@@ -117,9 +117,9 @@ export function useEditor(noteId: string | undefined) {
   // by id for the root and every live descendant. Anchors the 3-way merge
   // in NoteRepository.planSave at every depth. Refreshed on load, on
   // external-change reload, and after a successful save.
-  const localBasesRef = useRef<Map<string, string[]> | null>(null)
+  const childrenBasesRef = useRef<Map<string, string[]> | null>(null)
   const captureLocalBase = useCallback((targetNoteId: string) => {
-    localBasesRef.current = noteStore.snapshotChildrenBases(targetNoteId)
+    childrenBasesRef.current = noteStore.snapshotChildrenBases(targetNoteId)
   }, [])
 
   // Load note
@@ -241,7 +241,7 @@ export function useEditor(noteId: string | undefined) {
           }
         }
 
-        const { lines, showCompleted } = await new NoteRepository(getDb(), auth).loadNoteWithChildren(noteId)
+        const { lines, showCompleted } = await new NoteRepository(getDb(), auth).loadNote(noteId)
         setShowCompleted(showCompleted)
         populateEditor(toEditorLines(lines), false)
         captureLocalBase(noteId)
@@ -305,13 +305,13 @@ export function useEditor(noteId: string | undefined) {
    * Builds the main editor's tracked lines for inclusion in a multi-note
    * save. The returned [applyResult] writes created ids back to the original
    * EditorState — guarded so a mid-save tab switch doesn't cross-pollinate.
-   * [localBases] anchors the 3-way merge in planSave at every depth.
+   * [childrenBases] anchors the 3-way merge in planSave at every depth.
    */
   const prepareMainSaveItem = useCallback((targetNoteId: string): {
     trackedLines: NoteLine[]
-    localBases: Map<string, string[]> | null
+    childrenBases: Map<string, string[]> | null
     /** Per-line deletion sources recorded by editor removal sites; passed
-     *  through to `saveNoteWithChildren` so it can stamp source-tagged
+     *  through to `saveNote` so it can stamp source-tagged
      *  deletionBatchIds. */
     deletionSources: Map<string, DeletionSource>
     /** Joined text of the editor's current lines — used by the save
@@ -329,7 +329,7 @@ export function useEditor(noteId: string | undefined) {
       newTracked = [{ ...newTracked[0]!, branchId: targetNoteId }, ...newTracked.slice(1)]
     }
 
-    const localBases = localBasesRef.current
+    const childrenBases = childrenBasesRef.current
     const deletionSources = controller.consumePendingSoftDeletes()
     const text = editorState.text
 
@@ -339,23 +339,23 @@ export function useEditor(noteId: string | undefined) {
       // inserted between prepareMainSaveItem and applyResult shifts later
       // indices, so the previous `editorState.updateNoteIds(...)` (index-
       // keyed) wrote ids to the wrong lines. Build a Map<sentinel, real>
-      // from createdIds against the prepare-time snapshot, then walk the
+      // from createdBranchIds against the prepare-time snapshot, then walk the
       // current editor and replace heads that match.
       const sentinelToReal = new Map<string, string>()
-      for (const [lineIndex, realId] of result.createdIds) {
+      for (const [lineIndex, realId] of result.createdBranchIds) {
         const trackedLine = newTracked[lineIndex]
         if (trackedLine && isSentinelBranchId(trackedLine.branchId)) {
           sentinelToReal.set(trackedLine.branchId, realId)
         }
       }
       editorState.replaceSentinelIds(sentinelToReal)
-      // See InlineEditSession.refreshLocalBase for why we use the save's
+      // See InlineEditSession.refreshChildrenBase for why we use the save's
       // own post-write state instead of NoteStore.snapshotLocalBases.
-      localBasesRef.current = result.postSaveContainedNotes
+      childrenBasesRef.current = result.postSaveChildren
       setDirty(false)
     }
 
-    return { trackedLines: newTracked, localBases, deletionSources, text, applyResult }
+    return { trackedLines: newTracked, childrenBases: childrenBases, deletionSources, text, applyResult }
   }, [editorState, controller])
 
   // Core save logic — accepts noteId to avoid stale closure bugs. Used by
@@ -366,9 +366,9 @@ export function useEditor(noteId: string | undefined) {
       setSaving(true)
       savingRef.current = true
 
-      const { trackedLines, localBases, deletionSources, applyResult } = prepareMainSaveItem(targetNoteId)
+      const { trackedLines, childrenBases, deletionSources, applyResult } = prepareMainSaveItem(targetNoteId)
       const result = await noteStore.enqueueSave(() =>
-        new NoteRepository(getDb(), auth).saveNoteWithChildren(targetNoteId, trackedLines, localBases, deletionSources),
+        new NoteRepository(getDb(), auth).saveNote(targetNoteId, trackedLines, childrenBases, deletionSources),
       )
       applyResult(result)
       console.debug(`[useEditor] saveNoteById(${targetNoteId}): success`)

@@ -25,7 +25,7 @@ import org.junit.Test
  *
  *   recordCut → buffer holds id → tryReclaim consumes it → editorState
  *   carries the reclaimed id → prepareInlineEditTrackedLines preserves
- *   it via Phase 0 → saveMultipleNotes reparents.
+ *   it via Phase 0 → saveNotes reparents.
  *
  * Anything that breaks `tryReclaim` ordering, drains the buffer too
  * early, or fails to thread the reclaimed id through the editor would
@@ -89,16 +89,16 @@ class MultiSessionPendingCutsTest {
         )
 
         // Step 4 — atomic batch save.
-        repo().saveMultipleNotes(listOf(
+        repo().saveNotes(listOf(
             NoteRepository.SaveItem(
                 noteId = aId,
                 trackedLines = aTracked,
-                localBases = mapOf(aId to listOf(a1Id, a2Id)),
+                childrenBases = mapOf(aId to listOf(a1Id, a2Id)),
             ),
             NoteRepository.SaveItem(
                 noteId = bId,
                 trackedLines = bTracked,
-                localBases = mapOf(bId to listOf(b1Id)),
+                childrenBases = mapOf(bId to listOf(b1Id)),
             ),
         )).getOrThrow()
 
@@ -133,9 +133,9 @@ class MultiSessionPendingCutsTest {
         val tracked = repo().prepareInlineEditTrackedLines(
             aId, "A", "test", listOf(aId),
         )
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             aId, tracked, extraOpsBuilder = null,
-            localBases = mapOf(aId to listOf(orphanId)),
+            childrenBases = mapOf(aId to listOf(orphanId)),
         ).getOrThrow()
 
         assertEquals(NoteState.CUT_DELETE, readRawNote(orphanId)!!["state"])
@@ -146,14 +146,14 @@ class MultiSessionPendingCutsTest {
      * IT-5g — the REAL editor cut+paste flow consumes pendingCuts at
      * paste time via `tryReclaim`. Pre-fix, by save time the buffer was
      * empty, so the source's planSave's toDelete formula
-     * `existingDescendantIds - survivingIds - pendingCuts.keys` had no
+     * `existingDescendantIds - survivingBranchIds - pendingCuts.keys` had no
      * way to know the moved line was being kept by another session in
      * the same batch — it added it to toDelete, racing the destination's
      * reparent write in the same Firestore batch and producing
      * `state=DELETED` + `parentId=destination` (orphan ref from
      * destination, doc reads as deleted).
      *
-     * The fix: `saveMultipleNotes` pre-computes `globalSurvivingIds` (the
+     * The fix: `saveNotes` pre-computes `globalSurvivingBranchIds` (the
      * union of every session's trackedLines real-id branchIds) and
      * planSave excludes those from toDelete. This test exercises the
      * exact production flow: recordCut → tryReclaim → save batch.
@@ -191,7 +191,7 @@ class MultiSessionPendingCutsTest {
         // manifests when source's `toDelete` op runs AFTER destination's
         // reparent op in the batch — last writer wins on the doc's
         // `state` field. Order matches the user's reported scenario.
-        repo().saveMultipleNotes(listOf(
+        repo().saveNotes(listOf(
             NoteRepository.SaveItem(bId, bTracked, mapOf(bId to listOf(b1))),
             NoteRepository.SaveItem(aId, aTracked, mapOf(aId to listOf(movable))),
         )).getOrThrow()

@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import org.alkaline.taskbrain.data.Note
-import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.dsl.cache.CachedDirectiveExecutor
@@ -57,13 +56,14 @@ class NoteDirectiveManager(
     private val getCurrentNoteId: () -> String
 ) {
     /**
-     * Resolve a view note's tracked lines for inline-edit-session init,
-     * awaiting the listener with a Firestore fallback. Bridges the
-     * Composable's [InlineEditState.ensureSessionsForNotes] to the
-     * repository's [NoteRepository.loadNoteLinesAwait].
+     * Resolve a view note for inline-edit-session init, awaiting the
+     * listener with a Firestore fallback. Bridges the Composable's
+     * [InlineEditState.ensureSessionsForNotes] to the repository's
+     * [NoteRepository.loadNoteAwait]. Callers that only need the lines
+     * pull `.lines` from the returned Note.
      */
-    suspend fun loadNoteLinesForSession(noteId: String): List<NoteLine> =
-        repository.loadNoteLinesAwait(noteId).getOrThrow()
+    suspend fun loadNoteForSession(noteId: String): Note =
+        repository.loadNoteAwait(noteId).getOrThrow()
 
     // Directive caching infrastructure
     private val directiveCacheManager = DirectiveCacheManager()
@@ -703,7 +703,7 @@ class NoteDirectiveManager(
     /**
      * Saves an inline edit session using editor-tracked branchIds directly.
      * Sorts completed checkboxes to bottom first, then passes tracked lines
-     * to [NoteRepository.saveNoteWithChildren] (same path as the main editor).
+     * to [NoteRepository.saveNote] (same path as the main editor).
      *
      * Prefer this over [saveInlineNoteContent] when an [InlineEditSession] is
      * available, as it preserves noteId identity through edits.
@@ -725,9 +725,9 @@ class NoteDirectiveManager(
             // no content-matching reconciliation.
             saveAction = {
                 NoteStore.enqueueSave {
-                    repository.saveNoteWithChildren(
+                    repository.saveNote(
                         session.noteId, trackedLines, extraOpsBuilder = null,
-                        localBases = session.getLocalBases(), deletionSources = deletionSources,
+                        childrenBases = session.getChildrenBases(), deletionSources = deletionSources,
                     ).map { Unit }
                 }
             },
@@ -763,15 +763,15 @@ class NoteDirectiveManager(
         }
 
         val result = NoteStore.enqueueSave {
-            repository.saveNoteWithChildren(
-                session.noteId, trackedLines, extraOpsBuilder, session.getLocalBases(),
+            repository.saveNote(
+                session.noteId, trackedLines, extraOpsBuilder, session.getChildrenBases(),
                 deletionSources,
             )
         }
         result.onSuccess { saveResult ->
             Log.d(TAG, "saveInlineEditSessionWithExtras(${session.noteId}): success")
-            // Refresh from the save's own post-write state — see InlineEditSession.refreshLocalBase.
-            session.refreshLocalBase(saveResult.postSaveContainedNotes)
+            // Refresh from the save's own post-write state — see InlineEditSession.refreshChildrenBase.
+            session.refreshChildrenBase(saveResult.postSaveChildren)
             MetadataHasher.invalidateCache()
             directiveCacheManager.clearAll()
             endInlineEditSession()
@@ -801,13 +801,13 @@ class NoteDirectiveManager(
         }
 
         // Phase 3 D1 fix: structural save via session.getTrackedLines() —
-        // previously this called saveNoteWithFullContent which content-matched
+        // previously this called saveNoteFromText which content-matched
         // editor content against the existing tree, losing identity on
         // substantially-edited lines.
         NoteStore.enqueueSave {
-            repository.saveNoteWithChildren(
+            repository.saveNote(
                 session.noteId, trackedLines, extraOpsBuilder = null,
-                localBases = session.getLocalBases(), deletionSources = deletionSources,
+                childrenBases = session.getChildrenBases(), deletionSources = deletionSources,
             ).map { Unit }
         }.getOrThrow()
         MetadataHasher.invalidateCache()
@@ -830,7 +830,7 @@ class NoteDirectiveManager(
         launchInlineSave(
             noteId = noteId,
             newContent = newContent,
-            saveAction = { NoteStore.enqueueSave { repository.saveNoteWithFullContent(noteId, newContent) } },
+            saveAction = { NoteStore.enqueueSave { repository.saveNoteFromText(noteId, newContent) } },
             onSuccess = onSuccess,
             onFailure = onFailure,
         )

@@ -1,4 +1,4 @@
-import { toEditorLines, type Note, type NoteLine } from '@/data/Note'
+import { toEditorLines, type Note } from '@/data/Note'
 import { noteStore } from '@/data/NoteStore'
 import { InlineEditSession } from './InlineEditSession'
 
@@ -19,23 +19,23 @@ export class InlineSessionManager {
    * if any new sessions were created.
    *
    * [loadLines] resolves a note's tracked lines (root + descendants with
-   * real branchIds) — typically backed by [NoteRepository.loadNoteLinesAwait],
+   * real branchIds) — typically backed by [NoteRepository.loadNoteAwait],
    * which awaits the listener and falls back to a Firestore read so we
    * never initialize a session from synthesized null-id lines.
    */
   async ensureSessions(
     notes: Note[],
-    loadLines: (noteId: string) => Promise<NoteLine[]>,
+    loadNote: (noteId: string) => Promise<Note>,
   ): Promise<boolean> {
     const toCreate = notes.filter((n) => !this.sessions.has(n.id))
     if (toCreate.length === 0) return false
     const resolved = await Promise.all(
-      toCreate.map(async (note) => [note, await loadLines(note.id)] as const),
+      toCreate.map(async (note) => [note, await loadNote(note.id)] as const),
     )
     let created = false
-    for (const [note, lines] of resolved) {
+    for (const [note, loaded] of resolved) {
       if (this.sessions.has(note.id)) continue
-      this.sessions.set(note.id, new InlineEditSession(note.id, lines))
+      this.sessions.set(note.id, new InlineEditSession(note.id, loaded.lines ?? []))
       created = true
     }
     return created
@@ -79,7 +79,7 @@ export class InlineSessionManager {
    * evaluation's `note.text` (sourced from `notes.value`, the
    * reconstructed list that reflects [NoteStore.updateNoteText]'s
    * optimistic save-time updates). After a successful save's `markSaved`
-   * sets `session.originalContent = editorState.text`, the next directive
+   * sets `session.savedBaseline = editorState.text`, the next directive
    * re-evaluation re-emits the same multi-line content as [newContent];
    * the equality check below short-circuits and the editor state is
    * preserved.
@@ -111,7 +111,7 @@ export class InlineSessionManager {
     const session = this.sessions.get(noteId)
     if (!session || session.isDirty) return
     if (isSaveInFlight) return
-    if (newContent === session.getOriginalContent()) return
+    if (newContent === session.getSavedBaseline()) return
 
     const storeLines = noteStore.getNote(noteId)?.lines
     if (!storeLines) {
@@ -127,7 +127,7 @@ export class InlineSessionManager {
     }
 
     session.editorState.initFromNoteLines(toEditorLines(storeLines), true)
-    session.syncOriginalContent(newContent)
+    session.resetBaseline(newContent)
     session.updateHiddenIndices()
   }
 

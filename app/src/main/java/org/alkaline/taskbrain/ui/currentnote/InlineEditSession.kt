@@ -36,7 +36,7 @@ import org.alkaline.taskbrain.dsl.directives.DirectiveResult
 @Stable
 class InlineEditSession(
     val noteId: String,
-    originalContent: String,
+    savedBaseline: String,
     val editorState: EditorState,
     val controller: EditorController
 ) {
@@ -52,18 +52,18 @@ class InlineEditSession(
      * Firestore field — that asymmetry was the 581c5a1 regression.
      * See `InlineEditSessionTest` for the invariants that pin this.
      */
-    var originalContent by mutableStateOf(originalContent)
+    var savedBaseline by mutableStateOf(savedBaseline)
         private set
 
     /**
      * `children` snapshot captured at session start, keyed by id for
      * the root and every live descendant. Anchors the 3-way merge in
-     * [NoteRepository.planSaveNoteWithChildren] at every depth. Refreshed
-     * after each save via [refreshLocalBase].
+     * [NoteRepository.planSave] at every depth. Refreshed
+     * after each save via [refreshChildrenBase].
      */
-    private var localBases: Map<String, List<String>> = NoteStore.snapshotChildrenBases(noteId)
+    private var childrenBases: Map<String, List<String>> = NoteStore.snapshotChildrenBases(noteId)
 
-    fun getLocalBases(): Map<String, List<String>> = localBases
+    fun getChildrenBases(): Map<String, List<String>> = childrenBases
 
     /**
      * Refresh from the just-committed save's own post-write state.
@@ -72,29 +72,29 @@ class InlineEditSession(
      * leaving a stale base that causes the next save's 3-way merge to
      * re-add removed items.
      */
-    fun refreshLocalBase(postSaveContainedNotes: Map<String, List<String>>) {
-        localBases = postSaveContainedNotes
+    fun refreshChildrenBase(postSaveChildren: Map<String, List<String>>) {
+        childrenBases = postSaveChildren
     }
 
     val isDirty: Boolean
-        get() = editorState.text != originalContent
+        get() = editorState.text != this@InlineEditSession.savedBaseline
 
     /**
      * Mark the current content as saved, resetting the dirty state.
      * Called after a successful save so [isDirty] becomes false.
      */
     fun markSaved() {
-        originalContent = editorState.text
+        this@InlineEditSession.savedBaseline = editorState.text
     }
 
     /** Update the baseline content after an external change was applied to the EditorState. */
-    fun syncOriginalContent(content: String) {
-        originalContent = content
+    fun resetBaseline(text: String) {
+        this@InlineEditSession.savedBaseline = text
     }
 
     /**
      * Builds tracked lines (content + noteId) from editor state, ready for
-     * saveNoteWithChildren. Mirrors the main editor's save path.
+     * saveNote. Mirrors the main editor's save path.
      *
      * Empty lines are first-class docs now, so no trailing-empty stripping is
      * needed here.
@@ -124,7 +124,7 @@ class InlineEditSession(
     /**
      * The current content of the editor.
      */
-    val currentContent: String
+    val text: String
         get() = editorState.text
 
     /**
@@ -269,19 +269,19 @@ class InlineEditState {
 
     /**
      * Eagerly create sessions for [notes] that don't already have one.
-     * Returns the ids of newly created sessions. [loadLines] is the bridge
-     * to [NoteRepository.loadNoteLinesAwait] — sessions are always
+     * Returns the ids of newly created sessions. [loadNote] is the bridge
+     * to [NoteRepository.loadNoteAwait] — sessions are always
      * initialized from structurally-valid (non-synth) lines.
      */
     suspend fun ensureSessionsForNotes(
         notes: List<Note>,
-        loadLines: suspend (String) -> List<NoteLine>,
+        loadNote: suspend (String) -> Note,
     ): List<String> = coroutineScope {
         val toCreate = notes.filterNot { viewSessions.containsKey(it.id) }
         if (toCreate.isEmpty()) return@coroutineScope emptyList()
-        // Parallel: each loadLines call may await NoteStore + Firestore.
+        // Parallel: each loadNote call may await NoteStore + Firestore.
         val resolved = toCreate.map { note ->
-            async { note to loadLines(note.id) }
+            async { note to (loadNote(note.id).lines ?: emptyList()) }
         }.awaitAll()
         // Build sessions outside the snapshot, then publish all writes in a
         // single atomic mutation so Compose dispatches one recomposition for
@@ -292,7 +292,7 @@ class InlineEditState {
             if (viewSessions.containsKey(note.id)) continue
             val editorState = EditorState()
             editorState.initFromNoteLines(lines, preserveCursor = false)
-            // CRITICAL: originalContent MUST match the joined-lines form so
+            // CRITICAL: savedBaseline MUST match the joined-lines form so
             // [InlineEditSession.isDirty] returns false on a freshly-loaded
             // session. Using `note.selfLine` here would only capture the
             // parent doc's first line for a view-found note whose NoteBranch came
@@ -302,7 +302,7 @@ class InlineEditState {
             val joinedContent = lines.joinToString("\n") { it.content }
             newSessions += note.id to InlineEditSession(
                 noteId = note.id,
-                originalContent = joinedContent,
+                savedBaseline = joinedContent,
                 editorState = editorState,
                 controller = EditorController(editorState),
             )
@@ -345,7 +345,7 @@ class InlineEditState {
     fun activateExistingSession(session: InlineEditSession) {
         activeSession = session
         // Execute directives for the content
-        onExecuteDirectives?.invoke(session.currentContent) { results ->
+        onExecuteDirectives?.invoke(session.text) { results ->
             session.updateDirectiveResults(results)
         }
     }
@@ -382,7 +382,7 @@ class InlineEditState {
      * Start a new inline edit session for a note.
      * Automatically triggers directive execution for the content.
      *
-     * Caller must pre-resolve [lines] (e.g. via [NoteRepository.loadNoteLinesAwait])
+     * Caller must pre-resolve [lines] (e.g. via [NoteRepository.loadNoteAwait])
      * so the session is always initialized from structurally-valid lines —
      * never from synthesized null-id lines.
      *
@@ -398,7 +398,7 @@ class InlineEditState {
 
         val session = InlineEditSession(
             noteId = noteId,
-            originalContent = content,
+            savedBaseline = content,
             editorState = editorState,
             controller = controller,
         )

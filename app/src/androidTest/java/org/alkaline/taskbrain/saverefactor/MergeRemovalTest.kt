@@ -66,7 +66,7 @@ class MergeRemovalTest {
         // Primary's localBase still believes c1 exists. Save unrelated
         // edit (just bump root content). 3-way merge should honor the
         // remote removal.
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             rootId,
             listOf(
                 NoteLine("R-edited", rootId),
@@ -74,7 +74,7 @@ class MergeRemovalTest {
                 NoteLine("\tc2", c2),
             ),
             extraOpsBuilder = null,
-            localBases = mapOf(rootId to listOf(c1, c2)),
+            childrenBases = mapOf(rootId to listOf(c1, c2)),
         ).getOrThrow()
 
         @Suppress("UNCHECKED_CAST")

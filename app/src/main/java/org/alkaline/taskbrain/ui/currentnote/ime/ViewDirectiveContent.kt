@@ -105,7 +105,7 @@ internal fun ViewDirectiveInlineContent(
                         if (index > 0) NoteSeparator()
                         EditableViewNoteSection(
                             note = note,
-                            editContent = note.text,
+                            noteText = note.text,
                             textStyle = textStyle,
                             isEditing = editingNoteIndex == index,
                             onStartEditing = { editingNoteIndex = index },
@@ -152,12 +152,12 @@ internal fun ViewDirectiveInlineContent(
  * Supports inline editing — shows the note's text in [InlineNoteEditor], which
  * becomes editable when the user taps in.
  *
- * @param editContent The raw content to edit (preserves directives like `[now]`).
+ * @param noteText The raw content to edit (preserves directives like `[now]`).
  */
 @Composable
 private fun EditableViewNoteSection(
     note: Note,
-    editContent: String,
+    noteText: String,
     textStyle: TextStyle,
     isEditing: Boolean,
     onStartEditing: () -> Unit,
@@ -185,7 +185,7 @@ private fun EditableViewNoteSection(
     val session = inlineEditState?.viewSessions?.get(note.id)
     if (session == null) {
         Box(modifier = modifier.fillMaxWidth()) {
-            Text(text = editContent, style = textStyle)
+            Text(text = noteText, style = textStyle)
         }
         return
     }
@@ -196,13 +196,13 @@ private fun EditableViewNoteSection(
     //
     // CRITICAL — read this before touching the comparison or the sync write.
     //
-    // The comparison anchor is [editContent] (the directive's note.selfLine from
+    // The comparison anchor is [noteText] (the directive's note.selfLine from
     // its evaluation off `notes.value`, the reconstructed list). That list
     // reflects [NoteStore.updateNoteText]'s optimistic save-time
     // updates. After a successful save's markSaved sets
-    // `session.originalContent = editorState.text`, the next directive
+    // `session.savedBaseline = editorState.text`, the next directive
     // re-evaluation re-emits the same full multi-line content as
-    // `editContent`; the equality check below short-circuits and the editor
+    // `noteText`; the equality check below short-circuits and the editor
     // state is preserved.
     //
     // DO NOT switch the comparison or the sync write to
@@ -219,7 +219,7 @@ private fun EditableViewNoteSection(
     // contract (see InlineEditSessionTest and NoteStoreTest content-shape
     // asymmetry tests).
     //
-    // The delta-pull race that 581c5a1 was trying to fix (editContent
+    // The delta-pull race that 581c5a1 was trying to fix (noteText
     // cached from a previous run disagreeing with branches mid-pull) is
     // covered by [NoteStore.getNoteLinesById] returning null on partial
     // reconstruction — we skip the reload in that case below.
@@ -229,9 +229,9 @@ private fun EditableViewNoteSection(
     // stateVersion-keyed focus LaunchedEffect, pumping the IME show ~100x/sec
     // until the activity gave up and ON_STOP'd.
     val isSaveInFlight = LocalSaveInFlight.current
-    LaunchedEffect(editContent, session.originalContent, session.isDirty, isSaveInFlight) {
+    LaunchedEffect(noteText, session.savedBaseline, session.isDirty, isSaveInFlight) {
         if (session.isDirty || isSaveInFlight) return@LaunchedEffect
-        if (editContent == session.originalContent) return@LaunchedEffect
+        if (noteText == session.savedBaseline) return@LaunchedEffect
         val storeLines = NoteStore.getNote(note.id)?.lines ?: run {
             // The note vanished from NoteStore, OR reconstruction had to heal
             // (orphan drop, mid-pull race). Skip; a later snapshot will trigger
@@ -245,7 +245,7 @@ private fun EditableViewNoteSection(
             return@LaunchedEffect
         }
         session.editorState.initFromNoteLines(storeLines, preserveCursor = true)
-        session.syncOriginalContent(editContent)
+        session.resetBaseline(noteText)
     }
 
     // When editing starts, register the SAME session as active (no new session).
@@ -282,7 +282,7 @@ private fun EditableViewNoteSection(
                         if (existing != null) {
                             NoteStore.updateNote(
                                 active.noteId,
-                                existing.copy(text = active.currentContent),
+                                existing.copy(text = active.text),
                                 persist = false
                             )
                         }

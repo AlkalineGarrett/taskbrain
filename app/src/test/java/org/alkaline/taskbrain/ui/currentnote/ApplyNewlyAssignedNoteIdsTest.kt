@@ -66,7 +66,7 @@ class ApplyNewlyAssignedNoteIdsTest {
         )
         val controller = EditorController(state)
 
-        // The save planner won't put a real id in createdIds, so this map
+        // The save planner won't put a real id in createdBranchIds, so this map
         // would never contain "ALREADY_REAL" as a key. Verify defensively.
         controller.applyNewlyAssignedNoteIds(mapOf("@typed_some_sentinel" to "WOULD_BE_NEW"))
 

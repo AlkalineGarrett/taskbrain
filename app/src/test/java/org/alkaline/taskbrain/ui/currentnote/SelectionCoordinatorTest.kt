@@ -30,7 +30,7 @@ class SelectionCoordinatorTest {
         val controller = EditorController(state)
         val session = InlineEditSession(
             noteId = noteId,
-            originalContent = content,
+            savedBaseline = content,
             editorState = state,
             controller = controller
         )

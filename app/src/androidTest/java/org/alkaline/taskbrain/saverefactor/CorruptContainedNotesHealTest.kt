@@ -50,7 +50,7 @@ class CorruptContainedNotesHealTest {
      * Poison the root's `children` with an id that exists in
      * Firestore but whose `parentId` points elsewhere (the exact
      * shape of the user's broken note). Then drive the save pipeline
-     * via `prepareInlineEditTrackedLines` + `saveNoteWithChildren`
+     * via `prepareInlineEditTrackedLines` + `saveNote`
      * (mirroring `useSaveCoordinator.saveAll` when `needsFix=true`)
      * and verify the orphan is healed at the wire level.
      */
@@ -93,20 +93,20 @@ class CorruptContainedNotesHealTest {
             tracked.any { it.branchId == foreignId },
         )
 
-        // localBases must reflect what the editor actually captured at
+        // childrenBases must reflect what the editor actually captured at
         // session start — which on today's path is `snapshotChildrenBases`,
         // i.e., the corrupt remote ([c1, c2, foreignId]). The save's
         // 3-way merge needs to drop the orphan despite base == remote
         // (both contain the orphan, only `local` excludes it).
-        val localBases = NoteStore.snapshotChildrenBases(rootId)
+        val childrenBases = NoteStore.snapshotChildrenBases(rootId)
         assertEquals(
-            "precondition: localBases captured the corrupt remote",
+            "precondition: childrenBases captured the corrupt remote",
             listOf(c1, c2, foreignId),
-            localBases[rootId],
+            childrenBases[rootId],
         )
 
-        repo().saveNoteWithChildren(
-            rootId, tracked, extraOpsBuilder = null, localBases = localBases,
+        repo().saveNote(
+            rootId, tracked, extraOpsBuilder = null, childrenBases = childrenBases,
         ).getOrThrow()
 
         @Suppress("UNCHECKED_CAST")

@@ -58,7 +58,7 @@ Severities reflect what we'd notice today on a realistic workspace:
   `rootId`. Implementation calls `getDescendantIds(rootId)`, which scans
   `rawNotes` (the entire user's notes), then iterates the descendant set.
 - **Called from:** every edit-session start AND after every successful save
-  via `captureLocalBase` / `refreshLocalBase` (`useEditor.ts`,
+  via `captureLocalBase` / `refreshChildrenBase` (`useEditor.ts`,
   `CurrentNoteViewModel`, both `InlineEditSession`s).
 - **Cost:** O(M + N) per save where M is total notes, N is descendant count.
 - **Severity:** **Medium.** Save frequency × M grows fast on large

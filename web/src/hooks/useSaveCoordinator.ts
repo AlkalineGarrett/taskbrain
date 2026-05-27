@@ -14,7 +14,7 @@ interface UseSaveCoordinatorOptions {
   noteId: string | null | undefined
   prepareMainSaveItem: (targetNoteId: string) => {
     trackedLines: NoteLine[]
-    localBases: Map<string, string[]> | null
+    childrenBases: Map<string, string[]> | null
     deletionSources: Map<string, DeletionSource>
     text: string
     applyResult: (result: SaveResult) => void
@@ -34,14 +34,14 @@ interface UseSaveCoordinatorOptions {
 interface SaveSlot {
   noteId: string
   trackedLines: NoteLine[]
-  localBases: Map<string, string[]> | null
+  childrenBases: Map<string, string[]> | null
   deletionSources: Map<string, DeletionSource>
   applyResult: (result: SaveResult) => void
 }
 
 const EMPTY_SAVE_RESULT: SaveResult = {
-  createdIds: new Map(),
-  postSaveContainedNotes: new Map(),
+  createdBranchIds: new Map(),
+  postSaveChildren: new Map(),
 }
 
 /**
@@ -72,20 +72,20 @@ export function useSaveCoordinator({
     noteStore.updateNoteText(session.noteId, content)
     // Unmount/beforeunload path. Uses the structural save (NoteLine[] from
     // the session's own LineStates) rather than the content-matching legacy
-    // `saveNoteWithFullContent` — Phase 3 D1 fix.
-    // `null` localBases means no 3-way merge anchor; acceptable on this path
+    // `saveNoteFromText` — Phase 3 D1 fix.
+    // `null` childrenBases means no 3-way merge anchor; acceptable on this path
     // because the session's about to unmount and can't refresh the base.
     const trackedLines = session.getTrackedLines()
     const deletionSources = session.controller.consumePendingSoftDeletes()
     const savePromise = noteStore.enqueueSave(() =>
       new NoteRepository(getDb(), auth)
-        .saveNoteWithChildren(session.noteId, trackedLines, null, deletionSources)
-        .then((r) => r.createdIds),
+        .saveNote(session.noteId, trackedLines, null, deletionSources)
+        .then((r) => r.createdBranchIds),
     )
     noteStore.trackSave(session.noteId, savePromise)
     try {
-      const createdIds = await savePromise
-      session.applyCreatedIds(trackedLines, createdIds)
+      const createdBranchIds = await savePromise
+      session.applyCreatedIds(trackedLines, createdBranchIds)
       session.markSaved(content)
       invalidateAndRecompute()
       console.debug(`[useSaveCoordinator] saveInlineSession(${session.noteId}): success`)
@@ -143,7 +143,7 @@ export function useSaveCoordinator({
         slots.push({
           noteId,
           trackedLines: main.trackedLines,
-          localBases: main.localBases,
+          childrenBases: main.childrenBases,
           deletionSources: main.deletionSources,
           applyResult: main.applyResult,
         })
@@ -162,12 +162,12 @@ export function useSaveCoordinator({
         return {
           noteId: session.noteId,
           trackedLines: tracked,
-          localBases: session.getLocalBases(),
+          childrenBases: session.getChildrenBases(),
           deletionSources: session.controller.consumePendingSoftDeletes(),
           applyResult: (result) => {
-            session.applyCreatedIds(tracked, result.createdIds)
+            session.applyCreatedIds(tracked, result.createdBranchIds)
             session.markSaved(content)
-            session.refreshLocalBase(result.postSaveContainedNotes)
+            session.refreshChildrenBase(result.postSaveChildren)
           },
         }
       })
@@ -180,10 +180,10 @@ export function useSaveCoordinator({
       const items = slots.map((s) => ({
         noteId: s.noteId,
         trackedLines: s.trackedLines,
-        localBases: s.localBases,
+        childrenBases: s.childrenBases,
         deletionSources: s.deletionSources,
       }))
-      const savePromise = noteStore.enqueueSave(() => noteRepo.saveMultipleNotes(items))
+      const savePromise = noteStore.enqueueSave(() => noteRepo.saveNotes(items))
       // Single-promise fan-out: every dirty noteId sees the batch in
       // awaitPendingSave, matching the all-or-nothing batch contract.
       for (const slot of slots) noteStore.trackSave(slot.noteId, savePromise)

@@ -22,7 +22,7 @@ import org.junit.Test
  * `commit()` resolved. The Firestore listener may not yet have processed
  * the `hasPendingWrites=false` snapshot for the just-committed write, so
  * `branches[noteId].children` could be empty (for a freshly created
- * note). The captured `localBases` was then stale (`{noteId -> []}`).
+ * note). The captured `childrenBases` was then stale (`{noteId -> []}`).
  *
  * The next save's 3-way `mergeContainedNotes`, with that stale base,
  * sees `base != remote` and treats every item the listener has since
@@ -30,7 +30,7 @@ import org.junit.Test
  * them to `local`. If the user has just CUT one of those items, the cut
  * is silently undone by the merge.
  *
- * The fix returns `postSaveContainedNotes` from the save methods so the
+ * The fix returns `postSaveChildren` from the save methods so the
  * editor refreshes `currentLocalBases` from the save's own write rather
  * than from the (possibly-stale) listener cache.
  */
@@ -46,8 +46,8 @@ class StaleLocalBaseRaceTest {
     fun resetStore() = runBlocking { SaveRefactorTestSupport.resetNoteStoreAndAwaitLoaded() }
 
     /**
-     * End-to-end editor-flow simulation. Refreshes `localBases` between
-     * saves from each save's `postSaveContainedNotes` return value —
+     * End-to-end editor-flow simulation. Refreshes `childrenBases` between
+     * saves from each save's `postSaveChildren` return value —
      * never going through the listener cache.
      *
      * Pre-fix this scenario corrupted t3's `children`: the editor
@@ -72,7 +72,7 @@ class StaleLocalBaseRaceTest {
         val typedV = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
         val typedY = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
         val typedB = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
-        val firstSave = repo().saveNoteWithChildren(
+        val firstSave = repo().saveNote(
             rootId,
             listOf(
                 NoteLine("root", rootId),
@@ -82,20 +82,20 @@ class StaleLocalBaseRaceTest {
                 NoteLine("\tb2", typedB),
             ),
             extraOpsBuilder = null,
-            localBases = currentLocalBases,
+            childrenBases = currentLocalBases,
         ).getOrThrow()
         // The fix: refresh from the save's own post-write state. Mirrors
         // CurrentNoteViewModel.persistCurrentNote post-fix.
-        currentLocalBases = firstSave.postSaveContainedNotes
+        currentLocalBases = firstSave.postSaveChildren
 
-        val aId = firstSave.createdIds[1]!!
-        val vId = firstSave.createdIds[2]!!
-        val ynpuLdId = firstSave.createdIds[3]!!
-        val b2Id = firstSave.createdIds[4]!!
+        val aId = firstSave.createdBranchIds[1]!!
+        val vId = firstSave.createdBranchIds[2]!!
+        val ynpuLdId = firstSave.createdBranchIds[3]!!
+        val b2Id = firstSave.createdBranchIds[4]!!
         waitFor { NoteStore.getBranch(rootId)?.children?.size == 4 }
 
         NoteStore.recordCut(ynpuLdId, "YnpuLd")
-        repo().saveNoteWithChildren(
+        repo().saveNote(
             rootId,
             listOf(
                 NoteLine("root", rootId),
@@ -104,7 +104,7 @@ class StaleLocalBaseRaceTest {
                 NoteLine("\tb2", b2Id),
             ),
             extraOpsBuilder = null,
-            localBases = currentLocalBases,
+            childrenBases = currentLocalBases,
         ).getOrThrow()
 
         @Suppress("UNCHECKED_CAST")
@@ -115,17 +115,17 @@ class StaleLocalBaseRaceTest {
     /**
      * Post-write contract: the save's return value carries the new
      * `children` for every saved id. This is the data the editor
-     * uses to refresh its localBases without going through the listener
+     * uses to refresh its childrenBases without going through the listener
      * cache, side-stepping the race that powers the test above.
      */
     @Test
-    fun saveNoteWithChildren_returnsPostSaveContainedNotesForRootAndDescendants() = runBlocking {
+    fun saveNote_returnsPostSaveContainedNotesForRootAndDescendants() = runBlocking {
         val rootId = repo().createNote().getOrThrow()
         waitForListener(rootId)
 
         val typedA = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
         val typedB = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
-        val save = repo().saveNoteWithChildren(
+        val save = repo().saveNote(
             rootId,
             listOf(
                 NoteLine("root", rootId),
@@ -133,18 +133,18 @@ class StaleLocalBaseRaceTest {
                 NoteLine("\tb", typedB),
             ),
             extraOpsBuilder = null,
-            localBases = NoteStore.snapshotChildrenBases(rootId),
+            childrenBases = NoteStore.snapshotChildrenBases(rootId),
         ).getOrThrow()
 
-        val aId = save.createdIds[1]!!
-        val bId = save.createdIds[2]!!
+        val aId = save.createdBranchIds[1]!!
+        val bId = save.createdBranchIds[2]!!
         assertEquals(
             mapOf(
                 rootId to listOf(aId, bId),
                 aId to emptyList(),
                 bId to emptyList(),
             ),
-            save.postSaveContainedNotes,
+            save.postSaveChildren,
         )
     }
 }

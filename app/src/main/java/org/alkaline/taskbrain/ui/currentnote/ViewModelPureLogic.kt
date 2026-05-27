@@ -214,7 +214,7 @@ internal fun resolveNoteIds(
             // Lost a duplicate-id conflict, or no id at all — produce a fresh
             // sentinel so the save planner allocates a new doc. Null is no
             // longer legal at save entry under the structural-identity
-            // contract (see NoteRepository.planSaveNoteWithChildren).
+            // contract (see NoteRepository.planSave).
             BranchIdSentinel.new(BranchIdSentinel.Origin.SPLIT)
         }
         NoteLine(text, resolvedId)

@@ -49,7 +49,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  *
  * THE FIX (applied at UI layer in DirectiveAwareLineInput.kt):
  * During the transitional state (isEditing=false but session still active), the UI now
- * uses session.currentContent instead of the stale displayContent from directiveResults.
+ * uses session.text instead of the stale displayContent from directiveResults.
  * This ensures the user sees their edits immediately, even though directive rendering
  * may briefly show raw directive text (like [add(1,1)] instead of 2).
  *
@@ -167,7 +167,7 @@ Poofgttt,,, and!! Works? Editing a line
      * The full fix has two parts:
      * 1. ViewModel: Session stays active until refresh completes (verified here)
      * 2. UI (DirectiveAwareLineInput.kt): During transitional state (isEditing=false,
-     *    session active), use session.currentContent instead of stale displayContent
+     *    session active), use session.text instead of stale displayContent
      *
      * This test ensures part 1 is working correctly.
      */
@@ -198,24 +198,24 @@ Poofgttt,,, and!! Works? Editing a line
             }
         }
 
-        // Mock saveNoteWithFullContent - takes time like real Firestore
+        // Mock saveNoteFromText - takes time like real Firestore
         coEvery {
-            mockRepository.saveNoteWithFullContent(viewedNoteId, newContent)
+            mockRepository.saveNoteFromText(viewedNoteId, newContent)
         } coAnswers {
             delay(saveDelayMs)  // Simulate Firestore save latency
             saveCompleted = true
-            println("saveNoteWithFullContent: save completed, future loads will return NEW content")
+            println("saveNoteFromText: save completed, future loads will return NEW content")
             Result.success(Unit)
         }
 
-        // Mock loadNoteWithChildren - returns the host note content as NoteLines
+        // Mock loadNote - returns the host note content as NoteLines
         val hostNoteLines = hostNoteContent.lines().mapIndexed { idx, line ->
             NoteLine(
                 content = line,
                 branchId = if (idx == 0) hostNoteId else "$hostNoteId-l$idx",
             )
         }
-        coEvery { mockRepository.loadNoteWithChildren(hostNoteId) } coAnswers {
+        coEvery { mockRepository.loadNote(hostNoteId) } coAnswers {
             delay(loadDelayMs)
             Result.success(NoteRepository.NoteLoadResult(
                 lines = hostNoteLines,
@@ -285,11 +285,11 @@ Poofgttt,,, and!! Works? Editing a line
 
         // Verify save succeeded
         assertTrue("Save should have succeeded", saveSucceeded)
-        coVerify { mockRepository.saveNoteWithFullContent(viewedNoteId, newContent) }
+        coVerify { mockRepository.saveNoteFromText(viewedNoteId, newContent) }
 
         // VERIFY THE FIX:
         // Session MUST still be active at onSuccess time so the UI can use
-        // session.currentContent during the transitional state.
+        // session.text during the transitional state.
         assertTrue(
             "Session must stay active at onSuccess time.",
             sessionActiveAtOnSuccess
