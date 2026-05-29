@@ -38,13 +38,13 @@ export function directiveHash(sourceText: string): string {
 
 /**
  * Compute the result-map key for a directive. For directives containing once[...],
- * the key is scoped per-line ({lineNoteId}:{hash}) so different lines can hold
+ * the key is scoped per-line ({lineBranchId}:{hash}) so different lines can hold
  * independent once values. For regular directives, the key is just the hash.
  */
-export function onceAwareKey(sourceText: string, lineNoteId?: string): string {
+export function onceAwareKey(sourceText: string, lineBranchId?: string): string {
   const hash = directiveHash(sourceText)
-  if (lineNoteId && sourceText.includes('once[')) {
-    return `${lineNoteId}:${hash}`
+  if (lineBranchId && sourceText.includes('once[')) {
+    return `${lineBranchId}:${hash}`
   }
   return hash
 }

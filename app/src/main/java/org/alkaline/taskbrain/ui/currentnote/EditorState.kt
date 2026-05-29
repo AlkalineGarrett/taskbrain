@@ -837,15 +837,15 @@ class EditorState {
      * drift apart.
      *
      * Behavior:
-     * - Resolves duplicate branchIds via [resolveNoteIds] (longest-content wins)
+     * - Resolves duplicate branchIds via [resolveBranchIds] (longest-content wins)
      * - Enforces [parentId] as the primary id of line 0
      * - Logs a warning if [parentId] is empty (line 0 will not get its parent id)
      *   or if many non-empty lines have no noteId (likely indicates corruption)
      */
     fun toNoteLines(): List<NoteLine> {
         val contentLines = lines.map { it.text }
-        val lineNoteIds = lines.map { it.branchIds }
-        val tracked = resolveNoteIds(contentLines, lineNoteIds).toMutableList()
+        val lineBranchIds = lines.map { it.branchIds }
+        val tracked = resolveBranchIds(contentLines, lineBranchIds).toMutableList()
 
         if (parentId.isNotEmpty() && tracked.isNotEmpty() && tracked[0].branchId != parentId) {
             tracked[0] = tracked[0].copy(branchId = parentId)

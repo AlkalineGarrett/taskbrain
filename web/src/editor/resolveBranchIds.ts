@@ -15,9 +15,9 @@ import { extractPrefix } from './LineState'
  *
  * For lines with multiple branchIds (from merges), the first (primary) noteId is used.
  */
-export function resolveNoteIds(
+export function resolveBranchIds(
   contentLines: string[],
-  lineNoteIds: string[][],
+  lineBranchIds: string[][],
 ): NoteLine[] {
   interface LineCandidate {
     index: number
@@ -27,7 +27,7 @@ export function resolveNoteIds(
 
   const candidates: LineCandidate[] = []
   for (let i = 0; i < contentLines.length; i++) {
-    const ids = lineNoteIds[i] ?? []
+    const ids = lineBranchIds[i] ?? []
     const primaryId = ids[0]
     if (!primaryId) continue
     const prefix = extractPrefix(contentLines[i]!)
@@ -57,7 +57,7 @@ export function resolveNoteIds(
   }
 
   return contentLines.map((content, index) => {
-    const ids = lineNoteIds[index] ?? []
+    const ids = lineBranchIds[index] ?? []
     const primaryId = ids[0] ?? null
     const resolvedId =
       primaryId != null && noteIdWinner.get(primaryId) === index

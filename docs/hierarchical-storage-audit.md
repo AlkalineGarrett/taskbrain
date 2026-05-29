@@ -4,85 +4,133 @@ Companion to `docs/hierarchical-storage.md`. Captures the audit findings, the op
 
 ## Status
 
-- Phases 2–5 landed; Phase 1 (Recycle) and Phase 6 remain before Phase 7.
-- Audits run: tab-readers, tab-writers, undo-system, save-flow. Findings below.
-- No code changes yet. Decisions A/B/C are open.
+- Phases 2–5 landed; Phase 1 (Recycle) landed; Phase 6 remains before Phase 7.
+- Audit refreshed 2026-05-27 against post-rename code (Landings 1a/1b/2). The pre-rename version of this doc significantly misframed the scope — see "What the rename changed" below.
+- Audits run: storage layer (already tree-aware), tab-readers, tab-writers, undo-system, save-flow. Findings below.
+- No code changes yet. Open decisions revisited.
 
-## Audit 1 — Tab-readers (~28 sites; web/Android mirror each other)
+## What the rename changed (load-bearing)
 
-Every place that currently parses leading tabs out of line text to derive depth/indentation.
+The original audit's framing — "today, a note's children are stored as a flat ordered list (`containedNotes`); hierarchy is purely visual, derived from tab-prefix counts" — was wrong even before the rename, and the rename made the gap obvious.
 
-### Web (TypeScript)
+Reality today:
+
+1. **Every line is its own Firestore doc (`NoteBranch`) with `parentId` set to its immediate hierarchical parent's branchId** — not the root, not the containing note. `NoteRepository.planSave` already writes this correctly: `parentNoteId: effectiveId(parentOfLine[i])` (web `NoteRepository.ts:872`, Android `NoteRepository.kt:788`).
+2. **Tabs are already stripped from `selfLine` at save time.** `linesToSave[i].content.replace(/^\t+/, '')` (web `NoteRepository.ts:864`) / `linesToSave[i].content.trimStart('\t')` (Android `NoteRepository.kt:769`). The Firestore data is already tab-free; depth lives in `parentId` / `children`.
+3. **Reconstruction already walks the parent tree (not tabs).** `NoteReconstruction.ts:184` iterates `parent.children`, recurses on each child, and computes `childDepth` by recursion. Tabs are re-prefixed at the join step (line 208: `lines.push({ content: childPrefix + child.selfLine, branchId: child.id })`) for the editor's benefit only.
+
+The redundancy that Phase 6 actually has to remove is between **editor `LineState.text` (carries tabs as the editor's depth representation)** and **`NoteBranch.parentId` (already structurally correct)**. The save path re-derives `parentId` from `LineState.text` tabs on every save, throwing away the editor's already-implicit hierarchy and rebuilding it from text.
+
+**Schema doesn't change.** Open decisions A, B from the prior version are moot.
+
+## Storage layer (pre-existing condition)
+
+Quoting the current `NoteBranch` interface (web; Android mirrors via `@PropertyName`):
+
+```typescript
+export interface NoteBranch {
+  id: string
+  parentId: string | null      // ← immediate hierarchical parent (root: containing-note id; descendant: parent line's branchId)
+  children: string[]            // ← ordered list of direct child branchIds
+  rootId: string | null         // ← the user-facing Note's root branch id
+  selfLine: string              // ← tab-stripped first-line content
+  childrenBase: string[] | null // ← 3-way-merge anchor for children list
+  // ...other fields not relevant to hierarchy
+}
+```
+
+Firestore on-disk field names (preserved via `@PropertyName`): `parentNoteId`, `containedNotes`, `rootNoteId`, `content`, `containedNotesBase`. In-code reads/writes use the new names.
+
+`parentId` semantics in practice (verified by reading every code path that writes it):
+
+- **Root branch (= user-facing Note):** `parentId` is **always `null`**. Every note-creation path sets it to null: `NoteRepository.newNoteData` defaults `parentId ?? null` (web :310, Android :116) and no caller passes a non-null value; the DSL's `createNote` hard-codes `parentNoteId: null` (web `NoteRepositoryOperations.ts:61`); the synthesized empty Note in `loadNoteFullyAwait` uses `parentId = null` (Android :174).
+- **Descendant branch:** `parentId` points at the *immediate parent line's branchId* — populated by `planSave` from the tab-stack derivation.
+
+The schema permits a non-null root `parentId` (note-level "folder" hierarchy), and reconstruction's `branch.parentId == null` check (`NoteReconstruction.ts:39`) is the load-bearing "is-a-root" predicate. But no active code populates that sense. Phase 6 doesn't have to worry about preserving folder-hierarchy semantics that aren't being used.
+
+## Audit 1 — Tab-readers (current code, hierarchy-relevant)
+
+Every place that currently parses tabs to derive depth or strips them to access pure content. **Excluded** from this count: DSL lexer whitespace handling, DSL `tab` character constant, DSL AST normalizer's `\t → \\t` escaping for cache keys, and alarm-marker extraction — these are orthogonal to outline hierarchy.
+
+### Web (14 sites)
 
 | File:line | What it reads |
 | --- | --- |
-| `web/src/editor/LineState.ts:64` | `unindent()` — `startsWith('\t')` |
-| `web/src/editor/LineState.ts:73` | `toggleBullet()` — counts `^\t*` |
-| `web/src/editor/LineState.ts:99` | `toggleCheckbox()` — counts `^\t*` |
-| `web/src/editor/LineState.ts:125` | `toggleCheckboxState()` — counts `^\t*` |
-| `web/src/editor/LineState.ts:140` | `extractPrefix()` — walks chars |
-| `web/src/components/EditorLine.tsx:65` | Render-time CSS indent computation (per-render regex) |
-| `web/src/editor/LinePrefixes.ts:18,23,27` | `getPrefix`, `hasBullet`, `hasCheckbox` strip `^\t+` |
-| `web/src/editor/LinePrefixes.ts:36,44` | `removePrefix`, `addPrefix` extract `^\t*` |
-| `web/src/editor/IndentationUtils.ts:3-8` | `getIndentLevelFromText()` |
+| `web/src/editor/IndentationUtils.ts:6` | `getIndentLevelFromText()` — while-loop counts leading `\t` |
+| `web/src/editor/LineState.ts:73, 99, 125` | `toggleBullet`/`toggleCheckbox`/`toggleCheckboxState` — `/^\t*/` to measure indent before re-emitting prefix |
+| `web/src/editor/LineState.ts:140` | `extractPrefix()` — character walk over leading tabs |
+| `web/src/editor/LinePrefixes.ts:18, 23, 27, 36, 44` | `getPrefix`/`hasBullet`/`hasCheckbox`/`removePrefix`/`addPrefix` strip or measure `^\t+` / `^\t*` |
+| `web/src/editor/ClipboardParser.ts:21, 45-49` | Internal + markdown parsers — `/^\t*/` and `\t→4 spaces` for depth calc |
 | `web/src/editor/PasteHandler.ts:178` | dest-indent extraction for paste-shift |
-| `web/src/editor/ClipboardParser.ts:21,46` | Internal + markdown paste parsers |
-| `web/src/data/NoteRepository.ts:673` | **`planSave()` — derives parent stack from tabs** |
-| `web/src/data/NoteRepository.ts:1156` | `createMultiLineNote()` — same stack derivation |
+| `web/src/editor/EditorController.ts:52, 68` | cut/copy clipboard recording — strip `^\t+` for content-match |
+| `web/src/editor/EditorController.ts:1180` | prefix-guard: `/[^\t]/` confirms no non-tab chars |
+| `web/src/editor/MoveTargetFinder.ts:134` | strip `^\t+` for move-target content compare |
+| `web/src/components/EditorLine.tsx:65-66` | **Render-time** — `/^\t*/` per line per render to compute CSS indent |
+| `web/src/editor/CompletedLineUtils.ts:12, 142, 150` | Checked-line block-depth + tab-strip empty-check |
+| `web/src/data/NoteRepository.ts:698, 724, 726, 802, 864` | **`planSave` parent-stack derivation** + per-line content strip |
+| `web/src/data/NoteRepository.ts:1181, 1184, 1209, 1211` | `createMultiLineNote()` parent-stack derivation |
 
-### Android (Kotlin)
+### Android (13 sites)
 
 | File:line | What it reads |
 | --- | --- |
-| `app/.../ui/currentnote/LineState.kt:101` | `unindent()` |
-| `app/.../ui/currentnote/LineState.kt:113,143,172` | `toggleBullet`, `toggleCheckbox`, `toggleCheckboxState` |
-| `app/.../ui/currentnote/util/IndentationUtils.kt:14-25` | `getIndentLevel()` |
-| `app/.../ui/currentnote/util/LinePrefixes.kt:27,35,42,58,69` | Bullet/checkbox prefix helpers |
-| `app/.../ui/currentnote/util/ClipboardParser.kt:49,70` | Internal + markdown paste |
-| `app/.../ui/currentnote/util/BulletTextTransformer.kt:162` | Enter handler reads `leadingTabs` from previous line |
+| `app/.../ui/currentnote/util/IndentationUtils.kt:16` | `getIndentLevel()` — `takeWhile { it == '\t' }` |
+| `app/.../ui/currentnote/LineState.kt:113, 143, 172` | `toggleBullet`/`toggleCheckbox`/`toggleCheckboxState` — `takeWhile` for depth |
+| `app/.../ui/currentnote/LineState.kt:197` | `extractPrefix()` — char walk |
+| `app/.../ui/currentnote/util/LinePrefixes.kt:27, 35, 42, 58, 69` | Prefix helpers — `trimStart(TAB[0])` |
+| `app/.../ui/currentnote/util/ClipboardParser.kt:49, 70-71` | Internal + markdown paste |
 | `app/.../ui/currentnote/util/PasteHandler.kt:160` | Paste-shift indent |
+| `app/.../ui/currentnote/util/TextLineUtils.kt:74, 81` | `extractIndentation()` / `removeIndentation()` |
+| `app/.../ui/currentnote/util/CompletedLineUtils.kt:11, 138, 189` | Checked-line block-depth |
+| `app/.../ui/currentnote/util/BulletTextTransformer.kt:162, 313, 337, 347` | Enter handler reads `leadingTabs` + indent-area validation |
+| `app/.../ui/currentnote/MoveTargetFinder.kt:166` | strip for move-target content compare |
 | `app/.../ui/currentnote/selection/LineSelectionUtils.kt:81` | Selection-unindent guard |
-| `app/.../ui/currentnote/util/TextLineUtils.kt:74` | `extractIndentation()` |
-| `app/.../data/NoteRepository.kt:613` | **`planSave()` — derives parent stack from tabs** |
-| `app/.../data/NoteRepository.kt:967` | `createMultiLineNote()` |
-| `app/.../ui/currentnote/util/CompletedLineUtils.kt:11,70,73,123` | Completed-line block-depth and visibility (Android-only) |
+| `app/.../ui/currentnote/EditorController.kt:364, 519, 592, 1356` | cut/copy strip; prefix guards |
+| `app/.../data/NoteRepository.kt:622, 650-651, 769, 977, 980, 1005-1006` | **`planSave` parent-stack derivation** + `createMultiLineNote` |
 
-### Notes from the reader audit
+### Reader audit notes
 
-- No directive reads tabs directly. Directives consume reconstructed notes; depth doesn't surface to the DSL.
-- The Firestore listener (`NoteStore`) doesn't parse tabs — it just replays what was written.
-- All hierarchy is computed at save time from tabs (no precomputed parent cache exists today).
-- `CompletedLineUtils` is Android-only. Either web has no equivalent or there's a pre-existing parity gap — flag for confirmation when implementing.
+- **`CompletedLineUtils` parity confirmed.** Both platforms have it now (`web/src/editor/CompletedLineUtils.ts` + `app/.../ui/currentnote/util/CompletedLineUtils.kt`). The pre-rename audit said "Android-only" — that was either always wrong or web caught up since. Either way, no parity gap to chase.
+- **No DSL code reads tabs from line text.** Directives consume reconstructed notes (or the per-line `selfLine`, which is already tab-free); depth never surfaces to the DSL evaluator. The DSL Lexer's `\t` handling is for *DSL source* whitespace, unrelated.
+- **The Firestore listener / `NoteStore` doesn't parse tabs** — it stores raw `NoteBranch` records as-is, then reconstruction synthesizes depth from `parentId`.
+- **All editor-side hierarchy is computed from tabs in `LineState.text`.** No precomputed parent / depth cache exists on `LineState`. The four sites that matter most are: render (`EditorLine.tsx:65`), save (`planSave` web :698, Android :650), indent/unindent (`LineState` indent/unindent), and toggle operations.
 
-## Audit 2 — Tab-writers (all structural intent; no content tabs found)
+## Audit 2 — Tab-writers (current code, hierarchy-relevant)
 
-Every place that writes a tab to line text (or to clipboard / export output).
+Every place that emits tabs to line text or to clipboard/export output. **Excluded:** DSL `tab` character constant, DSL AST normalizer escaping, alarm markers.
 
-### Web
+### Web (3 sites)
 
-- `web/src/editor/LineState.ts:59` — `indent()` prepends `'\t'`
-- `web/src/editor/LineState.ts:65` — `unindent()` strips leading `'\t'`
-- `web/src/hooks/useEditorLineKeyboard.ts:232-236` — Tab key handler routes to `indent()` / `unindent()`
-- `web/src/editor/ClipboardParser.ts:202` — `buildLineText()` reconstructs `'\t'.repeat(line.indent) + bullet + content`
-- `web/src/editor/PasteHandler.ts:186` — calls `buildLineText()` during paste
-- `web/src/editor/EditorController.ts:52,68` — strips tabs for cut/reclaim content matching
-- `web/src/editor/EditorController.ts:401, 562-579, 665-670` — `cutSelection` / `copySelection` use `getSelectedTextWithPrefix()` (clipboard export with tabs)
-- `web/src/data/NoteReconstruction.ts:148` — adds `'\t'.repeat(childDepth)` when reconstructing under a deleted parent
+| File:line | What it writes |
+| --- | --- |
+| `web/src/editor/LineState.ts:59` | `indent()` — prepends single `'\t'` to `text` (the only place tabs originate in editor state) |
+| `web/src/editor/ClipboardParser.ts:202` | `buildLineText()` — `'\t'.repeat(indent) + bullet + content` (clipboard export builder; also called by `PasteHandler` for paste reconstruction) |
+| `web/src/data/NoteReconstruction.ts:167, 208` | **Tab re-prefix on read** — `'\t'.repeat(childDepth) + child.selfLine` joining children at depth |
 
-### Android
+Note: `EditorController` cut/copy paths call `getSelectedTextWithPrefix` (web :562) which slices `state.text` and prepends `line.prefix`. Neither operation originates tab characters — they pass through tabs that `LineState.indent` already placed in `text`. Not independent writer sites.
 
-- `app/.../ui/currentnote/LineState.kt:93,101` — `indent()` / `unindent()`
-- `app/.../ui/currentnote/CurrentNoteScreen.kt:621-622` — space-key indent handler
-- `app/.../ui/currentnote/util/ClipboardParser.kt:15` — `ParsedLine.toLineText()` reconstructs tabs + bullet + content
-- `app/.../ui/currentnote/util/PasteHandler.kt:142` — uses `toLineText()` during paste
-- `app/.../ui/currentnote/EditorController.kt:592` — strips tabs for cut reclaim
-- `app/.../ui/currentnote/EditorController.kt:596, 783-788, 807` — cut/copy clipboard export
-- `app/.../ui/currentnote/rendering/CompletedPlaceholderRow.kt:28` — `"\t".repeat(indentLevel)` for "(N completed)" placeholder
-- `app/.../data/NoteReconstruction.kt:182` — same as web reconstruction
+### Android (7 sites)
 
-### Conclusion
+| File:line | What it writes |
+| --- | --- |
+| `app/.../ui/currentnote/LineState.kt:93` | `indent()` — prepends `"\t"` (one of two places tabs originate in editor state) |
+| `app/.../ui/currentnote/util/BulletTextTransformer.kt:324` | **Android-only** — space-to-tab conversion when user types space in indent area: `text.substring(0, cursor - 1) + TAB + text.substring(cursor)`. No web equivalent (would be a new parity item under `cross-platform-non-parity.md` if not already there). |
+| `app/.../ui/currentnote/util/ClipboardParser.kt:15` | `ParsedLine.toLineText()` — `"\t".repeat(indent) + bullet + content` (also called by `PasteHandler.kt:142`) |
+| `app/.../ui/currentnote/CurrentNoteScreen.kt:621-622` | Space-key indent handler — adds `"\t"` to text |
+| `app/.../ui/currentnote/selection/LineSelectionUtils.kt:43` | Selection indent — `"\t$line"` (`:81` and `:92` strip; readers, not writers) |
+| `app/.../ui/currentnote/rendering/CompletedPlaceholderRow.kt:28` | `"(N completed)"` placeholder — `"\t".repeat(indentLevel)` for visual alignment |
+| `app/.../data/NoteReconstruction.kt:201` | **Tab re-prefix on read** — mirror of web `NoteReconstruction.ts:208` |
 
-Every tab write encodes hierarchy depth. No user-typed-tab-as-content cases exist. Clean migration boundary: each structural write becomes a parent-pointer mutation; clipboard export still emits tabs (but reads them from `parentLineId`-derived depth, not from text).
+Note: `EditorController.kt:519, 592, 596, 784` call `getSelectedTextWithPrefix` for cut/copy clipboard text. Same as web — pass-through, not independent writer sites.
+
+### Writer audit conclusion
+
+Every tab-write site falls into one of three categories:
+1. **Editor mutation (`indent`, `unindent`, space-key, selection indent):** writes tabs to `LineState.text`. Phase 6 converts these to structural reparenting on `LineState.parentBranchId` (new field).
+2. **Clipboard export (`buildLineText` / `toLineText`, cut/copy):** writes tabs so external pastes (terminal, editor, etc.) render hierarchy. **Keep this** — but read depth from the structural source instead of from text.
+3. **Read-side re-prefixing (`NoteReconstruction`):** synthesizes tabbed text from the tree for the editor's consumption. Phase 6 makes this optional: the editor can consume `(text, parentBranchId)` tuples instead of a single tab-joined string.
+
+No user-typed-tab-as-content cases exist. Migration boundary is clean.
 
 ## Audit 3 — Undo system
 
@@ -90,120 +138,226 @@ Both platforms use **snapshot-based undo** (not intent-typed deltas).
 
 ### Current snapshot shape
 
-**Web** — `web/src/editor/UndoManager.ts:10-15`:
+**Web** (`web/src/editor/UndoManager.ts`):
 ```ts
-interface UndoSnapshot {
+export interface UndoSnapshot {
   lineContents: string[]
-  lineNoteIds: string[][]
+  lineNoteIds: string[][]      // ← field still named "lineNoteIds" post-rename; holds branchIds
   focusedLineIndex: number
   cursorPosition: number
 }
 ```
 
-**Android** — `app/.../ui/currentnote/undo/UndoSnapshot.kt:10-16`:
+**Android** (`app/.../ui/currentnote/undo/UndoSnapshot.kt`):
 ```kotlin
 data class UndoSnapshot(
-  val lineContents: List<String>,
-  val focusedLineIndex: Int,
-  val cursorPosition: Int,
-  val createdAlarm: AlarmSnapshot? = null,
-  val lineNoteIds: List<List<String>> = emptyList(),
+    val lineContents: List<String>,
+    val focusedLineIndex: Int,
+    val cursorPosition: Int,
+    val createdAlarm: AlarmSnapshot? = null,
+    val lineNoteIds: List<List<String>> = emptyList(),
 )
 ```
 
+**Naming inconsistency surfaced by this audit:** both platforms still call the field `lineNoteIds` even though Landing 1a renamed `NoteLine.noteId` → `branchId` and `LineState.noteIds` → `branchIds`. The undo field is structurally the same data (per-line branchIds). Renaming to `lineBranchIds` is mechanical IDE work and worth bundling into Phase 6 since Phase 6 has to add a new field to the snapshot anyway.
+
 ### Recording & grouping
 
-`CommandType` (web) / `OperationType` (Android) enums: `BULLET`, `CHECKBOX`, `INDENT`, `UNINDENT`, `MOVE`, `OTHER`. `recordCommand(type)` is called explicitly by `EditorController` ops. Consecutive INDENT/UNINDENT presses group into one undo step; BULLET/CHECKBOX presses are separate boundaries; MOVE consecutives group when affecting the same line range.
+`CommandType` (web) / `OperationType` (Android) enums: `BULLET`, `CHECKBOX`, `INDENT`, `UNINDENT`, `MOVE`, `OTHER`. `recordCommand(type)` is called explicitly by `EditorController` ops. Consecutive INDENT/UNINDENT presses group into one undo step; BULLET/CHECKBOX presses are separate boundaries; MOVE consecutives group when affecting the same line range. 50-entry history. Baseline snapshot on note load.
 
-50-entry history. Baseline snapshot on note load.
+### Phase 6 implications
 
-### Phase 6 implications (correcting the Explore agent's claim)
+Once tabs leave `LineState.text`, `lineContents` no longer encodes hierarchy. The snapshot needs a new field. Required changes:
 
-The explore agent claimed reparenting is "absorbed automatically" because text changes capture indent. **Wrong** — once tabs leave text, `lineContents` no longer encodes hierarchy, so the snapshot needs a new field. Required changes:
+- Add `lineParentBranchIds: (string | null)[]` (or `lineDepths: number[]` — see Open Decision A below) to `UndoSnapshot` on both platforms.
+- Optionally rename `lineNoteIds` → `lineBranchIds` (mechanical, bundle with the new-field change).
+- Keep `CommandType.INDENT` / `UNINDENT` — semantics shift from "text mutation" to "reparent", but the grouping behavior is identical.
+- Wire `EditorController.indentLine` / `unindentLine` through the existing command type (no new enum value needed).
 
-- Add `parentLineIds: (string | null)[]` (or equivalent) to `UndoSnapshot` on both platforms.
-- Add `REPARENT` to `CommandType` / `OperationType` for grouping behavior.
-- Wire `EditorController.indentLine` / `unindentLine` through the new command type.
-
-Snapshot capture/restore logic is still pure snapshot-comparison; no intent-typed delta logic needed.
+Snapshot capture / restore logic stays pure-snapshot-comparison; no intent-typed delta logic needed.
 
 ## Audit 4 — Save flow
 
-The central change. Both platforms' save planners are stack-based depth derivation from tab counts.
+The central refactor. Both platforms' save planners currently do tab-stack derivation in `planSave`.
 
-### Today
+### Today (web `NoteRepository.ts:715-735`, Android `NoteRepository.kt:643-661`)
 
-- `web/src/data/NoteRepository.ts:planSave` (lines 637–883) and Android equivalent `planSave` (lines 558–812).
-- Inputs: `trackedLines: NoteLine[]` (flat, with effective ids), `childrenBases: Map<string, string[]> | null` (3-way-merge anchors).
-- Steps: parse tabs → build `parentOfLine[]` via stack → group children → fetch existing descendants → compute soft-delete set → 3-way-merge `containedNotes` for root + each real-id descendant → emit batch writes.
-- Output: `SavePlan` with batch ops and `postSaveChildren` map.
-- **Assumes all lines belong to one parent note** (the root). Cross-note moves arrive as new sentinels in the destination.
+Snippet (web):
+```ts
+const parentOfLine = new Array<number>(linesToSave.length).fill(0)
+const stack: { depth: number; lineIndex: number }[] = [{ depth: 0, lineIndex: 0 }]
+for (let i = 1; i < linesToSave.length; i++) {
+  const tabMatch = linesToSave[i]!.content.match(/^\t*/)
+  const depth = tabMatch ? tabMatch[0]!.length : 0
+  const content = linesToSave[i]!.content.replace(/^\t+/, '')
+  while (stack.length > 1 && stack[stack.length - 1]!.depth >= depth) stack.pop()
+  parentOfLine[i] = stack[stack.length - 1]!.lineIndex
+  childrenOfLine[parentOfLine[i]!]!.push(effectiveId(i))
+  if (content !== '') stack.push({ depth, lineIndex: i })
+}
+```
 
-### `Note` doc shape (no parent pointer per line today)
+Then per-descendant write (web line 866-873):
+```ts
+const parentId = effectiveId(parentOfLine[i]!)
+// ...
+parentNoteId: parentId,
+rootNoteId: noteId,
+containedNotes: mergedContained[i]!,
+```
 
-- Web (`web/src/data/Note.ts:4-40`): `parentNoteId`, `containedNotes: string[]`, `containedNotesBase`.
-- Android (`app/.../data/Note.kt:6-49`): mirror.
-- `NoteLine` is editor-runtime: `content: string` + `noteId: string`. Adding a parent-pointer field is low-risk at the type level but requires updating every constructor.
+**Key observation:** the *stored* shape is already correct. `parentNoteId` (Firestore field for `NoteBranch.parentId`), `containedNotes` (= `children`), and `rootNoteId` (= `rootId`) are all populated per descendant exactly as Phase 6 wants. The tab parsing is purely an intermediate step to compute `parentOfLine[]` from the editor's text representation.
+
+### `NoteLine` and `LineState` field shapes today
+
+**`NoteLine`** (both platforms, post-Landing 1a):
+```typescript
+interface NoteLine {
+  content: string    // tab-stripped at save (planSave); tab-prefixed at read (NoteReconstruction)
+  branchId: string   // sentinel `@typed_xxx` for new lines, real Firestore id otherwise
+}
+```
+
+**`LineState`** (web):
+```typescript
+class LineState {
+  text: string                          // contains tabs as depth representation
+  cursorPosition: number
+  branchIds: string[]                   // merge-history list; [0] is the head
+  noteIdContentLengths: number[]        // post-merge per-branchId content tracking
+  readonly tempId: string
+}
+```
+
+**`LineState`** (Android, mirrors web with Compose `mutableStateOf` wrappers):
+```kotlin
+class LineState(text: String, cursorPosition: Int, branchIds: List<String>) {
+  var text: String
+  var cursorPosition: Int
+  var branchIds: List<String>
+  var noteIdContentLengths: List<Int>
+  var composingRange: IntRange?         // Android-only IME composing
+  val tempId: String
+}
+```
+
+Adding `parentBranchId: string | null` (or `depth: number`) to both `LineState` and `NoteLine` is the central Phase 6 type change. Updates every constructor / reconstructor.
 
 ### Phase 6 structural changes
 
-- Save planner stops deriving parent stack from tabs; reads `parentLineId` from tracked lines.
-- Every descendant write stamps `parentLineId: effectiveId(parentOfLine[i])` (single new field per write).
-- New invariant: a line's `parentLineId` must match which parent's `containedNotes` it appears in. Validate pre-save.
-- New 3-way merge rule for the per-line `parentLineId` field (concurrent reparent tie-break).
-- Soft-delete of a non-leaf line must cascade to descendants — currently only the named line is soft-deleted.
+- `LineState` gains a structural parent pointer (or depth field — Open Decision A).
+- `planSave` reads the structural pointer from `LineState` / `NoteLine` instead of parsing tabs.
+- Tabs leave `LineState.text` at all times (not just at save). `EditorController.indentLine` / `unindentLine` mutate the structural field.
+- Render path (`EditorLine.tsx:65-66` web, equivalent Android composable) reads depth from structural state, not from `text`.
+- Reconstruction stops prepending tabs to children (line 208 web / line 201 Android) — or callers that need the joined-text shape get it from a thin wrapper.
+- Soft-delete of a non-leaf line must cascade to descendants. **This is a pre-existing gap that Phase 6 should close.** Today, when a parent line is selection-deleted, only that line lands in `toDelete`; its descendants remain in Firestore with `parentId` pointing at the now-deleted parent, are dropped from the root's `containedNotes` list, and become unreachable orphans (reconstruction's `acceptable()` filter skips deleted-but-not-same-batch parents, so they never render — but they're not GC'd either). Phase 6 makes the editor structurally aware of subtree boundaries; `consumePendingSoftDeletes` should walk the structural subtree at delete time and stamp the same `deletionBatchId` across the whole subtree. Closes the "delete-doesn't-slurp-children gap" formally.
 
-## Risks summary
+### What does NOT change at the save layer
 
-1. **Undo snapshot schema change is required** (correcting the agent's claim that snapshots already cover it).
-2. **3-way merge for parent pointers is new territory.** Today only `containedNotes` is merged; per-line `parentLineId` needs a defined tie-break and must remain consistent with `containedNotes` membership.
-3. **`planSave` is the highest-risk single file.** Any code path that still parses tabs after migration will silently flip reparents back on the next save.
-4. **`CompletedLineUtils` is Android-only.** Either web lacks the feature or there's a pre-existing parity gap to confirm.
-5. **`EditorLine.tsx:65` runs a regex per render** for CSS indent — replacing it with a stored depth/parent is a net perf win but yet another reader to switch over.
-6. **No "reparent" op exists today.** Cross-note moves are cut/paste. New `EditorController.indentLine` / `unindentLine` semantics, new undo command type, new save-flow field stamping.
+- The 3-way merge on `containedNotes` / `children` continues exactly as today. Verified: all three merge inputs come from sources Phase 6 doesn't touch — `local` = `childrenOfLine[i]` (same array, different population path), `base` = `snapshotChildrenBases` (reads `branch.children.slice()`, untouched), `remote` = `noteStore.getBranch(id)?.children` (untouched). Only ordering risk: `childrenOfLine[parent]` must be populated in document (= `i`-index) order. Pin with a unit test on a deeply-nested note.
+- `childrenBase` snapshotting is unchanged.
+- Soft-delete / undelete flows are unchanged.
+- Save planner's runtime invariant assertions (`planSave invariant violation`) carry over.
 
-## Open decisions (need confirmation before implementation)
+### Move up/down semantics — re-evaluated
 
-### A. Parent-pointer vs children-pointer
+Today's move (`MoveExecutor.calculateMove` + `EditorState.moveLinesInternal`):
+1. Operates on `lines[].text` strings and index permutation only.
+2. Rebuilds `LineState`s fresh: `new LineState(t, undefined, reorderedNoteIds[i])`. Any field not passed (`noteIdContentLengths`, `composingRange`, future `parentBranchId`) is reset.
+3. Moved text keeps its leading tabs through permutation.
+4. Save re-derives parent from tabs+position → **implicitly reparents** the moved range's top-level lines if the new neighborhood has a different ambient parent.
 
-- **Recommendation: parent-pointer (`parentLineId: string?` per line).** 1 write per re-parent. "Children of X" becomes a query but matches actual access patterns.
-- Children-pointer would essentially extend `containedNotes` into a nested structure — 2 writes per move and partial overlap with existing `containedNotes` semantics.
+Post-Phase-6, this implicit re-derivation is gone. Phase 6 must choose move semantics explicitly:
 
-### B. Storage of the parent pointer
+- **Preserve `parentBranchId` through move** (same-sibling moves only; cross-parent becomes no-op). Cleanest; behavior change from today.
+- **Recompute `parentBranchId` from destination** for the moved range's top-level lines, mirroring today's effective behavior. More logic; more closely matches user expectations from today.
+- **Subtree-aware hybrid** — internal parents preserved, top-level reparented based on destination. Likely the intended semantic, but requires the move's helpers (`getLogicalBlock`, `getIndentLevel`) to switch to structural state first.
 
-- **B1 — On each line's own doc (`parentLineId: string?`):** matches per-line-doc invariant (memory `project_per_line_doc_foundational`), avoids contention on the root note doc.
-- **B2 — Map on the containing note (`lineHierarchy: Map<lineId, parentLineId>`):** one field per subtree change, contention point at root.
-- **Recommendation: B1.**
+`IndentationUtils.getLogicalBlock` and `getIndentLevel` are central to move, selection, recycle, and wouldOrphanChildren. All currently tab-based (web `IndentationUtils.ts:6-25`, Android `IndentationUtils.kt`). They appear in the reader list above, but their downstream impact on move/selection semantics is broader than that single audit row suggests — every caller has to be re-tested.
 
-### C. Migration timing
+### Compose state observation (Android-only concern)
 
-- **C1 — Dual-read in clients, auto-migrate on first edit:** lower coordination risk; old-format notes still readable during transition. Trade-off: dual-read code carried until a follow-up cleanup commit.
-- **C2 — One-shot Firestore migration after coordinated cross-platform cutover:** matches the plan as written; clean code state immediately; harder rollback.
-- **Recommendation: C1** given single-user alpha.
+Android `LineState` uses `mutableStateOf` selectively. Quoting current code:
+
+```kotlin
+var text by mutableStateOf(text)                              // observable
+var cursorPosition by mutableIntStateOf(...)                  // observable
+var branchIds: List<String> = branchIds; internal set         // NOT observable
+var noteIdContentLengths: List<Int> = emptyList(); internal set  // NOT observable
+var composingRange: IntRange? by mutableStateOf<IntRange?>(null)  // observable
+```
+
+The plain (non-observable) fields are fields that don't affect rendering — Compose doesn't need to repaint when they change. **`parentBranchId` affects depth, which affects CSS indent on screen.** It must be wrapped as `mutableStateOf<String?>(null)` or indent/unindent will mutate state without triggering recomposition. Silent rendering bug; easy to miss if someone copy-pastes `branchIds`'s declaration as a template. Web has no equivalent concern.
+
+## Risks summary (refreshed)
+
+1. **No schema change. No data migration.** The storage layer is already structured for Phase 6. The original audit's "Decision A/B" framing was based on a misread of the schema.
+2. **Editor-layer churn is real.** `LineState` gains a field; every constructor, every reconciler, every test fixture has to deal with it. The 27 hierarchy-relevant reader sites + 10 writer sites cataloged above all need to switch over (web: 14R + 3W; Android: 13R + 7W).
+3. **`planSave` is still the highest-risk single file.** Any code path that still parses tabs after the switchover will silently corrupt parent assignment on the next save. The runtime assertion in `planSave` catches some classes of violation but not "parent derived from a stale field."
+4. **`EditorLine.tsx:65-66` runs a regex per render** for CSS indent — net perf win to replace with a stored depth.
+5. **Undo snapshot schema needs a new field** (`lineParentBranchIds` or `lineDepths`). Mechanical but easy to forget on either platform.
+6. **`lineNoteIds` → `lineBranchIds` undo rename — landed pre-Phase-6.** Renamed in a separate commit so Phase 6's diff doesn't have to absorb the rename noise. Web (`UndoManager.ts` + `EditorController.ts`) and Android (`UndoSnapshot.kt` + `UndoManager.kt` + `EditorController.kt`). Other stale `lineNoteIds` parameter/variable names in the codebase (`resolveNoteIds`, `parseAllDirectiveLocations`, `updateNoteIds`) were left untouched — they're scattered cleanup outside Phase 6's scope.
+7. **Defensive selfLine cleanup — decision: strip-on-read guard (H1).** Today's saves strip tabs from `selfLine` before write, so live data should be tab-free. If any legacy record still has tabs (manual creation, pre-rename bug, etc.), reconstruction would emit double-tabs. Phase 6 adds `child.selfLine.replace(/^\t+/, '')` at the join step (web `NoteReconstruction.ts:208`, Android `NoteReconstruction.kt:201`) — permanent ~1ns per child render, defends against any future code path that writes tabs.
+8. **Cross-platform parity.** Editor changes ship on both platforms in the same PR per `docs/cross-platform-parity.md`. Half-migrating one platform creates a parity bug where indent/unindent semantics diverge.
+
+## Open decisions
+
+### A. `parentBranchId` vs `depth` on `LineState`
+
+- **A1 — `parentBranchId: string | null`:** structurally accurate; matches `NoteBranch.parentId`. Mutations are single-write reparents. Render computes depth by walking parent chain (or memoizing).
+- **A2 — `depth: number` + sibling order (implicit by list position):** simpler render path; matches what tabs encoded. Mutations adjust depth integers, which must remain consistent with sibling order.
+- **Recommendation: A1.** `depth` is derived from parent; storing `depth` directly makes the indent/unindent invariant easier to break (two adjacent lines at the same depth but different parents). Render-depth memoization is cheap.
+- **Implication:** the save planner walks `LineState.parentBranchId` to build `parentOfLine[]` — same shape as today, different source.
+
+### B. Render-time depth caching
+
+- Per-render regex (`EditorLine.tsx:65`) is acceptable while `text` has tabs. Once depth comes from structural state, decide: compute depth from parent-chain walk at render (O(d) per line), or maintain a `cachedDepth` on `LineState` that's bumped on reparent.
+- **Recommendation: parent-chain walk at render.** Depth d is bounded by note depth (typically ≤5). Caching adds invalidation surface area.
+
+### C. ~~Migration timing~~
+
+**Removed.** No data migration needed; the storage layer is already correct. The optional one-shot for legacy tab-prefixed `selfLine`s (risk #7) is independent of the editor refactor and can run any time.
 
 ### D. Phase 1 (Recycle) ordering
 
-Phase 1 is independent of every other phase per the roadmap but Step 6 of the Phase 6 plan notes recycle's subtree handling is cleaner against real parent pointers. Confirm whether to defer Phase 1 until after Phase 6.
+Per the roadmap, recycle's subtree handling could be cleaner against structural parents. Recycle landed (commit `5d80733`); revisit only if Phase 6 surfaces an issue with the current implementation. Likely a no-op.
 
-## Planned implementation entry point (once decisions are confirmed)
+### E. Android-only space-to-tab behavior (`BulletTextTransformer.kt:324`)
 
-Steps from `docs/hierarchical-storage.md`:
+Android converts a space typed in the indent area to a tab (turning "type space at start of line then bullet/checkbox" into an indent gesture). Web has no equivalent. Phase 6 must decide:
 
-1. Schema (Step 1) on Android first — type system surfaces issues earlier — then mirror to web.
-2. Read path (Step 3) — `reconstructNoteLines` walks parent pointers, emits flat lines + depth-derived indent for the editor.
-3. Save planner (Step 4 of audit, Step 1 here once schema lands) — switch `planSave` to read `parentLineId` instead of tab-counting. **Highest risk change; full test pass required.**
-4. Structural indent/unindent (Step 4 of plan) — new `EditorController` methods, new undo command type, snapshot schema update.
-5. Paste algorithm (Step 5 of plan).
-6. Other structural ops (Step 6 of plan): backspace-merge cascade, move up/down, paste-replace, selection delete/cut subtree-aware.
-7. Serialization out (Step 7 of plan) — clipboard/export re-adds tabs from stored depth.
-8. Tests (Step 8 of plan).
-9. Migration runtime (Step 9 of plan) — implementation depends on decision C.
+- **E1 — Keep the affordance, restructure it.** Space typed in indent area triggers a *structural reparent* (`indentLine`) instead of writing a tab. Same UX, structural plumbing.
+- **E2 — Drop the affordance.** Remove from Android; users rely on Tab key alone (matches web).
+- **E3 — Port to web.** Add the affordance on web with the structural semantics, document as intentional parity behavior.
+
+This is undocumented in `cross-platform-non-parity.md` today — it's been silently Android-only. Decide before Phase 6 ships; the choice affects what `EditorController.indentLine`'s callers look like on Android.
+
+### F. Move up/down semantics across parent boundaries
+
+Today's implicit re-derivation of parent from tabs+position must become explicit. See "Move up/down semantics — re-evaluated" above. Three options: preserve `parentBranchId` (cleanest, behavior change), recompute from destination (matches today), or subtree-aware hybrid. **Recommendation: subtree-aware hybrid** — most closely matches today's user-observed behavior while keeping a clean structural model. Pin with explicit tests for cross-parent move scenarios since today there is no explicit test for that case (it works by accident via tab preservation).
+
+## Planned implementation entry point
+
+1. **`LineState` schema** — add `parentBranchId: string | null` to both platforms. Update every constructor and test fixture. Don't wire any logic to it yet.
+2. **Editor init** — `EditorState.initFromNoteLines` populates `parentBranchId` from the reconstructed tree (walk `branch.parentId` for each line's branch). Stop joining tabs into `text` at this step.
+3. **`planSave` switch** — read `parentOfLine[i]` from `LineState.parentBranchId` (resolved to `lineIndex` via reverse map) instead of from tab parsing. Same `parentNoteId` write, different source. Land with the `LineState` field migration in one PR.
+4. **Render path** — `EditorLine.tsx` / Android composable reads depth from `LineState` (walks parent chain or via memoized helper). Drop the regex.
+5. **Structural `indent` / `unindent`** — `EditorController.indentLine(branchId)` re-parents the line to its previous sibling; `unindentLine` promotes to a sibling of its parent. Both update `LineState.parentBranchId` directly. Edge cases (first sub-bullet, depth 0 unindent) become no-ops at the structural layer.
+6. **Selection-level indent / unindent** (`LineSelectionUtils`) — mirror the structural ops for multi-line selections.
+7. **Toggle ops** (`toggleBullet`/`toggleCheckbox`) — stop reading tabs from `text`; read depth from structural state if depth is needed.
+8. **Paste algorithm** — depth-aware import per the plan (see `hierarchical-storage.md` Step 5). Parses tabs from clipboard text (intentional — clipboard is an external format), produces structural `parentBranchId` on the resulting `LineState`s.
+9. **Reconstruction** — make tab-prefixing optional. Add a `reconstructNoteLinesStructured` that returns `(NoteLine + parentBranchId)[]` without tab prefixes. Keep the tab-prefixing helper for legacy callers / clipboard export.
+10. **Clipboard export** (`buildLineText` / `toLineText`) — read depth from structural state via parent-chain walk; continue emitting tabs in the export output.
+11. **Undo snapshot** — add `lineParentBranchIds` field; optionally rename `lineNoteIds` → `lineBranchIds` in the same PR.
+12. **Tests** — every editor op test that asserts on `text` content with tabs gets two versions or shifts to asserting on structural state. Migration verification for any legacy tab-prefixed `selfLine`s (if risk #7 is taken seriously).
 
 ## Sources
 
 - Roadmap: `docs/hopper-roadmap.md`
 - Phase plan: `docs/hierarchical-storage.md`
-- Line identity contract: `docs/line-id-stability-catalog.md` and `CLAUDE.md` "Line identity invariant"
+- Schema: `docs/note-types.md`, `docs/schema.md`, `web/src/data/NoteBranch.ts`, `app/src/main/java/.../data/NoteBranch.kt`
+- Line identity contract: `docs/line-id-stability-catalog.md`, `CLAUDE.md` "Line identity invariant"
 - Save flow today: `docs/save-robustness-architecture.md`
 - Undo: `docs/undo-redo-architecture.md`, `app/.../ui/currentnote/requirements.md`
 - Cross-platform parity: `docs/cross-platform-parity.md`, `docs/cross-platform-non-parity.md`
+- Rename completion: `docs/archive/note-types-migration-plan.md`

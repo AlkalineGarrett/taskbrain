@@ -824,7 +824,7 @@ describe('full lifecycle: branchIds through load → edit → save', () => {
     const editorTexts = state.lines.map((l) => l.text)
     expect(editorTexts).toEqual(['Task 3', 'Task 1', 'Task 2'])
 
-    const lineNoteIds = state.lines.map((l) => l.branchIds)
-    expect(lineNoteIds).toEqual([['note3'], ['note1'], ['note2']])
+    const lineBranchIds = state.lines.map((l) => l.branchIds)
+    expect(lineBranchIds).toEqual([['note3'], ['note1'], ['note2']])
   })
 })

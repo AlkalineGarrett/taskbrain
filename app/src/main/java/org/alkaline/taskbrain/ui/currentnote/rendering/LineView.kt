@@ -109,9 +109,9 @@ internal fun ControlledLineView(
     }
 
     // Build display text info to map between source and display coordinates
-    val lineNoteId = lineState.branchIds.firstOrNull()
-    val displayResult = remember(content, directiveResults, lineNoteId) {
-        DirectiveSegmenter.buildDisplayText(content, directiveResults, lineNoteId)
+    val lineBranchId = lineState.branchIds.firstOrNull()
+    val displayResult = remember(content, directiveResults, lineBranchId) {
+        DirectiveSegmenter.buildDisplayText(content, directiveResults, lineBranchId)
     }
 
     // Convert line selection to content selection range (in source coordinates)
@@ -220,7 +220,7 @@ internal fun ControlledLineView(
                 onSymbolTap = onSymbolTap,
                 symbolOverlays = symbolOverlays,
                 onTapStarting = onTapStarting,
-                lineNoteId = lineNoteId,
+                lineBranchId = lineBranchId,
                 modifier = Modifier.fillMaxWidth()
             )
         }

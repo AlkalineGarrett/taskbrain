@@ -102,8 +102,8 @@ class InlineEditSession(
     fun getTrackedLines(): List<NoteLine> {
         val lines = editorState.lines
         val contentLines = lines.map { it.text }
-        val lineNoteIds = lines.map { it.branchIds }
-        val tracked = resolveNoteIds(contentLines, lineNoteIds).toMutableList()
+        val lineBranchIds = lines.map { it.branchIds }
+        val tracked = resolveBranchIds(contentLines, lineBranchIds).toMutableList()
 
         // Ensure first line always maps to the parent noteId
         if (tracked.isNotEmpty() && tracked[0].branchId != noteId) {
@@ -118,7 +118,7 @@ class InlineEditSession(
      * paste lines (carrying the source session's real id) and preserve
      * them through save instead of re-allocating a fresh doc.
      */
-    fun getEditorNoteIds(): List<String?> =
+    fun getEditorBranchIds(): List<String?> =
         editorState.lines.map { it.branchIds.firstOrNull() }
 
     /**

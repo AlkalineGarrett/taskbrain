@@ -7,7 +7,7 @@ import { NoteRepository, type SaveResult } from '@/data/NoteRepository'
 import { DeletionSource } from '@/data/DeletionSource'
 import { noteStatsRepo } from '@/data/NoteStatsRepository'
 import { noteStore } from '@/data/NoteStore'
-import { resolveNoteIds } from '@/editor/resolveNoteIds'
+import { resolveBranchIds } from '@/editor/resolveBranchIds'
 import { isSentinelBranchId } from '@/data/BranchIdSentinel'
 import { getDb, auth } from '@/firebase/config'
 import { ERROR_LOAD, ERROR_SAVE, SAVE_ERROR_BANNER } from '@/strings'
@@ -210,7 +210,7 @@ export function useEditor(noteId: string | undefined) {
         const freshContent = storeLines.map((l) => l.content).join('\n')
         const currentContent = editorState.lines.map((l) => l.text).join('\n')
         if (freshContent === currentContent) {
-          editorState.updateNoteIds(storeLines.map((l) => [l.branchId]))
+          editorState.updateBranchIds(storeLines.map((l) => [l.branchId]))
           setDirty(false)
         }
       })()
@@ -324,7 +324,7 @@ export function useEditor(noteId: string | undefined) {
 
     const currentLines = editorState.lines.map((l) => l.text)
     const currentNoteIds = editorState.lines.map((l) => l.branchIds)
-    let newTracked = resolveNoteIds(currentLines, currentNoteIds)
+    let newTracked = resolveBranchIds(currentLines, currentNoteIds)
     if (newTracked.length > 0 && newTracked[0]!.branchId !== targetNoteId) {
       newTracked = [{ ...newTracked[0]!, branchId: targetNoteId }, ...newTracked.slice(1)]
     }
@@ -337,7 +337,7 @@ export function useEditor(noteId: string | undefined) {
       if (currentNoteIdRef.current !== targetNoteId) return
       // Phase 3 D6 fix: match by sentinel id, not by line index. A line
       // inserted between prepareMainSaveItem and applyResult shifts later
-      // indices, so the previous `editorState.updateNoteIds(...)` (index-
+      // indices, so the previous `editorState.updateBranchIds(...)` (index-
       // keyed) wrote ids to the wrong lines. Build a Map<sentinel, real>
       // from createdBranchIds against the prepare-time snapshot, then walk the
       // current editor and replace heads that match.

@@ -113,7 +113,7 @@ export function splitBranchIds(
   if (!beforeHasContent && afterHasContent) { before = []; after = branchIds }
   else if (beforeHasContent && !afterHasContent) { before = branchIds; after = [] }
   else if (branchIds.length > 1 && noteIdContentLengths.length === branchIds.length) {
-    [before, after] = distributeNoteIdsByOverlap(branchIds, beforeContentLen, noteIdContentLengths)
+    [before, after] = distributeBranchIdsByOverlap(branchIds, beforeContentLen, noteIdContentLengths)
   } else if (beforeContentLen >= afterContentLen) { before = branchIds; after = [] }
   else { before = []; after = branchIds }
   // Sentinel origin distinguishes "Enter at line edge created a fresh empty
@@ -131,7 +131,7 @@ function stampSentinelIfNeeded(ids: string[], hasContent: boolean): string[] {
   return [newSentinelBranchId(hasContent ? 'split' : 'typed')]
 }
 
-function distributeNoteIdsByOverlap(
+function distributeBranchIdsByOverlap(
   branchIds: string[],
   splitPos: number,
   contentLengths: number[],

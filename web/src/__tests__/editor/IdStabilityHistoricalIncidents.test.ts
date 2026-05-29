@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { EditorState } from '../../editor/EditorState'
-import { resolveNoteIds } from '../../editor/resolveNoteIds'
+import { resolveBranchIds } from '../../editor/resolveBranchIds'
 import { isSentinelBranchId, newSentinelBranchId } from '../../data/BranchIdSentinel'
 import { matchLinesToIds } from '../../data/NoteRepository'
 import type { NoteLine } from '../../data/Note'
@@ -26,31 +26,31 @@ import { controllerWith, snapshotIds, expectStrictlyPreserved } from './idStabil
  */
 
 describe('regression: feedback_save_after_switch_gate (id-match-by-sentinel-not-position)', () => {
-  it('resolveNoteIds matches duplicate ids by id (longest-content-wins), not by position', () => {
+  it('resolveBranchIds matches duplicate ids by id (longest-content-wins), not by position', () => {
     // Two lines start with the same id (e.g., one was just split from the
-    // other; both transitorily claim the original noteId). resolveNoteIds
+    // other; both transitorily claim the original noteId). resolveBranchIds
     // must use id-based matching with longest-content-wins arbitration. The
     // pre-fix bug would have used positional fallback, which would either
     // alias them or assign by position alone.
     const contentLines = ['shortcut', 'much longer content that wins']
-    const lineNoteIds = [['shared_real_id'], ['shared_real_id']]
-    const result = resolveNoteIds(contentLines, lineNoteIds)
+    const lineBranchIds = [['shared_real_id'], ['shared_real_id']]
+    const result = resolveBranchIds(contentLines, lineBranchIds)
     // Longer content wins the real id.
     expect(result[1]!.branchId).toBe('shared_real_id')
     // Loser gets a fresh `split` sentinel — not a positional reassignment.
     expect(isSentinelBranchId(result[0]!.branchId)).toBe(true)
   })
 
-  it('resolveNoteIds leaves position-based assignment alone; loser is a fresh sentinel', () => {
-    // Even if lineNoteIds[i] is empty/null on one line, no positional
+  it('resolveBranchIds leaves position-based assignment alone; loser is a fresh sentinel', () => {
+    // Even if lineBranchIds[i] is empty/null on one line, no positional
     // fallback is used: that line just gets a fresh sentinel.
-    const result = resolveNoteIds(
+    const result = resolveBranchIds(
       ['a', 'b', 'c'],
       [['real_a'], [], ['real_c']],
     )
     expect(result[0]!.branchId).toBe('real_a')
     expect(result[2]!.branchId).toBe('real_c')
-    // Middle line had no id; resolveNoteIds gives it a `split` sentinel.
+    // Middle line had no id; resolveBranchIds gives it a `split` sentinel.
     expect(isSentinelBranchId(result[1]!.branchId)).toBe(true)
   })
 
@@ -61,8 +61,8 @@ describe('regression: feedback_save_after_switch_gate (id-match-by-sentinel-not-
     // runs, the mapping still goes to the correct line.
     const sentinelId = newSentinelBranchId('typed')
     const contentLines = ['parent line', 'new line']
-    const lineNoteIds = [['parent_real'], [sentinelId]]
-    const result = resolveNoteIds(contentLines, lineNoteIds)
+    const lineBranchIds = [['parent_real'], [sentinelId]]
+    const result = resolveBranchIds(contentLines, lineBranchIds)
     expect(result[1]!.branchId).toBe(sentinelId)
     // Pre-fix: this would have been clobbered to a positional default.
     // Post-fix: the sentinel passes through verbatim.

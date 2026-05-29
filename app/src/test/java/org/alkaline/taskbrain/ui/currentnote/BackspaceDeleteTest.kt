@@ -188,7 +188,7 @@ class BackspaceDeleteTest {
 
         ctrl.deleteBackward(1)
 
-        // mergeToPreviousLine: mergeNoteIds(previous, current)
+        // mergeToPreviousLine: mergeBranchIds(previous, current)
         assertEquals(listOf("noteA", "noteB"), state.lines[0].branchIds)
     }
 

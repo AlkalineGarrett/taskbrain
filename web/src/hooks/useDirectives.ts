@@ -71,17 +71,17 @@ export function useDirectives({ noteId, editorState, notes, currentNote, noteOpe
     const lines = content.split('\n')
 
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-      const lineNoteId = editorState.lines[lineIndex]?.branchIds[0]
+      const lineBranchId = editorState.lines[lineIndex]?.branchIds[0]
       for (const directive of findDirectives(lines[lineIndex]!)) {
         const isOnceDirective = directive.sourceText.includes('once[')
-        const key = onceAwareKey(directive.sourceText, lineNoteId)
+        const key = onceAwareKey(directive.sourceText, lineBranchId)
         if (hashResults.has(key)) continue
 
         if (isOnceDirective && onceCache) {
           // Once-directives bypass CachedDirectiveExecutor — PersistableOnceCache provides caching
           const { result, mutations: directiveMutations } = executeDirectiveWithMutations(
             directive.sourceText, notesRef.current, currentNote ?? null, noteOperations,
-            [], onceCache, lineNoteId,
+            [], onceCache, lineBranchId,
           )
           hashResults.set(key, result)
           allMutations.push(...directiveMutations)

@@ -300,9 +300,9 @@ private fun computeGutterLineLayouts(
         // Add gap height for each expanded directive on this line
         val lineState = state.lines.getOrNull(index)
         val lineContent = lineState?.content ?: ""
-        val lineNoteId = lineState?.branchIds?.firstOrNull()
+        val lineBranchId = lineState?.branchIds?.firstOrNull()
         for (found in DirectiveFinder.findDirectives(lineContent)) {
-            val hashKey = onceAwareKey(found.sourceText, lineNoteId)
+            val hashKey = onceAwareKey(found.sourceText, lineBranchId)
             val directiveResult = directiveResults[hashKey]
             if (directiveResult != null && !directiveResult.collapsed) {
                 val measuredHeight = directiveEditHeights[hashKey]
@@ -588,9 +588,9 @@ internal fun findViewNotesForLine(
 ): List<org.alkaline.taskbrain.data.Note>? {
     val lineState = state.lines.getOrNull(lineIndex) ?: return null
     val lineContent = lineState.content
-    val lineNoteId = lineState.branchIds.firstOrNull()
+    val lineBranchId = lineState.branchIds.firstOrNull()
     for (found in DirectiveFinder.findDirectives(lineContent)) {
-        val key = onceAwareKey(found.sourceText, lineNoteId)
+        val key = onceAwareKey(found.sourceText, lineBranchId)
         val result = directiveResults[key]
         val viewVal = result?.toValue()
         if (viewVal is org.alkaline.taskbrain.dsl.runtime.values.ViewVal && viewVal.notes.isNotEmpty()) {

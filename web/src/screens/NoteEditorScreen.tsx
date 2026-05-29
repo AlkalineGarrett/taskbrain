@@ -291,7 +291,7 @@ export function NoteEditorScreen() {
     : undefined
 
   // Per-focused-line copy-reference. Resolves a sentinel head id to a real
-  // Firestore doc id synchronously (allocateNewNoteId mints client-side,
+  // Firestore doc id synchronously (allocateNewBranchId mints client-side,
   // no round-trip) so the clipboard never holds a sentinel that would
   // dangle if the user pastes before the originating line saves.
   const handleCopyReferenceLine = () => {
@@ -301,7 +301,7 @@ export function NoteEditorScreen() {
     if (!headId) return
     let realId = headId
     if (isSentinelBranchId(headId)) {
-      realId = new NoteRepository(getDb(), auth).allocateNewNoteId()
+      realId = new NoteRepository(getDb(), auth).allocateNewBranchId()
       state.replaceSentinelIds(new Map([[headId, realId]]))
     }
     navigator.clipboard.writeText(`note(id: "${realId}")`).catch((e) => {

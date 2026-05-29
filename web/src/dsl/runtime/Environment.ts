@@ -17,8 +17,8 @@ interface NoteContext {
   onceCache?: OnceCache
   mockedTime?: Date
   cachedExecutor?: CachedExecutorInterface
-  /** The noteId of the specific line containing the directive being executed. */
-  lineNoteId?: string
+  /** The branchId of the specific line containing the directive being executed. */
+  lineBranchId?: string
 }
 
 /**
@@ -72,7 +72,7 @@ export class Environment {
       onceCache: this.getOnceCache(),
       mockedTime: this.getMockedTime(),
       cachedExecutor: this.getCachedExecutor(),
-      lineNoteId: this.getLineNoteId(),
+      lineBranchId: this.getLineBranchId(),
     })
   }
 
@@ -136,7 +136,7 @@ export class Environment {
       onceCache: this.getOnceCache(),
       mockedTime: this.getMockedTime(),
       cachedExecutor: this.getCachedExecutor(),
-      lineNoteId: this.getLineNoteId(),
+      lineBranchId: this.getLineBranchId(),
     })
   }
 
@@ -156,14 +156,14 @@ export class Environment {
       onceCache: this.getOnceCache(),
       mockedTime: this.getMockedTime(),
       cachedExecutor,
-      lineNoteId: this.getLineNoteId(),
+      lineBranchId: this.getLineBranchId(),
     })
   }
 
   // ---- Line NoteBranch ID ----
 
-  getLineNoteId(): string | undefined {
-    return this.context.lineNoteId ?? this.parent?.getLineNoteId()
+  getLineBranchId(): string | undefined {
+    return this.context.lineBranchId ?? this.parent?.getLineBranchId()
   }
 
   // ---- OnceCache ----
@@ -202,7 +202,7 @@ export class Environment {
       onceCache: this.getOnceCache(),
       mockedTime: this.getMockedTime(),
       cachedExecutor: this.getCachedExecutor(),
-      lineNoteId: this.getLineNoteId(),
+      lineBranchId: this.getLineBranchId(),
     })
   }
 
@@ -222,7 +222,7 @@ export class Environment {
       onceCache: this.getOnceCache(),
       mockedTime: time,
       cachedExecutor: this.getCachedExecutor(),
-      lineNoteId: this.getLineNoteId(),
+      lineBranchId: this.getLineBranchId(),
     })
   }
 

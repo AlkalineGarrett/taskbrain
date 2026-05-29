@@ -35,7 +35,7 @@ export interface MoveButtonState {
 let sharedCutLines: LineState[] = []
 
 /** Snapshot of the current line selection's text + branchIds, for use as
- *  cutLines/movedLines in PasteHandler.recoverCutNoteIds. */
+ *  cutLines/movedLines in PasteHandler.recoverCutBranchIds. */
 function snapshotSelectedLineStates(state: EditorState): LineState[] {
   const [first, last] = state.getSelectedLineRange()
   return state.lines.slice(first, last + 1)
@@ -194,19 +194,19 @@ export class EditorController {
   }
 
   private restoreFromSnapshot(snapshot: UndoSnapshot): void {
-    // Phase 3 D3: snapshot corruption (lineContents and lineNoteIds disagreeing
+    // Phase 3 D3: snapshot corruption (lineContents and lineBranchIds disagreeing
     // on length) silently turned missing branchIds into empty arrays, dropping
     // line identity on undo. Per `feedback_surface_errors`, fail loud instead.
-    if (snapshot.lineContents.length !== snapshot.lineNoteIds.length) {
+    if (snapshot.lineContents.length !== snapshot.lineBranchIds.length) {
       throw new Error(
         `restoreFromSnapshot: undo snapshot is corrupt — ` +
         `lineContents.length=${snapshot.lineContents.length} ` +
-        `!= lineNoteIds.length=${snapshot.lineNoteIds.length}. ` +
+        `!= lineBranchIds.length=${snapshot.lineBranchIds.length}. ` +
         `Lines would lose their branchIds.`,
       )
     }
     this.state.lines = snapshot.lineContents.map((t, i) =>
-      new LineState(t, undefined, snapshot.lineNoteIds[i]!),
+      new LineState(t, undefined, snapshot.lineBranchIds[i]!),
     )
     this.state.focusedLineIndex = Math.max(0, Math.min(snapshot.focusedLineIndex, this.state.lines.length - 1))
     const line = this.state.lines[this.state.focusedLineIndex]
@@ -620,7 +620,7 @@ export class EditorController {
   /**
    * Move the current selection from this editor into another editor at the
    * given target offset. Behaves like cut+paste between two notes: the moved
-   * lines retain their original branchIds via PasteHandler.recoverCutNoteIds,
+   * lines retain their original branchIds via PasteHandler.recoverCutBranchIds,
    * and source's save is taught (via NoteStore.recordCut) not to soft-delete
    * those ids. Two undo entries are recorded — one per editor — coordinated
    * by UnifiedUndoManager so the user reverts with two presses (or one when
@@ -900,7 +900,7 @@ export class EditorController {
   ): void {
     this.undoManager.captureStateBeforeChange(this.state.lines, this.state.focusedLineIndex)
     this.state.clearSelection()
-    const merged = mergeNoteIds(survivor, other)
+    const merged = mergeBranchIds(survivor, other)
     survivor.branchIds = merged.branchIds
     survivor.noteIdContentLengths = merged.contentLengths
     this.state.lines.splice(removeIndex, 1)
@@ -921,7 +921,7 @@ export class EditorController {
     const previousLine = this.state.lines[prevIdx]
     if (!currentLine || !previousLine) return
 
-    const merged = mergeNoteIds(previousLine, currentLine)
+    const merged = mergeBranchIds(previousLine, currentLine)
     const previousLength = previousLine.text.length
     previousLine.updateFull(previousLine.text + currentLine.content, previousLength)
     previousLine.branchIds = merged.branchIds
@@ -945,7 +945,7 @@ export class EditorController {
     const nextLine = this.state.lines[nextIdx]
     if (!currentLine || !nextLine) return
 
-    const merged = mergeNoteIds(currentLine, nextLine)
+    const merged = mergeBranchIds(currentLine, nextLine)
     const currentLength = currentLine.text.length
     currentLine.updateFull(currentLine.text + nextLine.content, currentLength)
     currentLine.branchIds = merged.branchIds
@@ -1128,7 +1128,7 @@ export class EditorController {
   isValidLine(lineIndex: number): boolean { return lineIndex >= 0 && lineIndex < this.state.lines.length }
 }
 
-interface MergedNoteIds {
+interface MergedBranchIds {
   branchIds: string[]
   contentLengths: number[]
 }
@@ -1137,7 +1137,7 @@ interface MergedNoteIds {
  * Combines branchIds from two lines being merged, in text order (lineA first),
  * and records per-noteId content lengths for correct distribution on re-split.
  */
-function mergeNoteIds(lineA: LineState, lineB: LineState): MergedNoteIds {
+function mergeBranchIds(lineA: LineState, lineB: LineState): MergedBranchIds {
   const combined = [...new Set([...lineA.branchIds, ...lineB.branchIds])]
   const contentLengths = [...buildMergedContentLengths(lineA), ...buildMergedContentLengths(lineB)]
   // A sentinel is a "needs a fresh doc" marker. If the merge brings in a real

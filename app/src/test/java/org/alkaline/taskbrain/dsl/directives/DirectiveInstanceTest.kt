@@ -214,11 +214,11 @@ class DirectiveInstanceTest {
     }
 
     @Test
-    fun `parseAllDirectiveLocations assigns branchIds from lineNoteIds`() {
+    fun `parseAllDirectiveLocations assigns branchIds from lineBranchIds`() {
         val content = "Line [a]\nLine [b]\nLine [c]"
-        val lineNoteIds = listOf("note1", "note2", null)
+        val lineBranchIds = listOf("note1", "note2", null)
 
-        val locations = parseAllDirectiveLocations(content, lineNoteIds)
+        val locations = parseAllDirectiveLocations(content, lineBranchIds)
 
         assertEquals(3, locations.size)
         assertEquals("note1", locations[0].noteId)
@@ -227,11 +227,11 @@ class DirectiveInstanceTest {
     }
 
     @Test
-    fun `parseAllDirectiveLocations uses null when lineNoteIds is shorter than content`() {
+    fun `parseAllDirectiveLocations uses null when lineBranchIds is shorter than content`() {
         val content = "Line [a]\nLine [b]"
-        val lineNoteIds = listOf("note1") // shorter than 2 lines
+        val lineBranchIds = listOf("note1") // shorter than 2 lines
 
-        val locations = parseAllDirectiveLocations(content, lineNoteIds)
+        val locations = parseAllDirectiveLocations(content, lineBranchIds)
 
         assertEquals(2, locations.size)
         assertEquals("note1", locations[0].noteId)

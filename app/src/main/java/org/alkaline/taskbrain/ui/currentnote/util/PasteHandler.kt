@@ -68,7 +68,7 @@ object PasteHandler {
 
         // Recover branchIds from cut lines for any pasted lines that have none
         if (cutLines != null) {
-            recoverCutNoteIds(result.lines, cutLines)
+            recoverCutBranchIds(result.lines, cutLines)
         }
 
         return result
@@ -106,7 +106,7 @@ object PasteHandler {
             val cursorPos = sMin + text.length
             val oldNoteIds = lines.map { it.branchIds }
             val oldContents = lines.map { it.text }
-            val rebuilt = rebuildWithNoteIds(newText, oldContents, oldNoteIds)
+            val rebuilt = rebuildWithBranchIds(newText, oldContents, oldNoteIds)
             val (lineIdx, localOff) = SelectionCoordinates.getLineAndLocalOffset(rebuilt, cursorPos)
             rebuilt.getOrNull(lineIdx)?.updateFull(rebuilt[lineIdx].text, localOff)
             return PasteResult(rebuilt, lineIdx, localOff)
@@ -144,7 +144,7 @@ object PasteHandler {
         // Content-match branchIds from deleted lines to pasted lines
         val oldContents = deletedLines.map { it.text }
         val oldNoteIds = deletedLines.map { it.branchIds }
-        val pastedLines = rebuildWithNoteIds(pastedTexts.joinToString("\n"), oldContents, oldNoteIds)
+        val pastedLines = rebuildWithBranchIds(pastedTexts.joinToString("\n"), oldContents, oldNoteIds)
 
         val newLines = before + pastedLines + after
         val cursorLineIndex = before.size + pastedLines.size - 1
@@ -273,7 +273,7 @@ object PasteHandler {
      * Recovers branchIds from cut lines onto pasted lines that have no branchIds.
      * Matches by content (excluding prefix) so indent changes from paste don't prevent recovery.
      */
-    private fun recoverCutNoteIds(resultLines: List<LineState>, cutLines: List<LineState>) {
+    private fun recoverCutBranchIds(resultLines: List<LineState>, cutLines: List<LineState>) {
         val contentToNoteIds = mutableMapOf<String, MutableList<List<String>>>()
         for (cl in cutLines) {
             if (cl.branchIds.isEmpty()) continue
@@ -296,7 +296,7 @@ object PasteHandler {
     /**
      * Rebuilds LineState objects from text, preserving branchIds via content matching.
      */
-    private fun rebuildWithNoteIds(
+    private fun rebuildWithBranchIds(
         newText: String,
         oldContents: List<String>,
         oldNoteIds: List<List<String>>

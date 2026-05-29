@@ -703,15 +703,15 @@ fun CurrentNoteScreen(
         }
 
         // Copy-reference for the focused line. Resolves a sentinel head id to a
-        // real Firestore doc id synchronously (allocateNewNoteId mints client-side,
+        // real Firestore doc id synchronously (allocateNewBranchId mints client-side,
         // no round-trip) so the clipboard never holds a sentinel that would dangle
         // if the user pastes before the originating line saves.
         val copyLineReference: () -> Unit = handler@{
             val activeState = coordinator.activeState
             val headId = activeState.currentLine?.branchIds?.firstOrNull() ?: return@handler
             val realId = if (BranchIdSentinel.isSentinel(headId)) {
-                val newId = currentNoteViewModel.allocateNewNoteId()
-                activeController.applyNewlyAssignedNoteIds(mapOf(headId to newId))
+                val newId = currentNoteViewModel.allocateNewBranchId()
+                activeController.applyNewlyAssignedBranchIds(mapOf(headId to newId))
                 newId
             } else {
                 headId
@@ -1064,7 +1064,7 @@ private fun DataLoadingEffects(
 
     LaunchedEffect(Unit) {
         currentNoteViewModel.newlyAssignedNoteIds.collect { newIds ->
-            controller.applyNewlyAssignedNoteIds(newIds)
+            controller.applyNewlyAssignedBranchIds(newIds)
         }
     }
 

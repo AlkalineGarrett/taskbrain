@@ -172,7 +172,7 @@ describe('deleteBackward at beginning of line', () => {
 
     controller.deleteBackward(1)
 
-    // mergeToPreviousLine: mergeNoteIds(previous, current)
+    // mergeToPreviousLine: mergeBranchIds(previous, current)
     // previous has more content -> its branchIds first
     expect(state.lines[0]!.branchIds).toEqual(['noteA', 'noteB'])
   })

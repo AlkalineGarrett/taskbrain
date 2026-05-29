@@ -289,7 +289,7 @@ export class NoteRepository {
    * copy time, so the clipboard never holds a sentinel that would dangle
    * if the user pastes before the originating line saves.
    */
-  allocateNewNoteId(): string {
+  allocateNewBranchId(): string {
     return doc(this.notesRef).id
   }
 

@@ -87,7 +87,7 @@ export function segmentLine(
   content: string,
   _lineId: string,
   results: Map<string, DirectiveResult>,
-  lineNoteId?: string,
+  lineBranchId?: string,
 ): DirectiveSegment[] {
   const directives = findDirectives(content)
 
@@ -108,7 +108,7 @@ export function segmentLine(
       })
     }
 
-    const key = onceAwareKey(directive.sourceText, lineNoteId)
+    const key = onceAwareKey(directive.sourceText, lineBranchId)
     const result = results.get(key) ?? null
     const computed = result ? isComputed(result) : false
     let displayText = directive.sourceText
@@ -149,9 +149,9 @@ export function buildDisplayText(
   content: string,
   lineId: string,
   results: Map<string, DirectiveResult>,
-  lineNoteId?: string,
+  lineBranchId?: string,
 ): DisplayTextResult {
-  const segments = segmentLine(content, lineId, results, lineNoteId)
+  const segments = segmentLine(content, lineId, results, lineBranchId)
 
   if (segments.length === 0) {
     return { displayText: '', segments: [], directiveDisplayRanges: [] }

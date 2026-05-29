@@ -524,9 +524,9 @@ export class EditorState {
   }
 
   /** Updates branchIds on existing lines without disturbing editor state. */
-  updateNoteIds(lineNoteIds: string[][]): void {
-    for (let i = 0; i < this.lines.length && i < lineNoteIds.length; i++) {
-      this.lines[i]!.branchIds = lineNoteIds[i]!
+  updateBranchIds(lineBranchIds: string[][]): void {
+    for (let i = 0; i < this.lines.length && i < lineBranchIds.length; i++) {
+      this.lines[i]!.branchIds = lineBranchIds[i]!
     }
   }
 

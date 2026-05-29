@@ -100,8 +100,8 @@ export class Executor {
 
   private evaluateOnce(expr: Expression & { kind: 'OnceExpr' }, env: Environment): DslValue {
     const normalized = normalize(expr.body)
-    const lineNoteId = env.getLineNoteId()
-    const cacheKey = lineNoteId ? `${lineNoteId}:${normalized}` : normalized
+    const lineBranchId = env.getLineBranchId()
+    const cacheKey = lineBranchId ? `${lineBranchId}:${normalized}` : normalized
     const cache = env.getOrCreateOnceCache()
     const cached = cache.get(cacheKey)
     if (cached) return cached

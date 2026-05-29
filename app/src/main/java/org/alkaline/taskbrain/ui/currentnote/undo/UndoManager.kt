@@ -94,7 +94,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
             lineContents = state.lines.map { it.text },
             focusedLineIndex = state.focusedLineIndex,
             cursorPosition = focusedLine?.cursorPosition ?: 0,
-            lineNoteIds = state.lines.map { it.branchIds }
+            lineBranchIds = state.lines.map { it.branchIds }
         )
     }
 

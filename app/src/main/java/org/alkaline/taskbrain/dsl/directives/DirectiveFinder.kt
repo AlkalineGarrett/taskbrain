@@ -146,10 +146,10 @@ object DirectiveFinder {
         viewStack: List<String> = emptyList(),
         cachedExecutor: CachedExecutorInterface? = null,
         onceCache: OnceCache? = null,
-        lineNoteId: String? = null
+        lineBranchId: String? = null
     ): DirectiveExecutionResult {
         Log.d(TAG, "executeDirective: sourceText='$sourceText'")
-        val env = createEnvironment(notes, currentNote, noteOperations, viewStack, cachedExecutor, onceCache, lineNoteId)
+        val env = createEnvironment(notes, currentNote, noteOperations, viewStack, cachedExecutor, onceCache, lineBranchId)
         return try {
             val tokens = Lexer(sourceText).tokenize()
             Log.d(TAG, "executeDirective: tokenized successfully, ${tokens.size} tokens")
@@ -217,7 +217,7 @@ object DirectiveFinder {
         viewStack: List<String> = emptyList(),
         cachedExecutor: CachedExecutorInterface? = null,
         onceCache: OnceCache? = null,
-        lineNoteId: String? = null
+        lineBranchId: String? = null
     ): Environment {
         return Environment(
             NoteContext(
@@ -227,7 +227,7 @@ object DirectiveFinder {
                 viewStack = viewStack,
                 cachedExecutor = cachedExecutor,
                 onceCache = onceCache,
-                lineNoteId = lineNoteId
+                lineBranchId = lineBranchId
             )
         )
     }

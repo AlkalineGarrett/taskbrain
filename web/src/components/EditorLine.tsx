@@ -193,7 +193,7 @@ export function EditorLine({
           <DirectiveLineContent
             content={content}
             lineId={line.effectiveId}
-            lineNoteId={line.branchIds[0]}
+            lineBranchId={line.branchIds[0]}
             results={directiveResults}
             onDirectiveEdit={onDirectiveEdit}
             onDirectiveRefresh={onDirectiveRefresh}

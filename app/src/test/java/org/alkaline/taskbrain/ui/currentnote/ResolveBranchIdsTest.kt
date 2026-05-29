@@ -6,16 +6,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Tests for the resolveNoteIds package-level function.
+ * Tests for the resolveBranchIds package-level function.
  * Verifies save-time deduplication of branchIds after splits, merges, and pastes.
  */
 class ResolveNoteIdsTest {
 
     @Test
     fun `unique branchIds pass through unchanged`() {
-        val result = resolveNoteIds(
+        val result = resolveBranchIds(
             contentLines = listOf("Line A", "Line B", "Line C"),
-            lineNoteIds = listOf(listOf("id1"), listOf("id2"), listOf("id3"))
+            lineBranchIds = listOf(listOf("id1"), listOf("id2"), listOf("id3"))
         )
 
         assertEquals("id1", result[0].branchId)
@@ -25,9 +25,9 @@ class ResolveNoteIdsTest {
 
     @Test
     fun `lines without branchIds get null`() {
-        val result = resolveNoteIds(
+        val result = resolveBranchIds(
             contentLines = listOf("Line A", "New line", "Line C"),
-            lineNoteIds = listOf(listOf("id1"), emptyList(), listOf("id3"))
+            lineBranchIds = listOf(listOf("id1"), emptyList(), listOf("id3"))
         )
 
         assertEquals("id1", result[0].branchId)
@@ -39,9 +39,9 @@ class ResolveNoteIdsTest {
     fun `duplicate branchIds resolved by longest content`() {
         // After a split: "Hello World" -> "Hello" + " World"
         // Both claim "id1", but " World" has more content (excluding prefix)
-        val result = resolveNoteIds(
+        val result = resolveBranchIds(
             contentLines = listOf("He", "Hello World"),
-            lineNoteIds = listOf(listOf("id1"), listOf("id1"))
+            lineBranchIds = listOf(listOf("id1"), listOf("id1"))
         )
 
         assertTrue("expected sentinel: result[0].noteId", BranchIdSentinel.isSentinel(result[0].branchId)) // shorter content loses
@@ -51,9 +51,9 @@ class ResolveNoteIdsTest {
     @Test
     fun `duplicate branchIds with prefix - content length excludes prefix`() {
         // Tab-indented line has less actual content but more total chars
-        val result = resolveNoteIds(
+        val result = resolveBranchIds(
             contentLines = listOf("\tShort", "Much longer content here"),
-            lineNoteIds = listOf(listOf("id1"), listOf("id1"))
+            lineBranchIds = listOf(listOf("id1"), listOf("id1"))
         )
 
         // "\tShort" has content "Short" (5 chars)
@@ -65,9 +65,9 @@ class ResolveNoteIdsTest {
     @Test
     fun `merge branchIds - first (primary) noteId is used`() {
         // After merging lines with branchIds ["idA", "idB"], primary is "idA"
-        val result = resolveNoteIds(
+        val result = resolveBranchIds(
             contentLines = listOf("Merged content"),
-            lineNoteIds = listOf(listOf("idA", "idB"))
+            lineBranchIds = listOf(listOf("idA", "idB"))
         )
 
         assertEquals("idA", result[0].branchId)
@@ -77,9 +77,9 @@ class ResolveNoteIdsTest {
     fun `merge branchIds deduplicated when same primary appears on multiple lines`() {
         // Line 0 merged from ["idA", "idB"], line 1 also claims "idA"
         // Line 0 has longer content, so it wins "idA"
-        val result = resolveNoteIds(
+        val result = resolveBranchIds(
             contentLines = listOf("Long merged content", "Short"),
-            lineNoteIds = listOf(listOf("idA", "idB"), listOf("idA"))
+            lineBranchIds = listOf(listOf("idA", "idB"), listOf("idA"))
         )
 
         assertEquals("idA", result[0].branchId) // longer content wins
@@ -87,16 +87,16 @@ class ResolveNoteIdsTest {
     }
 
     @Test
-    fun `empty contentLines and lineNoteIds returns empty`() {
-        val result = resolveNoteIds(emptyList(), emptyList())
+    fun `empty contentLines and lineBranchIds returns empty`() {
+        val result = resolveBranchIds(emptyList(), emptyList())
         assertEquals(0, result.size)
     }
 
     @Test
-    fun `lineNoteIds shorter than contentLines - extra lines get null`() {
-        val result = resolveNoteIds(
+    fun `lineBranchIds shorter than contentLines - extra lines get null`() {
+        val result = resolveBranchIds(
             contentLines = listOf("Line A", "Line B", "Line C"),
-            lineNoteIds = listOf(listOf("id1"))
+            lineBranchIds = listOf(listOf("id1"))
         )
 
         assertEquals("id1", result[0].branchId)
@@ -106,9 +106,9 @@ class ResolveNoteIdsTest {
 
     @Test
     fun `content preserved in output NoteLines`() {
-        val result = resolveNoteIds(
+        val result = resolveBranchIds(
             contentLines = listOf("\t- Item 1", "Plain text"),
-            lineNoteIds = listOf(listOf("id1"), listOf("id2"))
+            lineBranchIds = listOf(listOf("id1"), listOf("id2"))
         )
 
         assertEquals("\t- Item 1", result[0].content)
@@ -117,9 +117,9 @@ class ResolveNoteIdsTest {
 
     @Test
     fun `all lines with empty branchIds all get null`() {
-        val result = resolveNoteIds(
+        val result = resolveBranchIds(
             contentLines = listOf("A", "B", "C"),
-            lineNoteIds = listOf(emptyList(), emptyList(), emptyList())
+            lineBranchIds = listOf(emptyList(), emptyList(), emptyList())
         )
 
         assertTrue("expected sentinel: result[0].noteId", BranchIdSentinel.isSentinel(result[0].branchId))
@@ -131,9 +131,9 @@ class ResolveNoteIdsTest {
     fun `equal content length - one wins deterministically`() {
         // When two lines claim the same noteId with identical content length,
         // maxByOrNull picks one deterministically (first with max value)
-        val result = resolveNoteIds(
+        val result = resolveBranchIds(
             contentLines = listOf("ABCD", "EFGH"),
-            lineNoteIds = listOf(listOf("id1"), listOf("id1"))
+            lineBranchIds = listOf(listOf("id1"), listOf("id1"))
         )
 
         // Both have 4 chars content. Exactly one should win

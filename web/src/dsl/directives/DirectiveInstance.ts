@@ -95,13 +95,13 @@ export function matchDirectiveInstances(
 
 /**
  * Parses all directives from content and returns their locations.
- * @param lineNoteIds Optional noteId per line (from editor state).
+ * @param lineBranchIds Optional noteId per line (from editor state).
  */
-export function parseAllDirectiveLocations(content: string, lineNoteIds: (string | undefined)[] = []): ParsedDirectiveLocation[] {
+export function parseAllDirectiveLocations(content: string, lineBranchIds: (string | undefined)[] = []): ParsedDirectiveLocation[] {
   const result: ParsedDirectiveLocation[] = []
   const lines = content.split('\n')
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-    const noteId = lineNoteIds[lineIndex]
+    const noteId = lineBranchIds[lineIndex]
     const directives = findDirectives(lines[lineIndex]!)
     for (const directive of directives) {
       result.push({ lineIndex, startOffset: directive.startOffset, sourceText: directive.sourceText, noteId })

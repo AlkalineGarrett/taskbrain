@@ -9,7 +9,7 @@ import styles from './DirectiveLineContent.module.css'
 interface DirectiveLineContentProps {
   content: string
   lineId: string
-  lineNoteId?: string
+  lineBranchId?: string
   results: Map<string, DirectiveResult>
   onDirectiveEdit?: (oldSourceText: string, newSourceText: string) => void
   onDirectiveRefresh?: (key: string, sourceText: string) => void
@@ -24,7 +24,7 @@ interface DirectiveLineContentProps {
 export function DirectiveLineContent({
   content,
   lineId,
-  lineNoteId,
+  lineBranchId,
   results,
   onDirectiveEdit,
   onDirectiveRefresh,
@@ -33,7 +33,7 @@ export function DirectiveLineContent({
 }: DirectiveLineContentProps) {
   const { editingKey, setEditingKey } = useDirectiveEditing()
 
-  const segments = segmentLine(content, lineId, results, lineNoteId)
+  const segments = segmentLine(content, lineId, results, lineBranchId)
 
   const handleChipClick = useCallback((key: string) => {
     setEditingKey(editingKey === key ? null : key)

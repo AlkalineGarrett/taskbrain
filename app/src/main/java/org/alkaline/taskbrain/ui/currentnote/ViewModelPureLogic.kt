@@ -186,14 +186,14 @@ internal fun computeSymbolOverlays(
  *
  * For lines with multiple branchIds (from merges), the first (primary) noteId is used.
  */
-internal fun resolveNoteIds(
+internal fun resolveBranchIds(
     contentLines: List<String>,
-    lineNoteIds: List<List<String>>
+    lineBranchIds: List<List<String>>
 ): List<NoteLine> {
     data class LineCandidate(val index: Int, val noteId: String, val contentLength: Int)
 
     val candidates = contentLines.mapIndexedNotNull { index, text ->
-        val primaryId = lineNoteIds.getOrElse(index) { emptyList() }.firstOrNull()
+        val primaryId = lineBranchIds.getOrElse(index) { emptyList() }.firstOrNull()
             ?: return@mapIndexedNotNull null
         val contentLength = LineState.extractPrefix(text).let { prefix ->
             text.substring(prefix.length).length
@@ -206,7 +206,7 @@ internal fun resolveNoteIds(
         .mapValues { (_, candidates) -> candidates.maxByOrNull { it.contentLength }!!.index }
 
     return contentLines.mapIndexed { index, text ->
-        val ids = lineNoteIds.getOrElse(index) { emptyList() }
+        val ids = lineBranchIds.getOrElse(index) { emptyList() }
         val primaryId = ids.firstOrNull()
         val resolvedId = if (primaryId != null && noteIdWinner[primaryId] == index) {
             primaryId

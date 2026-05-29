@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { DeletionSource } from '../../data/DeletionSource'
 import { matchLinesToIds } from '../../data/NoteRepository'
 import { isSentinelBranchId, originOfSentinel } from '../../data/BranchIdSentinel'
-import { resolveNoteIds } from '../../editor/resolveNoteIds'
+import { resolveBranchIds } from '../../editor/resolveBranchIds'
 import type { NoteLine } from '../../data/Note'
 import {
   controllerWith,
@@ -147,7 +147,7 @@ describe('id stability — matchLinesToIds first-line forced override', () => {
 
 describe('id stability — matchLinesToIds content-matching divergence (KNOWN BUG for non-session callers)', () => {
   // D1 partial fix (Phase 3 Step 4): inline-edit sessions (the main caller
-  // of this lossy reconciliation) now route through resolveNoteIds via
+  // of this lossy reconciliation) now route through resolveBranchIds via
   // session.getTrackedLines() — structural, no content matching. These
   // tests still document the current behavior of `matchLinesToIds` itself
   // because non-session callers (NoteDirectiveManager agent-output paths,
@@ -340,13 +340,13 @@ describe('id stability — D1 fix regression: inline-edit session preserves iden
   // routed through matchLinesToIds Phase 3 positional fallback, which
   // re-assigned the original line's id to whatever happened to be at the
   // same index — silent identity swap. After D1: session.getTrackedLines()
-  // produces NoteLine[] directly from LineState.branchIds via resolveNoteIds.
+  // produces NoteLine[] directly from LineState.branchIds via resolveBranchIds.
   // Substantially edited lines KEEP their real id because LineState.branchIds[0]
   // is the line's structural identity, not its content.
   it('substantially-edited line in a session retains its real id (no content match)', () => {
     // We use the EditorState directly (not InlineEditSession, which would
     // pull in NoteStore for snapshotChildrenBases). The mechanism is the same
-    // — resolveNoteIds operates on lineNoteIds[i], not on content match.
+    // — resolveBranchIds operates on lineBranchIds[i], not on content match.
     const c = controllerWith(
       { text: 'parent', branchIds: ['parent_real'] },
       { text: 'Original text', branchIds: ['line_real'] },
@@ -355,10 +355,10 @@ describe('id stability — D1 fix regression: inline-edit session preserves iden
     c.state.focusedLineIndex = 1
     c.updateLineContent(1, 'Completely different content with no overlap', 'Completely different content with no overlap'.length)
 
-    // Structural path: resolveNoteIds(contentLines, lineNoteIds) directly
-    // assigns lineNoteIds[i][0] to result[i].noteId. No content matching.
+    // Structural path: resolveBranchIds(contentLines, lineBranchIds) directly
+    // assigns lineBranchIds[i][0] to result[i].noteId. No content matching.
     const lines = c.state.lines
-    const tracked = resolveNoteIds(
+    const tracked = resolveBranchIds(
       lines.map((l) => l.text),
       lines.map((l) => l.branchIds),
     )

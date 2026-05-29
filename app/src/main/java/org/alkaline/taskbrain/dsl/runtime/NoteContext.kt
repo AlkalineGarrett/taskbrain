@@ -77,8 +77,8 @@ data class NoteContext(
     val onceCache: OnceCache? = null,
     val mockedTime: LocalDateTime? = null,
     val cachedExecutor: CachedExecutorInterface? = null,
-    /** The noteId of the specific line containing the directive being executed. */
-    val lineNoteId: String? = null
+    /** The branchId of the specific line containing the directive being executed. */
+    val lineBranchId: String? = null
 ) {
     companion object {
         val EMPTY = NoteContext()

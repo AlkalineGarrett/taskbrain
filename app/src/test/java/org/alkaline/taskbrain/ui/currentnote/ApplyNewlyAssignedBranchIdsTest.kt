@@ -25,7 +25,7 @@ class ApplyNewlyAssignedNoteIdsTest {
         )
         val controller = EditorController(state)
 
-        controller.applyNewlyAssignedNoteIds(mapOf(sentinel to "REAL_CHILD_ID"))
+        controller.applyNewlyAssignedBranchIds(mapOf(sentinel to "REAL_CHILD_ID"))
 
         assertEquals(listOf("REAL_CHILD_ID"), state.lines[1].branchIds)
     }
@@ -48,7 +48,7 @@ class ApplyNewlyAssignedNoteIdsTest {
         )
         val controller = EditorController(state)
 
-        controller.applyNewlyAssignedNoteIds(mapOf(originalSentinel to "REAL_CHILD_ID"))
+        controller.applyNewlyAssignedBranchIds(mapOf(originalSentinel to "REAL_CHILD_ID"))
 
         assertEquals(listOf(insertedSentinel), state.lines[1].branchIds)
         assertEquals(listOf("REAL_CHILD_ID"), state.lines[2].branchIds)
@@ -68,7 +68,7 @@ class ApplyNewlyAssignedNoteIdsTest {
 
         // The save planner won't put a real id in createdBranchIds, so this map
         // would never contain "ALREADY_REAL" as a key. Verify defensively.
-        controller.applyNewlyAssignedNoteIds(mapOf("@typed_some_sentinel" to "WOULD_BE_NEW"))
+        controller.applyNewlyAssignedBranchIds(mapOf("@typed_some_sentinel" to "WOULD_BE_NEW"))
 
         assertEquals(listOf("ALREADY_REAL"), state.lines[1].branchIds)
     }

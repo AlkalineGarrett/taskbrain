@@ -1,121 +1,163 @@
 # Hierarchical note storage
 
-Plan for replacing the current flat-list-with-visual-indentation model with explicit hierarchical structure at the document level. Includes stripping tabs from stored text, making indent / unindent structural operations, and replacing paste handling with a depth-aware import algorithm. The largest foundational change in the sequence.
+Plan for moving the editor's source-of-truth for outline depth from tab characters in `LineState.text` to a structural parent pointer on `LineState`. The storage layer (Firestore `NoteBranch` schema) is already hierarchical — see `hierarchical-storage-audit.md` for the audit that confirmed this.
 
 ## Why this exists
 
-Today, a note's children are stored as a flat ordered list (`containedNotes`); hierarchy is purely visual, derived from tab-prefix counts in each line's `text`. `LineState.indent()` is a pure textual operation (`'\t' + this.text` — see `web/src/editor/LineState.ts:58-61`) with no structural semantics. This works for rendering but creates several real problems:
+The pre-rename framing of this phase ("add hierarchy to the storage layer") was based on a misread. Today's reality:
 
-- **Structure isn't first-class.** Operations like "delete this line's subtree" require contiguous-by-depth scans of the line list. Subtree boundaries are inferred at runtime; they don't exist in the data.
-- **The delete-doesn't-slurp-children gap** (noted in design but deferred) is a direct consequence: with no parent pointers, delete doesn't know what its children are. Once hierarchy is real, the fix is one line.
-- **The "first sub-bullet indent" case** (indenting a line with no previous sibling) currently just inserts a tab character with no structural meaning — visually creates an orphaned depth-2 line.
-- **Mixed concerns in line text.** Tabs are presentation; content is data. Stored as one string, they need parsing to separate. Diffs and content equality checks become tab-aware everywhere.
-- **The hopper boundary semantics need hierarchy.** Phase 7's enforcement of "this operation can't escape the play area" requires real subtree pointers; visual-depth-parsing is brittle.
+- **Storage is already hierarchical.** Every `NoteBranch` has `parentId` pointing at its immediate hierarchical parent's branchId and `children` listing direct children in order. `NoteRepository.planSave` writes these correctly today (web `NoteRepository.ts:872`, Android `NoteRepository.kt:788`).
+- **`selfLine` is already tab-stripped on disk.** Save strips tabs before write (web :864, Android :769). Firestore data has no presentational tabs in line content.
+- **Reconstruction already walks the parent tree.** `NoteReconstruction` iterates `parent.children` and recurses, computing `childDepth` by recursion (`NoteReconstruction.ts:184`+). Tabs are re-prefixed at the join step (line 208) purely for the editor's consumption.
 
-This phase aligns the data model with the user's mental model of notes (outline-shaped) and makes structural operations first-class.
+The redundancy Phase 6 actually removes: the editor still encodes depth as tab characters in `LineState.text`, and `planSave` re-derives the parent stack from those tabs on every save — throwing away `NoteBranch.parentId`'s already-correct shape and rebuilding it from text.
+
+Real problems this causes today:
+
+- **The "first sub-bullet indent" case** (indenting a line with no previous sibling) inserts a tab character with no corresponding structural meaning. Save then assigns a parent based on the broken depth, sometimes producing orphan-shaped trees.
+- **Mixed concerns in `LineState.text`.** Tabs are presentation; content is data. Anything that compares editor text (paste reclaim, content-match in tests, three-way merge in save) has to be tab-aware.
+- **The delete-doesn't-slurp-children gap** is a consequence of the editor not tracking subtree boundaries. Structural parent on `LineState` makes "what are this line's children" a list lookup, closing the gap.
+- **Hopper boundary semantics need structural editor state.** Phase 7's "this operation can't escape the play area" requires the editor to know subtree boundaries. The storage layer already supports this; Phase 6 brings the editor in line.
+
+This phase aligns the editor's representation with the storage layer's already-correct shape.
 
 ## Scope
 
 **Changes:**
-- Schema: each line doc gets a parent-pointer field. (Or alternatively a children-pointer list — pick one based on access patterns; see Step 1.)
-- Storage: tabs no longer in line `text`. Each line's `text` is pure content.
-- Editor: indent / unindent become structural mutations; paste becomes a depth-aware import (see Step 5).
-- Migration: one-shot transformation of existing notes, deriving hierarchy from current tab counts.
-- Cross-platform flag day: both clients updated before the schema change runs.
+- Add `parentBranchId: string | null` to `LineState` (both platforms). (Decision A in the audit recommends parentBranchId over `depth`.)
+- Make `EditorController.indentLine` / `unindentLine` reparent rather than insert tabs.
+- Tabs leave `LineState.text` entirely. Render reads depth from structural state; save reads parent from structural state.
+- Add `lineParentBranchIds` (or equivalent) to `UndoSnapshot`. Optionally rename `lineNoteIds` → `lineBranchIds` while you're there.
+- Paste becomes a depth-aware structural import (see Step 5).
+- Clipboard export continues to emit tabs (external format), now sourced from structural depth instead of `text`.
 
 **Does not change:**
-- Line identity invariant (every line is still a Firestore doc).
+- Firestore `NoteBranch` schema (already correct).
+- `NoteBranch.parentId` / `children` / `rootId` semantics.
+- `selfLine` content shape on disk (already tab-stripped).
+- Line identity invariant (every line is still its own `NoteBranch` doc).
 - Soft-delete semantics.
-- The directive system's interface (it sees notes through the data layer, which keeps its public shape).
-- The visible render output (indentation looks the same to users).
+- The directive system's interface.
+- The visible render output.
 
 ## Dependencies
 
-Independent of Phases 1–5. **Required for Phase 7 (hopper)** — boundary checks depend on real subtree pointers.
+Independent of Phases 1–5. **Required for Phase 7 (hopper)** — boundary checks depend on editor-side structural state.
 
 ## Pre-implementation verification
 
-1. **Audit every line-text reader.** Anywhere code parses tabs out of `text` (`LinePrefixes.ts`, `CompletedLineUtils.ts`, paste handling, render path, save flow) needs to switch to reading depth from the hierarchy. Find these first; they're the migration's failure surface.
-2. **Audit every line-text writer.** Anywhere a tab is prepended to `text` (`LineState.indent`, paste, possibly more) becomes a structural mutation. Convert to operate on parent pointers.
-3. **Confirm undo system can handle structural ops.** Per `docs/undo-redo-architecture.md`, current ops are textual. Structural reorders / re-parentings may need new op types or a wider intent record.
-4. **Audit the save flow.** `docs/save-robustness-architecture.md` describes flat-line-list semantics. Hierarchical inserts / moves need re-thinking of the save shape. Plan this before writing new editor ops.
+See `hierarchical-storage-audit.md` for the comprehensive audit. The four sites that matter most:
+
+1. **`planSave` parent-stack derivation** (web `NoteRepository.ts:715-735`, Android `NoteRepository.kt:643-661`). Highest-risk change. Read from `LineState` instead of parsing tabs.
+2. **Render-time CSS indent** (web `EditorLine.tsx:65-66`, Android Composable equivalent). Per-render regex today; net perf win once depth comes from structural state.
+3. **`LineState.indent()` / `unindent()`** (web `LineState.ts:59`, Android `LineState.kt:93`). Convert from text mutation to structural reparenting on `LineState.parentBranchId`.
+4. **Reconstruction's tab-prefix step** (web `NoteReconstruction.ts:208`, Android `NoteReconstruction.kt:201`). Make it optional; the editor consumes structural state, callers that need tabbed text get it through a helper.
+
+The full reader/writer site lists (~27 sites total) are in the audit. Confirm against current code before each subsystem's switchover — line numbers drift.
 
 ## Implementation steps
 
-### Step 1 — Schema and data model
+### Step 1 — `LineState` gains structural parent
 
-- Decide: parent-pointer (`parentLineId: string?` per line, null at top level) or children-pointer (`childLineIds: string[]` on the parent). Recommendation: parent-pointer. Children-of becomes a query, but mutations are simpler (one write per move, not parent rewrites). Confirm against access patterns before committing.
-- Add to web and Android schema definitions; regenerate types.
+- Add `parentBranchId: string | null` to `LineState` on both platforms.
+- **Android-specific:** wrap as `mutableStateOf<String?>(null)` so reparent triggers recomposition (depth → CSS indent changes). Following `branchIds`'s plain-field declaration would be a silent rendering bug.
+- Every constructor (editor init, reconciler, undo restore, paste, agent rewrite) populates it from the reconstructed tree or sentinel context. Note: `EditorState.moveLinesInternal` rebuilds `LineState`s fresh via `new LineState(...)` — it must pass `parentBranchId` to the new instances or move will silently drop it.
+- No logic wired to it yet — this step is type-system foundation.
 
-### Step 2 — Migration
+### Step 2 — Editor init reads structural state
 
-- For each existing note, walk lines top-to-bottom. Use tab count to derive depth. Assign parent pointers per "depth N's parent = nearest preceding line at depth ≤ N-1; jumps clamp to max-depth + 1."
-- Strip tabs from stored text in the same pass.
-- Run as a one-shot against the live database with a backup. Single-user context makes this feasible.
+- `EditorState.initFromNoteLines` (or equivalent) populates `parentBranchId` for each line by reading `NoteBranch.parentId` for the line's branchId. Stop joining tabs into `text` at this step.
+- `NoteReconstruction` gains a structured variant returning `(content, branchId, parentBranchId)` tuples without tab prefixes.
 
-### Step 3 — Read path
+### Step 3 — `planSave` switch
 
-- Reconstruction logic builds the tree from parent pointers. Renders flat (with depth indicator) for the editor.
-- Update `reconstructNoteLines` (or equivalent) to walk the tree, emit ordered lines + depth-derived indent visualization.
+- Read `parentOfLine[i]` from `LineState.parentBranchId` (resolved to the line's index in `linesToSave` via a reverse map).
+- Continue to write `parentNoteId` / `containedNotes` / `rootNoteId` exactly as today — same output shape, different input source.
+- Land this with Step 1 + 2 as one PR so the editor's structural state and the save planner agree.
+- **Tests:** every save-flow test that injected tab-prefixed text now injects structural state. The 3-way-merge tests are unaffected (they merge `children` lists, which are already source-of-truth structural).
 
-### Step 4 — Structural indent / unindent
+### Step 4 — Render path
 
-- `LineState.indent()` → `EditorController.indentLine(id)` which re-parents the line to its previous sibling.
-- `LineState.unindent()` → `EditorController.unindentLine(id)` which promotes the line to a sibling of its current parent.
-- Edge: indent the first sub-bullet (no previous sibling). No-op (matches user expectation; not an error).
-- Edge: unindent at depth 0. No-op or block (depth 0 is already top-level under the note's root).
+- `EditorLine.tsx:65-66` (web) / Android Composable equivalent: read depth from `LineState` via parent-chain walk or memoized helper. Drop the regex.
+- Audit Decision B recommends parent-chain walk (depth typically ≤5; caching adds invalidation surface area).
 
-### Step 5 — Paste algorithm
+### Step 5 — Structural indent / unindent
 
-Replaces the current tab-preserving paste with a depth-aware import:
-1. Pre-scan: identify all unique leading-whitespace prefixes in the paste, excluding empty lines.
-2. Subtract common leading prefix from each pasted line (so the shallowest pasted line is at relative depth 0).
+- `EditorController.indentLine(branchId)`: re-parents the line to its previous sibling. Edge: indent a first sub-bullet → no previous sibling at the target depth, no-op.
+- `EditorController.unindentLine(branchId)`: promotes the line to a sibling of its current parent. Edge: depth 0 unindent → no-op.
+- Mirror at the selection level (`LineSelectionUtils`).
+- Both update `LineState.parentBranchId` directly; cursor / focus follow the moved line.
+- Toggle ops (`toggleBullet`/`toggleCheckbox`/`toggleCheckboxState`) stop reading tabs from `text`; read depth from structural state if needed.
+
+### Step 6 — Paste algorithm (clipboard-in)
+
+Replace the current tab-preserving paste with a structural import:
+1. Pre-scan: identify unique leading-whitespace prefixes (skip empty lines).
+2. Subtract common leading prefix so the shallowest pasted line is at relative depth 0.
 3. Rank unique prefixes by length; assign each a depth level by sort order.
-4. Walk lines sequentially; each line's depth = `min(rank-of-prefix, previous-line-depth + 1)`. The clamp prevents depth jumps that would orphan lines (e.g., depth 1 followed by depth 3 in the source).
+4. Walk sequentially; each line's depth = `min(rank-of-prefix, previous-line-depth + 1)`. The clamp prevents depth jumps that would orphan lines.
 5. Anchor: shift all depths by the destination line's depth, so the shallowest pasted line lands at the same depth as the line being pasted onto.
-6. Insert with parent pointers set per the resulting depths.
+6. Insert as `LineState`s with `parentBranchId` set per the resulting depth assignment (each line's parent is the most recent shallower line in the assignment order).
 
-Edge: mixed tabs and spaces at the same nesting level in the source → treated as distinct prefixes → distinct depths. Faithful to the (inconsistent) source rather than over-clever coalescing.
+Edge: mixed tabs and spaces at the same nesting level in the source → distinct prefixes → distinct depths. Faithful to (inconsistent) source rather than over-clever coalescing.
 
-### Step 6 — Other structural operations
+### Step 7 — Other structural operations
 
 Audit and rewrite:
-- **Backspace-merge** (line + previous line). Decide: re-parent the merged-away line's children to the merged-with line; or block the merge if it would orphan children.
-- **Move up / down.** Structural swap with previous / next sibling.
-- **Paste-replace.** Same as paste, scoped to the replaced range.
-- **Selection delete / cut.** Subtree-aware; deleting a parent takes its children with it (closes the delete-doesn't-slurp-children gap as a free side effect).
-- **Recycle** (Phase 1). Now operates on real subtree pointers rather than visual-indent contiguous lines. Re-verify after the migration.
+- **Backspace-merge** (line + previous line): re-parent the merged-away line's children to the merged-with line; or block the merge if it would orphan children. Decide based on test cases.
+- **Move up / down**: today's implicit reparent (via tab preservation + save re-derivation) becomes explicit. The move's helpers `getLogicalBlock` / `getIndentLevel` switch to reading structural state. For the moved range's top-level lines, Phase 6 must decide whether to preserve `parentBranchId` (cross-parent moves become no-ops), recompute from destination (matches today's effective behavior), or use a subtree-aware hybrid (audit Open Decision F — recommended hybrid). Internal subtree parents preserved either way.
+- **Paste-replace**: same as Step 6, scoped to the replaced range.
+- **Selection delete / cut**: subtree-aware. Deleting a parent now takes its children with it because the editor sees the subtree as a structural unit. Closes the delete-doesn't-slurp-children gap — today a non-leaf delete orphans the descendants in Firestore (they keep `parentId` pointing at the deleted parent but vanish from root's `containedNotes`, so reconstruction skips them and they never GC). Phase 6's `consumePendingSoftDeletes` must walk the structural subtree at delete time and stamp the same `deletionBatchId` across the whole subtree.
+- **Recycle** (Phase 1, shipped): re-verify after the editor switchover. Likely no behavior change since recycle operates on contiguous siblings, not subtrees.
 
-### Step 7 — Serialization out (clipboard, export)
+### Step 8 — Clipboard export (clipboard-out)
 
-When emitting a subtree for an external target, re-add tabs based on depth so the flat-text representation makes sense outside TaskBrain. Default: one tab per depth level. Per the earlier design discussion, indent-style round-tripping (preserving the source's exact whitespace) is deferred until a workflow demands it.
+- `ClipboardParser.buildLineText` / `toLineText`: continue emitting `'\t'.repeat(depth) + bullet + content`. Source `depth` from a parent-chain walk over the selected lines, not from `LineState.text`.
+- Per the original design discussion, indent-style round-tripping (preserving the source's exact whitespace) stays deferred.
 
-### Step 8 — Tests
+### Step 9 — Reconstruction
 
-- Migration tests against representative existing notes (including pathologically-indented ones).
-- Editor op tests for every structural mutation, including edge cases.
+- Existing `reconstructNoteLines` continues to work for legacy callers (returns tab-prefixed `NoteLine[]`).
+- Add `reconstructNoteLinesStructured` returning `(content, branchId, parentBranchId)` tuples without prefixes — this is what the editor consumes after Phase 6.
+- Optionally: defensive strip-on-read for any legacy `selfLine` that still has leading tabs (data corruption recovery; not expected but cheap).
+
+### Step 10 — Undo snapshot
+
+- Add `lineParentBranchIds: (string | null)[]` to `UndoSnapshot` on both platforms.
+- Optionally bundle: rename `lineNoteIds` → `lineBranchIds` to follow Landing 1a's identity-naming convention.
+- `CommandType.INDENT` / `UNINDENT` keep their grouping semantics; only the implementation shifts from text mutation to reparenting.
+
+### Step 11 — Tests
+
+- Unit: every structural op, including edge cases (first sub-bullet, depth-0 unindent, indent across non-sibling neighbors, subtree-aware delete).
 - Paste tests with various source formats (Python 2-space, Python 4-space, single-tab, mixed-indent, depth jumps).
-- End-to-end on both platforms.
+- Save-flow tests injecting structural `parentBranchId` (replacing tab-prefixed text fixtures).
+- Cross-platform conformance: identical structural state renders identically on both platforms.
+- Manual: end-to-end editing session covering common workflows, including paste from external sources (Python, Markdown outlines).
+- Regression: every directive in `mindl/index.html`'s examples still works.
 
-### Step 9 — Cross-platform cutover
+### Step 12 — Cross-platform cutover
 
-- Deploy both clients with the new model + migration runner.
-- Run migration once.
-- Old-format reads are no longer supported after migration. Coordinate the cutover; do not stage between clients.
+- Deploy both clients with the editor refactor in the same PR. Per `docs/cross-platform-parity.md`, half-migrated platforms create indent/unindent semantic drift.
+- No data migration step. The Firestore data is already in the target shape.
 
 ## Risks / open questions
 
-- **Migration accuracy** for notes with inconsistent indentation. The clamp rule resolves most cases, but pathological inputs need a defined outcome. Audit existing notes for unusual shapes; if any look problematic, decide their migration outcomes explicitly.
-- **Undo across structural mutations** needs new op types or a wider intent record. Plan undo support *before* writing the new editor ops, not after.
-- **Save flow interaction.** The save layer handles flat line lists with deletion tracking today. Hierarchical inserts / moves need re-thinking. Coordinate with `docs/save-robustness-architecture.md`.
-- **Directive cache and live sync** invalidation: any directive that walks note structure needs re-verification under the new model. Reference `docs/live-cross-platform-sync.md` and `docs/directive-caching.md`.
-- **NoteStore alignment:** confirm the per-line doc model is preserved (yes — each line is still a Firestore doc; only the parent-link is new). Memory: `project_per_line_doc_foundational`.
-- **Performance.** Loading a deeply-nested note now requires traversing children. At alpha scale this is fine, but worth benchmarking before assuming. Reference `docs/firestore-efficiency.md`.
+- **`planSave` is the single highest-risk file.** A code path that still parses tabs after the switchover will silently corrupt parent assignment on the next save. The runtime invariant assertion in `planSave` catches some classes but not "parent derived from a stale field." Cover with explicit unit tests that inject `parentBranchId` directly and verify the resulting writes.
+- **Undo across structural mutations.** Snapshot-based undo continues to work; new `lineParentBranchIds` field has to be captured / restored on both platforms. Mechanical but easy to miss in one platform.
+- **Render perf.** Parent-chain walk at depth ≤5 per line per render is cheap, but at the scale of long notes (hundreds of lines) measure once before assuming. Reference `docs/firestore-efficiency.md`.
+- **Save flow interaction.** The 3-way merge on `children` is unchanged — verified: all three merge inputs (local, base, remote) come from sources Phase 6 doesn't modify. Only risk: the new `childrenOfLine` construction must produce children in document order (= `i`-index order). Pin with a deeply-nested-note unit test.
+- **Legacy tab-prefixed `selfLine`s.** Current saves strip tabs, so live data should be clean. Any anomaly (manual creation, pre-rename bug) would surface as double-tab rendering. Decide: strip-on-read guard in reconstruction, one-shot cleanup, or accept.
+- **`CompletedLineUtils` (both platforms today)** parses tabs to compute block depth. Replace with structural parent walk; this is one of the four "matters most" sites.
+- **`EditorLine.tsx:65-66` per-render regex** is the visible perf cost today. Confirm replacement is at least as fast (likely much faster).
+- **Directive cache and live sync** invalidation: directives that walk note structure are already structurally-aware (they consume reconstructed `Note.lines` or per-branch reads, not editor text). Likely no impact, but spot-check `docs/directive-caching.md` callers.
+- **NoteStore alignment:** the per-line doc model is preserved; nothing about reads / listener / delta-pull changes.
 
 ## Test plan
 
-- Unit: schema migration on representative inputs; structural ops; paste algorithm; backspace-merge with subtree.
-- Integration: full migration on a copy of the dev database; verify all directives still evaluate correctly post-migration.
-- Cross-platform conformance: identical notes render identically.
-- Manual: end-to-end editing session covering common workflows, including paste from external sources (Python, Markdown outlines).
-- Regression: every directive in `mindl/index.html`'s examples still works post-migration.
+- Unit: structural ops, paste algorithm, backspace-merge with subtree, save planner with injected `parentBranchId`.
+- Integration: full editor session on both platforms covering indent / unindent / paste / cut+paste / move / delete.
+- Cross-platform conformance: identical structural state renders identically.
+- Manual: end-to-end paste from external sources; visual regression on indent rendering.
+- Regression: every directive in `mindl/index.html`'s examples still evaluates correctly.
+- Save-flow emulator: `docs/archive/save-refactor-emulator-test-plan.md` covers the existing IT-* suite; verify it still passes (no expected behavior change at the Firestore level, since stored shape is identical).

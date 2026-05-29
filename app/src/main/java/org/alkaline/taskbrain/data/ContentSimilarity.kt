@@ -123,7 +123,7 @@ fun splitBranchIds(
         beforeHasContent && !afterHasContent -> branchIds to emptyList()
         // Multiple branchIds with content-length metadata — distribute by overlap
         branchIds.size > 1 && noteIdContentLengths.size == branchIds.size ->
-            distributeNoteIdsByOverlap(branchIds, beforeContentLen, noteIdContentLengths)
+            distributeBranchIdsByOverlap(branchIds, beforeContentLen, noteIdContentLengths)
         // Fallback: all branchIds go to the longer half
         beforeContentLen >= afterContentLen -> branchIds to emptyList()
         else -> emptyList<String>() to branchIds
@@ -145,7 +145,7 @@ private fun stampSentinelIfNeeded(ids: List<String>, hasContent: Boolean): List<
  * Distributes branchIds to before/after halves based on how much of each noteId's
  * original content falls on each side of the split point.
  */
-private fun distributeNoteIdsByOverlap(
+private fun distributeBranchIdsByOverlap(
     branchIds: List<String>,
     splitPos: Int,
     contentLengths: List<Int>

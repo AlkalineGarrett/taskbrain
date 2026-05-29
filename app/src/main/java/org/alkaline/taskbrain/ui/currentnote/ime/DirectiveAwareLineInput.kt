@@ -78,7 +78,7 @@ internal fun DirectiveAwareLineInput(
     symbolOverlays: List<SymbolOverlay> = emptyList(),
     /** Called before a tap changes cursor/focus — used by inline editors to track pending focus. */
     onTapStarting: (() -> Unit)? = null,
-    lineNoteId: String? = null,
+    lineBranchId: String? = null,
     modifier: Modifier = Modifier
 ) {
     val onDirectiveTap = directiveCallbacks.onDirectiveTap
@@ -106,8 +106,8 @@ internal fun DirectiveAwareLineInput(
         }
     }
 
-    val displayResult = remember(content, directiveResults, lineNoteId) {
-        DirectiveSegmenter.buildDisplayText(content, directiveResults, lineNoteId)
+    val displayResult = remember(content, directiveResults, lineBranchId) {
+        DirectiveSegmenter.buildDisplayText(content, directiveResults, lineBranchId)
     }
 
     val displayCursor = remember(contentCursor, displayResult) {

@@ -68,7 +68,7 @@ class Environment private constructor(
             onceCache = getOnceCache(),
             mockedTime = getMockedTime(),
             cachedExecutor = getCachedExecutor(),
-            lineNoteId = getLineNoteId()
+            lineBranchId = getLineBranchId()
         )
     )
 
@@ -122,7 +122,7 @@ class Environment private constructor(
             onceCache = getOnceCache(),
             mockedTime = getMockedTime(),
             cachedExecutor = getCachedExecutor(),
-            lineNoteId = getLineNoteId()
+            lineBranchId = getLineBranchId()
         )
     )
 
@@ -150,7 +150,7 @@ class Environment private constructor(
             onceCache = getOnceCache(),
             mockedTime = getMockedTime(),
             cachedExecutor = cachedExecutor,
-            lineNoteId = getLineNoteId()
+            lineBranchId = getLineBranchId()
         )
     )
 
@@ -162,7 +162,7 @@ class Environment private constructor(
      * Get the noteId of the specific line containing the directive being executed.
      * Used for per-line once cache scoping.
      */
-    fun getLineNoteId(): String? = context.lineNoteId ?: parent?.getLineNoteId()
+    fun getLineBranchId(): String? = context.lineBranchId ?: parent?.getLineBranchId()
 
     // endregion
 
@@ -217,7 +217,7 @@ class Environment private constructor(
             onceCache = getOnceCache(),
             mockedTime = getMockedTime(),
             cachedExecutor = getCachedExecutor(),
-            lineNoteId = getLineNoteId()
+            lineBranchId = getLineBranchId()
         )
     )
 
@@ -246,7 +246,7 @@ class Environment private constructor(
             onceCache = getOnceCache(),
             mockedTime = time,
             cachedExecutor = getCachedExecutor(),
-            lineNoteId = getLineNoteId()
+            lineBranchId = getLineBranchId()
         )
     )
 

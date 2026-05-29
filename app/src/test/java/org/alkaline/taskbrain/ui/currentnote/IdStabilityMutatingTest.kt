@@ -28,7 +28,7 @@ import org.junit.Test
  *   - `web/src/__tests__/editor/IdStabilityHistoricalIncidents.test.ts`
  *
  * NOTE on platform divergence: Android's [NoteRepository.matchLinesToIds]
- * delegates to [reconcileLineNoteIds], which lacks the explicit Phase 3
+ * delegates to [reconcileLineBranchIds], which lacks the explicit Phase 3
  * **positional** fallback that web has (see `LineReconciliation.kt:33`).
  * The bug still reproduces in practice via Phase 2 similarity matching:
  * once Phase 1 (exact) consumes its matches, similarity adds a candidate
@@ -390,14 +390,14 @@ class IdStabilityMutatingTest {
     // ==================== regression: feedback_save_after_switch_gate ====================
 
     @Test
-    fun `resolveNoteIds matches duplicate ids by longest-content-wins, not by position`() {
+    fun `resolveBranchIds matches duplicate ids by longest-content-wins, not by position`() {
         // Two lines start with the same id (e.g., one was just split from the
-        // other; both transitorily claim the original noteId). resolveNoteIds
+        // other; both transitorily claim the original noteId). resolveBranchIds
         // must use id-based matching with longest-content-wins arbitration.
         // Pre-fix would have used positional fallback.
         val contentLines = listOf("shortcut", "much longer content that wins")
-        val lineNoteIds = listOf(listOf("shared_real_id"), listOf("shared_real_id"))
-        val result = resolveNoteIds(contentLines, lineNoteIds)
+        val lineBranchIds = listOf(listOf("shared_real_id"), listOf("shared_real_id"))
+        val result = resolveBranchIds(contentLines, lineBranchIds)
         // Longer content wins the real id.
         assertEquals("shared_real_id", result[1].branchId)
         // Loser gets a fresh `split` sentinel — not a positional reassignment.
@@ -405,29 +405,29 @@ class IdStabilityMutatingTest {
     }
 
     @Test
-    fun `resolveNoteIds with one empty id list - loser gets fresh sentinel, not positional`() {
-        // Even if lineNoteIds[i] is empty on one line, no positional fallback
+    fun `resolveBranchIds with one empty id list - loser gets fresh sentinel, not positional`() {
+        // Even if lineBranchIds[i] is empty on one line, no positional fallback
         // is used: that line just gets a fresh sentinel.
-        val result = resolveNoteIds(
+        val result = resolveBranchIds(
             listOf("a", "b", "c"),
             listOf(listOf("real_a"), emptyList(), listOf("real_c")),
         )
         assertEquals("real_a", result[0].branchId)
         assertEquals("real_c", result[2].branchId)
-        // Middle line had no id; resolveNoteIds gives it a `split` sentinel.
+        // Middle line had no id; resolveBranchIds gives it a `split` sentinel.
         assertTrue(BranchIdSentinel.isSentinel(result[1].branchId))
     }
 
     @Test
-    fun `resolveNoteIds passes through a sentinel id verbatim, not by array index`() {
+    fun `resolveBranchIds passes through a sentinel id verbatim, not by array index`() {
         // Pre-save state: line at index 1 has a sentinel; line at index 0 has
         // the real id. The post-save apply must use the sentinel id as the
         // key, so even if more lines are inserted before applyResult runs,
         // the mapping still goes to the correct line.
         val sentinelId = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
         val contentLines = listOf("parent line", "new line")
-        val lineNoteIds = listOf(listOf("parent_real"), listOf(sentinelId))
-        val result = resolveNoteIds(contentLines, lineNoteIds)
+        val lineBranchIds = listOf(listOf("parent_real"), listOf(sentinelId))
+        val result = resolveBranchIds(contentLines, lineBranchIds)
         assertEquals(sentinelId, result[1].branchId)
     }
 

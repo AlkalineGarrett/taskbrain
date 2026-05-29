@@ -6,7 +6,7 @@ package org.alkaline.taskbrain.ui.currentnote
  *
  * Replaces the deprecated `EditorState.updateFromText`. Use this only when
  * the test doesn't care about noteId reconciliation — for tests that
- * exercise the reconciliation logic, call `reconcileLineNoteIds` directly
+ * exercise the reconciliation logic, call `reconcileLineBranchIds` directly
  * (see `LineReconciliationTest`) or seed via `initFromNoteLines` with the
  * exact branchIds the test needs.
  */

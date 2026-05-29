@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { resolveNoteIds } from '../../editor/resolveNoteIds'
+import { resolveBranchIds } from '../../editor/resolveBranchIds'
 import { isSentinelBranchId, originOfSentinel } from '../../data/BranchIdSentinel'
 
-describe('resolveNoteIds', () => {
+describe('resolveBranchIds', () => {
   it('passes through unique branchIds unchanged', () => {
-    const result = resolveNoteIds(
+    const result = resolveBranchIds(
       ['Line A', 'Line B', 'Line C'],
       [['id1'], ['id2'], ['id3']],
     )
@@ -14,7 +14,7 @@ describe('resolveNoteIds', () => {
   })
 
   it('gives a fresh split sentinel to lines without branchIds', () => {
-    const result = resolveNoteIds(
+    const result = resolveBranchIds(
       ['Line A', 'New line', 'Line C'],
       [['id1'], [], ['id3']],
     )
@@ -25,7 +25,7 @@ describe('resolveNoteIds', () => {
   })
 
   it('resolves duplicate branchIds by longest content (loser becomes split sentinel)', () => {
-    const result = resolveNoteIds(
+    const result = resolveBranchIds(
       ['He', 'Hello World'],
       [['id1'], ['id1']],
     )
@@ -35,7 +35,7 @@ describe('resolveNoteIds', () => {
   })
 
   it('excludes prefix when computing content length', () => {
-    const result = resolveNoteIds(
+    const result = resolveBranchIds(
       ['\tShort', 'Much longer content here'],
       [['id1'], ['id1']],
     )
@@ -46,7 +46,7 @@ describe('resolveNoteIds', () => {
   })
 
   it('uses first (primary) noteId from merges', () => {
-    const result = resolveNoteIds(
+    const result = resolveBranchIds(
       ['Merged content'],
       [['idA', 'idB']],
     )
@@ -54,7 +54,7 @@ describe('resolveNoteIds', () => {
   })
 
   it('deduplicates when merged primary appears on multiple lines', () => {
-    const result = resolveNoteIds(
+    const result = resolveBranchIds(
       ['Long merged content', 'Short'],
       [['idA', 'idB'], ['idA']],
     )
@@ -63,12 +63,12 @@ describe('resolveNoteIds', () => {
   })
 
   it('returns empty for empty inputs', () => {
-    const result = resolveNoteIds([], [])
+    const result = resolveBranchIds([], [])
     expect(result).toHaveLength(0)
   })
 
-  it('handles lineNoteIds shorter than contentLines', () => {
-    const result = resolveNoteIds(
+  it('handles lineBranchIds shorter than contentLines', () => {
+    const result = resolveBranchIds(
       ['Line A', 'Line B', 'Line C'],
       [['id1']],
     )
@@ -78,7 +78,7 @@ describe('resolveNoteIds', () => {
   })
 
   it('preserves content in output', () => {
-    const result = resolveNoteIds(
+    const result = resolveBranchIds(
       ['\t- Item 1', 'Plain text'],
       [['id1'], ['id2']],
     )
@@ -90,7 +90,7 @@ describe('resolveNoteIds', () => {
     // This is the key bug fix: indenting a line changes its text but
     // the editor preserves the noteId. The save should use the editor's
     // branchIds, not re-match by content.
-    const result = resolveNoteIds(
+    const result = resolveBranchIds(
       ['\t☐ Todo 2'],  // indented version
       [['id1']],        // noteId preserved by editor
     )

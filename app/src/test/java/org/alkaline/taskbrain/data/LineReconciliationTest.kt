@@ -88,11 +88,11 @@ class LineReconciliationTest {
         assertArrayEquals(intArrayOf(), matchLinesByContent(listOf("A", "B"), emptyList()))
     }
 
-    // ==================== reconcileLineNoteIds ====================
+    // ==================== reconcileLineBranchIds ====================
 
     @Test
     fun `reconcile preserves branchIds via exact match`() {
-        val result = reconcileLineNoteIds(
+        val result = reconcileLineBranchIds(
             oldContents = listOf("A", "B", "C"),
             oldNoteIds = listOf(listOf("idA"), listOf("idB"), listOf("idC")),
             newContents = listOf("A", "B", "C"),
@@ -104,7 +104,7 @@ class LineReconciliationTest {
 
     @Test
     fun `reconcile preserves branchIds across reorder`() {
-        val result = reconcileLineNoteIds(
+        val result = reconcileLineBranchIds(
             oldContents = listOf("A", "B", "C"),
             oldNoteIds = listOf(listOf("idA"), listOf("idB"), listOf("idC")),
             newContents = listOf("C", "A", "B"),
@@ -116,7 +116,7 @@ class LineReconciliationTest {
 
     @Test
     fun `reconcile gives empty list to unmatched line`() {
-        val result = reconcileLineNoteIds(
+        val result = reconcileLineBranchIds(
             oldContents = listOf("A", "B"),
             oldNoteIds = listOf(listOf("idA"), listOf("idB")),
             newContents = listOf("A", "B", "completely new"),
@@ -129,7 +129,7 @@ class LineReconciliationTest {
     @Test
     fun `reconcile reports unmatched non-empty lines via callback`() {
         val unmatched = mutableListOf<Pair<Int, String>>()
-        reconcileLineNoteIds(
+        reconcileLineBranchIds(
             oldContents = listOf("A", "B"),
             oldNoteIds = listOf(listOf("idA"), listOf("idB")),
             newContents = listOf("A", "B", "xyz", "qwerty"),
@@ -141,7 +141,7 @@ class LineReconciliationTest {
     @Test
     fun `reconcile does NOT report unmatched empty lines`() {
         val unmatched = mutableListOf<Int>()
-        reconcileLineNoteIds(
+        reconcileLineBranchIds(
             oldContents = listOf("A"),
             oldNoteIds = listOf(listOf("idA")),
             newContents = listOf("A", "", ""),
@@ -152,7 +152,7 @@ class LineReconciliationTest {
 
     @Test
     fun `reconcile preserves multi-id (merge) lists`() {
-        val result = reconcileLineNoteIds(
+        val result = reconcileLineBranchIds(
             oldContents = listOf("Merged content"),
             oldNoteIds = listOf(listOf("idA", "idB", "idC")),
             newContents = listOf("Merged content"),
@@ -164,7 +164,7 @@ class LineReconciliationTest {
     fun `reconcile errors when old size mismatch`() {
         var threw = false
         try {
-            reconcileLineNoteIds(
+            reconcileLineBranchIds(
                 oldContents = listOf("A", "B"),
                 oldNoteIds = listOf(listOf("idA")),  // wrong size
                 newContents = listOf("A"),

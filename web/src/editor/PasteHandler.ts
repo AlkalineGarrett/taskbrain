@@ -86,7 +86,7 @@ export function executePaste(
 
   // Recover branchIds from cut lines for any pasted lines that have none
   if (cutLines && cutLines.length > 0) {
-    recoverCutNoteIds(result.lines, cutLines)
+    recoverCutBranchIds(result.lines, cutLines)
   }
 
   return result
@@ -107,7 +107,7 @@ function applySingleLinePaste(
     // Surgical replace: delete the selected range across `newLines` and splice
     // `text` at the start. Merges startLine's prefix + text + endLine's suffix
     // onto startLine, preserving startLine's branchIds. Replaces a prior round-
-    // trip (lines→text→lines via rebuildWithNoteIds) that matched by content
+    // trip (lines→text→lines via rebuildWithBranchIds) that matched by content
     // and silently dropped branchIds on non-exact matches.
     const [startLine, startLocal] = getLineAndLocalOffset(newLines, selMin(selection))
     const [endLine, endLocal] = getLineAndLocalOffset(newLines, selMax(selection))
@@ -161,7 +161,7 @@ function applyFullLineReplace(
   const pastedTexts = parsed.map(p => buildLineText(p))
 
   // Content-match branchIds from deleted lines to pasted lines
-  const pastedLines = rebuildWithNoteIds(pastedTexts, deletedLines)
+  const pastedLines = rebuildWithBranchIds(pastedTexts, deletedLines)
 
   const newLines = [...before, ...pastedLines, ...after]
   const cursorLineIndex = before.length + pastedLines.length - 1
@@ -301,7 +301,7 @@ function applyStructuredPaste(
  * Recovers branchIds from cut lines onto pasted lines that have no branchIds.
  * Matches by content (excluding prefix) so indent changes from paste don't prevent recovery.
  */
-function recoverCutNoteIds(resultLines: LineState[], cutLines: LineState[]): void {
+function recoverCutBranchIds(resultLines: LineState[], cutLines: LineState[]): void {
   // Build a map from content (prefix-stripped) to branchIds from cut lines
   const contentToNoteIds = new Map<string, string[][]>()
   for (const cl of cutLines) {
@@ -325,7 +325,7 @@ function recoverCutNoteIds(resultLines: LineState[], cutLines: LineState[]): voi
 }
 
 /** Rebuilds LineState array from new texts, matching branchIds from old lines via content matching. */
-function rebuildWithNoteIds(newTexts: string[], oldLines: LineState[]): LineState[] {
+function rebuildWithBranchIds(newTexts: string[], oldLines: LineState[]): LineState[] {
   const contentToOldIndices = new Map<string, number[]>()
   oldLines.forEach((line, index) => {
     const indices = contentToOldIndices.get(line.text)

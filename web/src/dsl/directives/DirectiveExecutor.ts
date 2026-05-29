@@ -38,7 +38,7 @@ export function executeDirectiveWithMutations(
   noteOperations?: NoteOperations,
   viewStack: string[] = [],
   onceCache?: OnceCache,
-  lineNoteId?: string,
+  lineBranchId?: string,
 ): DirectiveExecutionResult {
   try {
     const lexer = new Lexer(sourceText)
@@ -62,7 +62,7 @@ export function executeDirectiveWithMutations(
       noteOperations,
       viewStack,
       onceCache,
-      lineNoteId,
+      lineBranchId,
     })
     const executor = new Executor()
     const result = executor.execute(directive, env)

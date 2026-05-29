@@ -383,7 +383,7 @@ class NoteDirectiveManager(
     fun computeDirectiveResults(
         content: String,
         noteId: String? = null,
-        lineNoteIds: List<String?> = emptyList()
+        lineBranchIds: List<String?> = emptyList()
     ): Map<String, DirectiveResult> {
         val effectiveNoteId = noteId ?: getCurrentNoteId()
         val notes = NoteStore.notes.value.takeIf { it.isNotEmpty() }
@@ -392,10 +392,10 @@ class NoteDirectiveManager(
         val hashResults = mutableMapOf<String, DirectiveResult>()
         val lines = content.lines()
         for ((lineIndex, line) in lines.withIndex()) {
-            val lineNoteId = lineNoteIds.getOrNull(lineIndex)
+            val lineBranchId = lineBranchIds.getOrNull(lineIndex)
             for (directive in DirectiveFinder.findDirectives(line)) {
                 val isOnceDirective = directive.sourceText.contains("once[")
-                val key = onceAwareKey(directive.sourceText, lineNoteId)
+                val key = onceAwareKey(directive.sourceText, lineBranchId)
                 if (hashResults.containsKey(key)) continue
 
                 val result = if (notes != null) {
@@ -408,7 +408,7 @@ class NoteDirectiveManager(
                             currentNote = currentNote,
                             noteOperations = noteOperations,
                             onceCache = onceCache,
-                            lineNoteId = lineNoteId
+                            lineBranchId = lineBranchId
                         ).result
                     } else {
                         cachedDirectiveExecutor.execute(

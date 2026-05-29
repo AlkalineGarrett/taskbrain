@@ -4,7 +4,7 @@ import { isSentinelBranchId } from '@/data/BranchIdSentinel'
 import { EditorState } from './EditorState'
 import { EditorController } from './EditorController'
 import { UndoManager } from './UndoManager'
-import { resolveNoteIds } from './resolveNoteIds'
+import { resolveBranchIds } from './resolveBranchIds'
 import { computeHiddenIndices } from './CompletedLineUtils'
 
 /**
@@ -120,7 +120,7 @@ export class InlineEditSession {
    * lines (carrying the source session's real id) and preserve them
    * through save instead of re-allocating a fresh doc.
    */
-  getEditorNoteIds(): (string | null)[] {
+  getEditorBranchIds(): (string | null)[] {
     return this.editorState.lines.map((l) => l.branchIds[0] ?? null)
   }
 
@@ -131,8 +131,8 @@ export class InlineEditSession {
   getTrackedLines(): NoteLine[] {
     const lines = this.editorState.lines
     const contentLines = lines.map(l => l.text)
-    const lineNoteIds = lines.map(l => l.branchIds)
-    const tracked = resolveNoteIds(contentLines, lineNoteIds)
+    const lineBranchIds = lines.map(l => l.branchIds)
+    const tracked = resolveBranchIds(contentLines, lineBranchIds)
 
     // Ensure first line always maps to the parent noteId
     if (tracked.length > 0 && tracked[0]!.branchId !== this.noteId) {

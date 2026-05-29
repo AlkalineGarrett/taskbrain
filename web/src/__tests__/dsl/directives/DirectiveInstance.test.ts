@@ -151,11 +151,11 @@ describe('parseAllDirectiveLocations', () => {
   })
 })
 
-describe('parseAllDirectiveLocations with lineNoteIds', () => {
-  it('assigns branchIds from lineNoteIds', () => {
+describe('parseAllDirectiveLocations with lineBranchIds', () => {
+  it('assigns branchIds from lineBranchIds', () => {
     const content = 'Line [a]\nLine [b]\nLine [c]'
-    const lineNoteIds = ['note1', 'note2', undefined]
-    const result = parseAllDirectiveLocations(content, lineNoteIds)
+    const lineBranchIds = ['note1', 'note2', undefined]
+    const result = parseAllDirectiveLocations(content, lineBranchIds)
 
     expect(result).toHaveLength(3)
     expect(result[0]!.noteId).toBe('note1')
@@ -163,10 +163,10 @@ describe('parseAllDirectiveLocations with lineNoteIds', () => {
     expect(result[2]!.noteId).toBeUndefined()
   })
 
-  it('uses undefined when lineNoteIds is shorter than content', () => {
+  it('uses undefined when lineBranchIds is shorter than content', () => {
     const content = 'Line [a]\nLine [b]'
-    const lineNoteIds: (string | undefined)[] = ['note1'] // shorter than 2 lines
-    const result = parseAllDirectiveLocations(content, lineNoteIds)
+    const lineBranchIds: (string | undefined)[] = ['note1'] // shorter than 2 lines
+    const result = parseAllDirectiveLocations(content, lineBranchIds)
 
     expect(result).toHaveLength(2)
     expect(result[0]!.noteId).toBe('note1')

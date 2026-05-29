@@ -50,11 +50,11 @@ fun rememberDirectiveResultsAndSessions(
     // ids → applied via the newlyAssignedNoteIds collector), so userContent is a
     // sufficient cache key. Don't add editorState.lines as a key — its array
     // reference is stable and would never invalidate.
-    val lineNoteIds = remember(userContent) {
+    val lineBranchIds = remember(userContent) {
         editorState.lines.map { it.branchIds.firstOrNull() }
     }
     val directiveResults = remember(userContent, directiveCacheGeneration, displayedNoteId) {
-        directiveManager.computeDirectiveResults(userContent, displayedNoteId, lineNoteIds)
+        directiveManager.computeDirectiveResults(userContent, displayedNoteId, lineBranchIds)
     }
 
     val viewNotes = remember(directiveResults) {

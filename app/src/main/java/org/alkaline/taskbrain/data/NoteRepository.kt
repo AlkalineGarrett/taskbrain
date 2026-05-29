@@ -52,7 +52,7 @@ class NoteRepository(
      * copy time, so the clipboard never contains a sentinel that would
      * dangle if the user pastes before the originating line saves.
      */
-    fun allocateNewNoteId(): String = newNoteRef().id
+    fun allocateNewBranchId(): String = newNoteRef().id
 
     /**
      * Hard guard for ops that read descendants from NoteStore. Throws a
@@ -1140,7 +1140,7 @@ class NoteRepository(
 
     /**
      * Builds tracked lines from existing lines + new content via the shared
-     * [reconcileLineNoteIds] / [enforceParentNoteId] helpers.
+     * [reconcileLineBranchIds] / [enforceParentNoteId] helpers.
      *
      * Logs a warning if any non-empty new line loses its noteId during matching —
      * those lines will allocate fresh ids on save, which is correct semantically but
@@ -1183,7 +1183,7 @@ class NoteRepository(
             emptyList()
         } else {
             val unmatched = mutableListOf<Pair<Int, String>>()
-            val reconciled = reconcileLineNoteIds(
+            val reconciled = reconcileLineBranchIds(
                 oldContents = existingLines.map { it.content },
                 oldNoteIds = existingLines.map { listOfNotNull(it.branchId) },
                 newContents = newLinesContent,

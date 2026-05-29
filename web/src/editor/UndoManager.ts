@@ -9,7 +9,7 @@ export enum CommandType {
 
 export interface UndoSnapshot {
   lineContents: string[]
-  lineNoteIds: string[][]
+  lineBranchIds: string[][]
   focusedLineIndex: number
   cursorPosition: number
 }
@@ -80,7 +80,7 @@ export class UndoManager {
     const focusedLine = lines[focusedLineIndex] as { text: string; cursorPosition: number; branchIds?: string[] } | undefined
     return {
       lineContents: lines.map((l) => l.text),
-      lineNoteIds: lines.map((l) => l.branchIds ?? []),
+      lineBranchIds: lines.map((l) => l.branchIds ?? []),
       focusedLineIndex,
       cursorPosition: focusedLine?.cursorPosition ?? 0,
     }

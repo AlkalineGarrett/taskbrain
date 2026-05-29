@@ -196,13 +196,13 @@ class Executor {
 
     /**
      * Compute a cache key for a once[...] expression.
-     * Uses AstNormalizer for cross-platform consistency, prefixed with lineNoteId
+     * Uses AstNormalizer for cross-platform consistency, prefixed with lineBranchId
      * for per-line scoping (so [once[date]] on different lines capture independently).
      */
     private fun computeOnceCacheKey(expr: Expression, env: Environment): String {
         val normalized = AstNormalizer.normalize(expr)
-        val lineNoteId = env.getLineNoteId()
-        return if (lineNoteId != null) "$lineNoteId:$normalized" else normalized
+        val lineBranchId = env.getLineBranchId()
+        return if (lineBranchId != null) "$lineBranchId:$normalized" else normalized
     }
 
     /**

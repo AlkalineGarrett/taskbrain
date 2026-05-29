@@ -170,19 +170,19 @@ class EditorController(
      * Restores editor state from a snapshot.
      */
     private fun restoreFromSnapshot(snapshot: UndoSnapshot) {
-        // Phase 3 D3: snapshot corruption (lineContents and lineNoteIds
+        // Phase 3 D3: snapshot corruption (lineContents and lineBranchIds
         // disagreeing on length) silently turned missing branchIds into empty
         // lists, dropping line identity on undo. Per `feedback_surface_errors`,
         // fail loud instead.
-        check(snapshot.lineContents.size == snapshot.lineNoteIds.size) {
+        check(snapshot.lineContents.size == snapshot.lineBranchIds.size) {
             "restoreFromSnapshot: undo snapshot is corrupt — " +
                 "lineContents.size=${snapshot.lineContents.size} " +
-                "!= lineNoteIds.size=${snapshot.lineNoteIds.size}. " +
+                "!= lineBranchIds.size=${snapshot.lineBranchIds.size}. " +
                 "Lines would lose their branchIds."
         }
         state.lines.clear()
         snapshot.lineContents.forEachIndexed { index, lineText ->
-            state.lines.add(LineState(lineText, lineText.length, snapshot.lineNoteIds[index]))
+            state.lines.add(LineState(lineText, lineText.length, snapshot.lineBranchIds[index]))
         }
         state.focusedLineIndex = snapshot.focusedLineIndex.coerceIn(0, state.lines.lastIndex.coerceAtLeast(0))
         state.lines.getOrNull(state.focusedLineIndex)?.let { line ->
@@ -995,7 +995,7 @@ class EditorController(
      * @param lineA the line whose content appears first in the merged text
      * @param lineB the line whose content appears second in the merged text
      */
-    private fun mergeNoteIds(lineA: LineState, lineB: LineState): MergedNoteIds {
+    private fun mergeBranchIds(lineA: LineState, lineB: LineState): MergedBranchIds {
         val combined = (lineA.branchIds + lineB.branchIds).distinct()
         // A sentinel is a "needs a fresh doc" marker. If the merge brings in a
         // real id alongside a sentinel, the real id wins and the sentinel is
@@ -1010,7 +1010,7 @@ class EditorController(
                 if (BranchIdSentinel.isSentinel(id)) null else contentLengths[idx]
             }
         } else contentLengths
-        return MergedNoteIds(allIds, alignedLengths)
+        return MergedBranchIds(allIds, alignedLengths)
     }
 
     /**
@@ -1026,7 +1026,7 @@ class EditorController(
         return if (line.branchIds.isNotEmpty()) listOf(line.content.length) else emptyList()
     }
 
-    private data class MergedNoteIds(val branchIds: List<String>, val contentLengths: List<Int>)
+    private data class MergedBranchIds(val branchIds: List<String>, val contentLengths: List<Int>)
 
     /**
      * Creates a new line with prefix continuation and adds it after the specified line.
@@ -1137,7 +1137,7 @@ class EditorController(
     ) {
         undoManager.captureStateBeforeChange(state)
         state.clearSelection()
-        val merged = mergeNoteIds(survivor, other)
+        val merged = mergeBranchIds(survivor, other)
         survivor.branchIds = merged.branchIds
         survivor.noteIdContentLengths = merged.contentLengths
         state.lines.removeAt(removeIndex)
@@ -1161,7 +1161,7 @@ class EditorController(
         val currentLine = state.lines.getOrNull(lineIndex) ?: return
         val previousLine = state.lines.getOrNull(targetIndex) ?: return
 
-        val merged = mergeNoteIds(previousLine, currentLine)
+        val merged = mergeBranchIds(previousLine, currentLine)
 
         val previousLength = previousLine.text.length
         previousLine.updateFull(previousLine.text + currentLine.content, previousLength)
@@ -1190,7 +1190,7 @@ class EditorController(
         val currentLine = state.lines.getOrNull(lineIndex) ?: return
         val nextLine = state.lines.getOrNull(targetIndex) ?: return
 
-        val merged = mergeNoteIds(currentLine, nextLine)
+        val merged = mergeBranchIds(currentLine, nextLine)
 
         val currentLength = currentLine.text.length
         currentLine.updateFull(currentLine.text + nextLine.content, currentLength)
@@ -1744,7 +1744,7 @@ class EditorController(
      * subsequent save allocates *another* fresh doc, orphaning the
      * previous one.
      */
-    fun applyNewlyAssignedNoteIds(sentinelToReal: Map<String, String>) {
+    fun applyNewlyAssignedBranchIds(sentinelToReal: Map<String, String>) {
         state.replaceSentinelIds(sentinelToReal)
     }
 }

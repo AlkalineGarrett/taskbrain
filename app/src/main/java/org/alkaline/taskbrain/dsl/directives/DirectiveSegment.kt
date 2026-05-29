@@ -8,13 +8,13 @@ import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 
 /**
  * Compute the result-map key for a directive. For directives containing once[...],
- * the key is scoped per-line ({lineNoteId}:{hash}) so different lines can hold
+ * the key is scoped per-line ({lineBranchId}:{hash}) so different lines can hold
  * independent once values. For regular directives, the key is just the hash.
  */
-fun onceAwareKey(sourceText: String, lineNoteId: String?): String {
+fun onceAwareKey(sourceText: String, lineBranchId: String?): String {
     val hash = DirectiveResult.hashDirective(sourceText)
-    return if (lineNoteId != null && sourceText.contains("once[")) {
-        "$lineNoteId:$hash"
+    return if (lineBranchId != null && sourceText.contains("once[")) {
+        "$lineBranchId:$hash"
     } else {
         hash
     }
@@ -111,7 +111,7 @@ object DirectiveSegmenter {
      * @param results Map of directive hash to result
      * @return List of segments in order
      */
-    fun segmentLine(content: String, results: Map<String, DirectiveResult>, lineNoteId: String? = null): List<DirectiveSegment> {
+    fun segmentLine(content: String, results: Map<String, DirectiveResult>, lineBranchId: String? = null): List<DirectiveSegment> {
         val directives = DirectiveFinder.findDirectives(content)
 
         if (directives.isEmpty()) {
@@ -136,7 +136,7 @@ object DirectiveSegmenter {
                 )
             }
 
-            val key = onceAwareKey(directive.sourceText, lineNoteId)
+            val key = onceAwareKey(directive.sourceText, lineBranchId)
             val lookupResult = results[key]
             segments.add(
                 DirectiveSegment.Directive(
@@ -173,10 +173,10 @@ object DirectiveSegmenter {
     /**
      * Check if a line has any computed directives (results available).
      */
-    fun hasComputedDirectives(content: String, results: Map<String, DirectiveResult>, lineNoteId: String? = null): Boolean {
+    fun hasComputedDirectives(content: String, results: Map<String, DirectiveResult>, lineBranchId: String? = null): Boolean {
         val directives = DirectiveFinder.findDirectives(content)
         return directives.any { directive ->
-            val key = onceAwareKey(directive.sourceText, lineNoteId)
+            val key = onceAwareKey(directive.sourceText, lineBranchId)
             results[key]?.isComputed ?: false
         }
     }
@@ -192,9 +192,9 @@ object DirectiveSegmenter {
     fun buildDisplayText(
         content: String,
         results: Map<String, DirectiveResult>,
-        lineNoteId: String? = null
+        lineBranchId: String? = null
     ): DisplayTextResult {
-        val segments = segmentLine(content, results, lineNoteId)
+        val segments = segmentLine(content, results, lineBranchId)
 
         if (segments.isEmpty()) {
             return DisplayTextResult(

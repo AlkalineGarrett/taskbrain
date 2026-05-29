@@ -100,7 +100,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         templateManager = templateManager,
         getCurrentNoteId = { currentNoteId },
         getCurrentNoteLines = { currentNoteLines },
-        getNoteIdForLine = ::getNoteIdForLine
+        getNoteIdForLine = ::getBranchIdForLine
     )
 
     // Whether the current note is deleted
@@ -368,7 +368,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     }
 
     /** Returns per-line branchIds for directive key generation. */
-    fun getLineNoteIds(): List<String?> =
+    fun getLineBranchIds(): List<String?> =
         currentNoteLines.map { it.branchId }
 
     /**
@@ -576,7 +576,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         val oldNoteIds = oldLines.map { listOfNotNull(it.branchId) }
 
         val unmatched = mutableListOf<Pair<Int, String>>()
-        val reconciled = org.alkaline.taskbrain.data.reconcileLineNoteIds(
+        val reconciled = org.alkaline.taskbrain.data.reconcileLineBranchIds(
             oldContents = oldContents,
             oldNoteIds = oldNoteIds,
             newContents = newLinesContent,
@@ -724,7 +724,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
      * Gets the note ID for a given line index.
      * Returns the parent note ID if the line doesn't have an associated note.
      */
-    fun getNoteIdForLine(lineIndex: Int): String {
+    fun getBranchIdForLine(lineIndex: Int): String {
         return if (lineIndex < currentNoteLines.size) {
             currentNoteLines[lineIndex].branchId ?: currentNoteId
         } else {
@@ -732,8 +732,8 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Mints a fresh note doc ID client-side, no Firestore write. */
-    fun allocateNewNoteId(): String = repository.allocateNewNoteId()
+    /** Mints a fresh branch doc ID client-side, no Firestore write. */
+    fun allocateNewBranchId(): String = repository.allocateNewBranchId()
 
     /** Mints a fresh alarm doc ID client-side, no Firestore write. */
     fun newAlarmId(): String = alarmRepository.newAlarmId()

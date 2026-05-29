@@ -88,7 +88,7 @@ fun matchLinesByContent(
  *   The callback receives `(newIndex, content)` for the unmatched line.
  * @return a list of branchIds lists, one per new line, parallel to [newContents]
  */
-fun reconcileLineNoteIds(
+fun reconcileLineBranchIds(
     oldContents: List<String>,
     oldNoteIds: List<List<String>>,
     newContents: List<String>,

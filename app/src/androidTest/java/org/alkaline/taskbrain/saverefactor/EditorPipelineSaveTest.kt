@@ -75,7 +75,7 @@ class EditorPipelineSaveTest {
             session.noteId,
             session.editorState.text,
             "EditorPipelineSaveTest",
-            session.getEditorNoteIds(),
+            session.getEditorBranchIds(),
         )
         return repo().saveNote(
             session.noteId,

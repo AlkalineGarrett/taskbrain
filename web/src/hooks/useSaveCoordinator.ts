@@ -151,7 +151,7 @@ export function useSaveCoordinator({
       }
 
       // Inline session tracked lines come from session.getTrackedLines() —
-      // structural path via resolveNoteIds, mirroring the main editor's
+      // structural path via resolveBranchIds, mirroring the main editor's
       // prepareMainSaveItem. Phase 3 D1 fix: previously this used
       // prepareInlineEditTrackedLines (content-matching), which lost identity
       // on substantially-edited lines.
