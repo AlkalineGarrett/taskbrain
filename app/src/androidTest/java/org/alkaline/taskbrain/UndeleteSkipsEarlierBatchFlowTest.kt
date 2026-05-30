@@ -1,7 +1,6 @@
 package org.alkaline.taskbrain
 
 import android.util.Log
-import android.view.KeyEvent
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
@@ -15,13 +14,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import org.alkaline.taskbrain.EmulatorTestSupport.descendantsByState
+import org.alkaline.taskbrain.EmulatorTestSupport.seedMultiLineNote
 import org.alkaline.taskbrain.EmulatorTestSupport.waitAndClickText
+import org.alkaline.taskbrain.EmulatorTestSupport.waitForNoteInStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
@@ -65,7 +64,6 @@ class UndeleteSkipsEarlierBatchFlowTest {
     fun undeleteRestoresOnlyTheSameBatchAndLeavesEarlierDeletionsDeleted() {
         val activity = composeTestRule.activity
         val allNotesLabel = activity.getString(R.string.title_note_list)
-        val addNoteLabel = activity.getString(R.string.action_add_note)
         val saveLabel = activity.getString(R.string.action_save)
         val savedLabel = activity.getString(R.string.status_saved)
         val deleteSelectionLabel = activity.getString(R.string.action_delete) // "Delete" in selection menu
@@ -79,28 +77,21 @@ class UndeleteSkipsEarlierBatchFlowTest {
         val title = "undelete-flow-title-$ts"
         val lineA = "undelete-flow-line-a-$ts"
         val lineB = "undelete-flow-line-b-$ts"
-        val ime = InstrumentationRegistry.getInstrumentation()
 
-        // ── Step 1+2: Type 3 lines in a fresh editor and save ──────────
+        // ── Step 1+2: Seed a 3-line note via the data layer (no IME) and open it ──
+        // Authoring is not this test's subject — the deletionBatchId
+        // reconstruction is. Seeding writes the Firestore docs directly,
+        // bypassing the async IME pipeline whose cumulative per-line latency
+        // was the flake source (the typed line occasionally failed to render
+        // within the fixed 10s wait budget on a cold emulator). The title is
+        // unique per run, so opening it by text is unambiguous.
+        val rootId = seedMultiLineNote("$title\n$lineA\n$lineB")
+        Log.i(TAG, "Seeded fresh note rootId=$rootId")
+        composeTestRule.waitForNoteInStore(rootId)
+
         composeTestRule.waitAndClickText(allNotesLabel)
-        composeTestRule.waitAndClickText(addNoteLabel)
-        composeTestRule.waitUntilAtLeastOneExists(hasText(saveLabel), 10_000)
-
-        ime.sendStringSync(title)
-        ime.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
-        composeTestRule.waitForIdle()
-        ime.sendStringSync(lineA)
-        ime.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
-        composeTestRule.waitForIdle()
-        ime.sendStringSync(lineB)
+        composeTestRule.waitAndClickText(title)
         composeTestRule.waitUntilAtLeastOneExists(hasText(lineB, substring = true), 10_000)
-
-        composeTestRule.waitAndClickText(saveLabel)
-        composeTestRule.waitUntilAtLeastOneExists(hasText(savedLabel), 15_000)
-
-        val rootId = findRootIdByTitle(title)
-            ?: error("Did not find a Firestore root note containing '$title' after save")
-        Log.i(TAG, "Saved fresh note rootId=$rootId")
 
         val (liveAfterCreate, deletedAfterCreate) = runBlocking { descendantsByState(rootId) }
         assertEquals(
@@ -284,24 +275,6 @@ class UndeleteSkipsEarlierBatchFlowTest {
             "editor should not render line-a after restore (its deletion was a different batch)",
             0, lineAHits,
         )
-    }
-
-    /**
-     * The just-saved note is the unique top-level Firestore doc whose
-     * content includes [title]. Lookup is by content rather than by
-     * snooping internal ViewModel state — keeps the test agnostic to
-     * undocumented APIs.
-     */
-    private fun findRootIdByTitle(title: String): String? = runBlocking {
-        val uid = FirebaseAuth.getInstance().uid
-            ?: error("anonymous sign-in didn't produce a uid")
-        val snap = FirebaseFirestore.getInstance()
-            .collection("notes")
-            .whereEqualTo("userId", uid)
-            .whereEqualTo("parentNoteId", null)
-            .get()
-            .await()
-        snap.documents.firstOrNull { (it.getString("content") ?: "").contains(title) }?.id
     }
 
     /** Read `deletionBatchId` directly from the Firestore doc. */
