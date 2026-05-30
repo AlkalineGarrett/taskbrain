@@ -62,7 +62,7 @@ object RecurrenceTestHelpers {
         status: AlarmStatus = AlarmStatus.PENDING,
         stages: List<AlarmStage> = threeStageConfig
     ) = Alarm(
-        id = id, noteId = "note1", lineContent = "Daily standup",
+        id = id, branchId = "note1", lineContent = "Daily standup",
         dueTime = ts(dueTimeMs), stages = stages,
         recurringAlarmId = recurringAlarmId, status = status
     )
@@ -76,7 +76,7 @@ object RecurrenceTestHelpers {
         anchorTimeOfDay: TimeOfDay? = null,
         status: RecurringAlarmStatus = RecurringAlarmStatus.ACTIVE
     ) = RecurringAlarm(
-        id = id, noteId = "note1", lineContent = "Daily standup",
+        id = id, branchId = "note1", lineContent = "Daily standup",
         recurrenceType = RecurrenceType.FIXED, rrule = "FREQ=DAILY",
         stages = threeStageConfig, currentAlarmId = currentAlarmId,
         completionCount = completionCount, repeatCount = repeatCount,

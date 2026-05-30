@@ -94,7 +94,7 @@ class AlarmTest {
 
         assertEquals("", alarm.id)
         assertEquals("", alarm.userId)
-        assertEquals("", alarm.noteId)
+        assertEquals("", alarm.branchId)
         assertEquals("", alarm.lineContent)
         assertNull(alarm.createdAt)
         assertNull(alarm.updatedAt)
@@ -124,7 +124,7 @@ class AlarmTest {
         val alarm = Alarm(
             id = "alarm_1",
             userId = "user_1",
-            noteId = "note_1",
+            branchId = "note_1",
             lineContent = "Test content",
             dueTime = now,
             status = AlarmStatus.DONE
@@ -134,7 +134,7 @@ class AlarmTest {
 
         assertEquals("alarm_1", copy.id)
         assertEquals("user_1", copy.userId)
-        assertEquals("note_1", copy.noteId)
+        assertEquals("note_1", copy.branchId)
         assertEquals("Updated content", copy.lineContent)
         assertEquals(now, copy.dueTime)
         assertEquals(AlarmStatus.DONE, copy.status)
@@ -143,8 +143,8 @@ class AlarmTest {
     @Test
     fun `Alarm equality works correctly`() {
         val now = Timestamp(Date())
-        val alarm1 = Alarm(id = "alarm_1", noteId = "note_1", dueTime = now)
-        val alarm2 = Alarm(id = "alarm_1", noteId = "note_1", dueTime = now)
+        val alarm1 = Alarm(id = "alarm_1", branchId = "note_1", dueTime = now)
+        val alarm2 = Alarm(id = "alarm_1", branchId = "note_1", dueTime = now)
 
         assertEquals(alarm1, alarm2)
     }

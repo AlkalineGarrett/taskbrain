@@ -235,7 +235,7 @@ class AlarmsViewModel(application: Application) : AndroidViewModel(application) 
 
         // No existing template — create one and link the alarm to it
         val template = RecurrenceConfigMapper.toRecurringAlarm(
-            noteId = alarm.noteId,
+            branchId = alarm.branchId,
             lineContent = alarm.lineContent,
             dueTime = dueTime,
             stages = stages,

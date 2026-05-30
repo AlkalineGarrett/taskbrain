@@ -19,21 +19,21 @@ object RecurrenceConfigMapper {
     /**
      * Creates a [RecurringAlarm] from the dialog's due time, stages, and recurrence config.
      *
-     * @param noteId The note/line ID this alarm is associated with
+     * @param branchId The branchId of the line this alarm is associated with
      * @param lineContent Snapshot of the line text
      * @param dueTime The due time set in the dialog
      * @param stages The alarm stages configuration
      * @param config The recurrence configuration from the UI
      */
     fun toRecurringAlarm(
-        noteId: String,
+        branchId: String,
         lineContent: String,
         dueTime: Timestamp?,
         stages: List<AlarmStage>,
         config: RecurrenceConfig
     ): RecurringAlarm {
         return RecurringAlarm(
-            noteId = noteId,
+            branchId = branchId,
             lineContent = lineContent,
             recurrenceType = config.recurrenceType,
             rrule = if (config.recurrenceType == RecurrenceType.FIXED) buildRRule(config) else null,

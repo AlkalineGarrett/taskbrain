@@ -17,29 +17,29 @@ import java.util.Date
  * These functions have no Android or ViewModel dependencies.
  */
 
-// ==================== Alarm noteId sync ====================
+// ==================== Alarm branchId sync ====================
 
 /**
- * Determines which alarm-to-noteId updates are needed after a save.
- * Returns pairs of (alarmId, newNoteId) for alarms whose noteId is stale.
+ * Determines which alarm-to-branchId updates are needed after a save.
+ * Returns pairs of (alarmId, newBranchId) for alarms whose branchId is stale.
  */
-internal data class AlarmNoteIdUpdate(val alarmId: String, val lineNoteId: String)
+internal data class AlarmBranchIdUpdate(val alarmId: String, val lineBranchId: String)
 
-internal suspend fun findAlarmNoteIdUpdates(
+internal suspend fun findAlarmBranchIdUpdates(
     trackedLines: List<NoteLine>,
-    getAlarmNoteId: suspend (alarmId: String) -> String?
-): List<AlarmNoteIdUpdate> {
-    val updates = mutableListOf<AlarmNoteIdUpdate>()
+    getAlarmBranchId: suspend (alarmId: String) -> String?
+): List<AlarmBranchIdUpdate> {
+    val updates = mutableListOf<AlarmBranchIdUpdate>()
     for (line in trackedLines) {
         // Sentinel ids mark not-yet-allocated lines; alarm bindings only
         // apply to lines with real Firestore doc ids.
         if (BranchIdSentinel.isSentinel(line.branchId)) continue
-        val lineNoteId = line.branchId
+        val lineBranchId = line.branchId
         for (occurrence in AlarmMarkers.findDirectiveOccurrences(line.content)) {
             val alarmId = occurrence.id
-            val currentNoteId = getAlarmNoteId(alarmId) ?: continue
-            if (currentNoteId != lineNoteId) {
-                updates.add(AlarmNoteIdUpdate(alarmId, lineNoteId))
+            val currentBranchId = getAlarmBranchId(alarmId) ?: continue
+            if (currentBranchId != lineBranchId) {
+                updates.add(AlarmBranchIdUpdate(alarmId, lineBranchId))
             }
         }
     }

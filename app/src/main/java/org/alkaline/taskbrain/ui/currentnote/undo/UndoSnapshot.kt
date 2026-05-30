@@ -21,7 +21,7 @@ data class UndoSnapshot(
  */
 data class AlarmSnapshot(
     val id: String,
-    val noteId: String,
+    val branchId: String,
     val lineContent: String,
     val dueTime: Timestamp?,
     val stages: List<AlarmStage>

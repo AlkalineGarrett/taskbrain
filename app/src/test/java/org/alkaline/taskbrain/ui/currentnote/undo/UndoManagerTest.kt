@@ -317,7 +317,7 @@ class UndoManagerTest {
 
         val alarmSnapshot = AlarmSnapshot(
             id = "alarm123",
-            noteId = "note456",
+            branchId = "note456",
             lineContent = "task with alarm",
             dueTime = Timestamp(Date()),
             stages = Alarm.DEFAULT_STAGES
@@ -339,7 +339,7 @@ class UndoManagerTest {
 
         val alarmSnapshot = AlarmSnapshot(
             id = "old_id",
-            noteId = "note",
+            branchId = "note",
             lineContent = "task",
             dueTime = null,
             stages = Alarm.DEFAULT_STAGES
@@ -366,7 +366,7 @@ class UndoManagerTest {
 
         val alarmSnapshot = AlarmSnapshot(
             id = "alarm123",
-            noteId = "note456",
+            branchId = "note456",
             lineContent = "task line",
             dueTime = Timestamp(Date()),
             stages = Alarm.DEFAULT_STAGES
@@ -658,7 +658,7 @@ class UndoManagerTest {
 
         val alarm = AlarmSnapshot(
             id = "alarm123",
-            noteId = "note",
+            branchId = "note",
             lineContent = "task",
             dueTime = Timestamp(Date(3000000)),
             stages = org.alkaline.taskbrain.data.Alarm.DEFAULT_STAGES

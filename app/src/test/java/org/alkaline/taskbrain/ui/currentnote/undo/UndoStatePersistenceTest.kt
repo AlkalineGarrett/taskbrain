@@ -137,7 +137,7 @@ class UndoStatePersistenceTest {
     fun `serialize and deserialize snapshot with alarm`() {
         val alarm = AlarmSnapshot(
             id = "alarm_123",
-            noteId = "note_456",
+            branchId = "note_456",
             lineContent = "Task with alarm",
             dueTime = Timestamp(Date(3000000)),
             stages = org.alkaline.taskbrain.data.Alarm.DEFAULT_STAGES
@@ -163,7 +163,7 @@ class UndoStatePersistenceTest {
         val restoredAlarm = restored.undoStack[0].createdAlarm
         assertNotNull(restoredAlarm)
         assertEquals("alarm_123", restoredAlarm!!.id)
-        assertEquals("note_456", restoredAlarm.noteId)
+        assertEquals("note_456", restoredAlarm.branchId)
         assertEquals("Task with alarm", restoredAlarm.lineContent)
         assertEquals(3000000, restoredAlarm.dueTime!!.toDate().time)
         assertEquals(3, restoredAlarm.stages.size)
@@ -173,7 +173,7 @@ class UndoStatePersistenceTest {
     fun `serialize and deserialize alarm with null dueTime`() {
         val alarm = AlarmSnapshot(
             id = "alarm_id",
-            noteId = "note_id",
+            branchId = "note_id",
             lineContent = "Content",
             dueTime = null,
             stages = emptyList()

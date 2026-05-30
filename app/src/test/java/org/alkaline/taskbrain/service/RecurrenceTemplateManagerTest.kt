@@ -78,7 +78,7 @@ class RecurrenceTemplateManagerTest {
     @Test
     fun `updateInstanceTimes skips template update when no recurringAlarmId`() = runTest {
         val instance = Alarm(
-            id = "a1", noteId = "note1", lineContent = "test",
+            id = "a1", branchId = "note1", lineContent = "test",
             dueTime = ts(day1_9am), stages = threeStageConfig, recurringAlarmId = null
         )
         coEvery { mockAlarmStateManager.update(any(), any(), any()) } returns
@@ -235,7 +235,7 @@ class RecurrenceTemplateManagerTest {
     @Test
     fun `propagateTimesToMatchingInstances skips instances without dueTime`() = runTest {
         val instanceWithoutDue = Alarm(
-            id = "a1", noteId = "note1", lineContent = "test",
+            id = "a1", branchId = "note1", lineContent = "test",
             dueTime = null, stages = threeStageConfig, recurringAlarmId = "rec1"
         )
 

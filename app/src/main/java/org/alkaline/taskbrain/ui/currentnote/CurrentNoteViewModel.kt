@@ -686,7 +686,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
             val result = persistCurrentNote(savedNoteId, trackedLines, extraOpsBuilder = null)
 
             result.onSuccess {
-                alarmManager.syncAlarmNoteIds(trackedLines)
+                alarmManager.syncAlarmBranchIds(trackedLines)
                 if (currentNoteId == savedNoteId) {
                     directiveManager.onSaveCompleted(content)
                 }
@@ -754,10 +754,10 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         dueTime: Timestamp?,
         stages: List<AlarmStage>,
         inlineSession: InlineEditSession?,
-    ) = saveAndCreateAlarmInBatch(trackedLines, lineContent, lineIndex, inlineSession) { lineNoteId ->
+    ) = saveAndCreateAlarmInBatch(trackedLines, lineContent, lineIndex, inlineSession) { lineBranchId ->
         val alarm = Alarm(
             id = alarmId,
-            noteId = lineNoteId,
+            branchId = lineBranchId,
             lineContent = lineContent,
             dueTime = dueTime,
             stages = stages,
@@ -779,9 +779,9 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         stages: List<AlarmStage>,
         recurrenceConfig: RecurrenceConfig,
         inlineSession: InlineEditSession?,
-    ) = saveAndCreateAlarmInBatch(trackedLines, lineContent, lineIndex, inlineSession) { lineNoteId ->
+    ) = saveAndCreateAlarmInBatch(trackedLines, lineContent, lineIndex, inlineSession) { lineBranchId ->
         val recurring = RecurrenceConfigMapper.toRecurringAlarm(
-            noteId = lineNoteId,
+            branchId = lineBranchId,
             lineContent = lineContent,
             dueTime = dueTime,
             stages = stages,
@@ -789,7 +789,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         ).copy(id = recurringAlarmId, currentAlarmId = alarmId)
         val instance = Alarm(
             id = alarmId,
-            noteId = lineNoteId,
+            branchId = lineBranchId,
             lineContent = lineContent,
             dueTime = dueTime,
             stages = stages,
@@ -803,7 +803,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
 
     /**
      * Shared driver for the alarm/recurring-alarm batch-create paths.
-     * [build] runs after the save resolves the line's noteId; it returns the
+     * [build] runs after the save resolves the line's branchId; it returns the
      * Alarm to schedule plus the batch ops to splice into the note save.
      */
     private fun saveAndCreateAlarmInBatch(
@@ -811,17 +811,17 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         lineContent: String,
         lineIndex: Int?,
         inlineSession: InlineEditSession?,
-        build: (lineNoteId: String) -> Pair<Alarm, List<NoteRepository.BatchExtraOp>>,
+        build: (lineBranchId: String) -> Pair<Alarm, List<NoteRepository.BatchExtraOp>>,
     ) {
         viewModelScope.launch {
             var alarmToSchedule: Alarm? = null
             val builder = NoteRepository.ExtraOpsBuilder { resolveLineId, _ ->
-                val lineNoteId = when {
+                val lineBranchId = when {
                     lineIndex != null -> resolveLineId(lineIndex)
                     inlineSession != null -> inlineSession.noteId
                     else -> currentNoteId
                 }
-                val (alarm, ops) = build(lineNoteId)
+                val (alarm, ops) = build(lineBranchId)
                 alarmToSchedule = alarm
                 ops
             }
@@ -1020,7 +1020,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                             _newlyAssignedNoteIds.tryEmit(sentinelToReal)
                         }
                         alarmManager.syncAlarmLineContent(trackedLines)
-                        alarmManager.syncAlarmNoteIds(trackedLines)
+                        alarmManager.syncAlarmBranchIds(trackedLines)
 
                         for ((session, _) in inlinePairs) {
                             session.markSaved()

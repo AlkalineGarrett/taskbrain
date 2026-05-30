@@ -245,12 +245,12 @@ class AlarmRepository(
     }.onFailure { Log.e(TAG, "Error getting alarm from server", it) }
 
     /**
-     * Gets all alarms for a specific note.
+     * Gets all alarms attached to a specific line (by branchId).
      */
-    suspend fun getAlarmsForNote(noteId: String): Result<List<Alarm>> = runCatching {
+    suspend fun getAlarmsForBranch(branchId: String): Result<List<Alarm>> = runCatching {
         ensureListenerAttached()
-        _cachedAlarms.value.filter { it.noteId == noteId }
-    }.onFailure { Log.e(TAG, "Error getting alarms for note", it) }
+        _cachedAlarms.value.filter { it.branchId == branchId }
+    }.onFailure { Log.e(TAG, "Error getting alarms for branch", it) }
 
     /**
      * Gets alarms by their document IDs, looked up in the cache.
@@ -431,24 +431,26 @@ class AlarmRepository(
     }.onFailure { Log.e(TAG, "Error reactivating alarm", it) }
 
     /**
-     * Updates the noteId field for a specific alarm.
-     * Used when a line's noteId changes (e.g., after split/merge resolution).
+     * Updates the branchId binding for a specific alarm.
+     * Used when a line's branchId changes (e.g., after split/merge resolution).
+     *
+     * On-disk Firestore field name is kept as "noteId" — see Alarm.kt note on the historical name.
      */
-    suspend fun updateAlarmNoteId(alarmId: String, newNoteId: String): Result<Unit> = runCatching {
+    suspend fun updateAlarmBranchId(alarmId: String, newBranchId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            alarmRef(userId, alarmId).update("noteId", newNoteId).await()
-            FirestoreUsage.recordWrite("updateAlarmNoteId", FirestoreUsage.WriteType.UPDATE)
+            alarmRef(userId, alarmId).update("noteId", newBranchId).await()
+            FirestoreUsage.recordWrite("updateAlarmBranchId", FirestoreUsage.WriteType.UPDATE)
             UserDocSignal.bump(db, userId, UserDocSignal.Channel.ALARMS)
             Unit
         }
     }
 
-    suspend fun updateLineContentForNote(noteId: String, newContent: String): Result<Unit> = runCatching {
+    suspend fun updateLineContentForBranch(branchId: String, newContent: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
             ensureListenerAttached()
-            val matching = _cachedAlarms.value.filter { it.noteId == noteId }
+            val matching = _cachedAlarms.value.filter { it.branchId == branchId }
             if (matching.isEmpty()) return@withContext
 
             val batch = db.batch()
@@ -456,7 +458,7 @@ class AlarmRepository(
                 batch.update(alarmRef(userId, alarm.id), mapOf("lineContent" to newContent))
             }
             batch.commit().await()
-            FirestoreUsage.recordWrite("alarms.updateLineContentForNote", FirestoreUsage.WriteType.BATCH_COMMIT, matching.size)
+            FirestoreUsage.recordWrite("alarms.updateLineContentForBranch", FirestoreUsage.WriteType.BATCH_COMMIT, matching.size)
             UserDocSignal.bump(db, userId, UserDocSignal.Channel.ALARMS)
             Unit
         }
@@ -503,7 +505,7 @@ class AlarmRepository(
 
     private fun alarmToMap(alarm: Alarm): Map<String, Any?> = mapOf(
         "userId" to alarm.userId,
-        "noteId" to alarm.noteId,
+        "noteId" to alarm.branchId,
         "lineContent" to alarm.lineContent,
         "createdAt" to alarm.createdAt,
         "updatedAt" to alarm.updatedAt,
@@ -612,7 +614,7 @@ class AlarmRepository(
         private fun mapToAlarm(id: String, data: Map<String, Any?>): Alarm = Alarm(
             id = id,
             userId = data["userId"] as? String ?: "",
-            noteId = data["noteId"] as? String ?: "",
+            branchId = data["noteId"] as? String ?: "",
             lineContent = data["lineContent"] as? String ?: "",
             createdAt = data["createdAt"] as? Timestamp,
             updatedAt = data["updatedAt"] as? Timestamp,

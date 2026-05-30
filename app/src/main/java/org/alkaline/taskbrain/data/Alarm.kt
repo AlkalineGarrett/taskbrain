@@ -118,11 +118,15 @@ enum class AlarmStageType(
 /**
  * Represents an alarm/reminder for a note line.
  * Alarms have a due time and configurable stages that trigger at offsets before the due time.
+ *
+ * The [branchId] field is persisted on disk under the legacy field name "noteId" — a holdover
+ * from before the noteId/branchId distinction was established. Hand-rolled mapping in
+ * AlarmRepository.alarmToMap/mapToAlarm preserves the on-disk key.
  */
 data class Alarm(
     val id: String = "",
     val userId: String = "",
-    val noteId: String = "",
+    val branchId: String = "",
     val lineContent: String = "",
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null,

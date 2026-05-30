@@ -123,7 +123,7 @@ class AlarmRepositoryTest {
         every { newRef.set(any<Map<String, Any?>>()) } returns Tasks.forResult(null)
 
         val result = repository.createAlarm(
-            Alarm(noteId = "note_1", lineContent = "Test")
+            Alarm(branchId = "note_1", lineContent = "Test")
         )
 
         assertTrue(result.isSuccess)
@@ -147,7 +147,7 @@ class AlarmRepositoryTest {
     @Test
     fun `getAlarm returns alarm by id`() = runTest {
         AlarmRepository.injectCacheForTest(listOf(
-            Alarm(id = "alarm_1", userId = USER_ID, noteId = "note_1",
+            Alarm(id = "alarm_1", userId = USER_ID, branchId = "note_1",
                 lineContent = "Test content", status = AlarmStatus.PENDING),
         ))
 
@@ -157,7 +157,7 @@ class AlarmRepositoryTest {
         val alarm = result.getOrNull()
         assertNotNull(alarm)
         assertEquals("alarm_1", alarm?.id)
-        assertEquals("note_1", alarm?.noteId)
+        assertEquals("note_1", alarm?.branchId)
         assertEquals("Test content", alarm?.lineContent)
         assertEquals(AlarmStatus.PENDING, alarm?.status)
     }
@@ -265,17 +265,17 @@ class AlarmRepositoryTest {
     // region Query Tests
 
     @Test
-    fun `getAlarmsForNote returns alarms matching noteId`() = runTest {
+    fun `getAlarmsForBranch returns alarms matching branchId`() = runTest {
         AlarmRepository.injectCacheForTest(listOf(
-            Alarm(id = "alarm_1", userId = USER_ID, noteId = "note_1",
+            Alarm(id = "alarm_1", userId = USER_ID, branchId = "note_1",
                 status = AlarmStatus.PENDING),
-            Alarm(id = "alarm_2", userId = USER_ID, noteId = "note_1",
+            Alarm(id = "alarm_2", userId = USER_ID, branchId = "note_1",
                 status = AlarmStatus.PENDING),
-            Alarm(id = "alarm_3", userId = USER_ID, noteId = "note_other",
+            Alarm(id = "alarm_3", userId = USER_ID, branchId = "note_other",
                 status = AlarmStatus.PENDING),
         ))
 
-        val result = repository.getAlarmsForNote("note_1")
+        val result = repository.getAlarmsForBranch("note_1")
 
         assertTrue(result.isSuccess)
         assertEquals(2, result.getOrNull()?.size)
@@ -285,11 +285,11 @@ class AlarmRepositoryTest {
     fun `getUpcomingAlarms filters to PENDING with dueTime set`() = runTest {
         val now = Timestamp(Date())
         AlarmRepository.injectCacheForTest(listOf(
-            Alarm(id = "alarm_1", userId = USER_ID, noteId = "note_1",
+            Alarm(id = "alarm_1", userId = USER_ID, branchId = "note_1",
                 status = AlarmStatus.PENDING, dueTime = now),
-            Alarm(id = "alarm_2", userId = USER_ID, noteId = "note_1",
+            Alarm(id = "alarm_2", userId = USER_ID, branchId = "note_1",
                 status = AlarmStatus.PENDING, dueTime = null), // filtered out
-            Alarm(id = "alarm_3", userId = USER_ID, noteId = "note_1",
+            Alarm(id = "alarm_3", userId = USER_ID, branchId = "note_1",
                 status = AlarmStatus.DONE, dueTime = now), // wrong status
         ))
 
@@ -304,11 +304,11 @@ class AlarmRepositoryTest {
     fun `getLaterAlarms filters to PENDING without dueTime`() = runTest {
         val now = Timestamp(Date())
         AlarmRepository.injectCacheForTest(listOf(
-            Alarm(id = "alarm_1", userId = USER_ID, noteId = "note_1",
+            Alarm(id = "alarm_1", userId = USER_ID, branchId = "note_1",
                 status = AlarmStatus.PENDING, dueTime = now), // filtered out
-            Alarm(id = "alarm_2", userId = USER_ID, noteId = "note_1",
+            Alarm(id = "alarm_2", userId = USER_ID, branchId = "note_1",
                 status = AlarmStatus.PENDING, dueTime = null),
-            Alarm(id = "alarm_3", userId = USER_ID, noteId = "note_1",
+            Alarm(id = "alarm_3", userId = USER_ID, branchId = "note_1",
                 status = AlarmStatus.DONE, dueTime = null), // wrong status
         ))
 
@@ -332,7 +332,7 @@ class AlarmRepositoryTest {
         )
 
         val result = repository.createAlarm(
-            Alarm(noteId = "note_1", lineContent = "Test")
+            Alarm(branchId = "note_1", lineContent = "Test")
         )
 
         assertTrue(result.isFailure)
@@ -436,7 +436,7 @@ class AlarmRepositoryTest {
     // region Line Content Sync Tests
 
     @Test
-    fun `updateLineContentForNote updates only lineContent not updatedAt`() = runTest {
+    fun `updateLineContentForBranch updates only lineContent not updatedAt`() = runTest {
         val mockBatch = mockk<WriteBatch>(relaxed = true)
         val alarm1Ref = mockk<DocumentReference>(relaxed = true)
         val alarm2Ref = mockk<DocumentReference>(relaxed = true)
@@ -445,15 +445,15 @@ class AlarmRepositoryTest {
         every { mockFirestore.batch() } returns mockBatch
         every { mockBatch.commit() } returns Tasks.forResult(null)
         AlarmRepository.injectCacheForTest(listOf(
-            Alarm(id = "alarm_1", userId = USER_ID, noteId = "note_1",
+            Alarm(id = "alarm_1", userId = USER_ID, branchId = "note_1",
                 lineContent = "Old content", status = AlarmStatus.PENDING),
-            Alarm(id = "alarm_2", userId = USER_ID, noteId = "note_1",
+            Alarm(id = "alarm_2", userId = USER_ID, branchId = "note_1",
                 lineContent = "Old content", status = AlarmStatus.PENDING),
-            Alarm(id = "alarm_3", userId = USER_ID, noteId = "note_other",
+            Alarm(id = "alarm_3", userId = USER_ID, branchId = "note_other",
                 lineContent = "Old content", status = AlarmStatus.PENDING),
         ))
 
-        val result = repository.updateLineContentForNote("note_1", "New content")
+        val result = repository.updateLineContentForBranch("note_1", "New content")
 
         assertTrue(result.isSuccess)
         // Verify batch.update was called with only lineContent, not updatedAt
@@ -477,12 +477,12 @@ class AlarmRepositoryTest {
     }
 
     @Test
-    fun `updateLineContentForNote does nothing when no alarms match`() = runTest {
+    fun `updateLineContentForBranch does nothing when no alarms match`() = runTest {
         val mockBatch = mockk<WriteBatch>(relaxed = true)
         every { mockFirestore.batch() } returns mockBatch
         AlarmRepository.injectCacheForTest(emptyList())
 
-        val result = repository.updateLineContentForNote("note_1", "New content")
+        val result = repository.updateLineContentForBranch("note_1", "New content")
 
         assertTrue(result.isSuccess)
         // Cache had no matching alarms, so we never built or committed a batch.
@@ -491,10 +491,10 @@ class AlarmRepositoryTest {
     }
 
     @Test
-    fun `updateLineContentForNote fails when user is not signed in`() = runTest {
+    fun `updateLineContentForBranch fails when user is not signed in`() = runTest {
         signOut()
 
-        val result = repository.updateLineContentForNote("note_1", "New content")
+        val result = repository.updateLineContentForBranch("note_1", "New content")
 
         assertTrue(result.isFailure)
         assertEquals("User not signed in", result.exceptionOrNull()?.message)
@@ -502,25 +502,25 @@ class AlarmRepositoryTest {
 
     // endregion
 
-    // region updateAlarmNoteId Tests
+    // region updateAlarmBranchId Tests
 
     @Test
-    fun `updateAlarmNoteId updates noteId field`() = runTest {
+    fun `updateAlarmBranchId updates noteId field on disk`() = runTest {
         val alarmRef = mockk<DocumentReference>()
         every { mockAlarmsCollection.document("alarm_1") } returns alarmRef
         every { alarmRef.update("noteId", "new_note_id") } returns Tasks.forResult(null)
 
-        val result = repository.updateAlarmNoteId("alarm_1", "new_note_id")
+        val result = repository.updateAlarmBranchId("alarm_1", "new_note_id")
 
         assertTrue(result.isSuccess)
         verify { alarmRef.update("noteId", "new_note_id") }
     }
 
     @Test
-    fun `updateAlarmNoteId fails when user is not signed in`() = runTest {
+    fun `updateAlarmBranchId fails when user is not signed in`() = runTest {
         signOut()
 
-        val result = repository.updateAlarmNoteId("alarm_1", "new_note_id")
+        val result = repository.updateAlarmBranchId("alarm_1", "new_note_id")
 
         assertTrue(result.isFailure)
         assertEquals("User not signed in", result.exceptionOrNull()?.message)

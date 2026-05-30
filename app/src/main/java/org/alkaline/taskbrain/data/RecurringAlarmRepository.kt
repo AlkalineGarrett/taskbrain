@@ -187,10 +187,10 @@ class RecurringAlarmRepository(
         _cachedRecurringAlarms.value.filter { it.status == RecurringAlarmStatus.ACTIVE }
     }.onFailure { Log.e(TAG, "Error getting active recurring alarms", it) }
 
-    suspend fun getForNote(noteId: String): Result<List<RecurringAlarm>> = runCatching {
+    suspend fun getForBranch(branchId: String): Result<List<RecurringAlarm>> = runCatching {
         ensureListenerAttached().await()
-        _cachedRecurringAlarms.value.filter { it.noteId == noteId }
-    }.onFailure { Log.e(TAG, "Error getting recurring alarms for note", it) }
+        _cachedRecurringAlarms.value.filter { it.branchId == branchId }
+    }.onFailure { Log.e(TAG, "Error getting recurring alarms for branch", it) }
 
     suspend fun recordCompletion(id: String, completionDate: Timestamp): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
@@ -285,24 +285,24 @@ class RecurringAlarmRepository(
         }
     }
 
-    suspend fun updateLineContentForNote(noteId: String, newContent: String): Result<Unit> = runCatching {
+    suspend fun updateLineContentForBranch(branchId: String, newContent: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
             ensureListenerAttached().await()
-            val matching = _cachedRecurringAlarms.value.filter { it.noteId == noteId }
+            val matching = _cachedRecurringAlarms.value.filter { it.branchId == branchId }
             if (matching.isEmpty()) return@withContext
             val batch = db.batch()
             for (item in matching) {
                 batch.update(docRef(userId, item.id), mapOf("lineContent" to newContent))
             }
             batch.commit().await()
-            FirestoreUsage.recordWrite("recurring.updateLineContentForNote", FirestoreUsage.WriteType.BATCH_COMMIT, matching.size)
+            FirestoreUsage.recordWrite("recurring.updateLineContentForBranch", FirestoreUsage.WriteType.BATCH_COMMIT, matching.size)
         }
     }
 
     private fun toMap(ra: RecurringAlarm): Map<String, Any?> = mapOf(
         "userId" to ra.userId,
-        "noteId" to ra.noteId,
+        "noteId" to ra.branchId,
         "lineContent" to ra.lineContent,
         "recurrenceType" to ra.recurrenceType.name,
         "rrule" to ra.rrule,
@@ -324,7 +324,7 @@ class RecurringAlarmRepository(
     private fun fromMap(id: String, data: Map<String, Any?>): RecurringAlarm = RecurringAlarm(
         id = id,
         userId = data["userId"] as? String ?: "",
-        noteId = data["noteId"] as? String ?: "",
+        branchId = data["noteId"] as? String ?: "",
         lineContent = data["lineContent"] as? String ?: "",
         recurrenceType = try {
             RecurrenceType.valueOf(data["recurrenceType"] as? String ?: RecurrenceType.FIXED.name)

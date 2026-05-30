@@ -57,7 +57,7 @@ class AlarmStateManagerTest {
         stages: List<AlarmStage> = Alarm.DEFAULT_STAGES
     ) = Alarm(
         id = id,
-        noteId = "note1",
+        branchId = "note1",
         lineContent = "Test alarm",
         dueTime = dueTime,
         stages = stages

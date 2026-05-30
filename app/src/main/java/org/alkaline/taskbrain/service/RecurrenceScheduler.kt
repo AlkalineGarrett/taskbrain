@@ -240,7 +240,7 @@ class RecurrenceScheduler(
     private fun buildAlarmFromTemplate(recurring: RecurringAlarm, baseTime: Date): Alarm {
         val baseMs = baseTime.time
         return Alarm(
-            noteId = recurring.noteId,
+            branchId = recurring.branchId,
             lineContent = recurring.lineContent,
             dueTime = Timestamp(Date(baseMs + recurring.dueOffsetMs)),
             stages = recurring.stages,

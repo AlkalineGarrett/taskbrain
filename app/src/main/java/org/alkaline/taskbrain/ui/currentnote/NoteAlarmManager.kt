@@ -234,26 +234,25 @@ class NoteAlarmManager(
     fun syncAlarmLineContent(trackedLines: List<NoteLine>) {
         scope.launch {
             for (line in trackedLines) {
-                line.branchId?.let { noteId ->
-                    alarmRepository.updateLineContentForNote(noteId, line.content)
-                        .onFailure { Log.e(TAG, "Failed to sync alarm line content for $noteId", it) }
-                }
+                val branchId = line.branchId
+                alarmRepository.updateLineContentForBranch(branchId, line.content)
+                    .onFailure { Log.e(TAG, "Failed to sync alarm line content for $branchId", it) }
             }
         }
     }
 
     /**
      * Syncs alarm branchIds with line branchIds.
-     * For each line containing alarm directives, updates the alarm's noteId
-     * if it doesn't match the line's current noteId.
+     * For each line containing alarm directives, updates the alarm's branchId
+     * if it doesn't match the line's current branchId.
      */
-    fun syncAlarmNoteIds(trackedLines: List<NoteLine>) {
+    fun syncAlarmBranchIds(trackedLines: List<NoteLine>) {
         scope.launch {
-            val updates = findAlarmNoteIdUpdates(trackedLines) { alarmId ->
-                alarmRepository.getAlarm(alarmId).getOrNull()?.noteId
+            val updates = findAlarmBranchIdUpdates(trackedLines) { alarmId ->
+                alarmRepository.getAlarm(alarmId).getOrNull()?.branchId
             }
             for (update in updates) {
-                alarmRepository.updateAlarmNoteId(update.alarmId, update.lineNoteId)
+                alarmRepository.updateAlarmBranchId(update.alarmId, update.lineBranchId)
             }
         }
     }
@@ -277,7 +276,7 @@ class NoteAlarmManager(
 
         val alarmSnapshot = AlarmSnapshot(
             id = alarm.id,
-            noteId = alarm.noteId,
+            branchId = alarm.branchId,
             lineContent = alarm.lineContent,
             dueTime = alarm.dueTime,
             stages = alarm.stages,
@@ -360,7 +359,7 @@ class NoteAlarmManager(
             }
 
             val updatedTemplate = RecurrenceConfigMapper.toRecurringAlarm(
-                noteId = alarm.noteId,
+                branchId = alarm.branchId,
                 lineContent = alarm.lineContent,
                 dueTime = dueTime,
                 stages = stages,
@@ -451,7 +450,7 @@ class NoteAlarmManager(
         _isAlarmOperationPending.value = true
         scope.launch {
             val alarm = Alarm(
-                noteId = alarmSnapshot.noteId,
+                branchId = alarmSnapshot.branchId,
                 lineContent = alarmSnapshot.lineContent,
                 dueTime = alarmSnapshot.dueTime,
                 stages = alarmSnapshot.stages

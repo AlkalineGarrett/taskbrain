@@ -75,7 +75,7 @@ class AlarmRepositorySignalBumpTest {
         val alarm = Alarm(
             id = "alarm-1",
             userId = userId,
-            noteId = "note-1",
+            branchId = "note-1",
             lineContent = "fire me",
             dueTime = Timestamp(Date()),
         )

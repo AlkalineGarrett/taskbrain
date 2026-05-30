@@ -198,7 +198,7 @@ object UndoStatePersistence {
     private fun serializeAlarmSnapshot(alarm: AlarmSnapshot): JSONObject {
         return JSONObject().apply {
             put("id", alarm.id)
-            put("noteId", alarm.noteId)
+            put("noteId", alarm.branchId)
             put("lineContent", alarm.lineContent)
             put("dueTime", alarm.dueTime?.toDate()?.time ?: JSONObject.NULL)
             put("stages", JSONArray().apply {
@@ -235,7 +235,7 @@ object UndoStatePersistence {
 
         return AlarmSnapshot(
             id = json.getString("id"),
-            noteId = json.getString("noteId"),
+            branchId = json.getString("noteId"),
             lineContent = json.getString("lineContent"),
             dueTime = if (json.isNull("dueTime")) null
                 else Timestamp(Date(json.getLong("dueTime"))),

@@ -119,7 +119,7 @@ class RecurrenceTimelineTest {
         status: RecurringAlarmStatus = RecurringAlarmStatus.ACTIVE
     ) = RecurringAlarm(
         id = id,
-        noteId = "note1",
+        branchId = "note1",
         lineContent = "Daily standup",
         recurrenceType = RecurrenceType.FIXED,
         rrule = "FREQ=DAILY",
@@ -138,7 +138,7 @@ class RecurrenceTimelineTest {
         currentAlarmId: String? = null,
     ) = RecurringAlarm(
         id = id,
-        noteId = "note1",
+        branchId = "note1",
         lineContent = "Weekday standup",
         recurrenceType = RecurrenceType.FIXED,
         rrule = "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
@@ -157,7 +157,7 @@ class RecurrenceTimelineTest {
         lastCompletionDate: Timestamp? = null,
     ) = RecurringAlarm(
         id = id,
-        noteId = "note1",
+        branchId = "note1",
         lineContent = "Relative task",
         recurrenceType = RecurrenceType.RELATIVE,
         relativeIntervalMs = intervalMs,
@@ -178,7 +178,7 @@ class RecurrenceTimelineTest {
         stages: List<AlarmStage> = threeStageConfig
     ) = Alarm(
         id = id,
-        noteId = "note1",
+        branchId = "note1",
         lineContent = "Daily standup",
         dueTime = ts(dueTimeMs),
         stages = stages,
@@ -1107,7 +1107,7 @@ class RecurrenceTimelineTest {
         )
         val recurring = RecurringAlarm(
             id = "rec1",
-            noteId = "note1",
+            branchId = "note1",
             lineContent = "Morning routine",
             recurrenceType = RecurrenceType.FIXED,
             rrule = "FREQ=DAILY",
@@ -1264,7 +1264,7 @@ class RecurrenceTimelineTest {
     fun `getMatchingPendingInstances with null anchor matches only null-anchor instances`() = runTest {
         val instanceWithTime = alarm("a1", dueTimeMs = day1_9am, stages = threeStageConfig)
         val instanceWithoutTime = Alarm(
-            id = "a2", noteId = "note1", lineContent = "test",
+            id = "a2", branchId = "note1", lineContent = "test",
             dueTime = null, stages = threeStageConfig, recurringAlarmId = "rec1"
         )
 
@@ -1327,7 +1327,7 @@ class RecurrenceTimelineTest {
             stages = threeStageConfig
         )
         val instance = Alarm(
-            id = "alarm1", noteId = "note1", lineContent = "test",
+            id = "alarm1", branchId = "note1", lineContent = "test",
             dueTime = null, stages = threeStageConfig, recurringAlarmId = "rec1"
         )
         assertFalse(recurring.timesMatchInstance(instance))
@@ -1340,7 +1340,7 @@ class RecurrenceTimelineTest {
             stages = threeStageConfig
         )
         val instance = Alarm(
-            id = "alarm1", noteId = "note1", lineContent = "test",
+            id = "alarm1", branchId = "note1", lineContent = "test",
             dueTime = null, stages = threeStageConfig, recurringAlarmId = "rec1"
         )
         // null == null → true, and stages match

@@ -15,56 +15,56 @@ import java.util.Date
 
 class ViewModelPureLogicTest {
 
-    // ==================== findAlarmNoteIdUpdates ====================
+    // ==================== findAlarmBranchIdUpdates ====================
 
     @Test
-    fun `findAlarmNoteIdUpdates returns empty when no directives`() = runTest {
+    fun `findAlarmBranchIdUpdates returns empty when no directives`() = runTest {
         val lines = listOf(
             NoteLine("Plain text", "note1"),
             NoteLine("No alarms", "note2")
         )
-        val updates = findAlarmNoteIdUpdates(lines) { null }
+        val updates = findAlarmBranchIdUpdates(lines) { null }
         assertTrue(updates.isEmpty())
     }
 
     @Test
-    fun `findAlarmNoteIdUpdates detects stale noteId`() = runTest {
+    fun `findAlarmBranchIdUpdates detects stale branchId`() = runTest {
         val lines = listOf(
             NoteLine("Task [alarm(\"alarm1\")]", "note2")
         )
-        val updates = findAlarmNoteIdUpdates(lines) { alarmId ->
+        val updates = findAlarmBranchIdUpdates(lines) { alarmId ->
             if (alarmId == "alarm1") "note1" else null // alarm currently on note1
         }
         assertEquals(1, updates.size)
         assertEquals("alarm1", updates[0].alarmId)
-        assertEquals("note2", updates[0].lineNoteId) // should be updated to note2
+        assertEquals("note2", updates[0].lineBranchId) // should be updated to note2
     }
 
     @Test
-    fun `findAlarmNoteIdUpdates skips when noteId matches`() = runTest {
+    fun `findAlarmBranchIdUpdates skips when branchId matches`() = runTest {
         val lines = listOf(
             NoteLine("Task [alarm(\"alarm1\")]", "note1")
         )
-        val updates = findAlarmNoteIdUpdates(lines) { "note1" }
+        val updates = findAlarmBranchIdUpdates(lines) { "note1" }
         assertTrue(updates.isEmpty())
     }
 
     @Test
-    fun `findAlarmNoteIdUpdates skips lines without noteId`() = runTest {
+    fun `findAlarmBranchIdUpdates skips lines without real branchId`() = runTest {
         val lines = listOf(
             NoteLine("Task [alarm(\"alarm1\")]", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))
         )
-        val updates = findAlarmNoteIdUpdates(lines) { "note1" }
+        val updates = findAlarmBranchIdUpdates(lines) { "note1" }
         assertTrue(updates.isEmpty())
     }
 
     @Test
-    fun `findAlarmNoteIdUpdates handles multiple directives on one line`() = runTest {
+    fun `findAlarmBranchIdUpdates handles multiple directives on one line`() = runTest {
         val lines = listOf(
             NoteLine("Task [alarm(\"a1\")] [alarm(\"a2\")]", "note1")
         )
-        val alarmNoteIds = mapOf("a1" to "note1", "a2" to "oldNote")
-        val updates = findAlarmNoteIdUpdates(lines) { alarmNoteIds[it] }
+        val alarmBranchIds = mapOf("a1" to "note1", "a2" to "oldNote")
+        val updates = findAlarmBranchIdUpdates(lines) { alarmBranchIds[it] }
 
         assertEquals(1, updates.size) // only a2 needs update
         assertEquals("a2", updates[0].alarmId)
@@ -395,19 +395,19 @@ class ViewModelPureLogicTest {
         assertEquals(SymbolBadge.None, overlays[0].badge)
     }
 
-    // ==================== findAlarmNoteIdUpdates with recurring ====================
+    // ==================== findAlarmBranchIdUpdates with recurring ====================
 
     @Test
-    fun `findAlarmNoteIdUpdates detects stale noteId on recurringAlarm directive`() = runTest {
+    fun `findAlarmBranchIdUpdates detects stale branchId on recurringAlarm directive`() = runTest {
         val lines = listOf(
             NoteLine("[recurringAlarm(\"rec1\")]", "note-new")
         )
-        val updates = findAlarmNoteIdUpdates(lines) { alarmId ->
+        val updates = findAlarmBranchIdUpdates(lines) { alarmId ->
             if (alarmId == "rec1") "note-old" else null
         }
         assertEquals(1, updates.size)
         assertEquals("rec1", updates[0].alarmId)
-        assertEquals("note-new", updates[0].lineNoteId)
+        assertEquals("note-new", updates[0].lineBranchId)
     }
 
 }

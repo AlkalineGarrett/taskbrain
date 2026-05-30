@@ -19,7 +19,7 @@ class AlarmToSymbolStateTest {
     ) = Alarm(
         id = "test",
         userId = "user",
-        noteId = "note",
+        branchId = "note",
         lineContent = "test line",
         status = status,
         dueTime = dueTime

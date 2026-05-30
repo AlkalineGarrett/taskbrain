@@ -58,7 +58,7 @@ class AlarmsViewModelTest {
     ) = Alarm(
         id = id,
         userId = "user1",
-        noteId = "note1",
+        branchId = "note1",
         lineContent = lineContent,
         status = status,
         dueTime = dueTime

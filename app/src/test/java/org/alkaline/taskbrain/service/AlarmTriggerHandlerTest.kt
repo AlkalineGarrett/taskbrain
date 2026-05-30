@@ -38,7 +38,7 @@ class AlarmTriggerHandlerTest {
         notifiedStageType: AlarmStageType? = null
     ) = Alarm(
         id = id,
-        noteId = "note-1",
+        branchId = "note-1",
         lineContent = "Test alarm",
         dueTime = ts(3600_000),
         status = status,

@@ -15,7 +15,7 @@ class AlarmDialogStateTest {
     private fun makeAlarm(id: String, recurringAlarmId: String? = null) = Alarm(
         id = id,
         userId = "u1",
-        noteId = "n1",
+        branchId = "n1",
         lineContent = "task",
         status = AlarmStatus.PENDING,
         dueTime = null,

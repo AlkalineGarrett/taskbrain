@@ -114,7 +114,7 @@ class RecurrenceTemplateManager(
             stages: List<AlarmStage>,
             config: RecurrenceConfig
         ): RecurringAlarm = RecurrenceConfigMapper.toRecurringAlarm(
-            noteId = existing.noteId,
+            branchId = existing.branchId,
             lineContent = existing.lineContent,
             dueTime = dueTime,
             stages = stages,

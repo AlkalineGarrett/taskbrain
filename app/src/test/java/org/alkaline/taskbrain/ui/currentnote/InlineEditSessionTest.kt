@@ -201,10 +201,10 @@ class InlineEditSessionTest {
         assertTrue(session.isDirty)
     }
 
-    // --- noteId resolution for alarm creation ---
+    // --- branchId resolution for alarm creation ---
 
     @Test
-    fun `line branchIds are accessible for alarm noteId resolution`() {
+    fun `line branchIds are accessible for alarm branchId resolution`() {
         val session = createSession(content = "Parent\n\tChild line")
         session.editorState.lines[0].branchIds = listOf("parent-id")
         session.editorState.lines[1].branchIds = listOf("child-id")

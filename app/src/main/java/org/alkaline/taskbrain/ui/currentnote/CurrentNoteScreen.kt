@@ -1148,7 +1148,7 @@ private fun ContentSyncEffects(
         alarmCreated?.let { event ->
             event.alarmSnapshot?.let { snapshot ->
                 val session = inlineEditState.activeSession
-                val isInlineAlarm = session != null && snapshot.noteId == session.noteId
+                val isInlineAlarm = session != null && snapshot.branchId == session.noteId
                 val targetController = if (isInlineAlarm) session!!.controller else controller
                 targetController.recordAlarmCreation(snapshot)
             }

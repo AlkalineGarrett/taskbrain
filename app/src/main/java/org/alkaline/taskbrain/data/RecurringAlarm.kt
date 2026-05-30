@@ -10,11 +10,15 @@ import com.google.firebase.Timestamp
  *   when the scheduled time passes, regardless of user action.
  * - [RecurrenceType.RELATIVE]: Completion-anchored. Next instance is created after the
  *   user completes or cancels the current one (completion/cancel date + interval).
+ *
+ * The [branchId] field is persisted on disk under the legacy field name "noteId" — a holdover
+ * from before the noteId/branchId distinction was established. Hand-rolled mapping in
+ * RecurringAlarmRepository preserves the on-disk key.
  */
 data class RecurringAlarm(
     val id: String = "",
     val userId: String = "",
-    val noteId: String = "",
+    val branchId: String = "",
     val lineContent: String = "",
 
     val recurrenceType: RecurrenceType = RecurrenceType.FIXED,

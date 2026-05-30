@@ -69,7 +69,7 @@ class RecurrenceSchedulerTest {
         currentAlarmId: String? = null
     ) = RecurringAlarm(
         id = id,
-        noteId = "note1",
+        branchId = "note1",
         lineContent = "Daily standup",
         recurrenceType = RecurrenceType.FIXED,
         rrule = "FREQ=DAILY",
@@ -87,7 +87,7 @@ class RecurrenceSchedulerTest {
         status: AlarmStatus = AlarmStatus.PENDING
     ) = Alarm(
         id = id,
-        noteId = "note1",
+        branchId = "note1",
         lineContent = "Daily standup",
         dueTime = dueTime,
         stages = Alarm.DEFAULT_STAGES,
