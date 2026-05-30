@@ -280,12 +280,12 @@ class EditorState {
         val startPart = startLine.text.substring(0, startLocalOffset.coerceAtMost(startLine.text.length))
         val endPart = endLine.text.substring(endLocalOffset.coerceAtMost(endLine.text.length))
         val newStartText = startPart + endPart
-        val newNoteIds = when {
+        val newBranchIds = when {
             startPart.isEmpty() && endPart.isNotEmpty() -> endLine.branchIds
             else -> startLine.branchIds
         }
         startLine.updateFull(newStartText, startLocalOffset)
-        startLine.branchIds = newNoteIds
+        startLine.branchIds = newBranchIds
 
         // Remove lines (startLineIdx, endLineIdx] in reverse so indices stay valid.
         for (i in endLineIdx downTo startLineIdx + 1) {
@@ -763,7 +763,7 @@ class EditorState {
     ) {
         // Capture cursor state before clearing
         val prevLineIndex = focusedLineIndex
-        val prevNoteId = lines.getOrNull(prevLineIndex)?.branchIds?.firstOrNull()
+        val prevBranchId = lines.getOrNull(prevLineIndex)?.branchIds?.firstOrNull()
         val prevCursorPos = lines.getOrNull(prevLineIndex)?.cursorPosition ?: 0
 
         parentId = noteLines.firstOrNull()?.second?.firstOrNull() ?: ""
@@ -772,9 +772,9 @@ class EditorState {
             lines.add(LineState(text, text.length, branchIds))
         }
 
-        if (preserveCursor && prevNoteId != null) {
+        if (preserveCursor && prevBranchId != null) {
             // Find the line with the same noteId
-            val restoredIndex = lines.indexOfFirst { it.branchIds.firstOrNull() == prevNoteId }
+            val restoredIndex = lines.indexOfFirst { it.branchIds.firstOrNull() == prevBranchId }
             if (restoredIndex >= 0) {
                 focusedLineIndex = restoredIndex
                 lines[restoredIndex].moveCursor(prevCursorPos)

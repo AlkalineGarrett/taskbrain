@@ -379,9 +379,9 @@ class NoteIdPropagationTest {
 
         // Split at the original boundary (after "Hello")
         // Save and restore metadata around cursor positioning (updateFull clears it)
-        val savedLengths = state.lines[0].noteIdContentLengths
+        val savedLengths = state.lines[0].branchIdContentLengths
         state.lines[0].updateFull("HelloWorld", 5)
-        state.lines[0].noteIdContentLengths = savedLengths
+        state.lines[0].branchIdContentLengths = savedLengths
         controller.splitLine(0)
 
         assertEquals(listOf("noteA"), state.lines[0].branchIds)
@@ -404,9 +404,9 @@ class NoteIdPropagationTest {
         assertEquals("ABCDEFGH", state.lines[0].text)
 
         // Split at position 3: noteA (2 chars, all before) → before; noteB (6 chars, 1 before + 5 after) → after
-        val savedLengths2 = state.lines[0].noteIdContentLengths
+        val savedLengths2 = state.lines[0].branchIdContentLengths
         state.lines[0].updateFull("ABCDEFGH", 3)
-        state.lines[0].noteIdContentLengths = savedLengths2
+        state.lines[0].branchIdContentLengths = savedLengths2
         controller.splitLine(0)
 
         assertEquals(listOf("noteA"), state.lines[0].branchIds)
@@ -430,9 +430,9 @@ class NoteIdPropagationTest {
         assertEquals("\t\u2022 FirstSecond", state.lines[0].text)
 
         // Split after "First": prefix is "\t• " (3 chars), so "First" ends at position 8
-        val savedLengths3 = state.lines[0].noteIdContentLengths
+        val savedLengths3 = state.lines[0].branchIdContentLengths
         state.lines[0].updateFull("\t\u2022 FirstSecond", 8)
-        state.lines[0].noteIdContentLengths = savedLengths3
+        state.lines[0].branchIdContentLengths = savedLengths3
         controller.splitLine(0)
 
         assertEquals(listOf("noteA"), state.lines[0].branchIds)

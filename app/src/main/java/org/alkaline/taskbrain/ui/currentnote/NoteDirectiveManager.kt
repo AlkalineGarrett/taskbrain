@@ -487,10 +487,10 @@ class NoteDirectiveManager(
      * Executes a button directive's action.
      * Called when user clicks a button rendered from a ButtonVal.
      *
-     * NoteBranch: The buttonVal passed here has a placeholder lambda (lambdas can't be serialized).
+     * Note: The buttonVal passed here has a placeholder lambda (lambdas can't be serialized).
      * We need to re-parse the source text to get the real lambda for execution.
      *
-     * @param directiveKey Directive key (e.g., "noteId:15")
+     * @param directiveKey Directive key (e.g., "branchId:15")
      * @param buttonVal The ButtonVal (used for label display, action is placeholder)
      * @param sourceText The original directive source text to re-parse for execution
      */

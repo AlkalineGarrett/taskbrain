@@ -109,11 +109,7 @@ class ScheduleWorker(
 
         return try {
             val notes = NoteStore.getNotesOrLoad(noteRepository)
-            val currentNote = if (schedule.noteId.isNotBlank()) {
-                NoteStore.getNoteOrLoad(schedule.noteId, noteRepository)?.toNote()
-            } else {
-                null
-            }
+            val currentNote = ScheduleManager.resolveOwningNote(schedule.branchId, noteRepository)
 
             // Create note operations for mutations
             val db = FirebaseFirestore.getInstance()

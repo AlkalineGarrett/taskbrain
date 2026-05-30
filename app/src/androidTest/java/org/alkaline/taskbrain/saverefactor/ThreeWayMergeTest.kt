@@ -176,7 +176,7 @@ class ThreeWayMergeTest {
         // the brand-new line.
         val tracked = repo().prepareInlineEditTrackedLines(
             rootId, "R\n\tc1\n\tc2 from other\n\tlocal-new", "test",
-            editorNoteIds = listOf(rootId, c1, c2, null),
+            editorBranchIds = listOf(rootId, c1, c2, null),
         )
         repo().saveNote(
             rootId,

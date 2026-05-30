@@ -201,7 +201,7 @@ class ConcurrentEditsTest {
         // — same call shape useSaveCoordinator.saveAll uses.
         val tracked = repo().prepareInlineEditTrackedLines(
             rootId, "R\n\ta1-edited-by-A\n\ta2-from-other-client", "test",
-            editorNoteIds = listOf(rootId, a1, a2),
+            editorBranchIds = listOf(rootId, a1, a2),
         )
         repo().saveNote(
             rootId, tracked, extraOpsBuilder = null,

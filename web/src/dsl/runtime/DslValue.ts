@@ -146,16 +146,18 @@ export function viewVal(notes: Note[], renderedContents: string[] | null = null)
 
 export interface LinkVal {
   readonly kind: 'LinkVal'
-  /** Target note id, possibly a descendant. The renderer resolves the
-   *  top-level ancestor and scroll target at click time. */
-  readonly noteId: string
+  /** Target branch id, possibly a descendant. The renderer resolves the
+   *  top-level ancestor and scroll target at click time. Persisted on disk
+   *  under the legacy key "noteId" — see docs/note-types.md (Legacy on-disk
+   *  field names). */
+  readonly branchId: string
   /** First line of the target note. Empty when the target has no
    *  first-line content; renderers fall back to displaying the id. */
   readonly label: string
 }
 
-export function linkVal(noteId: string, label: string): LinkVal {
-  return { kind: 'LinkVal', noteId, label }
+export function linkVal(branchId: string, label: string): LinkVal {
+  return { kind: 'LinkVal', branchId, label }
 }
 
 export interface LambdaVal {
@@ -259,7 +261,7 @@ export function toDisplayString(val: DslValue): string {
       return contents.join('\n---\n')
     }
     case 'LinkVal':
-      return val.label.length > 0 ? val.label : val.noteId
+      return val.label.length > 0 ? val.label : val.branchId
     case 'LambdaVal':
       return `<lambda(${val.params.join()})>`
     case 'ButtonVal':
@@ -333,7 +335,8 @@ function serializeInner(val: DslValue): unknown {
       })),
       renderedContents: val.renderedContents,
     }
-    case 'LinkVal': return { noteId: val.noteId, label: val.label }
+    // On-disk key stays "noteId" for data compatibility; the value is a branchId.
+    case 'LinkVal': return { noteId: val.branchId, label: val.label }
     case 'LambdaVal':
       throw new Error('Lambdas cannot be serialized')
     case 'ButtonVal': return { label: val.label }
@@ -363,6 +366,7 @@ export function deserializeValue(map: Record<string, unknown>): DslValue {
     case 'note': return deserializeNoteVal(value as Record<string, unknown>)
     case 'list': return listVal((value as Record<string, unknown>[]).map(deserializeValue))
     case 'view': return deserializeViewVal(value as Record<string, unknown>)
+    // On-disk key stays "noteId"; the value is a branchId.
     case 'link': return linkVal(
       (value as Record<string, unknown>).noteId as string ?? '',
       (value as Record<string, unknown>).label as string ?? '',

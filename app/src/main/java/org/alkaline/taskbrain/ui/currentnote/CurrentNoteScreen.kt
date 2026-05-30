@@ -613,15 +613,15 @@ fun CurrentNoteScreen(
                     NoteStore.getBranch(it)
                 }
                 val scrollTarget =
-                    if (target.rootId == target.targetId) null else target.targetId
-                if (target.rootId == displayedNoteId) {
+                    if (target.noteId == target.targetBranchId) null else target.targetBranchId
+                if (target.noteId == displayedNoteId) {
                     // Same note — scroll to the target line. No history push.
                     pendingScrollTargetLineId = scrollTarget
                 } else {
-                    pushSwitchToHistory(target.rootId)
+                    pushSwitchToHistory(target.noteId)
                     persistDirtyEditorBeforeSwitch()
                     pendingScrollTargetLineId = scrollTarget
-                    displayedNoteId = target.rootId
+                    displayedNoteId = target.noteId
                 }
             } catch (e: InvalidNavigationTargetException) {
                 Toast.makeText(
@@ -1063,7 +1063,7 @@ private fun DataLoadingEffects(
     }
 
     LaunchedEffect(Unit) {
-        currentNoteViewModel.newlyAssignedNoteIds.collect { newIds ->
+        currentNoteViewModel.newlyAssignedBranchIds.collect { newIds ->
             controller.applyNewlyAssignedBranchIds(newIds)
         }
     }
@@ -1141,7 +1141,7 @@ private fun ContentSyncEffects(
         }
     }
 
-    // NoteBranch: Tab removal on delete is handled by the onDeleteNote callback in NoteStatusBar,
+    // Note: Tab removal on delete is handled by the onDeleteNote callback in NoteStatusBar,
     // which closes the tab and navigates to the next one in a single step.
 
     LaunchedEffect(alarmCreated) {

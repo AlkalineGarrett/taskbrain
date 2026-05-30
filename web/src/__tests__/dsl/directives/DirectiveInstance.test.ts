@@ -7,11 +7,11 @@ import {
 import type { DirectiveInstance, ParsedDirectiveLocation } from '../../../dsl/directives/DirectiveInstance'
 
 function loc(lineIndex: number, startOffset: number, sourceText: string, noteId?: string): ParsedDirectiveLocation {
-  return { lineIndex, startOffset, sourceText, noteId }
+  return { lineIndex, startOffset, sourceText, branchId: noteId }
 }
 
 function instance(uuid: string, lineIndex: number, startOffset: number, sourceText: string, noteId?: string): DirectiveInstance {
-  return { uuid, lineIndex, startOffset, sourceText, noteId }
+  return { uuid, lineIndex, startOffset, sourceText, branchId: noteId }
 }
 
 describe('createDirectiveInstance', () => {
@@ -158,9 +158,9 @@ describe('parseAllDirectiveLocations with lineBranchIds', () => {
     const result = parseAllDirectiveLocations(content, lineBranchIds)
 
     expect(result).toHaveLength(3)
-    expect(result[0]!.noteId).toBe('note1')
-    expect(result[1]!.noteId).toBe('note2')
-    expect(result[2]!.noteId).toBeUndefined()
+    expect(result[0]!.branchId).toBe('note1')
+    expect(result[1]!.branchId).toBe('note2')
+    expect(result[2]!.branchId).toBeUndefined()
   })
 
   it('uses undefined when lineBranchIds is shorter than content', () => {
@@ -169,8 +169,8 @@ describe('parseAllDirectiveLocations with lineBranchIds', () => {
     const result = parseAllDirectiveLocations(content, lineBranchIds)
 
     expect(result).toHaveLength(2)
-    expect(result[0]!.noteId).toBe('note1')
-    expect(result[1]!.noteId).toBeUndefined()
+    expect(result[0]!.branchId).toBe('note1')
+    expect(result[1]!.branchId).toBeUndefined()
   })
 })
 
@@ -182,7 +182,7 @@ describe('matchDirectiveInstances noteId preservation', () => {
 
     expect(result).toHaveLength(1)
     expect(result[0]!.uuid).toBe('uuid1')
-    expect(result[0]!.noteId).toBe('newNote') // updated to new noteId
+    expect(result[0]!.branchId).toBe('newNote') // updated to new noteId
   })
 
   it('preserves noteId on same-line shift', () => {
@@ -192,7 +192,7 @@ describe('matchDirectiveInstances noteId preservation', () => {
 
     expect(result).toHaveLength(1)
     expect(result[0]!.uuid).toBe('uuid1')
-    expect(result[0]!.noteId).toBe('note1')
+    expect(result[0]!.branchId).toBe('note1')
     expect(result[0]!.startOffset).toBe(10)
   })
 
@@ -203,7 +203,7 @@ describe('matchDirectiveInstances noteId preservation', () => {
 
     expect(result).toHaveLength(1)
     expect(result[0]!.uuid).toBe('uuid1')
-    expect(result[0]!.noteId).toBe('note1')
+    expect(result[0]!.branchId).toBe('note1')
     expect(result[0]!.lineIndex).toBe(3)
   })
 
@@ -211,6 +211,6 @@ describe('matchDirectiveInstances noteId preservation', () => {
     const result = matchDirectiveInstances([], [loc(0, 0, '[test]', 'note1')])
 
     expect(result).toHaveLength(1)
-    expect(result[0]!.noteId).toBe('note1')
+    expect(result[0]!.branchId).toBe('note1')
   })
 })

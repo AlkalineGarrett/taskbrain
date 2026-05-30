@@ -15,7 +15,7 @@ class NavigationTargetTest {
     fun `top-level note returns itself as root`() {
         val root = NoteBranch(id = "root", rootId = null)
         val target = resolveNavigationTarget("root", lookupOf(root))
-        assertEquals(NavigationTarget(rootId = "root", targetId = "root"), target)
+        assertEquals(NavigationTarget(noteId = "root", targetBranchId = "root"), target)
     }
 
     @Test
@@ -23,7 +23,7 @@ class NavigationTargetTest {
         val root = NoteBranch(id = "root")
         val child = NoteBranch(id = "child", rootId = "root")
         val target = resolveNavigationTarget("child", lookupOf(root, child))
-        assertEquals(NavigationTarget(rootId = "root", targetId = "child"), target)
+        assertEquals(NavigationTarget(noteId = "root", targetBranchId = "child"), target)
     }
 
     @Test
@@ -31,7 +31,7 @@ class NavigationTargetTest {
         val root = NoteBranch(id = "root")
         val grandchild = NoteBranch(id = "gc", rootId = "root")
         val target = resolveNavigationTarget("gc", lookupOf(root, grandchild))
-        assertEquals(NavigationTarget(rootId = "root", targetId = "gc"), target)
+        assertEquals(NavigationTarget(noteId = "root", targetBranchId = "gc"), target)
     }
 
     @Test
@@ -39,7 +39,7 @@ class NavigationTargetTest {
         val ex = assertThrows(InvalidNavigationTargetException::class.java) {
             resolveNavigationTarget("missing", lookupOf())
         }
-        assertEquals("missing", ex.noteId)
+        assertEquals("missing", ex.branchId)
         assert(ex.message!!.contains("Invalid note reference")) { ex.message ?: "" }
     }
 

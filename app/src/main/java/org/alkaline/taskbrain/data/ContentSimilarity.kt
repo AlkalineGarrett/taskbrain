@@ -4,7 +4,7 @@ package org.alkaline.taskbrain.data
  * Content similarity utilities for matching edited lines to their originals.
  *
  * Used by line matching algorithms (EditorState.updateFromText, CurrentNoteViewModel)
- * to assign note IDs to the line fragment with the highest proportion of original
+ * to assign branchIds to the line fragment with the highest proportion of original
  * content after a line split.
  */
 
@@ -94,11 +94,11 @@ fun performSimilarityMatching(
 /**
  * Determines which half of a split line should keep the branchIds.
  *
- * When [noteIdContentLengths] is available (from a prior merge), each noteId is assigned
+ * When [branchIdContentLengths] is available (from a prior merge), each branchId is assigned
  * to the half that contains more of its original content. This correctly distributes
  * branchIds back to their original lines after a merge–split round-trip.
  *
- * When content lengths aren't available (single noteId or loaded from server),
+ * When content lengths aren't available (single branchId or loaded from server),
  * all branchIds go to the longer half.
  *
  * @param branchIds the line's branchIds (in text order when from a merge)
@@ -106,8 +106,8 @@ fun performSimilarityMatching(
  * @param afterContentLen length of content after the split point
  * @param beforeHasContent whether the before half has any content
  * @param afterHasContent whether the after half has any content
- * @param noteIdContentLengths per-noteId content lengths in text order (from merge metadata)
- * @return pair of (beforeNoteIds, afterNoteIds)
+ * @param branchIdContentLengths per-branchId content lengths in text order (from merge metadata)
+ * @return pair of (beforeBranchIds, afterBranchIds)
  */
 fun splitBranchIds(
     branchIds: List<String>,
@@ -115,15 +115,15 @@ fun splitBranchIds(
     afterContentLen: Int,
     beforeHasContent: Boolean,
     afterHasContent: Boolean,
-    noteIdContentLengths: List<Int> = emptyList()
+    branchIdContentLengths: List<Int> = emptyList()
 ): Pair<List<String>, List<String>> {
     val (before, after) = when {
         // One or no content side — all branchIds go to the side with content
         !beforeHasContent && afterHasContent -> emptyList<String>() to branchIds
         beforeHasContent && !afterHasContent -> branchIds to emptyList()
         // Multiple branchIds with content-length metadata — distribute by overlap
-        branchIds.size > 1 && noteIdContentLengths.size == branchIds.size ->
-            distributeBranchIdsByOverlap(branchIds, beforeContentLen, noteIdContentLengths)
+        branchIds.size > 1 && branchIdContentLengths.size == branchIds.size ->
+            distributeBranchIdsByOverlap(branchIds, beforeContentLen, branchIdContentLengths)
         // Fallback: all branchIds go to the longer half
         beforeContentLen >= afterContentLen -> branchIds to emptyList()
         else -> emptyList<String>() to branchIds
@@ -142,7 +142,7 @@ private fun stampSentinelIfNeeded(ids: List<String>, hasContent: Boolean): List<
 }
 
 /**
- * Distributes branchIds to before/after halves based on how much of each noteId's
+ * Distributes branchIds to before/after halves based on how much of each branchId's
  * original content falls on each side of the split point.
  */
 private fun distributeBranchIdsByOverlap(

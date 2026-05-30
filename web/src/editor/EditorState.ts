@@ -394,7 +394,7 @@ export class EditorState {
   moveLinesInternal(sourceFirst: number, sourceLast: number, targetIndex: number): [number, number] | null {
     const selectionForCalc = this.hasSelection ? this.selection : null
     // Capture branchIds before move
-    const oldNoteIds = this.lines.map((l) => l.branchIds)
+    const oldBranchIds = this.lines.map((l) => l.branchIds)
     const result = ME.calculateMove(
       this.lines, sourceFirst, sourceLast, targetIndex,
       this.focusedLineIndex, selectionForCalc,
@@ -402,23 +402,23 @@ export class EditorState {
     if (!result) return null
 
     // Reorder branchIds in parallel with text. Phase 3 D2: per the audit a
-    // missing oldNoteIds[oldIdx] entry is a permutation bug in calculateMove,
+    // missing oldBranchIds[oldIdx] entry is a permutation bug in calculateMove,
     // not a legitimate state we should paper over by stamping a fresh
     // sentinel — that would silently re-allocate a Firestore doc for a line
     // that already has one. Fail loud (per `feedback_surface_errors`) so the
     // upstream bug is surfaced.
-    const reorderedNoteIds = result.newLineOrder.map((oldIdx) => {
-      const ids = oldNoteIds[oldIdx]
+    const reorderedBranchIds = result.newLineOrder.map((oldIdx) => {
+      const ids = oldBranchIds[oldIdx]
       if (ids === undefined) {
         throw new Error(
           `moveLinesInternal: calculateMove returned a permutation referencing ` +
-          `oldIdx=${oldIdx} but oldNoteIds has only ${oldNoteIds.length} entries. ` +
+          `oldIdx=${oldIdx} but oldBranchIds has only ${oldBranchIds.length} entries. ` +
           `newLineOrder=${JSON.stringify(result.newLineOrder)}`,
         )
       }
       return ids
     })
-    this.lines = result.newLines.map((t, i) => new LineState(t, undefined, reorderedNoteIds[i]))
+    this.lines = result.newLines.map((t, i) => new LineState(t, undefined, reorderedBranchIds[i]))
     this.focusedLineIndex = result.newFocusedLineIndex
     if (result.newSelection) {
       this.selection = result.newSelection
@@ -458,7 +458,7 @@ export class EditorState {
       else contentToOldIndices.set(line.text, [index])
     })
 
-    const matchedNoteIds: (string[] | null)[] = new Array(newLineTexts.length).fill(null) as (string[] | null)[]
+    const matchedBranchIds: (string[] | null)[] = new Array(newLineTexts.length).fill(null) as (string[] | null)[]
     const oldConsumed = new Array(oldLines.length).fill(false) as boolean[]
 
     // Phase 1: Exact content match
@@ -466,24 +466,24 @@ export class EditorState {
       const indices = contentToOldIndices.get(text)
       if (indices && indices.length > 0) {
         const oldIdx = indices.shift()!
-        matchedNoteIds[index] = oldLines[oldIdx]!.branchIds
+        matchedBranchIds[index] = oldLines[oldIdx]!.branchIds
         oldConsumed[oldIdx] = true
       }
     })
 
     // Phase 2: Similarity-based matching for modifications and splits.
     performSimilarityMatching(
-      new Set(newLineTexts.map((_, i) => i).filter((i) => matchedNoteIds[i] == null)),
+      new Set(newLineTexts.map((_, i) => i).filter((i) => matchedBranchIds[i] == null)),
       oldLines.map((_, i) => i).filter((i) => !oldConsumed[i]),
       (idx) => oldLines[idx]!.text,
       (idx) => newLineTexts[idx]!,
       (oldIdx, newIdx) => {
-        matchedNoteIds[newIdx] = oldLines[oldIdx]!.branchIds
+        matchedBranchIds[newIdx] = oldLines[oldIdx]!.branchIds
         oldConsumed[oldIdx] = true
       },
     )
 
-    this.lines = newLineTexts.map((t, i) => new LineState(t, undefined, matchedNoteIds[i] ?? []))
+    this.lines = newLineTexts.map((t, i) => new LineState(t, undefined, matchedBranchIds[i] ?? []))
     this.focusedLineIndex = Math.max(0, Math.min(this.focusedLineIndex, this.lines.length - 1))
 
     if (this.parentId && this.lines.length > 0) {
@@ -503,15 +503,15 @@ export class EditorState {
    */
   initFromNoteLines(noteLines: Array<{ text: string; branchIds: string[] }>, preserveCursor = false): void {
     const prevLineIndex = this.focusedLineIndex
-    const prevNoteId = this.lines[prevLineIndex]?.branchIds[0]
+    const prevBranchId = this.lines[prevLineIndex]?.branchIds[0]
     const prevCursorPos = this.lines[prevLineIndex]?.cursorPosition ?? 0
 
     this.lines = noteLines.map((nl) => new LineState(nl.text, undefined, nl.branchIds))
     this.parentId = noteLines[0]?.branchIds[0] ?? ''
     this.clearSelection()
 
-    if (preserveCursor && prevNoteId) {
-      const restoredIndex = this.lines.findIndex((l) => l.branchIds[0] === prevNoteId)
+    if (preserveCursor && prevBranchId) {
+      const restoredIndex = this.lines.findIndex((l) => l.branchIds[0] === prevBranchId)
       if (restoredIndex >= 0) {
         this.focusedLineIndex = restoredIndex
         this.lines[restoredIndex]!.cursorPosition = Math.min(prevCursorPos, this.lines[restoredIndex]!.text.length)

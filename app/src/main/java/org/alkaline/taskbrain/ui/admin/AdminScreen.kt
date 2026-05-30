@@ -6,6 +6,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -13,19 +14,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import org.alkaline.taskbrain.R
 import org.alkaline.taskbrain.data.FirestoreUsage
+import org.alkaline.taskbrain.dsl.directives.ScheduleManager
 import org.alkaline.taskbrain.ui.components.ActionButton
 import org.alkaline.taskbrain.ui.components.ActionButtonBar
 
 @Composable
 fun AdminScreen() {
     var usageReport by remember { mutableStateOf<String?>(null) }
+    var migrationResult by remember { mutableStateOf<String?>(null) }
+    var migrationRunning by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     usageReport?.let { report ->
         FirestoreUsageDialog(
@@ -38,6 +45,14 @@ fun AdminScreen() {
         )
     }
 
+    migrationResult?.let { result ->
+        TextReportDialog(
+            title = stringResource(R.string.schedule_migration_title),
+            report = result,
+            onClose = { migrationResult = null },
+        )
+    }
+
     ActionButtonBar {
         ActionButton(
             text = stringResource(R.string.action_firestore_usage),
@@ -46,6 +61,21 @@ fun AdminScreen() {
                 val report = FirestoreUsage.getReport()
                 Log.i("FirestoreUsage", "\n$report")
                 usageReport = report
+            },
+        )
+        ActionButton(
+            text = stringResource(R.string.action_migrate_schedules),
+            icon = Icons.Filled.Schedule,
+            onClick = {
+                if (migrationRunning) return@ActionButton
+                migrationRunning = true
+                scope.launch {
+                    try {
+                        migrationResult = ScheduleManager.migrateSchedulesToBranchIds().summary()
+                    } finally {
+                        migrationRunning = false
+                    }
+                }
             },
         )
     }
@@ -79,6 +109,34 @@ private fun FirestoreUsageDialog(
         dismissButton = {
             TextButton(onClick = onReset) {
                 Text(stringResource(R.string.firestore_usage_reset))
+            }
+        },
+    )
+}
+
+@Composable
+private fun TextReportDialog(
+    title: String,
+    report: String,
+    onClose: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(title) },
+        text = {
+            SelectionContainer {
+                Text(
+                    text = report,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClose) {
+                Text(stringResource(R.string.schedule_migration_close))
             }
         },
     )

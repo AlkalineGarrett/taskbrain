@@ -825,7 +825,7 @@ class NoteFunctionsTest {
     fun `link returns LinkVal with note id and first-line label`() {
         val note = testNote(id = "abc", text = "Hello world\nmore")
         val result = execute("[link(note(id: \"abc\"))]", listOf(note)) as LinkVal
-        assertEquals("abc", result.noteId)
+        assertEquals("abc", result.branchId)
         assertEquals("Hello world", result.label)
     }
 
@@ -856,7 +856,7 @@ class NoteFunctionsTest {
         val result = execute("[link(note(id: \"abc\"))]", listOf(note)) as LinkVal
         val serialized = result.serialize()
         val restored = DslValue.deserialize(serialized) as LinkVal
-        assertEquals("abc", restored.noteId)
+        assertEquals("abc", restored.branchId)
         assertEquals("Persisted label", restored.label)
     }
 

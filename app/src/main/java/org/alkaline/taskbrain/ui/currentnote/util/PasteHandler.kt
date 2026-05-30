@@ -104,9 +104,9 @@ object PasteHandler {
             val sMax = selection.max.coerceIn(0, fullText.length)
             val newText = fullText.substring(0, sMin) + text + fullText.substring(sMax)
             val cursorPos = sMin + text.length
-            val oldNoteIds = lines.map { it.branchIds }
+            val oldBranchIds = lines.map { it.branchIds }
             val oldContents = lines.map { it.text }
-            val rebuilt = rebuildWithBranchIds(newText, oldContents, oldNoteIds)
+            val rebuilt = rebuildWithBranchIds(newText, oldContents, oldBranchIds)
             val (lineIdx, localOff) = SelectionCoordinates.getLineAndLocalOffset(rebuilt, cursorPos)
             rebuilt.getOrNull(lineIdx)?.updateFull(rebuilt[lineIdx].text, localOff)
             return PasteResult(rebuilt, lineIdx, localOff)
@@ -143,8 +143,8 @@ object PasteHandler {
 
         // Content-match branchIds from deleted lines to pasted lines
         val oldContents = deletedLines.map { it.text }
-        val oldNoteIds = deletedLines.map { it.branchIds }
-        val pastedLines = rebuildWithBranchIds(pastedTexts.joinToString("\n"), oldContents, oldNoteIds)
+        val oldBranchIds = deletedLines.map { it.branchIds }
+        val pastedLines = rebuildWithBranchIds(pastedTexts.joinToString("\n"), oldContents, oldBranchIds)
 
         val newLines = before + pastedLines + after
         val cursorLineIndex = before.size + pastedLines.size - 1
@@ -255,9 +255,9 @@ object PasteHandler {
         // or prefix-only (e.g. bare "☐ ") have nothing worth preserving — the pasted
         // content replaces them.
         if (hasTrailingContent) {
-            val trailingNoteIds = if (!hasLeadingContent) trailingSourceLine.branchIds
+            val trailingBranchIds = if (!hasLeadingContent) trailingSourceLine.branchIds
                 else listOf(BranchIdSentinel.new(BranchIdSentinel.Origin.SPLIT))
-            result.add(LineState(trailingPrefix + trailingContent, branchIds = trailingNoteIds))
+            result.add(LineState(trailingPrefix + trailingContent, branchIds = trailingBranchIds))
         }
 
         result.addAll(afterLines)
@@ -274,11 +274,11 @@ object PasteHandler {
      * Matches by content (excluding prefix) so indent changes from paste don't prevent recovery.
      */
     private fun recoverCutBranchIds(resultLines: List<LineState>, cutLines: List<LineState>) {
-        val contentToNoteIds = mutableMapOf<String, MutableList<List<String>>>()
+        val contentToBranchIds = mutableMapOf<String, MutableList<List<String>>>()
         for (cl in cutLines) {
             if (cl.branchIds.isEmpty()) continue
             val content = cl.text.drop(LineState.extractPrefix(cl.text).length)
-            contentToNoteIds.getOrPut(content) { mutableListOf() }.add(cl.branchIds)
+            contentToBranchIds.getOrPut(content) { mutableListOf() }.add(cl.branchIds)
         }
 
         for (line in resultLines) {
@@ -286,7 +286,7 @@ object PasteHandler {
             // same as empty branchIds. Only skip lines with a real doc id already.
             if (BranchIdSentinel.isRealBranchId(line.branchIds.firstOrNull())) continue
             val content = line.text.drop(LineState.extractPrefix(line.text).length)
-            val entries = contentToNoteIds[content]
+            val entries = contentToBranchIds[content]
             if (entries != null && entries.isNotEmpty()) {
                 line.branchIds = entries.removeAt(0)
             }
@@ -299,7 +299,7 @@ object PasteHandler {
     private fun rebuildWithBranchIds(
         newText: String,
         oldContents: List<String>,
-        oldNoteIds: List<List<String>>
+        oldBranchIds: List<List<String>>
     ): List<LineState> {
         val contentToIndices = mutableMapOf<String, MutableList<Int>>()
         oldContents.forEachIndexed { i, content ->
@@ -312,10 +312,10 @@ object PasteHandler {
             val indices = contentToIndices[lineText]
             if (!indices.isNullOrEmpty()) {
                 val oldIdx = indices.removeAt(0)
-                branchIds = oldNoteIds[oldIdx]
+                branchIds = oldBranchIds[oldIdx]
                 oldConsumed[oldIdx] = true
-            } else if (index < oldNoteIds.size && !oldConsumed[index]) {
-                branchIds = oldNoteIds[index]
+            } else if (index < oldBranchIds.size && !oldConsumed[index]) {
+                branchIds = oldBranchIds[index]
                 oldConsumed[index] = true
             }
             // If content-match didn't find a prior id, stamp a PASTE sentinel

@@ -547,11 +547,11 @@ describe('EditorController sortCompletedToBottom noteId reordering', () => {
       { text: '☑ Done', branchIds: ['id-done'] },
       { text: '☐ Active', branchIds: ['id-active'] },
     ])
-    ctrl.state.lines[1]!.noteIdContentLengths = [4]
-    ctrl.state.lines[2]!.noteIdContentLengths = [6]
+    ctrl.state.lines[1]!.branchIdContentLengths = [4]
+    ctrl.state.lines[2]!.branchIdContentLengths = [6]
     ctrl.sortCompletedToBottom()
-    expect(ctrl.state.lines[1]!.noteIdContentLengths).toEqual([6]) // Active's lengths
-    expect(ctrl.state.lines[2]!.noteIdContentLengths).toEqual([4]) // Done's lengths
+    expect(ctrl.state.lines[1]!.branchIdContentLengths).toEqual([6]) // Active's lengths
+    expect(ctrl.state.lines[2]!.branchIdContentLengths).toEqual([4]) // Done's lengths
   })
 
   it('returns false and preserves branchIds when no reordering needed', () => {

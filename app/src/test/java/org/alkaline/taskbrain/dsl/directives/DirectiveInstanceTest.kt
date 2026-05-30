@@ -221,9 +221,9 @@ class DirectiveInstanceTest {
         val locations = parseAllDirectiveLocations(content, lineBranchIds)
 
         assertEquals(3, locations.size)
-        assertEquals("note1", locations[0].noteId)
-        assertEquals("note2", locations[1].noteId)
-        assertNull(locations[2].noteId)
+        assertEquals("note1", locations[0].branchId)
+        assertEquals("note2", locations[1].branchId)
+        assertNull(locations[2].branchId)
     }
 
     @Test
@@ -234,8 +234,8 @@ class DirectiveInstanceTest {
         val locations = parseAllDirectiveLocations(content, lineBranchIds)
 
         assertEquals(2, locations.size)
-        assertEquals("note1", locations[0].noteId)
-        assertNull(locations[1].noteId) // no noteId available
+        assertEquals("note1", locations[0].branchId)
+        assertNull(locations[1].branchId) // no noteId available
     }
 
     @Test
@@ -273,7 +273,7 @@ class DirectiveInstanceTest {
 
         assertEquals(1, result.size)
         assertEquals("uuid1", result[0].uuid)
-        assertEquals("newNote", result[0].noteId) // updated to new noteId
+        assertEquals("newNote", result[0].branchId) // updated to new noteId
     }
 
     @Test
@@ -289,7 +289,7 @@ class DirectiveInstanceTest {
 
         assertEquals(1, result.size)
         assertEquals("uuid1", result[0].uuid)
-        assertEquals("note1", result[0].noteId)
+        assertEquals("note1", result[0].branchId)
         assertEquals(10, result[0].startOffset)
     }
 
@@ -306,7 +306,7 @@ class DirectiveInstanceTest {
 
         assertEquals(1, result.size)
         assertEquals("uuid1", result[0].uuid)
-        assertEquals("note1", result[0].noteId)
+        assertEquals("note1", result[0].branchId)
         assertEquals(3, result[0].lineIndex)
     }
 
@@ -320,7 +320,7 @@ class DirectiveInstanceTest {
         val result = matchDirectiveInstances(existing, newDirs)
 
         assertEquals(1, result.size)
-        assertEquals("note1", result[0].noteId)
+        assertEquals("note1", result[0].branchId)
     }
 
     // endregion

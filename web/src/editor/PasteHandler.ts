@@ -280,10 +280,10 @@ function applyStructuredPaste(
   // content replaces them.
   if (hasTrailingContent) {
     const trailingLine = trailingPrefix + trailingContent
-    const trailingNoteIds = !hasLeadingContent
+    const trailingBranchIds = !hasLeadingContent
       ? trailingSourceLine.branchIds
       : [newSentinelBranchId('split')]
-    result.push(new LineState(trailingLine, undefined, trailingNoteIds))
+    result.push(new LineState(trailingLine, undefined, trailingBranchIds))
   }
 
   // Remaining lines after the affected region
@@ -303,13 +303,13 @@ function applyStructuredPaste(
  */
 function recoverCutBranchIds(resultLines: LineState[], cutLines: LineState[]): void {
   // Build a map from content (prefix-stripped) to branchIds from cut lines
-  const contentToNoteIds = new Map<string, string[][]>()
+  const contentToBranchIds = new Map<string, string[][]>()
   for (const cl of cutLines) {
     if (cl.branchIds.length === 0) continue
     const content = cl.text.substring(extractPrefix(cl.text).length)
-    const entries = contentToNoteIds.get(content)
+    const entries = contentToBranchIds.get(content)
     if (entries) entries.push(cl.branchIds)
-    else contentToNoteIds.set(content, [cl.branchIds])
+    else contentToBranchIds.set(content, [cl.branchIds])
   }
 
   for (const line of resultLines) {
@@ -317,7 +317,7 @@ function recoverCutBranchIds(resultLines: LineState[], cutLines: LineState[]): v
     // empty branchIds. Only skip lines with a real doc id already.
     if (isRealBranchId(line.branchIds[0])) continue
     const content = line.text.substring(extractPrefix(line.text).length)
-    const entries = contentToNoteIds.get(content)
+    const entries = contentToBranchIds.get(content)
     if (entries && entries.length > 0) {
       line.branchIds = entries.shift()!
     }
@@ -333,7 +333,7 @@ function rebuildWithBranchIds(newTexts: string[], oldLines: LineState[]): LineSt
     else contentToOldIndices.set(line.text, [index])
   })
 
-  const matchedNoteIds: (string[] | null)[] = new Array(newTexts.length).fill(null) as (string[] | null)[]
+  const matchedBranchIds: (string[] | null)[] = new Array(newTexts.length).fill(null) as (string[] | null)[]
   const oldConsumed = new Array(oldLines.length).fill(false) as boolean[]
 
   // Phase 1: Exact content match
@@ -341,19 +341,19 @@ function rebuildWithBranchIds(newTexts: string[], oldLines: LineState[]): LineSt
     const indices = contentToOldIndices.get(text)
     if (indices && indices.length > 0) {
       const oldIdx = indices.shift()!
-      matchedNoteIds[index] = oldLines[oldIdx]!.branchIds
+      matchedBranchIds[index] = oldLines[oldIdx]!.branchIds
       oldConsumed[oldIdx] = true
     }
   })
 
   // Phase 2: Similarity-based matching for modifications and splits.
   performSimilarityMatching(
-    new Set(newTexts.map((_, i) => i).filter((i) => matchedNoteIds[i] == null)),
+    new Set(newTexts.map((_, i) => i).filter((i) => matchedBranchIds[i] == null)),
     oldLines.map((_, i) => i).filter((i) => !oldConsumed[i]),
     (idx) => oldLines[idx]!.text,
     (idx) => newTexts[idx]!,
     (oldIdx, newIdx) => {
-      matchedNoteIds[newIdx] = oldLines[oldIdx]!.branchIds
+      matchedBranchIds[newIdx] = oldLines[oldIdx]!.branchIds
       oldConsumed[oldIdx] = true
     },
   )
@@ -361,7 +361,7 @@ function rebuildWithBranchIds(newTexts: string[], oldLines: LineState[]): LineSt
   return newTexts.map((t, i) => {
     // If content-match didn't find a prior id, stamp a PASTE sentinel so
     // save-time attribution can trace this back to the paste path.
-    const ids = matchedNoteIds[i] ?? [newSentinelBranchId('paste')]
+    const ids = matchedBranchIds[i] ?? [newSentinelBranchId('paste')]
     return new LineState(t, undefined, ids)
   })
 }

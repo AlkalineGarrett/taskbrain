@@ -53,7 +53,7 @@ export function DirectiveChip({
 
   const handleClick = useCallback(() => {
     if (isLink && value?.kind === 'LinkVal' && onLinkClick) {
-      onLinkClick(value.noteId)
+      onLinkClick(value.branchId)
       return
     }
     if (isButton && onButtonClick) {
@@ -99,7 +99,7 @@ export function DirectiveChip({
   }
 
   if (isLink && value?.kind === 'LinkVal') {
-    const labelText = value.label.length > 0 ? value.label : value.noteId
+    const labelText = value.label.length > 0 ? value.label : value.branchId
     return (
       <span className={styles.linkGroup}>
         <span className={chipClass} onMouseDown={stopMouseDown} onClick={handleClick} title={sourceText}>

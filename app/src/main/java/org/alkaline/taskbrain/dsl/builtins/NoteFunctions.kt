@@ -43,7 +43,7 @@ object NoteFunctions {
         )),
     ) { bound, _ ->
         val note = bound.pos<NoteVal>(0).note
-        LinkVal(noteId = note.id, label = note.firstLine())
+        LinkVal(branchId = note.id, label = note.firstLine())
     }
 
     private val noteByIdFunction = BuiltinFunction(

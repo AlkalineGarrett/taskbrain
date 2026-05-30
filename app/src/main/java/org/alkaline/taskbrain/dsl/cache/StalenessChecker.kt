@@ -46,7 +46,7 @@ object StalenessChecker {
     /**
      * Check if a cached result is stale based on dependency hashes.
      *
-     * NoteBranch: For error-aware caching, use shouldReExecute() instead, which
+     * Note: For error-aware caching, use shouldReExecute() instead, which
      * also considers non-deterministic error retry logic.
      *
      * @param cached The cached directive result

@@ -49,7 +49,7 @@ class SoftDeleteUndeleteTest {
         waitFor(timeoutMs = 5_000) {
             NoteStore.getBranch(rootId)?.state == NoteState.DELETED
         }
-        // NoteBranch: getNoteLinesById returns lines as long as the root exists,
+        // Note: getNoteLinesById returns lines as long as the root exists,
         // even if state=deleted — the deletion filter is in the top-level
         // notes list (filterTopLevelNotes), not the descendant walk. Verify
         // the doc state explicitly.

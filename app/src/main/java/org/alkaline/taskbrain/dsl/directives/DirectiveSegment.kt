@@ -224,7 +224,7 @@ object DirectiveSegmenter {
                     val isButtonResult = resultValue is ButtonVal
                     val isAlarmResult = resultValue is AlarmVal
                     val isLinkResult = resultValue is LinkVal
-                    val linkNoteId = (resultValue as? LinkVal)?.noteId
+                    val linkBranchId = (resultValue as? LinkVal)?.branchId
                     // Extract alarm IDs directly from source text — immune to
                     // result cache key mismatches caused by stale branchIds.
                     val alarmId = DirectiveSegment.Directive.alarmIdFromSource(segment.sourceText)
@@ -244,7 +244,7 @@ object DirectiveSegmenter {
                             isButton = isButtonResult,
                             isAlarm = isAlarmResult,
                             isLink = isLinkResult,
-                            linkNoteId = linkNoteId,
+                            linkBranchId = linkBranchId,
                             alarmId = alarmId,
                             recurringAlarmId = recurringAlarmId
                         )
@@ -342,7 +342,7 @@ data class DirectiveDisplayRange(
     val isButton: Boolean = false, // True if result is a ButtonVal
     val isAlarm: Boolean = false,  // True if result is an AlarmVal
     val isLink: Boolean = false,   // True if result is a LinkVal
-    val linkNoteId: String? = null, // Target note id (when isLink is true)
+    val linkBranchId: String? = null, // Target branch id (when isLink is true)
     val alarmId: String? = null,   // Alarm document ID (when isAlarm is true)
     val recurringAlarmId: String? = null // Recurring alarm ID (when directive is [recurringAlarm(...)])
 )

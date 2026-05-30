@@ -323,8 +323,8 @@ export function useEditor(noteId: string | undefined) {
     controller.commitUndoState(true)
 
     const currentLines = editorState.lines.map((l) => l.text)
-    const currentNoteIds = editorState.lines.map((l) => l.branchIds)
-    let newTracked = resolveBranchIds(currentLines, currentNoteIds)
+    const currentBranchIds = editorState.lines.map((l) => l.branchIds)
+    let newTracked = resolveBranchIds(currentLines, currentBranchIds)
     if (newTracked.length > 0 && newTracked[0]!.branchId !== targetNoteId) {
       newTracked = [{ ...newTracked[0]!, branchId: targetNoteId }, ...newTracked.slice(1)]
     }

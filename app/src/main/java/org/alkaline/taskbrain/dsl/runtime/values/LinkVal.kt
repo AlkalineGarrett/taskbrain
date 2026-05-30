@@ -6,12 +6,17 @@ package org.alkaline.taskbrain.dsl.runtime.values
  * and scrolls to the referenced line. Use `link(note(id: "..."))` in
  * source.
  *
- * The [noteId] is the *target* — possibly a descendant — preserved
+ * The [branchId] is the *target* — possibly a descendant — preserved
  * verbatim so the renderer can route via the navigation primitive,
  * which handles the ancestor walk and the scroll target.
+ *
+ * [branchId] is persisted on disk under the legacy key "noteId" (a holdover
+ * from before the noteId/branchId distinction). serialize/deserialize below
+ * preserve that on-disk key. See `docs/note-types.md` (Legacy on-disk field
+ * names) for the full list of types with this discrepancy.
  */
 data class LinkVal(
-    val noteId: String,
+    val branchId: String,
     val label: String,
 ) : DslValue() {
     override val typeName: String = "link"
@@ -19,19 +24,21 @@ data class LinkVal(
     /**
      * Plain-text rendering used when the directive isn't drawn by the
      * editor's custom renderer (serialization, conformance, view's
-     * nested-directive text). Falls back to the note id when the label
+     * nested-directive text). Falls back to the branch id when the label
      * is empty so a placeholder is still visible in copy-out.
      */
-    override fun toDisplayString(): String = label.ifEmpty { noteId }
+    override fun toDisplayString(): String = label.ifEmpty { branchId }
 
     override fun serializeValue(): Any = mapOf(
-        "noteId" to noteId,
+        // On-disk key stays "noteId" for data compatibility; the value is a branchId.
+        "noteId" to branchId,
         "label" to label,
     )
 
     companion object {
         fun deserialize(map: Map<String, Any?>): LinkVal = LinkVal(
-            noteId = map["noteId"] as? String ?: "",
+            // On-disk key stays "noteId"; the value is a branchId.
+            branchId = map["noteId"] as? String ?: "",
             label = map["label"] as? String ?: "",
         )
     }

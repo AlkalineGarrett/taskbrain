@@ -128,7 +128,7 @@ fun buildVisualLineIndentMap(
  * 2. Using the TextLayoutResult to identify which visual lines are wrapped
  * 3. During drawing, translating wrapped line portions to the right by the measured indent
  *
- * NoteBranch: This is a visual-only effect. Cursor and selection highlighting will be based on
+ * Note: This is a visual-only effect. Cursor and selection highlighting will be based on
  * the original layout positions, which may cause slight misalignment on wrapped lines.
  */
 fun Modifier.hangingIndent(

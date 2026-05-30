@@ -1010,10 +1010,10 @@ class EditorStateTest {
     @Test
     fun `moveCursor does not modify text or noteIdContentLengths`() {
         val line = LineState("hello", 0, listOf("note1"))
-        line.noteIdContentLengths = listOf(5)
+        line.branchIdContentLengths = listOf(5)
         line.moveCursor(3)
         assertEquals("hello", line.text)
-        assertEquals(listOf(5), line.noteIdContentLengths)
+        assertEquals(listOf(5), line.branchIdContentLengths)
         assertEquals(listOf("note1"), line.branchIds)
     }
 

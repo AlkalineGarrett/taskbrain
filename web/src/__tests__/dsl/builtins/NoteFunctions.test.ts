@@ -182,7 +182,7 @@ describe('NoteFunctions', () => {
       const env = Environment.withNotes([note])
       const result = execute('[link(note(id: "abc"))]', env) as LinkVal
       expect(result.kind).toBe('LinkVal')
-      expect(result.noteId).toBe('abc')
+      expect(result.branchId).toBe('abc')
       expect(result.label).toBe('Hello world')
     })
 
@@ -212,7 +212,7 @@ describe('NoteFunctions', () => {
       const serialized = serializeValue(result)
       const restored = deserializeValue(serialized) as LinkVal
       expect(restored.kind).toBe('LinkVal')
-      expect(restored.noteId).toBe('abc')
+      expect(restored.branchId).toBe('abc')
       expect(restored.label).toBe('Persisted label')
     })
 

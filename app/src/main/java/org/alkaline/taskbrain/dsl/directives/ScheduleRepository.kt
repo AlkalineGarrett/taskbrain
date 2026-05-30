@@ -48,10 +48,11 @@ class ScheduleRepository(
     /**
      * Creates or updates a schedule.
      *
-     * If a schedule with the same directiveHash already exists for the note,
-     * it will be updated. Otherwise, a new schedule is created.
+     * If a schedule with the same directiveHash already exists on the same branch (line),
+     * it will be updated. Otherwise, a new schedule is created. Dedup is per-branch so two
+     * lines carrying the same directive text get independent schedules.
      *
-     * @param noteId The note containing the schedule directive
+     * @param branchId The branch (line) bearing the schedule directive
      * @param notePath The note's path for display purposes
      * @param directiveHash Hash of the directive source text
      * @param directiveSource The full directive source text (for re-parsing)
@@ -61,7 +62,7 @@ class ScheduleRepository(
      * @return The schedule ID
      */
     suspend fun upsertSchedule(
-        noteId: String,
+        branchId: String,
         notePath: String,
         directiveHash: String,
         directiveSource: String,
@@ -72,8 +73,8 @@ class ScheduleRepository(
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
 
-            // Check if schedule already exists for this directive
-            val existing = findByHash(directiveHash).getOrNull()
+            // Check if a schedule already exists for this directive on this branch
+            val existing = findByBranchAndHash(branchId, directiveHash).getOrNull()
 
             if (existing != null) {
                 // Update existing schedule
@@ -96,7 +97,8 @@ class ScheduleRepository(
                 val ref = newScheduleRef(userId)
                 val data = mapOf(
                     "userId" to userId,
-                    "noteId" to noteId,
+                    // On-disk key stays "noteId" for data compatibility; the value is a branchId.
+                    "noteId" to branchId,
                     "notePath" to notePath,
                     "directiveHash" to directiveHash,
                     "directiveSource" to directiveSource,
@@ -120,34 +122,37 @@ class ScheduleRepository(
     }.onFailure { Log.e(TAG, "Error upserting schedule", it) }
 
     /**
-     * Finds a schedule by its directive hash.
+     * Finds a schedule by branch and directive hash. Two equality filters need no composite index.
      */
-    suspend fun findByHash(directiveHash: String): Result<Schedule?> = runCatching {
+    suspend fun findByBranchAndHash(branchId: String, directiveHash: String): Result<Schedule?> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
             val result = schedulesCollection(userId)
+                // On-disk key stays "noteId"; the value is a branchId.
+                .whereEqualTo("noteId", branchId)
                 .whereEqualTo("directiveHash", directiveHash)
                 .limit(1)
                 .get()
                 .await()
-            FirestoreUsage.recordRead("findScheduleByHash", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
+            FirestoreUsage.recordRead("findScheduleByBranchAndHash", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
             result.documents.firstOrNull()?.let { doc ->
                 mapToSchedule(doc.id, doc.data ?: emptyMap())
             }
         }
-    }.onFailure { Log.e(TAG, "Error finding schedule by hash", it) }
+    }.onFailure { Log.e(TAG, "Error finding schedule by branch and hash", it) }
 
     /**
-     * Gets all schedules for a specific note.
+     * Gets all schedules attached to a specific branch (line). Mirrors AlarmRepository.getAlarmsForBranch.
      */
-    suspend fun getSchedulesForNote(noteId: String): Result<List<Schedule>> = runCatching {
+    suspend fun getSchedulesForBranch(branchId: String): Result<List<Schedule>> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
             val result = schedulesCollection(userId)
-                .whereEqualTo("noteId", noteId)
+                // On-disk key stays "noteId"; the value is a branchId.
+                .whereEqualTo("noteId", branchId)
                 .get()
                 .await()
-            FirestoreUsage.recordRead("getSchedulesForNote", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
+            FirestoreUsage.recordRead("getSchedulesForBranch", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
             result.documents.mapNotNull { doc ->
                 try {
                     mapToSchedule(doc.id, doc.data ?: emptyMap())
@@ -180,6 +185,26 @@ class ScheduleRepository(
             }
         }
     }.onFailure { Log.e(TAG, "Error getting active schedules", it) }
+
+    /**
+     * Gets every schedule for the current user, regardless of status.
+     * Used by the one-time branchId migration ([ScheduleManager.migrateSchedulesToBranchIds]).
+     */
+    suspend fun getAllSchedules(): Result<List<Schedule>> = runCatching {
+        withContext(Dispatchers.IO) {
+            val userId = requireUserId()
+            val result = schedulesCollection(userId).get().await()
+            FirestoreUsage.recordRead("getAllSchedules", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
+            result.documents.mapNotNull { doc ->
+                try {
+                    mapToSchedule(doc.id, doc.data ?: emptyMap())
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error parsing schedule", e)
+                    null
+                }
+            }
+        }
+    }.onFailure { Log.e(TAG, "Error getting all schedules", it) }
 
     /**
      * Gets schedules that are due for execution.
@@ -349,16 +374,36 @@ class ScheduleRepository(
     }.onFailure { Log.e(TAG, "Error deleting schedule", it) }
 
     /**
-     * Cancels all schedules for a note (called when note is deleted).
+     * Updates a schedule's branch id (persisted on disk under the legacy key "noteId").
+     * Used by the one-time branchId migration ([ScheduleManager.migrateSchedulesToBranchIds]).
      */
-    suspend fun cancelSchedulesForNote(noteId: String): Result<Unit> = runCatching {
+    suspend fun updateScheduleBranchId(scheduleId: String, branchId: String): Result<Unit> = runCatching {
+        withContext(Dispatchers.IO) {
+            val userId = requireUserId()
+            scheduleRef(userId, scheduleId).update(
+                mapOf(
+                    // On-disk key stays "noteId"; the value is a branchId.
+                    "noteId" to branchId,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            FirestoreUsage.recordWrite("updateScheduleBranchId", FirestoreUsage.WriteType.UPDATE)
+            Unit
+        }
+    }.onFailure { Log.e(TAG, "Error updating schedule branchId", it) }
+
+    /**
+     * Cancels all schedules attached to a branch (line). Mirrors AlarmRepository's per-branch keying.
+     */
+    suspend fun cancelSchedulesForBranch(branchId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
             val result = schedulesCollection(userId)
-                .whereEqualTo("noteId", noteId)
+                // On-disk key stays "noteId"; the value is a branchId.
+                .whereEqualTo("noteId", branchId)
                 .get()
                 .await()
-            FirestoreUsage.recordRead("cancelSchedulesForNote", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
+            FirestoreUsage.recordRead("cancelSchedulesForBranch", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
 
             val batch = db.batch()
             for (doc in result.documents) {
@@ -371,11 +416,11 @@ class ScheduleRepository(
                 )
             }
             batch.commit().await()
-            FirestoreUsage.recordWrite("cancelSchedulesForNote", FirestoreUsage.WriteType.BATCH_COMMIT, result.documents.size)
-            Log.d(TAG, "Cancelled ${result.documents.size} schedules for note: $noteId")
+            FirestoreUsage.recordWrite("cancelSchedulesForBranch", FirestoreUsage.WriteType.BATCH_COMMIT, result.documents.size)
+            Log.d(TAG, "Cancelled ${result.documents.size} schedules for branch: $branchId")
             Unit
         }
-    }.onFailure { Log.e(TAG, "Error cancelling schedules for note", it) }
+    }.onFailure { Log.e(TAG, "Error cancelling schedules for branch", it) }
 
     /**
      * Gets a single schedule by ID.
@@ -500,7 +545,8 @@ class ScheduleRepository(
 
     private fun scheduleToMap(schedule: Schedule): Map<String, Any?> = mapOf(
         "userId" to schedule.userId,
-        "noteId" to schedule.noteId,
+        // On-disk key stays "noteId" for data compatibility; the value is a branchId.
+        "noteId" to schedule.branchId,
         "notePath" to schedule.notePath,
         "directiveHash" to schedule.directiveHash,
         "directiveSource" to schedule.directiveSource,
@@ -519,7 +565,8 @@ class ScheduleRepository(
     private fun mapToSchedule(id: String, data: Map<String, Any?>): Schedule = Schedule(
         id = id,
         userId = data["userId"] as? String ?: "",
-        noteId = data["noteId"] as? String ?: "",
+        // On-disk key stays "noteId"; the value is a branchId.
+        branchId = data["noteId"] as? String ?: "",
         notePath = data["notePath"] as? String ?: "",
         directiveHash = data["directiveHash"] as? String ?: "",
         directiveSource = data["directiveSource"] as? String ?: "",

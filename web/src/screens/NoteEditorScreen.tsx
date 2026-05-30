@@ -410,7 +410,7 @@ export function NoteEditorScreen() {
               key={`ph-${i}`}
               count={item.count}
               indentLevel={item.indentLevel}
-              noteIdText={Array.from({ length: item.count }, (_, j) => editorState.lines[item.startIndex + j]?.branchIds ?? []).flat().join(', ')}
+              branchIdText={Array.from({ length: item.count }, (_, j) => editorState.lines[item.startIndex + j]?.branchIds ?? []).flat().join(', ')}
               isSelected={editorState.hasSelection && (() => {
                 const [selFirst, selLast] = editorState.getSelectedLineRange()
                 return item.startIndex <= selLast && item.endIndex >= selFirst
@@ -438,7 +438,7 @@ export function NoteEditorScreen() {
             // down, exactly mirroring how non-host directive lines
             // behave when their chip is clicked.
             const hideRow = isPureViewHost && !isEditingThisLine
-            const parentNoteIdText = editorState.lines[item.realIndex]?.branchIds.join(', ') ?? ''
+            const parentBranchIdText = editorState.lines[item.realIndex]?.branchIds.join(', ') ?? ''
             return (
               <Fragment key={item.realIndex}>
                 {!hideRow && (
@@ -467,7 +467,7 @@ export function NoteEditorScreen() {
                      * embedded note section, but only when the directive
                      * line itself isn't rendered (pure-view-host case
                      * AND not currently being edited). */
-                    parentNoteIdText={hideRow && idx === 0 ? parentNoteIdText : undefined}
+                    parentBranchIdText={hideRow && idx === 0 ? parentBranchIdText : undefined}
                     onEditDirective={() => setDirectiveEditingKey(segmentKey)}
                   />
                 ))}

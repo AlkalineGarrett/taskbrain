@@ -37,7 +37,7 @@ describe('resolveNavigationTarget', () => {
     try {
       resolveNavigationTarget('missing', lookupOf())
     } catch (e) {
-      expect((e as InvalidNavigationTargetError).noteId).toBe('missing')
+      expect((e as InvalidNavigationTargetError).branchId).toBe('missing')
       expect((e as Error).message).toContain('Invalid note reference')
     }
   })

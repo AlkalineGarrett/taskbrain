@@ -45,10 +45,10 @@ import java.util.concurrent.TimeUnit
  * ScheduleManager.initialize(context)
  *
  * // Register schedules from a note when it's saved
- * ScheduleManager.registerSchedulesFromNote(note, directiveSource)
+ * ScheduleManager.registerSchedulesFromNote(note)
  *
- * // Cancel schedules when a note is deleted
- * ScheduleManager.cancelSchedulesForNote(noteId)
+ * // Cancel schedules attached to a branch (line)
+ * ScheduleManager.cancelSchedulesForBranch(branchId)
  * ```
  */
 object ScheduleManager {
@@ -215,11 +215,13 @@ object ScheduleManager {
      * This should be called when a note is saved to register any new schedules
      * or update existing ones.
      *
-     * @param note The note containing the directive
+     * @param branchId The branch (line) bearing the directive — the schedule attaches here
+     * @param note The note that owns the line (for path / display)
      * @param directiveSource The full directive source text (e.g., "[schedule(daily, [new(...)])]")
      * @return The schedule ID if a schedule was registered, null otherwise
      */
     suspend fun registerScheduleFromDirective(
+        branchId: String,
         note: Note,
         directiveSource: String
     ): String? {
@@ -243,7 +245,7 @@ object ScheduleManager {
             // Register the schedule
             val hash = DirectiveResult.hashDirective(directiveSource)
             val scheduleId = scheduleRepository.upsertSchedule(
-                noteId = note.id,
+                branchId = branchId,
                 notePath = note.path,
                 directiveHash = hash,
                 directiveSource = directiveSource,
@@ -280,28 +282,35 @@ object ScheduleManager {
      * @return List of registered schedule IDs
      */
     suspend fun registerSchedulesFromNote(note: Note): List<String> {
-        val directives = DirectiveFinder.findDirectives(note.text)
         val registeredIds = mutableListOf<String>()
-
-        for (directive in directives) {
-            val scheduleId = registerScheduleFromDirective(note, directive.sourceText)
+        for ((branchId, sourceText) in resolveDirectiveBranchIds(note)) {
+            val scheduleId = registerScheduleFromDirective(branchId, note, sourceText)
             if (scheduleId != null) {
                 registeredIds.add(scheduleId)
             }
         }
-
         return registeredIds
     }
 
     /**
-     * Cancel all schedules associated with a note.
-     *
-     * Call this when a note is deleted.
+     * Resolves a schedule's DSL execution context (`currentNote`): the whole note that owns the
+     * schedule's branch (line). The owning note id is resolved live from the branch's `rootId`,
+     * so the schedule follows its line even if moved to another note. Returns null for a blank id.
      */
-    suspend fun cancelSchedulesForNote(noteId: String) {
-        Log.d(TAG, "Cancelling schedules for note: $noteId")
-        scheduleRepository.cancelSchedulesForNote(noteId)
-            .onFailure { Log.e(TAG, "Failed to cancel schedules for note: $noteId", it) }
+    suspend fun resolveOwningNote(branchId: String, repository: NoteRepository): Note? {
+        if (branchId.isBlank()) return null
+        val branch = NoteStore.getBranch(branchId) ?: repository.loadNoteById(branchId).getOrNull()
+        val rootId = branch?.rootId ?: branchId
+        return NoteStore.getNoteOrLoad(rootId, repository)?.toNote()
+    }
+
+    /**
+     * Cancel all schedules attached to a branch (line). Mirrors how alarms are keyed per line.
+     */
+    suspend fun cancelSchedulesForBranch(branchId: String) {
+        Log.d(TAG, "Cancelling schedules for branch: $branchId")
+        scheduleRepository.cancelSchedulesForBranch(branchId)
+            .onFailure { Log.e(TAG, "Failed to cancel schedules for branch: $branchId", it) }
     }
 
     /**
@@ -312,10 +321,71 @@ object ScheduleManager {
     }
 
     /**
-     * Get schedules for a specific note.
+     * Get schedules attached to a specific branch (line).
      */
-    suspend fun getSchedulesForNote(noteId: String): List<Schedule> {
-        return scheduleRepository.getSchedulesForNote(noteId).getOrNull() ?: emptyList()
+    suspend fun getSchedulesForBranch(branchId: String): List<Schedule> {
+        return scheduleRepository.getSchedulesForBranch(branchId).getOrNull() ?: emptyList()
+    }
+
+    /**
+     * One-time migration: corrects each schedule's [Schedule.branchId] from the legacy
+     * whole-note root id to the branchId of the line bearing its `schedule()` directive.
+     *
+     * Each schedule is matched to its directive by [Schedule.directiveHash]. Idempotent —
+     * already-correct schedules are left untouched, so re-running is a no-op. When a schedule's
+     * line moved such that another schedule already occupies the correct (branch, hash), the
+     * stale one is deleted as a duplicate. Schedules whose directive can no longer be found
+     * (note content changed) are skipped and reported, not guessed at. Triggered manually from
+     * the admin screen.
+     */
+    suspend fun migrateSchedulesToBranchIds(): ScheduleMigrationResult {
+        val schedules = scheduleRepository.getAllSchedules().getOrNull()
+            ?: return ScheduleMigrationResult(0, emptyList(), emptyList(), 0, listOf("could not load schedules"))
+
+        val updated = mutableListOf<String>()
+        val deletedDuplicates = mutableListOf<String>()
+        val skipped = mutableListOf<String>()
+        var alreadyCorrect = 0
+
+        for (schedule in schedules) {
+            val storedId = schedule.branchId
+            if (storedId.isBlank()) {
+                skipped.add("${schedule.id}: blank branchId")
+                continue
+            }
+            // The owning note's root: the stored id is either a root (unmigrated) or a child
+            // (already migrated) — resolve to root either way.
+            val rootId = NoteStore.getBranch(storedId)?.rootId ?: storedId
+            val note = NoteStore.getNote(rootId) ?: noteRepository.loadNoteAwait(rootId).getOrNull()
+            if (note == null) {
+                skipped.add("${schedule.id}: owning note not found (root=$rootId)")
+                continue
+            }
+            val correctBranchId = resolveDirectiveBranchIds(note)
+                .firstOrNull { DirectiveResult.hashDirective(it.sourceText) == schedule.directiveHash }
+                ?.branchId
+            if (correctBranchId == null) {
+                skipped.add("${schedule.id}: directive not found in note $rootId (content changed?)")
+                continue
+            }
+            if (correctBranchId == storedId) {
+                alreadyCorrect++
+                continue
+            }
+            val existing = scheduleRepository.findByBranchAndHash(correctBranchId, schedule.directiveHash).getOrNull()
+            if (existing != null && existing.id != schedule.id) {
+                scheduleRepository.deleteSchedule(schedule.id)
+                deletedDuplicates.add(schedule.id)
+                Log.d(TAG, "Migration: deleted stale duplicate ${schedule.id} ($storedId); ${existing.id} already at $correctBranchId")
+            } else {
+                scheduleRepository.updateScheduleBranchId(schedule.id, correctBranchId)
+                updated.add(schedule.id)
+                Log.d(TAG, "Migration: ${schedule.id} branchId $storedId -> $correctBranchId")
+            }
+        }
+
+        return ScheduleMigrationResult(schedules.size, updated, deletedDuplicates, alreadyCorrect, skipped)
+            .also { Log.d(TAG, "Schedule branchId migration complete:\n${it.summary()}") }
     }
 
     /**
@@ -382,11 +452,7 @@ object ScheduleManager {
      */
     private suspend fun executeScheduleAction(schedule: Schedule, userId: String) {
         val notes = NoteStore.getNotesOrLoad(noteRepository)
-        val currentNote = if (schedule.noteId.isNotBlank()) {
-            NoteStore.getNoteOrLoad(schedule.noteId, noteRepository)?.toNote()
-        } else {
-            null
-        }
+        val currentNote = resolveOwningNote(schedule.branchId, noteRepository)
 
         // Create note operations for mutations
         val db = FirebaseFirestore.getInstance()
@@ -481,14 +547,14 @@ object ScheduleManager {
             }
         }
 
-        // Get unique note IDs for note name lookup
-        val branchIds = scheduleMap.values.map { it.noteId }.distinct().filter { it.isNotBlank() }
+        // Resolve each schedule's owning-note name (keyed by the schedule's branchId) for display
+        val branchIds = scheduleMap.values.map { it.branchId }.distinct().filter { it.isNotBlank() }
         val noteNameMap = mutableMapOf<String, String>()
-        for (noteId in branchIds) {
-            val note = NoteStore.getNoteOrLoad(noteId, noteRepository)
+        for (branchId in branchIds) {
+            val note = resolveOwningNote(branchId, noteRepository)
             note?.let {
-                val firstName = it.selfLine.lines().firstOrNull()?.trim() ?: ""
-                noteNameMap[noteId] = firstName
+                val firstName = it.text.lines().firstOrNull()?.trim() ?: ""
+                noteNameMap[branchId] = firstName
             }
         }
 
@@ -498,7 +564,7 @@ object ScheduleManager {
             EnrichedExecution(
                 execution = execution,
                 notePath = schedule?.notePath ?: "",
-                noteName = schedule?.let { noteNameMap[it.noteId] } ?: "",
+                noteName = schedule?.let { noteNameMap[it.branchId] } ?: "",
                 directiveSource = schedule?.directiveSource ?: ""
             )
         }
@@ -522,4 +588,52 @@ object ScheduleManager {
         WorkManager.getInstance(context).enqueue(workRequest)
         Log.d(TAG, "Triggered immediate schedule check")
     }
+}
+
+/**
+ * A directive paired with the branch (line) it occupies within a note.
+ */
+data class DirectiveOnBranch(val branchId: String, val sourceText: String)
+
+/**
+ * Maps every directive in [note] to the branchId of the line it sits on, so each schedule
+ * attaches to its line (like an alarm) rather than to the whole note.
+ *
+ * Top-level (not a member of [ScheduleManager]) so it stays unit-testable without triggering
+ * the object's Firebase-backed repository initialization.
+ *
+ * Falls back to the note's root id ([Note.id]) when a line's branchId is unavailable — e.g.
+ * reconstruction healed and [Note.lines] is null. The root id is itself a valid branchId
+ * (the root branch), so the schedule still attaches to a real branch.
+ */
+internal fun resolveDirectiveBranchIds(note: Note): List<DirectiveOnBranch> {
+    val lineBranchIds = note.lines?.map { it.branchId }
+    return DirectiveFinder.findDirectives(note.text).map { directive ->
+        val lineIndex = note.text.substring(0, directive.startOffset).count { it == '\n' }
+        val branchId = lineBranchIds?.getOrNull(lineIndex) ?: note.id
+        DirectiveOnBranch(branchId, directive.sourceText)
+    }
+}
+
+/**
+ * Outcome of [ScheduleManager.migrateSchedulesToBranchIds], rendered on the admin screen.
+ */
+data class ScheduleMigrationResult(
+    val total: Int,
+    val updated: List<String>,
+    val deletedDuplicates: List<String>,
+    val alreadyCorrect: Int,
+    val skipped: List<String>,
+) {
+    fun summary(): String = buildString {
+        appendLine("Schedules scanned: $total")
+        appendLine("Corrected: ${updated.size}")
+        appendLine("Deleted duplicates: ${deletedDuplicates.size}")
+        appendLine("Already correct: $alreadyCorrect")
+        appendLine("Skipped: ${skipped.size}")
+        if (skipped.isNotEmpty()) {
+            appendLine()
+            skipped.forEach { appendLine("• $it") }
+        }
+    }.trim()
 }

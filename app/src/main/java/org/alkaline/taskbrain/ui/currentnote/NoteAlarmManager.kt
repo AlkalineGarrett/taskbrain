@@ -40,8 +40,7 @@ class NoteAlarmManager(
     private val recurringAlarmRepository: RecurringAlarmRepository,
     private val templateManager: RecurrenceTemplateManager,
     private val getCurrentNoteId: () -> String,
-    private val getCurrentNoteLines: () -> List<NoteLine>,
-    private val getNoteIdForLine: (Int) -> String
+    private val getCurrentNoteLines: () -> List<NoteLine>
 ) {
     // region LiveData
 

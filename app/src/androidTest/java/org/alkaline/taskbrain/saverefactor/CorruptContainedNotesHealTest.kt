@@ -83,7 +83,7 @@ class CorruptContainedNotesHealTest {
         // Fix-button flow drives saveAll with these tracked lines.
         val tracked = repo().prepareInlineEditTrackedLines(
             rootId, "R\n\tc1\n\tc2", "test",
-            editorNoteIds = listOf(rootId, c1, c2),
+            editorBranchIds = listOf(rootId, c1, c2),
         )
         // The trackedLines must NOT include the foreign orphan id —
         // matchLinesToIds shouldn't try to "rescue" it via Phase 0

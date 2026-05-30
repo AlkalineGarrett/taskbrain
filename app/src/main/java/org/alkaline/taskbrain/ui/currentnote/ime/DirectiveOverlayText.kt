@@ -306,10 +306,10 @@ internal fun DirectiveOverlayText(
                 when (box) {
                     is DirectiveBoxGeometry.NonEmpty -> {
                         val b = box.bounds
-                        val isLinkBox = box.range.isLink && box.range.linkNoteId != null && onLinkTap != null
+                        val isLinkBox = box.range.isLink && box.range.linkBranchId != null && onLinkTap != null
                         val tapHandler: () -> Unit = {
                             if (isLinkBox) {
-                                onLinkTap!!.invoke(box.range.linkNoteId!!)
+                                onLinkTap!!.invoke(box.range.linkBranchId!!)
                             } else {
                                 onDirectiveTap?.invoke(box.range.key, box.range.sourceText)
                             }

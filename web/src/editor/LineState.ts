@@ -9,13 +9,13 @@ export class LineState {
   cursorPosition: number
   branchIds: string[]
   /**
-   * Content lengths per noteId, in text order (not noteId order).
-   * When lines merge, records how many content characters each noteId contributed.
+   * Content lengths per branchId, in text order (not branchId order).
+   * When lines merge, records how many content characters each branchId contributed.
    * Used by splitBranchIds to distribute branchIds to the correct halves when a line is re-split.
-   * Empty when not applicable (single noteId, loaded from server, etc.).
+   * Empty when not applicable (single branchId, loaded from server, etc.).
    */
-  noteIdContentLengths: number[] = []
-  /** Stable temporary ID for directive key generation before a Firestore noteId is assigned. */
+  branchIdContentLengths: number[] = []
+  /** Stable temporary ID for directive key generation before a Firestore branchId is assigned. */
   readonly tempId: string
 
   constructor(text: string, cursorPosition?: number, branchIds: string[] = []) {
@@ -25,7 +25,7 @@ export class LineState {
     this.tempId = crypto.randomUUID()
   }
 
-  /** The effective ID for directive keys: noteId if available, otherwise tempId. */
+  /** The effective ID for directive keys: branchId if available, otherwise tempId. */
   get effectiveId(): string {
     return this.branchIds[0] ?? this.tempId
   }
@@ -46,13 +46,13 @@ export class LineState {
   updateContent(newContent: string, newContentCursor: number): void {
     this.text = this.prefix + newContent
     this.cursorPosition = this.prefix.length + clamp(newContentCursor, 0, newContent.length)
-    this.noteIdContentLengths = []
+    this.branchIdContentLengths = []
   }
 
   updateFull(newText: string, newCursor: number): void {
     this.text = newText
     this.cursorPosition = clamp(newCursor, 0, newText.length)
-    this.noteIdContentLengths = []
+    this.branchIdContentLengths = []
   }
 
   indent(): void {

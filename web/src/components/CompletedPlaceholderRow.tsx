@@ -6,12 +6,12 @@ interface CompletedPlaceholderRowProps {
   count: number
   indentLevel: number
   isSelected: boolean
-  noteIdText: string
+  branchIdText: string
   onGutterDragStart: () => void
   onGutterDragUpdate: () => void
 }
 
-export function CompletedPlaceholderRow({ count, indentLevel, isSelected, noteIdText, onGutterDragStart, onGutterDragUpdate }: CompletedPlaceholderRowProps) {
+export function CompletedPlaceholderRow({ count, indentLevel, isSelected, branchIdText, onGutterDragStart, onGutterDragUpdate }: CompletedPlaceholderRowProps) {
   const handleMouseDown = (e: MouseEvent) => {
     e.preventDefault()
     onGutterDragStart()
@@ -32,7 +32,7 @@ export function CompletedPlaceholderRow({ count, indentLevel, isSelected, noteId
 
   return (
     <div className={styles.placeholder}>
-      <div className={styles.noteIdCell}>{noteIdText || ' '}</div>
+      <div className={styles.noteIdCell}>{branchIdText || ' '}</div>
       <div
         className={`${styles.placeholderGutter}${isSelected ? ` ${styles.selected}` : ''}`}
         onMouseDown={handleMouseDown}

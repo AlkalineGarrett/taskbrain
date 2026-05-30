@@ -178,19 +178,19 @@ internal fun computeSymbolOverlays(
 // ==================== NoteBranch ID resolution ====================
 
 /**
- * Resolves noteId conflicts at save time.
+ * Resolves branchId conflicts at save time.
  *
- * When multiple lines claim the same noteId (e.g., after a split), the line with
- * the most content (excluding prefix) keeps the noteId. Others get null, causing
+ * When multiple lines claim the same branchId (e.g., after a split), the line with
+ * the most content (excluding prefix) keeps the branchId. Others get null, causing
  * a new Firestore document to be created.
  *
- * For lines with multiple branchIds (from merges), the first (primary) noteId is used.
+ * For lines with multiple branchIds (from merges), the first (primary) branchId is used.
  */
 internal fun resolveBranchIds(
     contentLines: List<String>,
     lineBranchIds: List<List<String>>
 ): List<NoteLine> {
-    data class LineCandidate(val index: Int, val noteId: String, val contentLength: Int)
+    data class LineCandidate(val index: Int, val branchId: String, val contentLength: Int)
 
     val candidates = contentLines.mapIndexedNotNull { index, text ->
         val primaryId = lineBranchIds.getOrElse(index) { emptyList() }.firstOrNull()
@@ -201,14 +201,14 @@ internal fun resolveBranchIds(
         LineCandidate(index, primaryId, contentLength)
     }
 
-    val noteIdWinner = candidates
-        .groupBy { it.noteId }
+    val branchIdWinner = candidates
+        .groupBy { it.branchId }
         .mapValues { (_, candidates) -> candidates.maxByOrNull { it.contentLength }!!.index }
 
     return contentLines.mapIndexed { index, text ->
         val ids = lineBranchIds.getOrElse(index) { emptyList() }
         val primaryId = ids.firstOrNull()
-        val resolvedId = if (primaryId != null && noteIdWinner[primaryId] == index) {
+        val resolvedId = if (primaryId != null && branchIdWinner[primaryId] == index) {
             primaryId
         } else {
             // Lost a duplicate-id conflict, or no id at all — produce a fresh

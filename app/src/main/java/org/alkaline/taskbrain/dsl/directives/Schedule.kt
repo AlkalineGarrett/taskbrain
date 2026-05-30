@@ -10,12 +10,20 @@ import org.alkaline.taskbrain.dsl.runtime.values.ScheduleFrequency
  * The actual action (lambda) is stored as the original directive source text and re-parsed
  * at execution time to ensure correct evaluation context.
  *
+ * A schedule is attached to a single line — the branch bearing the `schedule()` directive —
+ * exactly like an [org.alkaline.taskbrain.data.Alarm]. [branchId] follows that line. The
+ * owning note (for execution context and display) is resolved live from the branch's `rootId`.
+ *
+ * The [branchId] field is persisted on disk under the legacy field name "noteId" — a holdover
+ * from before the noteId/branchId distinction was established. Hand-rolled mapping in
+ * ScheduleRepository.scheduleToMap/mapToSchedule preserves the on-disk key.
+ *
  * Firestore path: users/{userId}/schedules/{scheduleId}
  */
 data class Schedule(
     val id: String = "",
     val userId: String = "",
-    val noteId: String = "",
+    val branchId: String = "",
     val notePath: String = "",
     val directiveHash: String = "",
     val directiveSource: String = "",

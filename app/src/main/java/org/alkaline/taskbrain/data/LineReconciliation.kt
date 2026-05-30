@@ -81,7 +81,7 @@ fun matchLinesByContent(
  * since those are the cases where useful branchIds are being dropped.
  *
  * @param oldContents old line texts
- * @param oldNoteIds old line branchIds (parallel to [oldContents]; same length)
+ * @param oldBranchIds old line branchIds (parallel to [oldContents]; same length)
  * @param newContents new line texts
  * @param onUnmatchedNonEmpty optional callback invoked once per non-empty new line that
  *   could not be matched to any old line. Use this to log diagnostics or surface a warning.
@@ -90,19 +90,19 @@ fun matchLinesByContent(
  */
 fun reconcileLineBranchIds(
     oldContents: List<String>,
-    oldNoteIds: List<List<String>>,
+    oldBranchIds: List<List<String>>,
     newContents: List<String>,
     onUnmatchedNonEmpty: ((newIndex: Int, content: String) -> Unit)? = null,
 ): List<List<String>> {
-    require(oldContents.size == oldNoteIds.size) {
-        "oldContents.size=${oldContents.size} != oldNoteIds.size=${oldNoteIds.size}"
+    require(oldContents.size == oldBranchIds.size) {
+        "oldContents.size=${oldContents.size} != oldBranchIds.size=${oldBranchIds.size}"
     }
 
     val matches = matchLinesByContent(oldContents, newContents)
     return List(newContents.size) { newIdx ->
         val oldIdx = matches[newIdx]
         if (oldIdx >= 0) {
-            oldNoteIds[oldIdx]
+            oldBranchIds[oldIdx]
         } else {
             if (onUnmatchedNonEmpty != null && newContents[newIdx].isNotEmpty()) {
                 onUnmatchedNonEmpty(newIdx, newContents[newIdx])
@@ -121,7 +121,7 @@ fun reconcileLineBranchIds(
  *
  * No-op if [parentId] is empty or [branchIds] is empty.
  */
-fun enforceParentNoteId(
+fun enforceParentBranchId(
     branchIds: List<List<String>>,
     parentId: String,
 ): List<List<String>> {

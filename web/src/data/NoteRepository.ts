@@ -1115,12 +1115,12 @@ export class NoteRepository {
   async saveNoteFromText(
     noteId: string,
     text: string,
-    editorNoteIds?: (string | null)[],
+    editorBranchIds?: (string | null)[],
   ): Promise<Map<number, string>> {
     return this.logged('saveNoteFromText', async () => {
       console.debug(`[NoteRepository] saveNoteFromText(${noteId}): start (${text.length} chars)`)
       const trackedLines = await this.prepareInlineEditTrackedLines(
-        noteId, text, 'saveNoteFromText', editorNoteIds,
+        noteId, text, 'saveNoteFromText', editorBranchIds,
       )
       // No edit-session anchor on this legacy path — skip the 3-way merge.
       const result = await this.saveNote(noteId, trackedLines, null)
@@ -1140,7 +1140,7 @@ export class NoteRepository {
     noteId: string,
     newContent: string,
     operation: string,
-    editorNoteIds?: (string | null)[],
+    editorBranchIds?: (string | null)[],
   ): Promise<NoteLine[]> {
     this.requireUserId()
     this.assertNoteStoreLoaded(operation, noteId)
@@ -1149,7 +1149,7 @@ export class NoteRepository {
     const existingLines = noteStore.getNote(noteId)?.lines
       ?? (await this.loadNote(noteId)).lines
 
-    return matchLinesToIds(noteId, existingLines, newContent.split('\n'), editorNoteIds)
+    return matchLinesToIds(noteId, existingLines, newContent.split('\n'), editorBranchIds)
   }
 
   async createNote(): Promise<string> {
@@ -1442,7 +1442,7 @@ function buildContentDropDiagnostics(
   for (let i = 0; i < originalTrackedLines.length; i++) {
     const line = originalTrackedLines[i]!
     const preview = line.content.slice(0, 60).replace(/\n/g, '\\n')
-    lines.push(`  [${i}] noteId=${line.branchId} content='${preview}'`)
+    lines.push(`  [${i}] branchId=${line.branchId} content='${preview}'`)
   }
 
   lines.push('--- NoteStore state ---')
@@ -1473,9 +1473,9 @@ export function matchLinesToIds(
   parentId: string,
   existingLines: NoteLine[],
   newLinesContent: string[],
-  editorNoteIds?: (string | null)[],
+  editorBranchIds?: (string | null)[],
 ): NoteLine[] {
-  if (existingLines.length === 0 && !editorNoteIds) {
+  if (existingLines.length === 0 && !editorBranchIds) {
     return newLinesContent.map((content, index) => ({
       content,
       branchId: index === 0 ? parentId : newSentinelBranchId('typed'),
@@ -1503,9 +1503,9 @@ export function matchLinesToIds(
   // existing notes are matched more reliably by content in phases 1-3, and
   // sentinels are per-allocation unique so they'd spuriously pass the set
   // check; the save planner resolves them.
-  if (editorNoteIds) {
+  if (editorBranchIds) {
     for (let i = 0; i < newLinesContent.length; i++) {
-      const editorId = editorNoteIds[i]
+      const editorId = editorBranchIds[i]
       if (editorId && isRealBranchId(editorId) && !existingNoteIdSet.has(editorId)) {
         newIds[i] = editorId
       }
@@ -1554,7 +1554,7 @@ export function matchLinesToIds(
 
   if (positionalIdx.length > 0 || stillNullIdx.length > 0) {
     console.warn(buildMatchLinesToIdsDiagnostics(
-      parentId, existingLines, newLinesContent, editorNoteIds,
+      parentId, existingLines, newLinesContent, editorBranchIds,
       positionalIdx.map(i => ({
         newIdx: i,
         oldIdx: i,
@@ -1610,7 +1610,7 @@ function buildMatchLinesToIdsDiagnostics(
   for (let i = 0; i < Math.min(existingLines.length, 40); i++) {
     const line = existingLines[i]!
     const preview = line.content.slice(0, 60).replace(/\n/g, '\\n')
-    lines.push(`  [${i}] noteId=${line.branchId} content='${preview}'`)
+    lines.push(`  [${i}] branchId=${line.branchId} content='${preview}'`)
   }
   if (existingLines.length > 40) lines.push(`  ... (${existingLines.length - 40} more)`)
 

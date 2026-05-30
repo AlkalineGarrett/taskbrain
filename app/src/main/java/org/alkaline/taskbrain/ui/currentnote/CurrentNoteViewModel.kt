@@ -77,8 +77,8 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     // Sentinel-id → real-id map per save round-trip. Sentinel-keyed (not
     // index-keyed) so a mid-save line insert/delete doesn't land the real
     // id on the wrong line — see `docs/line-id-stability-catalog.md` D6.
-    private val _newlyAssignedNoteIds = MutableSharedFlow<Map<String, String>>(extraBufferCapacity = 1)
-    val newlyAssignedNoteIds: SharedFlow<Map<String, String>> = _newlyAssignedNoteIds.asSharedFlow()
+    private val _newlyAssignedBranchIds = MutableSharedFlow<Map<String, String>>(extraBufferCapacity = 1)
+    val newlyAssignedBranchIds: SharedFlow<Map<String, String>> = _newlyAssignedBranchIds.asSharedFlow()
 
     private val _loadStatus = MutableLiveData<LoadStatus>()
     val loadStatus: LiveData<LoadStatus> = _loadStatus
@@ -99,8 +99,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         recurringAlarmRepository = recurringAlarmRepository,
         templateManager = templateManager,
         getCurrentNoteId = { currentNoteId },
-        getCurrentNoteLines = { currentNoteLines },
-        getNoteIdForLine = ::getBranchIdForLine
+        getCurrentNoteLines = { currentNoteLines }
     )
 
     // Whether the current note is deleted
@@ -277,7 +276,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 val sentinelToReal = buildSentinelToReal(trackedLines, saveResult.createdBranchIds)
                 if (stillCurrent && sentinelToReal.isNotEmpty()) {
                     currentNoteLines = applySentinelReplacements(currentNoteLines, sentinelToReal)
-                    _newlyAssignedNoteIds.tryEmit(sentinelToReal)
+                    _newlyAssignedBranchIds.tryEmit(sentinelToReal)
                 }
                 alarmManager.syncAlarmLineContent(trackedLines)
                 if (stillCurrent) {
@@ -573,16 +572,16 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         }
 
         val oldContents = oldLines.map { it.content }
-        val oldNoteIds = oldLines.map { listOfNotNull(it.branchId) }
+        val oldBranchIds = oldLines.map { listOfNotNull(it.branchId) }
 
         val unmatched = mutableListOf<Pair<Int, String>>()
         val reconciled = org.alkaline.taskbrain.data.reconcileLineBranchIds(
             oldContents = oldContents,
-            oldNoteIds = oldNoteIds,
+            oldBranchIds = oldBranchIds,
             newContents = newLinesContent,
             onUnmatchedNonEmpty = { idx, content -> unmatched.add(idx to content) },
         )
-        val withParent = org.alkaline.taskbrain.data.enforceParentNoteId(reconciled, currentNoteId)
+        val withParent = org.alkaline.taskbrain.data.enforceParentBranchId(reconciled, currentNoteId)
 
         if (unmatched.isNotEmpty()) {
             Log.w(
@@ -630,7 +629,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         appendLine("--- oldLines ---")
         for ((i, line) in oldLines.withIndex().take(40)) {
             val preview = line.content.take(60).replace("\n", "\\n")
-            appendLine("  [$i] noteId=${line.branchId ?: "null"} content='$preview'")
+            appendLine("  [$i] branchId=${line.branchId ?: "null"} content='$preview'")
         }
         if (oldLines.size > 40) appendLine("  ... (${oldLines.size - 40} more)")
 
@@ -717,18 +716,6 @@ class CurrentNoteViewModel @JvmOverloads constructor(
             } finally {
                 _isAgentProcessing.value = false
             }
-        }
-    }
-
-    /**
-     * Gets the note ID for a given line index.
-     * Returns the parent note ID if the line doesn't have an associated note.
-     */
-    fun getBranchIdForLine(lineIndex: Int): String {
-        return if (lineIndex < currentNoteLines.size) {
-            currentNoteLines[lineIndex].branchId ?: currentNoteId
-        } else {
-            currentNoteId
         }
     }
 
@@ -1017,7 +1004,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                         val sentinelToReal = buildSentinelToReal(trackedLines, mainNewIds)
                         if (stillCurrent && sentinelToReal.isNotEmpty()) {
                             currentNoteLines = applySentinelReplacements(currentNoteLines, sentinelToReal)
-                            _newlyAssignedNoteIds.tryEmit(sentinelToReal)
+                            _newlyAssignedBranchIds.tryEmit(sentinelToReal)
                         }
                         alarmManager.syncAlarmLineContent(trackedLines)
                         alarmManager.syncAlarmBranchIds(trackedLines)

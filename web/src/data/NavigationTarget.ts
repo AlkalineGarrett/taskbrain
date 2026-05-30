@@ -10,11 +10,11 @@ export interface NavigationTarget {
 }
 
 export class InvalidNavigationTargetError extends Error {
-  readonly noteId: string
+  readonly branchId: string
   constructor(message: string, noteId: string) {
     super(message)
     this.name = 'InvalidNavigationTargetError'
-    this.noteId = noteId
+    this.branchId = noteId
   }
 }
 
@@ -24,7 +24,7 @@ export class InvalidNavigationTargetError extends Error {
  * root is missing or soft-deleted — both are user-visible "broken link"
  * conditions, so callers should surface the error rather than no-op.
  *
- * NoteBranch: every descendant stores `rootId` directly, so this is a constant
+ * Note: every descendant stores `rootId` directly, so this is a constant
  * pair of map lookups rather than a parent-chain walk.
  */
 export function resolveNavigationTarget(

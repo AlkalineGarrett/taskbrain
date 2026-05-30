@@ -264,7 +264,7 @@ describe('edit operations preserve identity through save cycle', () => {
     controller.mergeToPreviousLine(2)
 
     // Merged line should have noteA first (longer content)
-    // NoteBranch: merge appends content (prefix stripped) of merged line
+    // Note: merge appends content (prefix stripped) of merged line
     expect(state.lines[1]!.text).toBe('\tFirst partSecond')
     expect(state.lines[1]!.branchIds).toEqual(['noteA', 'noteB'])
 

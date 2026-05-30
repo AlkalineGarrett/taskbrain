@@ -31,7 +31,7 @@ interface ViewDirectiveRendererProps {
    *  marker. Used when the parent directive line is hidden (pure
    *  view-host) so its noteId still has a visible home. Omit when the
    *  directive line is rendered normally. */
-  parentNoteIdText?: string
+  parentBranchIdText?: string
 }
 
 /**
@@ -41,7 +41,7 @@ interface ViewDirectiveRendererProps {
  * `<div display: contents>` exists only to group sessions for ensureSessions
  * and the per-note directive-results memo; it adds nothing to layout.
  */
-export function ViewDirectiveRenderer({ viewVal, onEditDirective, parentNoteIdText }: ViewDirectiveRendererProps) {
+export function ViewDirectiveRenderer({ viewVal, onEditDirective, parentBranchIdText }: ViewDirectiveRendererProps) {
   const { notes } = viewVal
   const { sessionManager } = useActiveEditor()
   const navigateToNote = useNavigateToNote()
@@ -110,7 +110,7 @@ export function ViewDirectiveRenderer({ viewVal, onEditDirective, parentNoteIdTe
             directiveResults={viewedNoteDirectiveResults.get(note.id)}
             onEditDirective={idx === 0 ? onEditDirective : undefined}
             onOpenNote={() => navigateToNote(note.id)}
-            parentNoteIdText={idx === 0 ? parentNoteIdText : undefined}
+            parentBranchIdText={idx === 0 ? parentBranchIdText : undefined}
           />
         )
       })}
@@ -131,7 +131,7 @@ interface ViewNoteSectionProps {
   /** When provided, this section renders the parent directive line's
    *  noteId as a small marker floated to the left of the section.
    *  Used when the directive line itself isn't rendered. */
-  parentNoteIdText?: string
+  parentBranchIdText?: string
 }
 
 const PENDING_VIEW_SAVE_ERROR_KEY = 'pendingViewSaveError'
@@ -142,7 +142,7 @@ function ViewNoteSection({
   directiveResults: viewDirectiveResults,
   onEditDirective,
   onOpenNote,
-  parentNoteIdText,
+  parentBranchIdText,
 }: ViewNoteSectionProps) {
   const { activateSession, deactivateSession, activeSession, notifyActiveChange, sessionManager, unifiedUndoManager, isSaveInFlight } = useActiveEditor()
   const parentShowCompleted = useContext(ParentShowCompletedContext)
@@ -259,8 +259,8 @@ function ViewNoteSection({
       onBlur={handleContainerBlur}
     >
       <div ref={dropCursorRef} className={styles.dropCursor} style={{ display: 'none' }} />
-      {parentNoteIdText !== undefined && (
-        <div className={styles.parentNoteIdMarker}>{parentNoteIdText || ' '}</div>
+      {parentBranchIdText !== undefined && (
+        <div className={styles.parentNoteIdMarker}>{parentBranchIdText || ' '}</div>
       )}
       {onEditDirective && (
         <button
@@ -294,7 +294,7 @@ function ViewNoteSection({
             key={`ph-${i}`}
             count={item.count}
             indentLevel={item.indentLevel}
-            noteIdText={Array.from({ length: item.count }, (_, j) => displayLines[item.startIndex + j]?.branchIds ?? []).flat().join(', ')}
+            branchIdText={Array.from({ length: item.count }, (_, j) => displayLines[item.startIndex + j]?.branchIds ?? []).flat().join(', ')}
             isSelected={displayState.hasSelection && (() => {
               const [selFirst, selLast] = displayState.getSelectedLineRange()
               return item.startIndex <= selLast && item.endIndex >= selFirst

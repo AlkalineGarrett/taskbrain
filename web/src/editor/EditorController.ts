@@ -544,14 +544,14 @@ export class EditorController {
     const permutation = sortCompletedToBottomIndexed(currentTexts)
     const sorted = permutation.map((origIdx) => currentTexts[origIdx]!)
     if (sorted.every((t, i) => t === currentTexts[i])) return false
-    const oldNoteIds = this.state.lines.map((l) => [...l.branchIds])
-    const oldContentLengths = this.state.lines.map((l) => [...l.noteIdContentLengths])
+    const oldBranchIds = this.state.lines.map((l) => [...l.branchIds])
+    const oldContentLengths = this.state.lines.map((l) => [...l.branchIdContentLengths])
     this.executeOperation(OperationType.SORT_COMPLETED, () => {
       this.state.lines.forEach((line, i) => {
         const origIndex = permutation[i]!
         line.updateFull(sorted[i]!, Math.min(line.cursorPosition, sorted[i]!.length))
-        line.branchIds = oldNoteIds[origIndex]!
-        line.noteIdContentLengths = oldContentLengths[origIndex]!
+        line.branchIds = oldBranchIds[origIndex]!
+        line.branchIdContentLengths = oldContentLengths[origIndex]!
       })
       this.state.notifyChange()
     })
@@ -836,12 +836,12 @@ export class EditorController {
       // the new line. Whole content goes to the after-line.
       const beforeText = line.text.substring(0, cursor)
       const afterText = line.text.substring(cursor)
-      const [currentNoteIds, newNoteIds] = splitBranchIds(
-        line.branchIds, 0, afterText.length, false, afterText.length > 0, line.noteIdContentLengths,
+      const [currentBranchIds, newBranchIds] = splitBranchIds(
+        line.branchIds, 0, afterText.length, false, afterText.length > 0, line.branchIdContentLengths,
       )
       line.updateFull(beforeText, beforeText.length)
-      line.branchIds = currentNoteIds
-      this.state.lines.splice(lineIndex + 1, 0, new LineState(afterText, 0, newNoteIds))
+      line.branchIds = currentBranchIds
+      this.state.lines.splice(lineIndex + 1, 0, new LineState(afterText, 0, newBranchIds))
       this.state.focusedLineIndex = lineIndex + 1
       this.state.requestFocusUpdate()
       this.state.notifyChange()
@@ -879,15 +879,15 @@ export class EditorController {
     afterContent: string,
     preserveCheckedAfter: boolean,
   ): void {
-    const [currentNoteIds, newNoteIds] = splitBranchIds(
+    const [currentBranchIds, newBranchIds] = splitBranchIds(
       line.branchIds,
       beforeContent.length, afterContent.length,
       beforeContent.length > 0, afterContent.length > 0,
-      line.noteIdContentLengths,
+      line.branchIdContentLengths,
     )
     line.updateContent(beforeContent, beforeContent.length)
-    line.branchIds = currentNoteIds
-    this.createNewLineWithPrefix(lineIndex, afterContent, line.prefix, newNoteIds, preserveCheckedAfter)
+    line.branchIds = currentBranchIds
+    this.createNewLineWithPrefix(lineIndex, afterContent, line.prefix, newBranchIds, preserveCheckedAfter)
   }
 
   /**
@@ -902,7 +902,7 @@ export class EditorController {
     this.state.clearSelection()
     const merged = mergeBranchIds(survivor, other)
     survivor.branchIds = merged.branchIds
-    survivor.noteIdContentLengths = merged.contentLengths
+    survivor.branchIdContentLengths = merged.contentLengths
     this.state.lines.splice(removeIndex, 1)
     this.state.focusedLineIndex = focusIndex
     this.state.requestFocusUpdate()
@@ -925,7 +925,7 @@ export class EditorController {
     const previousLength = previousLine.text.length
     previousLine.updateFull(previousLine.text + currentLine.content, previousLength)
     previousLine.branchIds = merged.branchIds
-    previousLine.noteIdContentLengths = merged.contentLengths
+    previousLine.branchIdContentLengths = merged.contentLengths
     this.state.lines.splice(lineIndex, 1)
     this.state.focusedLineIndex = prevIdx
     this.state.requestFocusUpdate()
@@ -949,7 +949,7 @@ export class EditorController {
     const currentLength = currentLine.text.length
     currentLine.updateFull(currentLine.text + nextLine.content, currentLength)
     currentLine.branchIds = merged.branchIds
-    currentLine.noteIdContentLengths = merged.contentLengths
+    currentLine.branchIdContentLengths = merged.contentLengths
     this.state.lines.splice(nextIdx, 1)
     this.state.requestFocusUpdate()
     this.state.notifyChange()
@@ -1162,8 +1162,8 @@ function mergeBranchIds(lineA: LineState, lineB: LineState): MergedBranchIds {
  * Otherwise creates a single entry spanning the full content.
  */
 function buildMergedContentLengths(line: LineState): number[] {
-  if (line.noteIdContentLengths.length > 0 && line.noteIdContentLengths.length === line.branchIds.length) {
-    return line.noteIdContentLengths
+  if (line.branchIdContentLengths.length > 0 && line.branchIdContentLengths.length === line.branchIds.length) {
+    return line.branchIdContentLengths
   }
   return line.branchIds.length > 0 ? [line.content.length] : []
 }

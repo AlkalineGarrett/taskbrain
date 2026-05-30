@@ -144,7 +144,7 @@ class IdStabilityMutatingTest {
             "parent_real",
             existingLines = emptyList(),
             newLinesContent = listOf("First line content"),
-            editorNoteIds = listOf("foreign_id_from_another_tree"),
+            editorBranchIds = listOf("foreign_id_from_another_tree"),
         )
         assertEquals("parent_real", result[0].branchId)
     }

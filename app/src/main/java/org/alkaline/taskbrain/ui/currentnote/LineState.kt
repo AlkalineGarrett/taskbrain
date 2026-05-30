@@ -26,12 +26,12 @@ class LineState(
         internal set
 
     /**
-     * Content lengths per noteId, in text order (not noteId order).
-     * When lines merge, records how many content characters each noteId contributed.
+     * Content lengths per branchId, in text order (not branchId order).
+     * When lines merge, records how many content characters each branchId contributed.
      * Used by splitBranchIds to distribute branchIds to the correct halves when a line is re-split.
-     * Empty when not applicable (single noteId, loaded from server, etc.).
+     * Empty when not applicable (single branchId, loaded from server, etc.).
      */
-    var noteIdContentLengths: List<Int> = emptyList()
+    var branchIdContentLengths: List<Int> = emptyList()
         internal set
 
     /**
@@ -45,10 +45,10 @@ class LineState(
     var composingRange: IntRange? by mutableStateOf<IntRange?>(null)
         internal set
 
-    /** Stable temporary ID for directive key generation before a Firestore noteId is assigned. */
+    /** Stable temporary ID for directive key generation before a Firestore branchId is assigned. */
     val tempId: String = UUID.randomUUID().toString()
 
-    /** The effective ID for directive keys: noteId if available, otherwise tempId. */
+    /** The effective ID for directive keys: branchId if available, otherwise tempId. */
     val effectiveId: String get() = branchIds.firstOrNull() ?: tempId
 
     /** The prefix portion (tabs + bullet/checkbox) */
@@ -69,10 +69,10 @@ class LineState(
     fun updateContent(newContent: String, newContentCursor: Int) {
         text = prefix + newContent
         cursorPosition = prefix.length + newContentCursor.coerceIn(0, newContent.length)
-        noteIdContentLengths = emptyList()
+        branchIdContentLengths = emptyList()
     }
 
-    /** Sets cursor position without modifying text or noteIdContentLengths. */
+    /** Sets cursor position without modifying text or branchIdContentLengths. */
     fun moveCursor(pos: Int) {
         cursorPosition = pos.coerceIn(0, text.length)
     }
@@ -83,7 +83,7 @@ class LineState(
     fun updateFull(newText: String, newCursor: Int) {
         text = newText
         cursorPosition = newCursor.coerceIn(0, newText.length)
-        noteIdContentLengths = emptyList()
+        branchIdContentLengths = emptyList()
     }
 
     /**

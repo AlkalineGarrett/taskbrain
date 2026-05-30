@@ -517,7 +517,7 @@ class UndoManagerTest {
         // First undo: removes the Enter (restores to just before Enter)
         // Second undo: removes the typing (restores to before typing)
         //
-        // NoteBranch: This uses prepareForStructuralChange + continueAfterStructuralChange
+        // Note: This uses prepareForStructuralChange + continueAfterStructuralChange
         // which matches the actual EditorController.splitLine implementation.
 
         // Initial state: indented bullet line
@@ -570,7 +570,7 @@ class UndoManagerTest {
         // Simulates: user taps line, immediately hits Enter (no typing before or after)
         // Only one undo step needed (just the Enter)
         //
-        // NoteBranch: Uses prepareForStructuralChange + continueAfterStructuralChange
+        // Note: Uses prepareForStructuralChange + continueAfterStructuralChange
         // to match actual EditorController.splitLine implementation.
         // The undo button handler calls commitUndoState() before undo(), so we
         // simulate that here.
@@ -1828,7 +1828,7 @@ class UndoManagerTest {
     @Test
     fun `directive edit with invalid range does not modify content`() {
         // confirmDirectiveEdit should safely handle invalid ranges without modifying state
-        // NoteBranch: State IS captured before the range validation, so undo may be available
+        // Note: State IS captured before the range validation, so undo may be available
         // but undoing will just restore the same content (a no-op).
 
         editorState.initFromText("short")

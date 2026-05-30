@@ -155,6 +155,21 @@ Every `noteId` *is* a `branchId` (the root branch's id). Not every `branchId` is
 
 In the old vocabulary, everything was called `noteId`, masking this distinction. The 581c5a1 regression was an instance of the asymmetry biting through that misleading name.
 
+## Legacy on-disk field names
+
+A few record types store a **`branchId`** in code but persist it on disk under the **legacy Firestore key `"noteId"`**. These predate the noteId/branchId distinction; the key was kept to avoid a data migration. The in-code field is `branchId` (the value identifies a single line/branch — the directive's line, the alarm's line, or the link target, which may be a non-root descendant); the document field stays `"noteId"`. Hand-rolled (de)serialization preserves the mapping — **don't "fix" the on-disk key** without a coordinated data migration.
+
+| type | in-code field | on-disk key | mapping site |
+|---|---|---|---|
+| `Alarm` | `branchId` | `"noteId"` | `AlarmRepository.alarmToMap` / `mapToAlarm` |
+| `RecurringAlarm` | `branchId` | `"noteId"` | `RecurringAlarmRepository` toMap / fromMap |
+| `Schedule` | `branchId` | `"noteId"` | `ScheduleRepository.scheduleToMap` / `mapToSchedule` (+ `upsertSchedule` write & query filters) |
+| `LinkVal` | `branchId` | `"noteId"` | `LinkVal.serializeValue` / `deserialize` (Android); `serializeValue` / `deserializeValue` `case 'link'` (web `DslValue.ts`) |
+
+(This is distinct from the `NoteBranch` field renames — `content`/`containedNotes`/`parentNoteId`/`rootNoteId`/`containedNotesBase` — which are preserved via `@PropertyName` / `noteFromFirestore`. Those are documented in the migration plan.)
+
+`LinkVal`/`Schedule` are Android+web and Android-only respectively; web has no alarm code. A future migration could rename these on-disk keys to `"branchId"`, but it's not required for correctness.
+
 ## The two NoteStore views
 
 `NoteStore` exposes two indexes over the same underlying Firestore data:

@@ -2,7 +2,7 @@
  * Content similarity utilities for matching edited lines to their originals.
  *
  * Used by line matching algorithms (NoteRepository.matchLinesToIds, EditorState.updateFromText)
- * to assign note IDs to the line fragment with the highest proportion of original content
+ * to assign branchIds to the line fragment with the highest proportion of original content
  * after a line split.
  */
 
@@ -94,11 +94,11 @@ export function performSimilarityMatching(
 /**
  * Determines which half of a split line should keep the branchIds.
  *
- * When noteIdContentLengths is available (from a prior merge), each noteId is assigned
+ * When branchIdContentLengths is available (from a prior merge), each branchId is assigned
  * to the half that contains more of its original content. This correctly distributes
  * branchIds back to their original lines after a merge–split round-trip.
  *
- * @returns [beforeNoteIds, afterNoteIds]
+ * @returns [beforeBranchIds, afterBranchIds]
  */
 export function splitBranchIds(
   branchIds: string[],
@@ -106,14 +106,14 @@ export function splitBranchIds(
   afterContentLen: number,
   beforeHasContent: boolean,
   afterHasContent: boolean,
-  noteIdContentLengths: number[] = [],
+  branchIdContentLengths: number[] = [],
 ): [string[], string[]] {
   let before: string[]
   let after: string[]
   if (!beforeHasContent && afterHasContent) { before = []; after = branchIds }
   else if (beforeHasContent && !afterHasContent) { before = branchIds; after = [] }
-  else if (branchIds.length > 1 && noteIdContentLengths.length === branchIds.length) {
-    [before, after] = distributeBranchIdsByOverlap(branchIds, beforeContentLen, noteIdContentLengths)
+  else if (branchIds.length > 1 && branchIdContentLengths.length === branchIds.length) {
+    [before, after] = distributeBranchIdsByOverlap(branchIds, beforeContentLen, branchIdContentLengths)
   } else if (beforeContentLen >= afterContentLen) { before = branchIds; after = [] }
   else { before = []; after = branchIds }
   // Sentinel origin distinguishes "Enter at line edge created a fresh empty

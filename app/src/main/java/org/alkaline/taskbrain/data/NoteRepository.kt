@@ -385,7 +385,7 @@ class NoteRepository(
      * newly allocated ones — when constructing cross-collection writes that point at it.
      */
     fun interface ExtraOpsBuilder {
-        fun build(resolveLineId: (Int) -> String, userId: String): List<BatchExtraOp>
+        fun build(resolveBranchId: (Int) -> String, userId: String): List<BatchExtraOp>
     }
 
     /**
@@ -434,7 +434,7 @@ class NoteRepository(
         val noteId: String,
         val trackedLines: List<NoteLine>,
         val childrenBases: Map<String, List<String>>?,
-        /** Per-line deletion source recorded by the editor (noteId → source).
+        /** Per-line deletion source recorded by the editor (branchId → source).
          *  Used by the save planner to stamp source-tagged deletionBatchIds
          *  on this item's `toDelete` set. Empty when no source-recording
          *  removals happened in this session. */
@@ -462,7 +462,7 @@ class NoteRepository(
          *  Empty for single-note saves where cross-session coordination
          *  doesn't apply. */
         val globalSurvivingBranchIds: Set<String>,
-        /** Per-line deletion source contributed by the editor (noteId →
+        /** Per-line deletion source contributed by the editor (branchId →
          *  source). Lines in this save's toDelete look up their source here;
          *  unmatched ids fall back to UNKNOWN. Empty when the caller didn't
          *  instrument the editor's removal sites. */
@@ -603,7 +603,7 @@ class NoteRepository(
         assertNoteStoreLoaded("saveNote", noteId)
         warnIfDescendantsLikelyStale("saveNote", noteId)
 
-        // [NoteLine.noteId] is non-nullable, so every descendant arrives with
+        // [NoteLine.branchId] is non-nullable, so every descendant arrives with
         // a real id or a sentinel — no null possible. Tally sentinel origins
         // for diagnostics.
         val sentinelByOrigin = HashMap<String, Int>()
@@ -911,7 +911,7 @@ class NoteRepository(
         // No editorNoteIds on this legacy unmount path — content is the only
         // signal we have. Save will fall back to content/positional matching.
         val trackedLines = prepareInlineEditTrackedLines(
-            noteId, text, "saveNoteFromText", editorNoteIds = null,
+            noteId, text, "saveNoteFromText", editorBranchIds = null,
         )
         // No edit-session anchor on this legacy path — pass null so planSave
         // skips the 3-way merge and writes through.
@@ -936,7 +936,7 @@ class NoteRepository(
         noteId: String,
         text: String,
         operation: String,
-        editorNoteIds: List<String?>?,
+        editorBranchIds: List<String?>?,
     ): List<NoteLine> {
         requireUserId()
         assertNoteStoreLoaded(operation, noteId)
@@ -945,7 +945,7 @@ class NoteRepository(
         val existingLines = NoteStore.getNote(noteId)?.lines
             ?: loadNote(noteId).getOrThrow().lines
 
-        return matchLinesToIds(noteId, existingLines, text.lines(), editorNoteIds)
+        return matchLinesToIds(noteId, existingLines, text.lines(), editorBranchIds)
     }
 
     /**
@@ -1140,7 +1140,7 @@ class NoteRepository(
 
     /**
      * Builds tracked lines from existing lines + new content via the shared
-     * [reconcileLineBranchIds] / [enforceParentNoteId] helpers.
+     * [reconcileLineBranchIds] / [enforceParentBranchId] helpers.
      *
      * Logs a warning if any non-empty new line loses its noteId during matching —
      * those lines will allocate fresh ids on save, which is correct semantically but
@@ -1152,7 +1152,7 @@ class NoteRepository(
         parentId: String,
         existingLines: List<NoteLine>,
         newLinesContent: List<String>,
-        editorNoteIds: List<String?>?,
+        editorBranchIds: List<String?>?,
     ): List<NoteLine> {
         // Phase 0 — foreign-id detection. When the editor hands us a real
         // noteId for a line that ISN'T part of this note's tree, trust it.
@@ -1164,7 +1164,7 @@ class NoteRepository(
         // per-allocation unique and would spuriously clear the
         // existingNoteIdSet check; the save planner is responsible for
         // resolving those.
-        val foreignIds: Array<String?>? = editorNoteIds?.let { ids ->
+        val foreignIds: Array<String?>? = editorBranchIds?.let { ids ->
             val existingNoteIdSet = existingLines.mapNotNull { it.branchId }.toSet()
             Array(newLinesContent.size) { i ->
                 val editorId = ids.getOrNull(i) ?: return@Array null
@@ -1185,7 +1185,7 @@ class NoteRepository(
             val unmatched = mutableListOf<Pair<Int, String>>()
             val reconciled = reconcileLineBranchIds(
                 oldContents = existingLines.map { it.content },
-                oldNoteIds = existingLines.map { listOfNotNull(it.branchId) },
+                oldBranchIds = existingLines.map { listOfNotNull(it.branchId) },
                 newContents = newLinesContent,
                 onUnmatchedNonEmpty = { idx, content -> unmatched.add(idx to content) },
             )
@@ -1198,7 +1198,7 @@ class NoteRepository(
                         "First: ${unmatched.take(3).joinToString { "[${it.first}] '${it.second.take(40)}'" }}"
                 )
             }
-            enforceParentNoteId(reconciled, parentId)
+            enforceParentBranchId(reconciled, parentId)
         }
 
         return newLinesContent.mapIndexed { index, content ->
@@ -1243,7 +1243,7 @@ class NoteRepository(
         appendLine("--- trackedLines detail ---")
         for ((i, line) in originalTrackedLines.withIndex()) {
             val preview = line.content.take(60).replace("\n", "\\n")
-            appendLine("  [$i] noteId=${line.branchId ?: "null"} content='$preview'")
+            appendLine("  [$i] branchId=${line.branchId ?: "null"} content='$preview'")
         }
 
         appendLine("--- NoteStore state ---")

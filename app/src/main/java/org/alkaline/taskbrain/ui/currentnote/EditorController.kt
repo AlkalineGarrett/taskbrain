@@ -763,14 +763,14 @@ class EditorController(
         val permutation = CompletedLineUtils.sortCompletedToBottomIndexed(currentTexts)
         val sorted = permutation.map { currentTexts[it] }
         if (sorted == currentTexts) return false
-        val oldNoteIds = state.lines.map { it.branchIds }
-        val oldContentLengths = state.lines.map { it.noteIdContentLengths }
+        val oldBranchIds = state.lines.map { it.branchIds }
+        val oldContentLengths = state.lines.map { it.branchIdContentLengths }
         executeOperation(OperationType.SORT_COMPLETED) {
             state.lines.forEachIndexed { i, line ->
                 val origIndex = permutation[i]
                 line.updateFull(sorted[i], line.cursorPosition.coerceIn(0, sorted[i].length))
-                line.branchIds = oldNoteIds[origIndex]
-                line.noteIdContentLengths = oldContentLengths[origIndex]
+                line.branchIds = oldBranchIds[origIndex]
+                line.branchIdContentLengths = oldContentLengths[origIndex]
             }
             state.notifyChange()
         }
@@ -1019,8 +1019,8 @@ class EditorController(
      * Otherwise creates a single entry spanning the full content.
      */
     private fun buildMergedContentLengths(line: LineState): List<Int> {
-        if (line.noteIdContentLengths.isNotEmpty() && line.noteIdContentLengths.size == line.branchIds.size) {
-            return line.noteIdContentLengths
+        if (line.branchIdContentLengths.isNotEmpty() && line.branchIdContentLengths.size == line.branchIds.size) {
+            return line.branchIdContentLengths
         }
         // Single noteId (or no metadata) — entire content belongs to this line's branchIds
         return if (line.branchIds.isNotEmpty()) listOf(line.content.length) else emptyList()
@@ -1071,13 +1071,13 @@ class EditorController(
             // Cursor inside prefix: text-level split with no prefix continuation.
             val beforeText = line.text.substring(0, cursor)
             val afterText = line.text.substring(cursor)
-            val (currentNoteIds, newNoteIds) = org.alkaline.taskbrain.data.splitBranchIds(
+            val (currentBranchIds, newBranchIds) = org.alkaline.taskbrain.data.splitBranchIds(
                 line.branchIds, 0, afterText.length, false, afterText.isNotEmpty(),
-                line.noteIdContentLengths,
+                line.branchIdContentLengths,
             )
             line.updateFull(beforeText, beforeText.length)
-            line.branchIds = currentNoteIds
-            state.lines.add(lineIndex + 1, LineState(afterText, 0, newNoteIds))
+            line.branchIds = currentBranchIds
+            state.lines.add(lineIndex + 1, LineState(afterText, 0, newBranchIds))
             state.focusedLineIndex = lineIndex + 1
             state.requestFocusUpdate()
             state.notifyChange()
@@ -1116,15 +1116,15 @@ class EditorController(
         afterContent: String,
         preserveCheckedAfter: Boolean,
     ) {
-        val (currentNoteIds, newNoteIds) = org.alkaline.taskbrain.data.splitBranchIds(
+        val (currentBranchIds, newBranchIds) = org.alkaline.taskbrain.data.splitBranchIds(
             line.branchIds,
             beforeContent.length, afterContent.length,
             beforeContent.isNotEmpty(), afterContent.isNotEmpty(),
-            line.noteIdContentLengths,
+            line.branchIdContentLengths,
         )
         line.updateContent(beforeContent, beforeContent.length)
-        line.branchIds = currentNoteIds
-        createNewLineWithPrefix(lineIndex, afterContent, line.prefix, newNoteIds, preserveCheckedAfter)
+        line.branchIds = currentBranchIds
+        createNewLineWithPrefix(lineIndex, afterContent, line.prefix, newBranchIds, preserveCheckedAfter)
     }
 
     /**
@@ -1139,7 +1139,7 @@ class EditorController(
         state.clearSelection()
         val merged = mergeBranchIds(survivor, other)
         survivor.branchIds = merged.branchIds
-        survivor.noteIdContentLengths = merged.contentLengths
+        survivor.branchIdContentLengths = merged.contentLengths
         state.lines.removeAt(removeIndex)
         state.focusedLineIndex = focusIndex
         state.requestFocusUpdate()
@@ -1166,7 +1166,7 @@ class EditorController(
         val previousLength = previousLine.text.length
         previousLine.updateFull(previousLine.text + currentLine.content, previousLength)
         previousLine.branchIds = merged.branchIds
-        previousLine.noteIdContentLengths = merged.contentLengths
+        previousLine.branchIdContentLengths = merged.contentLengths
         state.lines.removeAt(lineIndex)
         state.focusedLineIndex = targetIndex
         state.requestFocusUpdate()
@@ -1195,7 +1195,7 @@ class EditorController(
         val currentLength = currentLine.text.length
         currentLine.updateFull(currentLine.text + nextLine.content, currentLength)
         currentLine.branchIds = merged.branchIds
-        currentLine.noteIdContentLengths = merged.contentLengths
+        currentLine.branchIdContentLengths = merged.contentLengths
         state.lines.removeAt(targetIndex)
         state.requestFocusUpdate()
         state.notifyChange()

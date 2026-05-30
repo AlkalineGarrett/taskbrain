@@ -69,6 +69,9 @@
     <string name="firestore_usage_title">Firestore Usage</string>
     <string name="firestore_usage_close">Close</string>
     <string name="firestore_usage_reset">Reset counters</string>
+    <string name="action_migrate_schedules">Migrate schedules</string>
+    <string name="schedule_migration_title">Schedule branch-id migration</string>
+    <string name="schedule_migration_close">Close</string>
     <string name="loading_note">Loading note…</string>
 
     <!-- Error Strings -->

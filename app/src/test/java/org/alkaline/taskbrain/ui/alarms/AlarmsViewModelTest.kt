@@ -73,7 +73,7 @@ class AlarmsViewModelTest {
         coEvery { mockRepository.getCancelledAlarms() } returns Result.success(emptyList())
 
         // When - ViewModel is created with mocked repository
-        // NoteBranch: In real test, we'd inject the repository
+        // Note: In real test, we'd inject the repository
 
         // Then - verify initial state expectations
         assertTrue(true) // Placeholder - actual test would verify LiveData values

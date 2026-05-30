@@ -505,9 +505,9 @@ private fun GutterContent(
         // Add gaps for expanded directive edit rows on this line
         val gutterLineState = state.lines.getOrNull(index)
         val lineContent = gutterLineState?.content ?: ""
-        val gutterLineNoteId = gutterLineState?.branchIds?.firstOrNull()
+        val gutterLineBranchId = gutterLineState?.branchIds?.firstOrNull()
         for (found in DirectiveFinder.findDirectives(lineContent)) {
-            val hashKey = onceAwareKey(found.sourceText, gutterLineNoteId)
+            val hashKey = onceAwareKey(found.sourceText, gutterLineBranchId)
             val result = directiveResults[hashKey]
             if (result != null && !result.collapsed) {
                 val measuredHeight = directiveEditHeights[hashKey]

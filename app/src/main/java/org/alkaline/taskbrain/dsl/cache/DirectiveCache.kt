@@ -52,11 +52,11 @@ class PerNoteDirectiveCache(
 
     /** Get aggregate statistics across all note caches */
     fun stats(): PerNoteCacheStats {
-        val branchIds = noteCaches.keys()
+        val noteIds = noteCaches.keys()
         var totalEntries = 0
         var totalCapacity = 0
 
-        for (noteId in branchIds) {
+        for (noteId in noteIds) {
             val noteCache = noteCaches.get(noteId)
             if (noteCache != null) {
                 totalEntries += noteCache.size
@@ -65,7 +65,7 @@ class PerNoteDirectiveCache(
         }
 
         return PerNoteCacheStats(
-            noteCount = branchIds.size,
+            noteCount = noteIds.size,
             maxNotes = maxTotalNotes,
             totalEntries = totalEntries,
             maxEntriesPerNote = maxEntriesPerNote,

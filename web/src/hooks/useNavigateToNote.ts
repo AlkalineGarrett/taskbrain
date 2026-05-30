@@ -14,13 +14,13 @@ import { InvalidNavigationTargetError, resolveNavigationTarget } from '@/data/Na
  * navigation is a user-initiated action and a silent no-op looks like a
  * broken UI.
  */
-export function useNavigateToNote(): (noteId: string) => void {
+export function useNavigateToNote(): (targetBranchId: string) => void {
   const navigate = useNavigate()
   return useCallback(
-    (noteId: string) => {
+    (targetBranchId: string) => {
       try {
         const { rootId, targetId } = resolveNavigationTarget(
-          noteId,
+          targetBranchId,
           (id) => noteStore.getBranch(id),
         )
         const path = rootId === targetId

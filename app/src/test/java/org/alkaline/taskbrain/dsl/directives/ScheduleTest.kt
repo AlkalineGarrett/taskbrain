@@ -19,7 +19,7 @@ class ScheduleTest {
 
         assertEquals("", schedule.id)
         assertEquals("", schedule.userId)
-        assertEquals("", schedule.noteId)
+        assertEquals("", schedule.branchId)
         assertEquals("", schedule.notePath)
         assertEquals("", schedule.directiveHash)
         assertEquals("", schedule.directiveSource)
@@ -38,7 +38,7 @@ class ScheduleTest {
         val schedule = Schedule(
             id = "sched-123",
             userId = "user-456",
-            noteId = "note-789",
+            branchId = "branch-789",
             notePath = "projects/2026",
             directiveHash = "abc123",
             directiveSource = "[schedule(daily, [new(path: date)])]",
@@ -55,7 +55,7 @@ class ScheduleTest {
 
         assertEquals("sched-123", schedule.id)
         assertEquals("user-456", schedule.userId)
-        assertEquals("note-789", schedule.noteId)
+        assertEquals("branch-789", schedule.branchId)
         assertEquals("projects/2026", schedule.notePath)
         assertEquals("abc123", schedule.directiveHash)
         assertEquals("[schedule(daily, [new(path: date)])]", schedule.directiveSource)

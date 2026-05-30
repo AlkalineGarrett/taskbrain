@@ -23,7 +23,7 @@ import org.junit.Test
  * - refresh[...] allows temporal values (no bare time error)
  * - Static analysis for RefreshExpr
  *
- * NoteBranch: Time trigger analysis will be tested in Phase 3.
+ * Note: Time trigger analysis will be tested in Phase 3.
  */
 class RefreshExprTest {
 

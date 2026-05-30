@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.dsl.directives.ScheduleExecutionRepository
+import org.alkaline.taskbrain.dsl.directives.ScheduleManager
 import org.alkaline.taskbrain.dsl.directives.ScheduleRepository
 import org.alkaline.taskbrain.dsl.language.Lexer
 import org.alkaline.taskbrain.dsl.language.Parser
@@ -95,12 +96,8 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
             val notesResult = noteRepository.loadAllUserNotes()
             val notes = notesResult.getOrNull()?.map { it.toNote() } ?: emptyList()
 
-            // Load the note containing this schedule for currentNote context
-            val currentNote = if (schedule.noteId.isNotBlank()) {
-                noteRepository.loadNoteById(schedule.noteId).getOrNull()?.toNote()
-            } else {
-                null
-            }
+            // Resolve the note that owns this schedule's branch (line) for currentNote context
+            val currentNote = ScheduleManager.resolveOwningNote(schedule.branchId, noteRepository)
 
             // Create note operations for mutations
             val db = FirebaseFirestore.getInstance()

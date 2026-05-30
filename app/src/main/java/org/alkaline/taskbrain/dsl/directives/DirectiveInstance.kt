@@ -18,16 +18,16 @@ data class DirectiveInstance(
     val lineIndex: Int,
     val startOffset: Int,
     val sourceText: String,
-    val noteId: String? = null
+    val branchId: String? = null
 ) {
     companion object {
-        fun create(lineIndex: Int, startOffset: Int, sourceText: String, noteId: String? = null): DirectiveInstance {
+        fun create(lineIndex: Int, startOffset: Int, sourceText: String, branchId: String? = null): DirectiveInstance {
             return DirectiveInstance(
                 uuid = UUID.randomUUID().toString(),
                 lineIndex = lineIndex,
                 startOffset = startOffset,
                 sourceText = sourceText,
-                noteId = noteId
+                branchId = branchId
             )
         }
     }
@@ -52,7 +52,7 @@ fun matchDirectiveInstances(
 ): List<DirectiveInstance> {
     if (newDirectives.isEmpty()) return emptyList()
     if (existingInstances.isEmpty()) {
-        return newDirectives.map { DirectiveInstance.create(it.lineIndex, it.startOffset, it.sourceText, it.noteId) }
+        return newDirectives.map { DirectiveInstance.create(it.lineIndex, it.startOffset, it.sourceText, it.branchId) }
     }
 
     val result = mutableListOf<DirectiveInstance>()
@@ -75,7 +75,7 @@ fun matchDirectiveInstances(
         }
     }
     result.addAll(exactMatches.map { (newDir, existing) ->
-        existing.copy(lineIndex = newDir.lineIndex, startOffset = newDir.startOffset, noteId = newDir.noteId)
+        existing.copy(lineIndex = newDir.lineIndex, startOffset = newDir.startOffset, branchId = newDir.branchId)
     })
 
     // Pass 2: Same line, same text, different offset (text shifted on same line)
@@ -93,7 +93,7 @@ fun matchDirectiveInstances(
         }
     }
     result.addAll(sameLineMatches.map { (newDir, existing) ->
-        existing.copy(lineIndex = newDir.lineIndex, startOffset = newDir.startOffset, noteId = newDir.noteId)
+        existing.copy(lineIndex = newDir.lineIndex, startOffset = newDir.startOffset, branchId = newDir.branchId)
     })
 
     // Pass 3: Different line, same text, unique candidate (line was moved)
@@ -105,7 +105,7 @@ fun matchDirectiveInstances(
         // Only match if there's exactly one candidate (avoid ambiguity)
         if (candidates.size == 1) {
             val match = candidates.first()
-            result.add(match.copy(lineIndex = newDir.lineIndex, startOffset = newDir.startOffset, noteId = newDir.noteId))
+            result.add(match.copy(lineIndex = newDir.lineIndex, startOffset = newDir.startOffset, branchId = newDir.branchId))
             usedExisting.add(match.uuid)
             unmatchedNew.remove(newDir)
         }
@@ -113,7 +113,7 @@ fun matchDirectiveInstances(
 
     // Pass 4: Remaining unmatched get new UUIDs
     result.addAll(unmatchedNew.map {
-        DirectiveInstance.create(it.lineIndex, it.startOffset, it.sourceText, it.noteId)
+        DirectiveInstance.create(it.lineIndex, it.startOffset, it.sourceText, it.branchId)
     })
 
     return result
@@ -126,20 +126,20 @@ data class ParsedDirectiveLocation(
     val lineIndex: Int,
     val startOffset: Int,
     val sourceText: String,
-    val noteId: String? = null
+    val branchId: String? = null
 )
 
 /**
  * Parses all directives from content and returns their locations.
- * @param lineBranchIds Optional noteId per line (from EditorState).
+ * @param lineBranchIds Optional branchId per line (from EditorState).
  */
 fun parseAllDirectiveLocations(content: String, lineBranchIds: List<String?> = emptyList()): List<ParsedDirectiveLocation> {
     val result = mutableListOf<ParsedDirectiveLocation>()
     content.lines().forEachIndexed { lineIndex, lineContent ->
-        val noteId = lineBranchIds.getOrNull(lineIndex)
+        val branchId = lineBranchIds.getOrNull(lineIndex)
         val directives = DirectiveFinder.findDirectives(lineContent)
         for (directive in directives) {
-            result.add(ParsedDirectiveLocation(lineIndex, directive.startOffset, directive.sourceText, noteId))
+            result.add(ParsedDirectiveLocation(lineIndex, directive.startOffset, directive.sourceText, branchId))
         }
     }
     return result

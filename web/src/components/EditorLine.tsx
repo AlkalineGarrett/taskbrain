@@ -161,11 +161,11 @@ export function EditorLine({
   const lineHasDirectives = directiveResults && hasDirectives(content)
   const showDirectiveChips = lineHasDirectives && !isFocused
 
-  const noteIdText = line.branchIds.join(', ')
+  const branchIdText = line.branchIds.join(', ')
 
   return (
     <div className={`${styles.line} ${isFocused ? styles.focused : ''}`}>
-      <div className={styles.noteIdCell}>{noteIdText || '\u00A0'}</div>
+      <div className={styles.noteIdCell}>{branchIdText || '\u00A0'}</div>
       <div
         className={`${styles.selectionGutter}${isLineSelected ? ` ${styles.selected}` : ''}`}
         onMouseDown={handleGutterMouseDown}
