@@ -16,7 +16,7 @@ Real problems this causes today:
 
 - **The "first sub-bullet indent" case** (indenting a line with no previous sibling) inserts a tab character with no corresponding structural meaning. Save then assigns a parent based on the broken depth, sometimes producing orphan-shaped trees.
 - **Mixed concerns in `LineState.text`.** Tabs are presentation; content is data. Anything that compares editor text (paste reclaim, content-match in tests, three-way merge in save) has to be tab-aware.
-- **The delete-doesn't-slurp-children gap** is a consequence of the editor not tracking subtree boundaries. Structural parent on `LineState` makes "what are this line's children" a list lookup, closing the gap.
+- **The delete-doesn't-slurp-children gap** is a consequence of the editor not tracking subtree boundaries. Deleting a parent line today *promotes* its children (they reparent up on save) rather than taking them with it — a semantic gap, not data corruption (see Step 7). Structural parent on `LineState` makes "what are this line's children" a list lookup, so slurp-vs-promote becomes an explicit choice.
 - **Hopper boundary semantics need structural editor state.** Phase 7's "this operation can't escape the play area" requires the editor to know subtree boundaries. The storage layer already supports this; Phase 6 brings the editor in line.
 
 This phase aligns the editor's representation with the storage layer's already-correct shape.
@@ -27,7 +27,7 @@ This phase aligns the editor's representation with the storage layer's already-c
 - Add `parentBranchId: string | null` to `LineState` (both platforms). (Decision A in the audit recommends parentBranchId over `depth`.)
 - Make `EditorController.indentLine` / `unindentLine` reparent rather than insert tabs.
 - Tabs leave `LineState.text` entirely. Render reads depth from structural state; save reads parent from structural state.
-- Add `lineParentBranchIds` (or equivalent) to `UndoSnapshot`. Optionally rename `lineNoteIds` → `lineBranchIds` while you're there.
+- Add `lineParentBranchIds` (or equivalent) to `UndoSnapshot`. (The `lineNoteIds` → `lineBranchIds` rename is already done — the field is `lineBranchIds` on both platforms.)
 - Paste becomes a depth-aware structural import (see Step 5).
 - Clipboard export continues to emit tabs (external format), now sourced from structural depth instead of `text`.
 
@@ -48,10 +48,10 @@ Independent of Phases 1–5. **Required for Phase 7 (hopper)** — boundary chec
 
 See `hierarchical-storage-audit.md` for the comprehensive audit. The four sites that matter most:
 
-1. **`planSave` parent-stack derivation** (web `NoteRepository.ts:715-735`, Android `NoteRepository.kt:643-661`). Highest-risk change. Read from `LineState` instead of parsing tabs.
-2. **Render-time CSS indent** (web `EditorLine.tsx:65-66`, Android Composable equivalent). Per-render regex today; net perf win once depth comes from structural state.
-3. **`LineState.indent()` / `unindent()`** (web `LineState.ts:59`, Android `LineState.kt:93`). Convert from text mutation to structural reparenting on `LineState.parentBranchId`.
-4. **Reconstruction's tab-prefix step** (web `NoteReconstruction.ts:208`, Android `NoteReconstruction.kt:201`). Make it optional; the editor consumes structural state, callers that need tabbed text get it through a helper.
+1. **`planSave` parent-stack derivation** (web `NoteRepository.ts:723-736`, Android `NoteRepository.kt:649-661`; per-descendant `parentNoteId` write at web `:866-872` / Android `:788`). Highest-risk change. Read from `LineState` instead of parsing tabs. Note: `createMultiLineNote` has its own copy of the same tab-stack derivation (web `:1208-1227`, Android `:1004-1022`) that must switch too.
+2. **Render-time CSS indent** (web `EditorLine.tsx:65`, Android Composable equivalent). Per-render regex today; net perf win once depth comes from structural state.
+3. **`LineState.indent()` / `unindent()`** (web `LineState.ts:59`, Android `LineState.kt:92`). Convert from text mutation to structural reparenting on `LineState.parentBranchId`.
+4. **Reconstruction's tab-prefix step** (web `NoteReconstruction.ts:167` prefix / `:208` join, Android `NoteReconstruction.kt:201` prefix / `:244` join). Make it optional; the editor consumes structural state, callers that need tabbed text get it through a helper.
 
 The full reader/writer site lists (~27 sites total) are in the audit. Confirm against current code before each subsystem's switchover — line numbers drift.
 
@@ -107,7 +107,7 @@ Audit and rewrite:
 - **Backspace-merge** (line + previous line): re-parent the merged-away line's children to the merged-with line; or block the merge if it would orphan children. Decide based on test cases.
 - **Move up / down**: today's implicit reparent (via tab preservation + save re-derivation) becomes explicit. The move's helpers `getLogicalBlock` / `getIndentLevel` switch to reading structural state. For the moved range's top-level lines, Phase 6 must decide whether to preserve `parentBranchId` (cross-parent moves become no-ops), recompute from destination (matches today's effective behavior), or use a subtree-aware hybrid (audit Open Decision F — recommended hybrid). Internal subtree parents preserved either way.
 - **Paste-replace**: same as Step 6, scoped to the replaced range.
-- **Selection delete / cut**: subtree-aware. Deleting a parent now takes its children with it because the editor sees the subtree as a structural unit. Closes the delete-doesn't-slurp-children gap — today a non-leaf delete orphans the descendants in Firestore (they keep `parentId` pointing at the deleted parent but vanish from root's `containedNotes`, so reconstruction skips them and they never GC). Phase 6's `consumePendingSoftDeletes` must walk the structural subtree at delete time and stamp the same `deletionBatchId` across the whole subtree.
+- **Selection delete / cut**: subtree-aware (if slurp is chosen as the semantic — see below). Today a non-leaf delete **promotes** the children rather than orphaning them: deleting just the parent line leaves the child lines in the editor, so `planSave` re-derives their parent from tabs and reparents them up to the nearest surviving shallower line (verified by `NonLeafDeleteBehaviorTest` — `P.state="deleted"`, `C.state=null`, `C.parentNoteId=root`). The "delete-doesn't-slurp-children gap" is that delete leaves children behind instead of taking them with it — **not** a Firestore-orphan bug. Phase 6 makes the editor structurally aware of subtree boundaries so slurp-vs-promote can be decided from the operation (whole-subtree selection → slurp; parent-line-only delete → promote). When slurp is intended, `consumePendingSoftDeletes` walks the structural subtree at delete time and stamps one `deletionBatchId` across it. Do **not** force this in the data layer alone — that would impose slurp on every parent delete and break promotion.
 - **Recycle** (Phase 1, shipped): re-verify after the editor switchover. Likely no behavior change since recycle operates on contiguous siblings, not subtrees.
 
 ### Step 8 — Clipboard export (clipboard-out)
@@ -123,8 +123,7 @@ Audit and rewrite:
 
 ### Step 10 — Undo snapshot
 
-- Add `lineParentBranchIds: (string | null)[]` to `UndoSnapshot` on both platforms.
-- Optionally bundle: rename `lineNoteIds` → `lineBranchIds` to follow Landing 1a's identity-naming convention.
+- Add `lineParentBranchIds: (string | null)[]` to `UndoSnapshot` on both platforms. (The `lineNoteIds` → `lineBranchIds` rename already landed.)
 - `CommandType.INDENT` / `UNINDENT` keep their grouping semantics; only the implementation shifts from text mutation to reparenting.
 
 ### Step 11 — Tests

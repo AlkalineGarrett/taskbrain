@@ -615,6 +615,63 @@ describe('NoteRepository', () => {
       expect(payload).not.toHaveProperty('parentId')
       expect(payload).not.toHaveProperty('rootId')
     })
+
+    // --- Phase 6 characterization: implicit reparent-on-save ---
+    // These pin behavior the Phase 6 editor refactor will rewrite. They assert
+    // the *Firestore shape* (parentNoteId / containedNotes / state), the
+    // invariant that must survive the tabs→structural switch. See
+    // docs/hierarchical-storage-audit.md "Pre-core independent work". Mirror of
+    // the Android emulator tests (NonLeafDeleteBehaviorTest, MoveAcrossParentSaveTest).
+
+    function writeFor(
+      setSpy: ReturnType<typeof vi.fn>,
+      id: string,
+    ): Record<string, unknown> | undefined {
+      const call = setSpy.mock.calls.find((c: unknown[]) => (c[0] as { id?: string })?.id === id)
+      return call?.[1] as Record<string, unknown> | undefined
+    }
+
+    it('characterization: deleting a non-leaf parent promotes its child to root (not orphan/cascade)', async () => {
+      // R -> P -> C. Delete only line P; C keeps its tabs in the editor.
+      const root = branch({ id: 'note_1', selfLine: 'R', children: ['P'] })
+      const p = branch({ id: 'P', selfLine: 'P', parentId: 'note_1', rootId: 'note_1', children: ['C'] })
+      const c = branch({ id: 'C', selfLine: 'C', parentId: 'P', rootId: 'note_1' })
+      setupStore([root, p, c], { note_1: ['P', 'C'] })
+      const { setSpy } = captureWrites()
+
+      await repository.saveNote('note_1', [
+        { content: 'R', branchId: 'note_1' },
+        { content: '\t\tC', branchId: 'C' },
+      ], null)
+
+      const cWrite = writeFor(setSpy, 'C')
+      expect(cWrite?.parentNoteId).toBe('note_1')   // promoted to root
+      expect(cWrite?.state ?? null).toBeNull()       // survives — not cascade-deleted
+
+      expect(writeFor(setSpy, 'P')?.state).toBe('deleted') // parent soft-deleted
+    })
+
+    it('characterization: moving a line across a parent boundary reparents it on save', async () => {
+      // root: [p1, p2]; p1: [ch]; p2: []. Move ch from under p1 to under p2.
+      const root = branch({ id: 'note_1', selfLine: 'Root', children: ['p1', 'p2'] })
+      const p1 = branch({ id: 'p1', selfLine: 'P1', parentId: 'note_1', rootId: 'note_1', children: ['ch'] })
+      const p2 = branch({ id: 'p2', selfLine: 'P2', parentId: 'note_1', rootId: 'note_1', children: [] })
+      const ch = branch({ id: 'ch', selfLine: 'Child', parentId: 'p1', rootId: 'note_1' })
+      setupStore([root, p1, p2, ch], { note_1: ['p1', 'p2', 'ch'] })
+      const { setSpy } = captureWrites()
+
+      // Editor lines after the move: p1/p2 flush (depth 0), ch one tab under p2.
+      await repository.saveNote('note_1', [
+        { content: 'Root', branchId: 'note_1' },
+        { content: 'P1', branchId: 'p1' },
+        { content: 'P2', branchId: 'p2' },
+        { content: '\tChild', branchId: 'ch' },
+      ], null)
+
+      expect(writeFor(setSpy, 'ch')?.parentNoteId).toBe('p2')          // reparented
+      expect(writeFor(setSpy, 'p1')?.containedNotes).toEqual([])        // lost child
+      expect(writeFor(setSpy, 'p2')?.containedNotes).toEqual(['ch'])    // gained child
+    })
   })
 
   // endregion

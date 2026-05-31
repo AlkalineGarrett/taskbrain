@@ -4,10 +4,11 @@ Companion to `docs/hierarchical-storage.md`. Captures the audit findings, the op
 
 ## Status
 
-- Phases 2–5 landed; Phase 1 (Recycle) landed; Phase 6 remains before Phase 7.
+- Phases 1–5 landed (Phase 1 Recycle 2026-05-12, Phase 2 DSL parity 2026-05-13, Phases 3–5 2026-05-13/14); Phase 6 remains before Phase 7. Phase 6 has NOT started — `b4a5771 Phase 6 analysis` is this audit; no implementation commit exists, and `grep` finds no `parentBranchId`/structural-depth editor code on either platform.
 - Audit refreshed 2026-05-27 against post-rename code (Landings 1a/1b/2). The pre-rename version of this doc significantly misframed the scope — see "What the rename changed" below.
+- **Re-verified 2026-05-31** against current code (after the alarm/Schedule/LinkVal branchId renames landed). Scope of the re-verification: the load-bearing sites only — `planSave`, `createMultiLineNote`, `NoteReconstruction`, the undo snapshot, `LineState`, the render regex, and the "four sites that matter most." The broad prefix-helper reader/writer tables below are as-of-2026-05-27 and still carry the "re-confirm before switchover" caveat. Three stale claims were corrected: (a) the undo field is **already** `lineBranchIds` (not `lineNoteIds`) on both platforms; (b) the per-line content-length field is **already** `branchIdContentLengths` (not `noteIdContentLengths`); (c) the "selection-delete of a non-leaf line orphans its descendants in Firestore" claim was **wrong** — see the non-leaf-delete correction in "Audit 4 — Save flow" below. The correction is backed by a test (`app/src/androidTest/.../saverefactor/NonLeafDeleteBehaviorTest.kt`).
 - Audits run: storage layer (already tree-aware), tab-readers, tab-writers, undo-system, save-flow. Findings below.
-- No code changes yet. Open decisions revisited.
+- No production code changes yet. Open decisions revisited.
 
 ## What the rename changed (load-bearing)
 
@@ -138,28 +139,28 @@ Both platforms use **snapshot-based undo** (not intent-typed deltas).
 
 ### Current snapshot shape
 
-**Web** (`web/src/editor/UndoManager.ts`):
+**Web** (`web/src/editor/UndoManager.ts:8-13`):
 ```ts
 export interface UndoSnapshot {
   lineContents: string[]
-  lineNoteIds: string[][]      // ← field still named "lineNoteIds" post-rename; holds branchIds
+  lineBranchIds: string[][]    // ← renamed from lineNoteIds; holds per-line branchIds
   focusedLineIndex: number
   cursorPosition: number
 }
 ```
 
-**Android** (`app/.../ui/currentnote/undo/UndoSnapshot.kt`):
+**Android** (`app/.../ui/currentnote/undo/UndoSnapshot.kt:10-16`):
 ```kotlin
 data class UndoSnapshot(
     val lineContents: List<String>,
     val focusedLineIndex: Int,
     val cursorPosition: Int,
     val createdAlarm: AlarmSnapshot? = null,
-    val lineNoteIds: List<List<String>> = emptyList(),
+    val lineBranchIds: List<List<String>> = emptyList(),
 )
 ```
 
-**Naming inconsistency surfaced by this audit:** both platforms still call the field `lineNoteIds` even though Landing 1a renamed `NoteLine.noteId` → `branchId` and `LineState.noteIds` → `branchIds`. The undo field is structurally the same data (per-line branchIds). Renaming to `lineBranchIds` is mechanical IDE work and worth bundling into Phase 6 since Phase 6 has to add a new field to the snapshot anyway.
+**Naming already aligned (corrected 2026-05-31):** the prior version of this audit claimed both platforms still called the field `lineNoteIds`. That is no longer true — the field is `lineBranchIds` on both platforms (web `UndoManager.ts:12`, Android `UndoSnapshot.kt:15`). The rename rode along with the broader noteId→branchId work. No rename remains; Phase 6 still has to ADD a new field (`lineParentBranchIds`) to the snapshot.
 
 ### Recording & grouping
 
@@ -169,8 +170,7 @@ data class UndoSnapshot(
 
 Once tabs leave `LineState.text`, `lineContents` no longer encodes hierarchy. The snapshot needs a new field. Required changes:
 
-- Add `lineParentBranchIds: (string | null)[]` (or `lineDepths: number[]` — see Open Decision A below) to `UndoSnapshot` on both platforms.
-- Optionally rename `lineNoteIds` → `lineBranchIds` (mechanical, bundle with the new-field change).
+- Add `lineParentBranchIds: (string | null)[]` (or `lineDepths: number[]` — see Open Decision A below) to `UndoSnapshot` on both platforms. (The `lineNoteIds` → `lineBranchIds` rename is already done — no longer bundled here.)
 - Keep `CommandType.INDENT` / `UNINDENT` — semantics shift from "text mutation" to "reparent", but the grouping behavior is identical.
 - Wire `EditorController.indentLine` / `unindentLine` through the existing command type (no new enum value needed).
 
@@ -218,25 +218,25 @@ interface NoteLine {
 }
 ```
 
-**`LineState`** (web):
+**`LineState`** (web, `web/src/editor/LineState.ts`):
 ```typescript
 class LineState {
   text: string                          // contains tabs as depth representation
   cursorPosition: number
   branchIds: string[]                   // merge-history list; [0] is the head
-  noteIdContentLengths: number[]        // post-merge per-branchId content tracking
+  branchIdContentLengths: number[]      // post-merge per-branchId content tracking (:17)
   readonly tempId: string
 }
 ```
 
-**`LineState`** (Android, mirrors web with Compose `mutableStateOf` wrappers):
+**`LineState`** (Android, `app/.../ui/currentnote/LineState.kt`, mirrors web with Compose `mutableStateOf` wrappers):
 ```kotlin
 class LineState(text: String, cursorPosition: Int, branchIds: List<String>) {
-  var text: String
-  var cursorPosition: Int
-  var branchIds: List<String>
-  var noteIdContentLengths: List<Int>
-  var composingRange: IntRange?         // Android-only IME composing
+  var text: String                      // :19 mutableStateOf (observable)
+  var cursorPosition: Int               // :21 mutableIntStateOf (observable)
+  var branchIds: List<String>           // :25 plain var, internal set (NOT observable)
+  var branchIdContentLengths: List<Int> // :34 plain var, internal set (NOT observable)
+  var composingRange: IntRange?         // :45 mutableStateOf (Android-only IME composing)
   val tempId: String
 }
 ```
@@ -250,7 +250,8 @@ Adding `parentBranchId: string | null` (or `depth: number`) to both `LineState` 
 - Tabs leave `LineState.text` at all times (not just at save). `EditorController.indentLine` / `unindentLine` mutate the structural field.
 - Render path (`EditorLine.tsx:65-66` web, equivalent Android composable) reads depth from structural state, not from `text`.
 - Reconstruction stops prepending tabs to children (line 208 web / line 201 Android) — or callers that need the joined-text shape get it from a thin wrapper.
-- Soft-delete of a non-leaf line must cascade to descendants. **This is a pre-existing gap that Phase 6 should close.** Today, when a parent line is selection-deleted, only that line lands in `toDelete`; its descendants remain in Firestore with `parentId` pointing at the now-deleted parent, are dropped from the root's `containedNotes` list, and become unreachable orphans (reconstruction's `acceptable()` filter skips deleted-but-not-same-batch parents, so they never render — but they're not GC'd either). Phase 6 makes the editor structurally aware of subtree boundaries; `consumePendingSoftDeletes` should walk the structural subtree at delete time and stamp the same `deletionBatchId` across the whole subtree. Closes the "delete-doesn't-slurp-children gap" formally.
+- Non-leaf delete currently **promotes** children rather than slurping them. **This is a deferred semantic decision, NOT a data-corruption bug** (the prior version of this doc wrongly described it as orphaning). Verified 2026-05-31 by `NonLeafDeleteBehaviorTest`: seed `R → P → C`, selection-delete only line `P`, save → `P.state="deleted"`, `C.state=null`, `C.parentNoteId=R` (the root). The children survive with a valid parent. The mechanism: deleting `P` removes only that line from the editor; the child line `C` stays in the tracked lines (keeping its tab prefix), so `planSave` re-derives its parent from tabs+position and reparents it up to the nearest surviving shallower line. So neither orphaned (parent stays valid) nor cascade-deleted.
+  - The "delete-doesn't-slurp-children gap" is therefore: deleting a parent leaves its children behind (promoted) instead of taking them with it. Whether that's desirable is a UX question. A data-layer-only "fix" (walk `NoteBranch.children` in `planSave` and force the descendants into `toDelete`) would **impose slurp semantics on every parent delete** — silently breaking the current promotion behavior, which is sometimes what the user wants. That's why this is deferred to Phase 6: once the editor tracks subtree boundaries, slurp-vs-promote can be decided from the actual operation (e.g. selecting the whole subtree → slurp; deleting just the parent line → promote) rather than guessed at in the data layer. Phase 6's `consumePendingSoftDeletes` can then stamp one `deletionBatchId` across a structurally-known subtree when slurp is the intended semantic.
 
 ### What does NOT change at the save layer
 
@@ -263,7 +264,7 @@ Adding `parentBranchId: string | null` (or `depth: number`) to both `LineState` 
 
 Today's move (`MoveExecutor.calculateMove` + `EditorState.moveLinesInternal`):
 1. Operates on `lines[].text` strings and index permutation only.
-2. Rebuilds `LineState`s fresh: `new LineState(t, undefined, reorderedNoteIds[i])`. Any field not passed (`noteIdContentLengths`, `composingRange`, future `parentBranchId`) is reset.
+2. Rebuilds `LineState`s fresh (re-confirm the exact constructor call before relying on it). Any field not passed (`branchIdContentLengths`, `composingRange`, future `parentBranchId`) is reset. Note: the `MoveExecutor` coordinate-math path (`MoveExecutor.ts:95`, `MoveExecutor.kt:141`) instantiates text-only temp `LineState`s for offset calculation and discards them — the persisted rebuild is in `EditorState.moveLinesInternal`, which is the one that must carry `parentBranchId` post-Phase-6.
 3. Moved text keeps its leading tabs through permutation.
 4. Save re-derives parent from tabs+position → **implicitly reparents** the moved range's top-level lines if the new neighborhood has a different ambient parent.
 
@@ -282,9 +283,9 @@ Android `LineState` uses `mutableStateOf` selectively. Quoting current code:
 ```kotlin
 var text by mutableStateOf(text)                              // observable
 var cursorPosition by mutableIntStateOf(...)                  // observable
-var branchIds: List<String> = branchIds; internal set         // NOT observable
-var noteIdContentLengths: List<Int> = emptyList(); internal set  // NOT observable
-var composingRange: IntRange? by mutableStateOf<IntRange?>(null)  // observable
+var branchIds: List<String> = branchIds; internal set            // NOT observable (:25)
+var branchIdContentLengths: List<Int> = emptyList(); internal set  // NOT observable (:34)
+var composingRange: IntRange? by mutableStateOf<IntRange?>(null)  // observable (:45)
 ```
 
 The plain (non-observable) fields are fields that don't affect rendering — Compose doesn't need to repaint when they change. **`parentBranchId` affects depth, which affects CSS indent on screen.** It must be wrapped as `mutableStateOf<String?>(null)` or indent/unindent will mutate state without triggering recomposition. Silent rendering bug; easy to miss if someone copy-pastes `branchIds`'s declaration as a template. Web has no equivalent concern.
@@ -336,6 +337,26 @@ This is undocumented in `cross-platform-non-parity.md` today — it's been silen
 
 Today's implicit re-derivation of parent from tabs+position must become explicit. See "Move up/down semantics — re-evaluated" above. Three options: preserve `parentBranchId` (cleanest, behavior change), recompute from destination (matches today), or subtree-aware hybrid. **Recommendation: subtree-aware hybrid** — most closely matches today's user-observed behavior while keeping a clean structural model. Pin with explicit tests for cross-parent move scenarios since today there is no explicit test for that case (it works by accident via tab preservation).
 
+## Pre-core independent work (helpful regardless of the editor refactor)
+
+Identified/verified 2026-05-31. Each can land before — or independently of — the structural refactor, and each has value even if Phase 6 slips. Ordered by value.
+
+1. **Characterization tests for the operations Phase 6 will rewrite.** Highest value: a regression net for the riskiest phase, and a record of current behavior regardless of whether the refactor happens. Several of these paths have **no** explicit test today, so the refactor would otherwise have nothing to diff against:
+   - *Non-leaf delete → promotion.* **Landed** as `app/src/androidTest/.../saverefactor/NonLeafDeleteBehaviorTest.kt` (2026-05-31). Web parity test still TODO.
+   - *Move up/down across a parent boundary.* Today this "works by accident" via tab preservation + save re-derivation — no explicit test pins it (see "Move up/down semantics — re-evaluated").
+   - *Backspace-merge of a line that has children* — what happens to the children's parent.
+   - *Paste of a multi-depth external block* — current tab-preserving import behavior.
+   Assert on the resulting Firestore shape / reconstructed tree (not on `LineState.text`), so the tests survive the switch from tab-based to structural state.
+
+2. **Document the Android-only space-to-tab affordance** (`BulletTextTransformer.kt:302-326`, `handleSpaceToTabIndent`; tab written at `:324`) in `docs/cross-platform-non-parity.md`. Confirmed absent from that doc — it is silently Android-only (web has a *different* double-space-to-unindent affordance instead). Pure documentation, independent of the refactor. Deciding what to *do* with it is Open Decision E (Phase 6); recording the divergence is overdue and unblocks that decision.
+
+3. **`selfLine` strip-on-read defensive guard in reconstruction** (Open Decision H1 / risk #7). One line each platform — `child.selfLine` stripped of leading tabs before re-prefixing (web `NoteReconstruction.ts:208`, Android `NoteReconstruction.kt:244`); there is **no** such guard today. Saves already strip tabs so live data should be clean, making this purely defensive against any legacy/buggy tab-prefixed `selfLine` rendering as double-tabs. Low urgency, cheap, removes risk #7 from Phase 6's plate. Optional.
+
+**Explicitly NOT pre-core** (corrected from this doc's earlier framing):
+- ~~Undo `lineNoteIds` → `lineBranchIds` rename~~ — already done (Audit 3).
+- ~~`noteIdContentLengths` → `branchIdContentLengths` rename~~ — already done (Audit 4).
+- ~~"Fix the orphan-delete bug" in the data layer~~ — there is no orphan bug; the behavior is promotion (see "Audit 4 — Save flow"). A data-layer cascade would force slurp semantics and silently break the current promotion behavior. Slurp-vs-promote is a Phase 6 decision, not a pre-core fix.
+
 ## Planned implementation entry point
 
 1. **`LineState` schema** — add `parentBranchId: string | null` to both platforms. Update every constructor and test fixture. Don't wire any logic to it yet.
@@ -348,7 +369,7 @@ Today's implicit re-derivation of parent from tabs+position must become explicit
 8. **Paste algorithm** — depth-aware import per the plan (see `hierarchical-storage.md` Step 5). Parses tabs from clipboard text (intentional — clipboard is an external format), produces structural `parentBranchId` on the resulting `LineState`s.
 9. **Reconstruction** — make tab-prefixing optional. Add a `reconstructNoteLinesStructured` that returns `(NoteLine + parentBranchId)[]` without tab prefixes. Keep the tab-prefixing helper for legacy callers / clipboard export.
 10. **Clipboard export** (`buildLineText` / `toLineText`) — read depth from structural state via parent-chain walk; continue emitting tabs in the export output.
-11. **Undo snapshot** — add `lineParentBranchIds` field; optionally rename `lineNoteIds` → `lineBranchIds` in the same PR.
+11. **Undo snapshot** — add `lineParentBranchIds` field. (The `lineNoteIds` → `lineBranchIds` rename already landed; nothing to bundle.)
 12. **Tests** — every editor op test that asserts on `text` content with tabs gets two versions or shifts to asserting on structural state. Migration verification for any legacy tab-prefixed `selfLine`s (if risk #7 is taken seriously).
 
 ## Sources

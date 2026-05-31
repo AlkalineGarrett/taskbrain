@@ -29,13 +29,13 @@ No new "hopper type" at the storage layer. No special screens. No bespoke UI. Ev
 
 | # | Phase | Plan | Independent value |
 |---|---|---|---|
-| 1 | Recycle primitive | `archive/recycle-primitive.md` | Defer an item without checking it — useful in any note |
-| 2 | DSL parity catch-up | `archive/dsl-parity.md` | Web/Android DSL identical; schema-driven arg binding; scalar→list coercion; conformance tests |
+| 1 | Recycle primitive | `archive/recycle-primitive.md` | **Complete 2026-05-12** (`5d80733`). Defer an item without checking it — useful in any note. |
+| 2 | DSL parity catch-up | `archive/dsl-parity.md` | **Complete 2026-05-13** (`8655523`→`6363653`). Web/Android DSL identical; schema-driven arg binding; scalar→list coercion; conformance tests. |
 | 3 | Line-id stability audit | `archive/line-id-stability-audit.md` (plan), `line-id-stability-catalog.md` (audit output) | **Audit complete 2026-05-13.** 84 torture tests (42 web + 42 Android), `planSave` runtime assertion landed on both platforms, 4 bugs fixed; 2 known bugs (inline-edit `matchLinesToIds`, web Gap B) documented with reproduction tests and queued for follow-up. |
 | 4 | id-as-reference DSL | `archive/id-as-reference.md` | **Complete 2026-05-13.** `note(id: "…")` builtin on both platforms; "Copy reference" action in the note menu writes `note(id: "<id>")` to the clipboard; conformance corpus extended to support a `notes` env fixture; mindl docs updated. |
 | 5 | Deep-link navigation + link directive | `archive/deep-link-navigation.md` | **Complete 2026-05-14.** `link(note(id: "…"))` builtin + `LinkVal` value type on both platforms; web reads `?target=<id>` from the URL and scrolls to the matching line on load; Android uses a pending-scroll-target on the screen and the existing `scrollIntoView` mechanism. Embedded `view` sections render a top-right "open" affordance per note. Resolution uses the stored `rootNoteId` (no parent-chain walk); broken references surface as Toast (Android) / `window.alert` (web). Conformance corpus extended with a `link()` case. |
-| 6 | Hierarchical storage | `hierarchical-storage.md` (audit: `hierarchical-storage-audit.md`) | Editor tracks structural parent on LineState; tabs out of editor text; depth-aware paste. Storage layer is already hierarchical — Phase 6 is an editor-layer refactor, not a schema change. |
-| 7 | Hopper directive | `hopper.md` | The headline feature |
+| 6 | Hierarchical storage | `hierarchical-storage.md` (audit: `hierarchical-storage-audit.md`) | **Not started** (pre-implementation audit done: `b4a5771`). Editor tracks structural parent on LineState; tabs out of editor text; depth-aware paste. Storage layer is already hierarchical — Phase 6 is an editor-layer refactor, **not a schema change and not a data migration**. |
+| 7 | Hopper directive | `hopper.md` | **Not started.** The headline feature; hard-depends on Phase 6. |
 
 ## Dependencies
 
@@ -70,7 +70,7 @@ Several principles thread through multiple phases:
 
 Deferred from this sequence by design decision during the conversation that produced it:
 
-- **Delete-doesn't-slurp-children gap.** Real bug; deferred. It dissolves as a free consequence of phase 6 (subtree pointers make slurp-on-delete a one-liner), so deferring is safe.
+- **Delete-doesn't-slurp-children gap.** A *semantic* gap, not a data-corruption bug: deleting a parent line today **promotes** its children (they reparent up to the root on save) rather than taking them with it — verified by `NonLeafDeleteBehaviorTest`, no Firestore orphans result. Deferred. It dissolves as a free consequence of phase 6 (subtree pointers make slurp-on-delete a one-liner, and the editor can then tell slurp from promote by the operation). A data-layer-only "fix" is a trap — it would force slurp on every parent delete and silently break promotion — so deferring to phase 6 is the right call.
 - **Picker UI for note id input.** The copy-reference action in phase 4 covers the authoring need at a fraction of the cost. Revisit only if a real workflow demands it.
 - **Random / weighted item selection in hoppers.** Initially considered; resists the "minimal new UI; lean on flexibility" principle. Deferred indefinitely.
 - **`where`-clause / query-style filter directive.** Slippery slope toward a query language. Deferred until concrete needs accumulate.
@@ -83,7 +83,7 @@ Deferred from this sequence by design decision during the conversation that prod
 - **Phase 1 can start today.** No DSL or hierarchy dependencies.
 - **Phase 2 is the largest individual phase by scope.** Audit + schema infrastructure + missing-builtin port + conformance harness. Don't underestimate it.
 - **Phase 3 has hidden surface area.** "Audit every line-mutation path" is broad; subtle id-handling gaps may not surface during a quick pass. Don't undersize. Plan for fix work as part of the same phase, not as a follow-up.
-- **Phase 6 is the riskiest.** Touches the storage model with a one-shot migration; many existing code paths assume the flat-tabs-in-text model. The pre-implementation audit in the phase 6 plan is non-negotiable.
+- **Phase 6 is the riskiest — but the risk was re-scoped by the rename landings (1a/1b/2).** The original "one-shot storage migration" framing was a misread: the storage layer is already hierarchical (`NoteBranch.parentId`/`children` are correct on disk), so there is **no schema change and no data migration**. Phase 6 is an editor-layer refactor — move depth out of `LineState.text` tabs into a structural `parentBranchId`. The concentrated risk is the single file `planSave`: any path still parsing tabs after the switchover silently corrupts parent assignment, and the runtime assertion won't catch "parent derived from a stale field." The breadth risk is ~27 reader + 10 writer sites across both platforms. The pre-implementation audit (`hierarchical-storage-audit.md`) is non-negotiable; re-confirm its line numbers before each subsystem's switchover.
 - **Each phase has its own test plan.** No shared end-to-end suite covers the whole sequence; phase 7's tests validate hopper-specific behavior, but the underlying primitives are validated within their own phases. A misalignment between a primitive and what hopper needs surfaces during phase 7 implementation; treat that as a defect in the responsible primitive's phase, not a hopper problem.
 - **Don't bundle phases.** Each is independently valuable and reviewable. Bundling makes diffs unreadable and slows everything down. The user has explicitly preferred separate landings for this reason.
 

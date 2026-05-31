@@ -54,6 +54,39 @@ describe('rebuildAllNotes', () => {
     expect([...result.notesNeedingFix]).toEqual(['r1'])
   })
 
+  // Defensive strip-on-read guard (Phase 6 risk #7 / Open Decision H1):
+  // depth comes from the tree; a legacy/buggy tab-prefixed selfLine must not
+  // render double-tabbed. Saves already strip tabs, so this only matters for
+  // corrupt/legacy data — but it's a cheap permanent guard.
+  // Render-depth convention: root's direct children render flush (depth 0);
+  // tabs begin at grandchildren. So a legacy tab on a direct child is stripped
+  // to flush, and the double-tab risk shows at grandchild depth.
+  it('strips a legacy tab from a direct child selfLine (renders flush)', () => {
+    const root = branch({ id: 'r1', selfLine: 'Root', children: ['c1'] })
+    const c1 = branch({ id: 'c1', selfLine: '\tLegacy', parentId: 'r1', rootId: 'r1' })
+    const result = rebuildAllNotes(toMap([root, c1]))
+    // Without the guard this would be '\tLegacy' (a spurious indent).
+    expect(result.notes[0]!.text).toBe('Root\nLegacy')
+  })
+
+  it('strips a legacy tab from a grandchild selfLine (no double-tab)', () => {
+    const root = branch({ id: 'r1', selfLine: 'Root', children: ['c1'] })
+    const c1 = branch({ id: 'c1', selfLine: 'Mid', parentId: 'r1', rootId: 'r1', children: ['g1'] })
+    // g1 renders at depth 1 (prefix '\t'); its selfLine erroneously carries a tab.
+    const g1 = branch({ id: 'g1', selfLine: '\tDeep', parentId: 'c1', rootId: 'r1' })
+    const result = rebuildAllNotes(toMap([root, c1, g1]))
+    // Exactly one tab (the structural depth), not two.
+    expect(result.notes[0]!.text).toBe('Root\nMid\n\tDeep')
+  })
+
+  it('strips a legacy tab from a stray child too', () => {
+    const root = branch({ id: 'r1', selfLine: 'Root', children: [] })
+    // Stray: linked via parentId but absent from children; renders flush (depth 0).
+    const stray = branch({ id: 's1', selfLine: '\tStray', parentId: 'r1', rootId: 'r1' })
+    const result = rebuildAllNotes(toMap([root, stray]))
+    expect(result.notes[0]!.text).toBe('Root\nStray')
+  })
+
   it('all declared refs orphaned but strays present reconstructs from strays', () => {
     const root = branch({ id: 'r1', selfLine: 'Alarms', children: ['orphan1', 'orphan2'] })
     const real1 = branch({ id: 'real1', selfLine: 'Real 1', parentId: 'r1' })

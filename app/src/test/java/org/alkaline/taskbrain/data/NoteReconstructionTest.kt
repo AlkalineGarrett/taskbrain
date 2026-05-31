@@ -50,6 +50,41 @@ class NoteReconstructionTest {
         assertTrue(result.notesNeedingFix.isEmpty())
     }
 
+    // Defensive strip-on-read guard (Phase 6 risk #7 / Open Decision H1):
+    // depth comes from the tree; a legacy/buggy tab-prefixed selfLine must not
+    // render double-tabbed. Saves already strip tabs, so this only matters for
+    // corrupt/legacy data — but it's a cheap permanent guard.
+    // Render-depth convention: root's direct children render flush (depth 0);
+    // tabs begin at grandchildren. So a legacy tab on a direct child strips to
+    // flush, and the double-tab risk shows at grandchild depth.
+    @Test
+    fun `rebuildAll - strips a legacy tab from a direct child selfLine`() {
+        val root = note("r", "Root", children = listOf("c1"))
+        val c1 = note("c1", "\tLegacy", rootId = "r", parentId = "r")
+        val result = rebuildAllNotes(mapOf("r" to root, "c1" to c1))
+        // Without the guard this would be "\tLegacy" (a spurious indent).
+        assertEquals("Root\nLegacy", result.notes[0].text)
+    }
+
+    @Test
+    fun `rebuildAll - strips a legacy tab from a grandchild selfLine (no double-tab)`() {
+        val root = note("r", "Root", children = listOf("c1"))
+        val c1 = note("c1", "Mid", rootId = "r", parentId = "r", children = listOf("g1"))
+        // g1 renders at depth 1 (prefix "\t"); its selfLine erroneously carries a tab.
+        val g1 = note("g1", "\tDeep", rootId = "r", parentId = "c1")
+        val result = rebuildAllNotes(mapOf("r" to root, "c1" to c1, "g1" to g1))
+        assertEquals("Root\nMid\n\tDeep", result.notes[0].text)
+    }
+
+    @Test
+    fun `rebuildAll - strips a legacy tab from a stray child`() {
+        val root = note("r", "Root", children = emptyList())
+        // Stray: linked via parentId but absent from children; renders flush (depth 0).
+        val stray = note("s1", "\tStray", rootId = "r", parentId = "r")
+        val result = rebuildAllNotes(mapOf("r" to root, "s1" to stray))
+        assertEquals("Root\nStray", result.notes[0].text)
+    }
+
     @Test
     fun `rebuildAll - multiple roots`() {
         val branches = mapOf(

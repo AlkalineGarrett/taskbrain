@@ -205,7 +205,10 @@ function renderChildrenOf(
       continue
     }
     visited.add(child.id)
-    lines.push({ content: childPrefix + child.selfLine, branchId: child.id })
+    // Defensive strip-on-read: depth comes from the tree (childPrefix); a
+    // legacy/buggy tab-prefixed selfLine would otherwise render double-tabbed.
+    // Saves already strip tabs from selfLine, so live data should be clean.
+    lines.push({ content: childPrefix + child.selfLine.replace(/^\t+/, ''), branchId: child.id })
     placed.add(child.id)
     if (renderChildrenOf(child, branches, childrenByParent, lines, childDepth + 1, visited)) {
       fixed = true
@@ -224,7 +227,7 @@ function renderChildrenOf(
       `(parentId points here but id not in children). ` +
       `strayContent='${stray.selfLine.slice(0, 40)}'`
     )
-    lines.push({ content: childPrefix + stray.selfLine, branchId: stray.id })
+    lines.push({ content: childPrefix + stray.selfLine.replace(/^\t+/, ''), branchId: stray.id })
     placed.add(stray.id)
     renderChildrenOf(stray, branches, childrenByParent, lines, childDepth + 1, visited)
   }
