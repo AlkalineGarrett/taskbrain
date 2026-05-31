@@ -110,6 +110,18 @@ class ViewDirectiveCutPasteTest {
         val cContained = readRawNote(cId)!!["containedNotes"] as List<String>
         assertEquals(listOf(a2Id, c1Id, c2Id), cContained)
 
+        // The reconstructed view (`loadNoteAwait`) reads NoteStore, which only
+        // reflects the reparent once the snapshot listener delivers a2's new
+        // parent and A's/C's updated children. The raw-doc reads above are
+        // direct Firestore gets (already current); this barrier waits for the
+        // echo so reconstruction doesn't still pull a2 under A — the flake
+        // `expected:<[A, a1]> but was:<[A, a1, a2]>`.
+        SaveRefactorTestSupport.waitFor {
+            NoteStore.getBranch(a2Id)?.parentId == cId &&
+                NoteStore.getBranch(aId)?.children == listOf(a1Id) &&
+                NoteStore.getBranch(cId)?.children == listOf(a2Id, c1Id, c2Id)
+        }
+
         // Reload via the same path the editor uses. Reconstruction returns
         // line content without indent tabs (the editor adds them at render
         // time based on tree depth) — assert on the stripped form.

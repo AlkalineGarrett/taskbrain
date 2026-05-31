@@ -48,10 +48,21 @@ class EditorSaveFlowTest {
 
         val typed = "typed-and-saved-${System.currentTimeMillis()}"
         // sendStringSync routes through the focused View's IME connection
-        // (SimpleInputConnection.commitText), matching what a real
-        // soft-keyboard would deliver.
-        InstrumentationRegistry.getInstrumentation().sendStringSync(typed)
-
+        // (SimpleInputConnection.commitText), matching what a real soft
+        // keyboard delivers. The connection attaches a beat after the editor
+        // mounts, so the very first commitText can land before it's ready and
+        // be dropped silently — the flake source. Each commitText is atomic
+        // and the marker is unique, so re-sending after a dropped attempt is
+        // drop-safe; retry until the text shows.
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        var typedAppeared = false
+        repeat(3) {
+            if (typedAppeared) return@repeat
+            instrumentation.sendStringSync(typed)
+            typedAppeared = runCatching {
+                composeTestRule.waitUntilAtLeastOneExists(hasText(typed), 5_000)
+            }.isSuccess
+        }
         composeTestRule.waitUntilAtLeastOneExists(hasText(typed), 10_000)
         composeTestRule.waitAndClickText(saveLabel)
         composeTestRule.waitUntilAtLeastOneExists(hasText(savedLabel), 10_000)

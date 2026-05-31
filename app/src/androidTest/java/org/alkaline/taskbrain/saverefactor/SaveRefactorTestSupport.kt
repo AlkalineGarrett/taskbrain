@@ -64,7 +64,12 @@ internal object SaveRefactorTestSupport {
      * available.
      */
     suspend fun waitFor(
-        timeoutMs: Long = 5_000,
+        // 10s matches the suite-wide ceiling (EmulatorTestSupport.DEFAULT_WAIT_MS).
+        // 5s was the outlier and timed out under full-suite emulator contention
+        // even when the awaited postcondition was correct. Still a poll — returns
+        // the instant the predicate holds — so the larger ceiling never slows the
+        // happy path, it only tolerates a loaded device.
+        timeoutMs: Long = 10_000,
         intervalMs: Long = 50,
         predicate: suspend () -> Boolean,
     ) {
@@ -74,7 +79,7 @@ internal object SaveRefactorTestSupport {
     }
 
     /** Wait until NoteStore's in-memory mirror has [noteId]. */
-    suspend fun waitForListener(noteId: String, timeoutMs: Long = 5_000) {
+    suspend fun waitForListener(noteId: String, timeoutMs: Long = 10_000) {
         waitFor(timeoutMs) { NoteStore.getBranch(noteId) != null }
     }
 

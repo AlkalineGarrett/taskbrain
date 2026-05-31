@@ -1,7 +1,6 @@
 package org.alkaline.taskbrain.saverefactor
 
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,12 +40,14 @@ class SnapshotEmissionTest {
     }
 
     @Before
-    fun startListenerAndCollector() {
-        NoteStore.clear()
-        NoteStore.start(
-            FirebaseFirestore.getInstance(),
-            FirebaseAuth.getInstance().currentUser!!.uid,
-        )
+    fun startListenerAndCollector() = runBlocking {
+        // Await the initial-load handshake before the test body runs — the
+        // other 17 saverefactor tests do this via resetNoteStoreAndAwaitLoaded.
+        // Starting the listener without awaiting ensureLoaded() let saveNote run
+        // before isLoaded() flipped true (waitForListener only waits for a delta
+        // snapshot, not the initial-load signal), tripping NoteStoreNotLoadedException
+        // when full-suite ordering shifted when the first pull landed.
+        SaveRefactorTestSupport.resetNoteStoreAndAwaitLoaded()
         collected.clear()
         val scope = CoroutineScope(Dispatchers.Default)
         collectorScope = scope
@@ -74,7 +75,7 @@ class SnapshotEmissionTest {
             childrenBases = null,
         ).getOrThrow()
 
-        waitFor(timeoutMs = 5_000) { collected.any { rootId in it } }
+        waitFor { collected.any { rootId in it } }
     }
 
     @Test
@@ -89,6 +90,6 @@ class SnapshotEmissionTest {
             content = "external-edit",
         )
 
-        waitFor(timeoutMs = 5_000) { collected.any { rootId in it } }
+        waitFor { collected.any { rootId in it } }
     }
 }
