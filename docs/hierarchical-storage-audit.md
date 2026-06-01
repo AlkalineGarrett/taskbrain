@@ -303,6 +303,16 @@ The plain (non-observable) fields are fields that don't affect rendering — Com
 
 ## Open decisions
 
+**Locked 2026-05-31 (developer decisions):**
+- **Cutover shape → all-at-once.** Tabs leave `LineState.text` in one cross-platform PR; render, save, indent/unindent, toggle, paste, clipboard all switch to structural state together. (A dual-representation transition was considered and rejected in favor of the clean end state. Note the consequence: once tabs leave `text`, every tab-reading/-writing site must switch in the same PR — the cutover is mostly atomic, not stageable.)
+- **A → A1 (`parentBranchId: string | null`)**, not a `depth` integer.
+- **B → parent-chain walk at render**, no cached depth field.
+- **E → drop the Android-only space-to-tab affordance (E2).** Done as a pre-Phase-6 parity step: `handleSpaceToTabIndent` removed 2026-05-31. Both platforms now indent via the Tab key / indent button / space-with-selection only. (The space-with-selection indent + double-space-unindent affordance is shared by both platforms and stays — it was never the divergence.)
+- **F → recompute `parentBranchId` from destination** on move (preserves today's implicit-reparent behavior, pinned by `MoveAcrossParentSaveTest` + the web move characterization). This is NOT the subtree-aware hybrid the audit originally recommended.
+- **Delete semantics → keep promotion** (non-leaf delete promotes children, exactly as today; do NOT switch to slurp). See "Audit 4 — Save flow".
+
+Only Decision D below remains genuinely open (and is likely a no-op). A/B/C/E/F are resolved as above.
+
 ### A. `parentBranchId` vs `depth` on `LineState`
 
 - **A1 — `parentBranchId: string | null`:** structurally accurate; matches `NoteBranch.parentId`. Mutations are single-write reparents. Render computes depth by walking parent chain (or memoizing).

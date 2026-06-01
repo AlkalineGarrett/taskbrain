@@ -87,17 +87,8 @@ fun transformBulletText(oldValue: TextFieldValue, newValue: TextFieldValue): Tex
         cursor = result.second
     }
 
-    // Case 4: Space to tab for indentation (space typed at start of line before bullet/checkbox)
-    val isSpaceInserted = text.length == oldValue.text.length + 1 &&
-            cursor > 0 &&
-            text.getOrNull(cursor - 1) == ' '
-
-    if (isSpaceInserted) {
-        val result = handleSpaceToTabIndent(text, cursor)
-        if (result.first != text) wasTransformed = true
-        text = result.first
-        cursor = result.second
-    }
+    // (Removed: space-to-tab indent conversion. Indentation is via the Tab key /
+    // indent button only, matching web — see docs/cross-platform-non-parity.md history.)
 
     // Case 5: Tab deletion for unindent
     if (isCharDeleted && !wasTransformed) {
@@ -292,37 +283,6 @@ fun handleCheckboxTap(oldValue: TextFieldValue, newValue: TextFieldValue): TextF
         }
         else -> null
     }
-}
-
-/**
- * Handles space-to-tab conversion for indentation.
- * When a space is typed at the start of a line (after any existing tabs but before a bullet/checkbox),
- * convert it to a tab character.
- */
-private fun handleSpaceToTabIndent(text: String, cursor: Int): Pair<String, Int> {
-    if (cursor == 0) return Pair(text, cursor)
-
-    // Find the start of the current line
-    val lineStart = text.lastIndexOf('\n', cursor - 1) + 1
-
-    // Get the content from line start to cursor
-    val beforeCursor = text.substring(lineStart, cursor)
-
-    // Check if the space was typed in the indentation area (only tabs and the new space before bullet/checkbox)
-    // Pattern: tabs followed by a space, then a bullet/checkbox should follow
-    if (!beforeCursor.matches(Regex("\\t* "))) return Pair(text, cursor)
-
-    // Check what comes after the cursor - should be a bullet or checkbox
-    val afterCursor = text.substring(cursor)
-    val hasBulletOrCheckbox = afterCursor.startsWith(BULLET.trimEnd()) ||
-            afterCursor.startsWith(CHECKBOX_UNCHECKED.trimEnd()) ||
-            afterCursor.startsWith(CHECKBOX_CHECKED.trimEnd())
-
-    if (!hasBulletOrCheckbox) return Pair(text, cursor)
-
-    // Replace the space with a tab
-    val newText = text.substring(0, cursor - 1) + TAB + text.substring(cursor)
-    return Pair(newText, cursor)
 }
 
 /**

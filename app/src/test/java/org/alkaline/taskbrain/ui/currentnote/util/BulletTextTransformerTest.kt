@@ -421,39 +421,41 @@ class BulletTextTransformerTest {
         assertNull(result)
     }
 
-    // ==================== Indentation: Space to tab ====================
+    // ============ Indentation: space does NOT convert to tab (parity with web) ============
+    // The Android-only space-to-tab affordance was removed so both platforms indent
+    // via the Tab key / indent button (and space-with-selection) only. These pin that
+    // a space typed in the indent area is left as a literal space, never a tab.
 
     @Test
-    fun `space before bullet converts to tab`() {
-        // Cursor at position 1, space was just typed before bullet
+    fun `space before bullet is left as a space (no tab conversion)`() {
         val result = transform("• Item", 0, " • Item", 1)
-        assertEquals("\t• Item", result.text)
+        assertEquals(" • Item", result.text)
         assertEquals(1, result.selection.start)
     }
 
     @Test
-    fun `space before checkbox converts to tab`() {
+    fun `space before checkbox is left as a space (no tab conversion)`() {
         val result = transform("☐ Task", 0, " ☐ Task", 1)
-        assertEquals("\t☐ Task", result.text)
+        assertEquals(" ☐ Task", result.text)
         assertEquals(1, result.selection.start)
     }
 
     @Test
-    fun `space after tab before bullet converts to tab`() {
+    fun `space after tab before bullet is left as a space (no tab conversion)`() {
         val result = transform("\t• Item", 1, "\t • Item", 2)
-        assertEquals("\t\t• Item", result.text)
+        assertEquals("\t • Item", result.text)
         assertEquals(2, result.selection.start)
     }
 
     @Test
-    fun `space in middle of text does not convert to tab`() {
+    fun `space in middle of text is left as a space`() {
         val result = transform("• Item", 6, "• Item ", 7)
         assertEquals("• Item ", result.text)
         assertEquals(7, result.selection.start)
     }
 
     @Test
-    fun `space before regular text does not convert to tab`() {
+    fun `space before regular text is left as a space`() {
         val result = transform("Hello", 0, " Hello", 1)
         assertEquals(" Hello", result.text)
         assertEquals(1, result.selection.start)

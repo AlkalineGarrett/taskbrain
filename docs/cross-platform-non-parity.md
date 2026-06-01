@@ -53,9 +53,3 @@ When you add or remove an entry here, also update the link from any nested doc t
 - **User-visible consequence:** Web invalidates more directives than necessary under edit churn — a performance limitation, not a correctness gap.
 - **Status:** Open. Low priority; produces correct results either way.
 
-### Editor space-to-tab indent affordance — Android only
-
-- **Android:** `BulletTextTransformer.kt:302-326` (`handleSpaceToTabIndent`, tab written at `:324`) converts a space typed in the indent area (after leading tabs, before the bullet/checkbox) into a tab — so "space then bullet" becomes an indent gesture.
-- **Web:** no equivalent. Web has a *different* affordance — double-space-to-unindent (`lastSpaceIndentTime` / `DOUBLE_SPACE_THRESHOLD_MS` in `EditorState.ts`).
-- **User-visible consequence:** the same keystroke sequence indents on Android but inserts a literal space on web.
-- **Status:** Undecided, pending **Open Decision E** in `docs/hierarchical-storage-audit.md` (Phase 6): keep-and-restructure as a structural reparent, drop it for Tab-key-only parity, or port to web. Documented here because it was previously a silent divergence.
