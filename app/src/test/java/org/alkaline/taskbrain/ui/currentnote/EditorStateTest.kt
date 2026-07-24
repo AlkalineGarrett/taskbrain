@@ -829,10 +829,13 @@ class EditorStateTest {
 
     @Test
     fun `indent adds tab to current line`() {
+        // 'hello' indents under its previous sibling 'sibling' (decision #1: a
+        // first child has nothing to nest under, so indent is a no-op there).
         val state = EditorState()
-        state.initFromText("hello")
+        state.initFromText("root\nsibling\nhello")
+        state.focusedLineIndex = 2
         state.indentInternal()
-        assertEquals("\thello", state.text)
+        assertEquals("\thello", state.lines[2].text)
     }
 
     @Test
@@ -872,14 +875,14 @@ class EditorStateTest {
 
     @Test
     fun `handleSpaceWithSelection indents selected lines`() {
+        // Select the body under 'sibling' (not the root) so the block can indent.
         val state = EditorState()
-        state.initFromText("line1\nline2\nline3")
-        // Select "line2" (positions 6-11)
-        state.setSelection(6, 11)
+        state.initFromText("root\nsibling\nabc\ndef")
+        state.setSelection(state.getLineStartOffset(2), state.text.length)
         val result = state.handleSpaceWithSelectionInternal()
         assertTrue(result)
-        // line2 should be indented
-        assertEquals("line1\n\tline2\nline3", state.text)
+        assertEquals("\tabc", state.lines[2].text)
+        assertEquals("\tdef", state.lines[3].text)
     }
 
     @Test
@@ -909,14 +912,14 @@ class EditorStateTest {
 
     @Test
     fun `indentInternal skips hidden lines in selection`() {
+        // 'a'/'b' sit under 'sib' so they can indent; the hidden '\u2611 done' is skipped.
         val state = EditorState()
-        state.initFromText("a\n\u2611 done\nb")
-        // Select all text
-        state.setSelection(0, state.text.length)
-        state.indentInternal(hiddenIndices = setOf(1))
-        assertEquals("\ta", state.lines[0].text)
-        assertEquals("\u2611 done", state.lines[1].text) // unchanged
-        assertEquals("\tb", state.lines[2].text)
+        state.initFromText("root\nsib\na\n\u2611 done\nb")
+        state.setSelection(state.getLineStartOffset(2), state.text.length)
+        state.indentInternal(hiddenIndices = setOf(3))
+        assertEquals("\ta", state.lines[2].text)
+        assertEquals("\u2611 done", state.lines[3].text) // unchanged
+        assertEquals("\tb", state.lines[4].text)
     }
 
     @Test

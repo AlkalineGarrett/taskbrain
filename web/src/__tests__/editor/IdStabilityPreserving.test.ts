@@ -49,18 +49,21 @@ describe('id stability — identity-preserving ops', () => {
 
   describe('indent / unindent', () => {
     it('indent preserves head id', () => {
+      // 'child' indents under its previous sibling 'sib' (decision #1: a first
+      // child has no sibling to nest under, so indent would be a no-op).
       const c = controllerWith(
         { text: 'parent', branchIds: ['parent_id'] },
+        { text: 'sib', branchIds: ['sib_id'] },
         { text: 'child', branchIds: ['child_id'] },
       )
-      c.state.focusedLineIndex = 1
-      c.state.lines[1]!.updateFull('child', 'child'.length)
+      c.state.focusedLineIndex = 2
+      c.state.lines[2]!.updateFull('child', 'child'.length)
       const before = snapshotIds(c.state)
       c.indent()
       const after = snapshotIds(c.state)
       expectStrictlyPreserved(before, after, 'indent')
-      expect(c.state.lines[1]!.text).toBe('\tchild')
-      expect(c.state.lines[1]!.branchIds).toEqual(['child_id'])
+      expect(c.state.lines[2]!.text).toBe('\tchild')
+      expect(c.state.lines[2]!.branchIds).toEqual(['child_id'])
     })
 
     it('unindent preserves head id', () => {

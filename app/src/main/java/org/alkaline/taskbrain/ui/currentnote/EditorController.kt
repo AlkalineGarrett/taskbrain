@@ -765,6 +765,11 @@ class EditorController(
         if (sorted == currentTexts) return false
         val oldBranchIds = state.lines.map { it.branchIds }
         val oldContentLengths = state.lines.map { it.branchIdContentLengths }
+        // Phase 6: the reorder moves content+ids between line objects; capture each
+        // line's structural depth first so parentBranchId can be re-derived
+        // positionally on the sorted order (content carries its own tabs, so a
+        // line's depth follows its origIndex).
+        val oldDepths = state.tabDepthsFromStructure()
         executeOperation(OperationType.SORT_COMPLETED) {
             state.lines.forEachIndexed { i, line ->
                 val origIndex = permutation[i]
@@ -772,6 +777,9 @@ class EditorController(
                 line.branchIds = oldBranchIds[origIndex]
                 line.branchIdContentLengths = oldContentLengths[origIndex]
             }
+            val sortedDepths = permutation.map { oldDepths.getOrElse(it) { 0 } }
+            val sortedParents = deriveParentsFromDepths(state.lines, sortedDepths)
+            state.lines.forEachIndexed { i, l -> l.parentBranchId = sortedParents[i] }
             state.notifyChange()
         }
         return true
@@ -1039,13 +1047,25 @@ class EditorController(
         newLineContent: String,
         currentPrefix: String,
         branchIds: List<String> = emptyList(),
-        preserveChecked: Boolean = false
+        preserveChecked: Boolean = false,
+        preDepths: List<Int>? = null,
     ) {
         val newLinePrefix = getNewLinePrefix(currentPrefix, preserveChecked)
         val newLineText = newLinePrefix + newLineContent
         val newLineCursor = newLinePrefix.length
 
+        // Phase 6: the new line continues at the source line's indent (its prefix,
+        // including any leading tabs, is copied). [preDepths] MUST be captured by
+        // the caller before any branchId reassignment (split arbitration can
+        // dangle a child's pointer); fall back to a fresh read only for callers
+        // that mutate no ids first. Insert the new line at the source depth and
+        // re-derive positionally so any child reattaches to the after-half.
+        val depths = preDepths ?: state.tabDepthsFromStructure()
+        val srcDepth = depths.getOrElse(lineIndex) { 0 }
         state.lines.add(lineIndex + 1, LineState(newLineText, newLineCursor, branchIds))
+        state.reassignParentsFromDepths(
+            depths.subList(0, lineIndex + 1) + srcDepth + depths.subList(lineIndex + 1, depths.size),
+        )
         state.focusedLineIndex = lineIndex + 1
         state.requestFocusUpdate()
         state.notifyChange()
@@ -1071,6 +1091,11 @@ class EditorController(
             // Cursor inside prefix: text-level split with no prefix continuation.
             val beforeText = line.text.substring(0, cursor)
             val afterText = line.text.substring(cursor)
+            // Capture depths BEFORE splitBranchIds: arbitration can move the
+            // original id to the after-half, transiently dangling a child's
+            // pointer so a post-split structural read would miscompute its depth.
+            val depths = state.tabDepthsFromStructure()
+            val srcDepth = depths.getOrElse(lineIndex) { 0 }
             val (currentBranchIds, newBranchIds) = org.alkaline.taskbrain.data.splitBranchIds(
                 line.branchIds, 0, afterText.length, false, afterText.isNotEmpty(),
                 line.branchIdContentLengths,
@@ -1078,6 +1103,9 @@ class EditorController(
             line.updateFull(beforeText, beforeText.length)
             line.branchIds = currentBranchIds
             state.lines.add(lineIndex + 1, LineState(afterText, 0, newBranchIds))
+            state.reassignParentsFromDepths(
+                depths.subList(0, lineIndex + 1) + srcDepth + depths.subList(lineIndex + 1, depths.size),
+            )
             state.focusedLineIndex = lineIndex + 1
             state.requestFocusUpdate()
             state.notifyChange()
@@ -1116,6 +1144,10 @@ class EditorController(
         afterContent: String,
         preserveCheckedAfter: Boolean,
     ) {
+        // Capture depths BEFORE splitBranchIds -- arbitration can move the original
+        // id to the after-half, transiently dangling a child's pointer so a
+        // post-split structural read would miscompute the child's depth.
+        val preDepths = state.tabDepthsFromStructure()
         val (currentBranchIds, newBranchIds) = org.alkaline.taskbrain.data.splitBranchIds(
             line.branchIds,
             beforeContent.length, afterContent.length,
@@ -1124,7 +1156,7 @@ class EditorController(
         )
         line.updateContent(beforeContent, beforeContent.length)
         line.branchIds = currentBranchIds
-        createNewLineWithPrefix(lineIndex, afterContent, line.prefix, newBranchIds, preserveCheckedAfter)
+        createNewLineWithPrefix(lineIndex, afterContent, line.prefix, newBranchIds, preserveCheckedAfter, preDepths)
     }
 
     /**
@@ -1137,10 +1169,15 @@ class EditorController(
     ) {
         undoManager.captureStateBeforeChange(state)
         state.clearSelection()
+        // Phase 6: capture depths before the removal; the survivor keeps its own
+        // depth and any child of the removed line reattaches positionally to the
+        // nearest surviving shallower line (decision: merge-with-children promotes).
+        val depths = state.tabDepthsFromStructure()
         val merged = mergeBranchIds(survivor, other)
         survivor.branchIds = merged.branchIds
         survivor.branchIdContentLengths = merged.contentLengths
         state.lines.removeAt(removeIndex)
+        state.reassignParentsFromDepths(depths.filterIndexed { i, _ -> i != removeIndex })
         state.focusedLineIndex = focusIndex
         state.requestFocusUpdate()
         state.notifyChange()
@@ -1161,6 +1198,7 @@ class EditorController(
         val currentLine = state.lines.getOrNull(lineIndex) ?: return
         val previousLine = state.lines.getOrNull(targetIndex) ?: return
 
+        val depths = state.tabDepthsFromStructure()
         val merged = mergeBranchIds(previousLine, currentLine)
 
         val previousLength = previousLine.text.length
@@ -1168,6 +1206,7 @@ class EditorController(
         previousLine.branchIds = merged.branchIds
         previousLine.branchIdContentLengths = merged.contentLengths
         state.lines.removeAt(lineIndex)
+        state.reassignParentsFromDepths(depths.filterIndexed { i, _ -> i != lineIndex })
         state.focusedLineIndex = targetIndex
         state.requestFocusUpdate()
         state.notifyChange()
@@ -1190,6 +1229,7 @@ class EditorController(
         val currentLine = state.lines.getOrNull(lineIndex) ?: return
         val nextLine = state.lines.getOrNull(targetIndex) ?: return
 
+        val depths = state.tabDepthsFromStructure()
         val merged = mergeBranchIds(currentLine, nextLine)
 
         val currentLength = currentLine.text.length
@@ -1197,6 +1237,7 @@ class EditorController(
         currentLine.branchIds = merged.branchIds
         currentLine.branchIdContentLengths = merged.contentLengths
         state.lines.removeAt(targetIndex)
+        state.reassignParentsFromDepths(depths.filterIndexed { i, _ -> i != targetIndex })
         state.requestFocusUpdate()
         state.notifyChange()
 

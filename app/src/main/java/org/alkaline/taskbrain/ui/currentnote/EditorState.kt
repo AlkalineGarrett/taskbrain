@@ -395,12 +395,58 @@ class EditorState {
         return true
     }
 
+    /**
+     * Tab-convention depth per line (root and top-level both 0), derived from the
+     * structural `parentBranchId` chain rather than the tabs -- so this stays
+     * correct after tabs are retired. `structuralDepths` counts the root as an
+     * ancestor; tab-depth doesn't, hence the -1 for non-root lines.
+     */
+    internal fun tabDepthsFromStructure(): List<Int> =
+        structuralDepths(lines).mapIndexed { i, d -> if (i == 0) 0 else (d - 1).coerceAtLeast(0) }
+
+    /**
+     * Phase 6: after a structural edit has mutated [lines], reassign every line's
+     * `parentBranchId` positionally from [newDepths] -- the post-edit tab-convention
+     * depth of each line, aligned index-for-index to the new [lines]. The caller
+     * computes [newDepths] flip-safely from the pre-edit structural depths
+     * ([tabDepthsFromStructure]) +/- the op's splice/permutation, so no site reads
+     * tabs. [deriveParentsFromDepths] is the shared positional arbiter, so pointer
+     * maintenance can never drift from the tab derivation the oracle checks.
+     *
+     * Cross-platform mirror: web/src/editor/EditorState.ts.
+     */
+    internal fun reassignParentsFromDepths(newDepths: List<Int>) {
+        val parents = deriveParentsFromDepths(lines, newDepths)
+        lines.forEachIndexed { i, l -> l.parentBranchId = parents[i] }
+    }
+
     internal fun indentInternal(hiddenIndices: Set<Int> = emptySet()) {
         val linesToIndent = getSelectedLineIndices(hiddenIndices)
+        if (linesToIndent.isEmpty()) return
+
+        // Decision #1 (Phase 6): a line indents only under an existing previous
+        // sibling. If the block's first line has none, the whole op is a no-op --
+        // no tab, no reparent -- dropping today's structurally-meaningless tab.
+        // Sibling test is by parentBranchId (not depth), so the note root -- which
+        // shares tab-depth 0 with top-level lines -- is never mistaken for a sibling.
+        val top = linesToIndent.first()
+        val topParent = lines[top].parentBranchId
+        val hasPreviousSibling = (0 until top).any { lines[it].parentBranchId == topParent }
+        if (!hasPreviousSibling) return
+
         val hadSelection = hasSelection
         val oldSelStart = selection.start
         val oldSelEnd = selection.end
 
+        // Structural reparent: bump each selected line's depth and re-derive parents
+        // positionally. deriveParentsFromDepths is the same algorithm the tabs feed,
+        // so the result matches the tab derivation the oracle checks against.
+        val newDepths = tabDepthsFromStructure().toMutableList()
+        linesToIndent.forEach { newDepths[it] = newDepths[it] + 1 }
+        val newParents = deriveParentsFromDepths(lines, newDepths)
+        lines.forEachIndexed { i, l -> l.parentBranchId = newParents[i] }
+
+        // Dual-write the tab representation (retired at the flip).
         linesToIndent.forEach { lineIndex ->
             lines.getOrNull(lineIndex)?.indent()
         }
@@ -431,6 +477,15 @@ class EditorState {
         val oldSelEnd = selection.end
         val (startLine, _) = if (hadSelection) getLineAndLocalOffset(oldSelStart) else (0 to 0)
         val (endLine, _) = if (hadSelection) getLineAndLocalOffset(oldSelEnd) else (0 to 0)
+
+        // Structural reparent: drop each selected line's depth by one (lines already
+        // at depth 0 are unaffected) and re-derive parents positionally, mirroring
+        // the tab derivation the oracle checks against.
+        val depths = tabDepthsFromStructure()
+        val newDepths = depths.toMutableList()
+        linesToUnindent.forEach { newDepths[it] = (depths[it] - 1).coerceAtLeast(0) }
+        val newParents = deriveParentsFromDepths(lines, newDepths)
+        lines.forEachIndexed { i, l -> l.parentBranchId = newParents[i] }
 
         // Track which lines actually unindented
         val unindentedLines = mutableListOf<Int>()
@@ -612,6 +667,12 @@ class EditorState {
             selection = selectionForCalc
         ) ?: return null
 
+        // Capture each line's structural depth (keyed by instance identity) before
+        // the reorder. The instances are preserved through the move, so their tab
+        // depth is unchanged; only their positional parent shifts.
+        val depthByLine = java.util.IdentityHashMap<LineState, Int>()
+        tabDepthsFromStructure().forEachIndexed { i, d -> depthByLine[lines[i]] = d }
+
         // Rearrange the existing LineState instances rather than rebuilding the
         // list with new instances. Cheap, and avoids the noteId-bookkeeping
         // round-trip we'd otherwise need on every move.
@@ -622,6 +683,12 @@ class EditorState {
         movedItems.forEachIndexed { i, item ->
             lines.add(adjustedTarget + i, item)
         }
+
+        // Re-derive parentBranchId positionally on the new order (decision F:
+        // recompute parent from destination), using the preserved depths.
+        val movedDepths = lines.map { depthByLine[it] ?: 0 }
+        val movedParents = deriveParentsFromDepths(lines, movedDepths)
+        lines.forEachIndexed { i, l -> l.parentBranchId = movedParents[i] }
 
         focusedLineIndex = result.newFocusedLineIndex
         if (result.newSelection != null) {
@@ -771,6 +838,11 @@ class EditorState {
         noteLines.forEach { (text, branchIds) ->
             lines.add(LineState(text, text.length, branchIds))
         }
+        // Phase 6: seed structural parent pointers from the loaded tab depth.
+        // (Scaffold gate 1 — populated here but not yet read; tabs remain the
+        // live representation until the render/save flip.)
+        val parents = deriveParentBranchIds(lines)
+        lines.forEachIndexed { i, l -> l.parentBranchId = parents[i] }
 
         if (preserveCursor && prevBranchId != null) {
             // Find the line with the same noteId
@@ -825,6 +897,8 @@ class EditorState {
     }
 
     internal fun notifyChange() {
+        // Phase 6 dual-write oracle (test/debug only; default off in production).
+        if (isStructuralParentOracleEnabled()) assertParentBranchIdsConsistent(lines)
         onTextChange?.invoke(text)
     }
 

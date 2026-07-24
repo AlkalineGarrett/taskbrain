@@ -320,9 +320,12 @@ describe('EditorController toggle operations', () => {
   })
 
   it('indent adds tab', () => {
-    const ctrl = controllerWithText('hello')
+    // A line indents under an existing previous sibling (Phase 6 decision #1:
+    // a first child has no sibling to nest under, so indent is a no-op there).
+    const ctrl = controllerWithText('root\nsibling\nhello')
+    ctrl.state.focusedLineIndex = 2
     ctrl.indent()
-    expect(ctrl.state.lines[0]!.text).toBe('\thello')
+    expect(ctrl.state.lines[2]!.text).toBe('\thello')
   })
 
   it('unindent removes tab', () => {
@@ -389,12 +392,14 @@ describe('EditorController handleSpaceWithSelection', () => {
   })
 
   it('indents selected lines', () => {
-    const ctrl = controllerWithText('abc\ndef')
-    ctrl.state.setSelection(0, 7)
+    // Select the body lines (which sit under 'sibling'), not the root — a block
+    // indents only when its top line has a previous sibling (decision #1).
+    const ctrl = controllerWithText('root\nsibling\nabc\ndef')
+    ctrl.state.setSelection(ctrl.state.getLineStartOffset(2), ctrl.state.text.length)
     const result = ctrl.handleSpaceWithSelection()
     expect(result).toBe(true)
-    expect(ctrl.state.lines[0]!.text).toBe('\tabc')
-    expect(ctrl.state.lines[1]!.text).toBe('\tdef')
+    expect(ctrl.state.lines[2]!.text).toBe('\tabc')
+    expect(ctrl.state.lines[3]!.text).toBe('\tdef')
   })
 })
 

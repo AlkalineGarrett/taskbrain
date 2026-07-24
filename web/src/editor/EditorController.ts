@@ -9,6 +9,7 @@ import { splitBranchIds } from './ContentSimilarity'
 import { isSentinelBranchId, isRealBranchId } from '@/data/BranchIdSentinel'
 import { noteStore } from '@/data/NoteStore'
 import { DeletionSource } from '@/data/DeletionSource'
+import { deriveParentsFromDepths } from './deriveParentBranchIds'
 
 export enum OperationType {
   COMMAND_BULLET = 'COMMAND_BULLET',
@@ -546,6 +547,11 @@ export class EditorController {
     if (sorted.every((t, i) => t === currentTexts[i])) return false
     const oldBranchIds = this.state.lines.map((l) => [...l.branchIds])
     const oldContentLengths = this.state.lines.map((l) => [...l.branchIdContentLengths])
+    // Phase 6: the reorder moves content+ids between line objects; capture each
+    // line's structural depth first so parentBranchId can be re-derived
+    // positionally on the sorted order (the content carries its own tabs, so a
+    // line's depth follows its origIndex).
+    const oldDepths = this.state.tabDepthsFromStructure()
     this.executeOperation(OperationType.SORT_COMPLETED, () => {
       this.state.lines.forEach((line, i) => {
         const origIndex = permutation[i]!
@@ -553,6 +559,9 @@ export class EditorController {
         line.branchIds = oldBranchIds[origIndex]!
         line.branchIdContentLengths = oldContentLengths[origIndex]!
       })
+      const sortedDepths = permutation.map((origIdx) => oldDepths[origIdx] ?? 0)
+      const sortedParents = deriveParentsFromDepths(this.state.lines, sortedDepths)
+      this.state.lines.forEach((l, i) => { l.parentBranchId = sortedParents[i]! })
       this.state.notifyChange()
     })
     return true
@@ -813,11 +822,23 @@ export class EditorController {
     currentPrefix: string,
     branchIds: string[] = [],
     preserveChecked = false,
+    preDepths?: number[],
   ): void {
     const newLinePrefix = this.getNewLinePrefix(currentPrefix, preserveChecked)
     const newLineText = newLinePrefix + newLineContent
     const newLineCursor = newLinePrefix.length
+    // Phase 6: the new line continues at the source line's indent (its prefix,
+    // including any leading tabs, is copied). `preDepths` MUST be captured by the
+    // caller before any branchId reassignment (split arbitration can dangle a
+    // child's pointer); fall back to a fresh read only for callers that mutate
+    // no ids first. Insert the new line at the source depth and re-derive
+    // positionally so any child of the source reattaches to the after-half.
+    const depths = preDepths ?? this.state.tabDepthsFromStructure()
+    const srcDepth = depths[lineIndex] ?? 0
     this.state.lines.splice(lineIndex + 1, 0, new LineState(newLineText, newLineCursor, branchIds))
+    this.state.reassignParentsFromDepths(
+      [...depths.slice(0, lineIndex + 1), srcDepth, ...depths.slice(lineIndex + 1)],
+    )
     this.state.focusedLineIndex = lineIndex + 1
     this.state.requestFocusUpdate()
     this.state.notifyChange()
@@ -836,12 +857,20 @@ export class EditorController {
       // the new line. Whole content goes to the after-line.
       const beforeText = line.text.substring(0, cursor)
       const afterText = line.text.substring(cursor)
+      // Capture depths BEFORE splitBranchIds: arbitration can move the original
+      // id to the after-half, which transiently dangles any child's pointer and
+      // would make a post-split structural read miscompute the child's depth.
+      const depths = this.state.tabDepthsFromStructure()
+      const srcDepth = depths[lineIndex] ?? 0
       const [currentBranchIds, newBranchIds] = splitBranchIds(
         line.branchIds, 0, afterText.length, false, afterText.length > 0, line.branchIdContentLengths,
       )
       line.updateFull(beforeText, beforeText.length)
       line.branchIds = currentBranchIds
       this.state.lines.splice(lineIndex + 1, 0, new LineState(afterText, 0, newBranchIds))
+      this.state.reassignParentsFromDepths(
+        [...depths.slice(0, lineIndex + 1), srcDepth, ...depths.slice(lineIndex + 1)],
+      )
       this.state.focusedLineIndex = lineIndex + 1
       this.state.requestFocusUpdate()
       this.state.notifyChange()
@@ -879,6 +908,10 @@ export class EditorController {
     afterContent: string,
     preserveCheckedAfter: boolean,
   ): void {
+    // Capture depths BEFORE splitBranchIds — arbitration can move the original
+    // id to the after-half, transiently dangling a child's pointer so a
+    // post-split structural read would miscompute the child's depth.
+    const preDepths = this.state.tabDepthsFromStructure()
     const [currentBranchIds, newBranchIds] = splitBranchIds(
       line.branchIds,
       beforeContent.length, afterContent.length,
@@ -887,7 +920,7 @@ export class EditorController {
     )
     line.updateContent(beforeContent, beforeContent.length)
     line.branchIds = currentBranchIds
-    this.createNewLineWithPrefix(lineIndex, afterContent, line.prefix, newBranchIds, preserveCheckedAfter)
+    this.createNewLineWithPrefix(lineIndex, afterContent, line.prefix, newBranchIds, preserveCheckedAfter, preDepths)
   }
 
   /**
@@ -900,10 +933,15 @@ export class EditorController {
   ): void {
     this.undoManager.captureStateBeforeChange(this.state.lines, this.state.focusedLineIndex)
     this.state.clearSelection()
+    // Phase 6: capture depths before the removal; the survivor keeps its own
+    // depth and any child of the removed line reattaches positionally to the
+    // nearest surviving shallower line (decision: merge-with-children promotes).
+    const depths = this.state.tabDepthsFromStructure()
     const merged = mergeBranchIds(survivor, other)
     survivor.branchIds = merged.branchIds
     survivor.branchIdContentLengths = merged.contentLengths
     this.state.lines.splice(removeIndex, 1)
+    this.state.reassignParentsFromDepths(depths.filter((_, i) => i !== removeIndex))
     this.state.focusedLineIndex = focusIndex
     this.state.requestFocusUpdate()
     this.state.notifyChange()
@@ -921,12 +959,14 @@ export class EditorController {
     const previousLine = this.state.lines[prevIdx]
     if (!currentLine || !previousLine) return
 
+    const depths = this.state.tabDepthsFromStructure()
     const merged = mergeBranchIds(previousLine, currentLine)
     const previousLength = previousLine.text.length
     previousLine.updateFull(previousLine.text + currentLine.content, previousLength)
     previousLine.branchIds = merged.branchIds
     previousLine.branchIdContentLengths = merged.contentLengths
     this.state.lines.splice(lineIndex, 1)
+    this.state.reassignParentsFromDepths(depths.filter((_, i) => i !== lineIndex))
     this.state.focusedLineIndex = prevIdx
     this.state.requestFocusUpdate()
     this.state.notifyChange()
@@ -945,12 +985,14 @@ export class EditorController {
     const nextLine = this.state.lines[nextIdx]
     if (!currentLine || !nextLine) return
 
+    const depths = this.state.tabDepthsFromStructure()
     const merged = mergeBranchIds(currentLine, nextLine)
     const currentLength = currentLine.text.length
     currentLine.updateFull(currentLine.text + nextLine.content, currentLength)
     currentLine.branchIds = merged.branchIds
     currentLine.branchIdContentLengths = merged.contentLengths
     this.state.lines.splice(nextIdx, 1)
+    this.state.reassignParentsFromDepths(depths.filter((_, i) => i !== nextIdx))
     this.state.requestFocusUpdate()
     this.state.notifyChange()
 

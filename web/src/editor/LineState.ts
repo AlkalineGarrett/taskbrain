@@ -15,13 +15,26 @@ export class LineState {
    * Empty when not applicable (single branchId, loaded from server, etc.).
    */
   branchIdContentLengths: number[] = []
+  /**
+   * Structural parent pointer (Phase 6): the branchId of this line's immediate
+   * hierarchical parent, or null for a top-level line (direct child of the
+   * note root). Source of truth for outline depth — replaces leading tabs in
+   * `text`. Render computes depth by walking this chain; save reads it directly.
+   */
+  parentBranchId: string | null = null
   /** Stable temporary ID for directive key generation before a Firestore branchId is assigned. */
   readonly tempId: string
 
-  constructor(text: string, cursorPosition?: number, branchIds: string[] = []) {
+  constructor(
+    text: string,
+    cursorPosition?: number,
+    branchIds: string[] = [],
+    parentBranchId: string | null = null,
+  ) {
     this.text = text
     this.cursorPosition = clamp(cursorPosition ?? text.length, 0, text.length)
     this.branchIds = branchIds
+    this.parentBranchId = parentBranchId
     this.tempId = crypto.randomUUID()
   }
 

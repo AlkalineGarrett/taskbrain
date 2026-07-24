@@ -53,18 +53,21 @@ class IdStabilityPreservingTest {
 
     @Test
     fun `indent preserves head id`() {
+        // 'child' indents under its previous sibling 'sib' (decision #1: a first
+        // child has no sibling to nest under, so indent would be a no-op).
         val c = controllerWith(
             "parent" to listOf("parent_id"),
+            "sib" to listOf("sib_id"),
             "child" to listOf("child_id"),
         )
-        c.state.focusedLineIndex = 1
-        c.state.lines[1].updateFull("child", "child".length)
+        c.state.focusedLineIndex = 2
+        c.state.lines[2].updateFull("child", "child".length)
         val before = snapshotIds(c.state)
         c.indent()
         val after = snapshotIds(c.state)
         expectStrictlyPreserved(before, after, "indent")
-        assertEquals("\tchild", c.state.lines[1].text)
-        assertEquals(listOf("child_id"), c.state.lines[1].branchIds)
+        assertEquals("\tchild", c.state.lines[2].text)
+        assertEquals(listOf("child_id"), c.state.lines[2].branchIds)
     }
 
     @Test

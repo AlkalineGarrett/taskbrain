@@ -192,10 +192,12 @@ describe('EditorState selectAll/clearSelection', () => {
 
 describe('EditorState indent/unindent/toggle on current line', () => {
   it('indentInternal indents focused line', () => {
-    const state = stateWithText('hello')
-    state.focusedLineIndex = 0
+    // 'hello' indents under its previous sibling 'sibling' (decision #1: a first
+    // child has nothing to nest under, so indent is a no-op there).
+    const state = stateWithText('root\nsibling\nhello')
+    state.focusedLineIndex = 2
     state.indentInternal()
-    expect(state.lines[0]!.text).toBe('\thello')
+    expect(state.lines[2]!.text).toBe('\thello')
   })
 
   it('unindentInternal unindents focused line', () => {
@@ -257,12 +259,13 @@ describe('EditorState handleSpaceWithSelection', () => {
   })
 
   it('indents selected lines on space', () => {
-    const state = stateWithText('abc\ndef')
-    state.setSelection(0, 7) // select all
+    // Select the body under 'sibling' (not the root) so the block can indent.
+    const state = stateWithText('root\nsibling\nabc\ndef')
+    state.setSelection(state.getLineStartOffset(2), state.text.length)
     const result = state.handleSpaceWithSelectionInternal()
     expect(result).toBe(true)
-    expect(state.lines[0]!.text).toBe('\tabc')
-    expect(state.lines[1]!.text).toBe('\tdef')
+    expect(state.lines[2]!.text).toBe('\tabc')
+    expect(state.lines[3]!.text).toBe('\tdef')
   })
 })
 
@@ -281,12 +284,13 @@ describe('EditorState getSelectedText', () => {
 
 describe('EditorState indent/unindent with hidden lines', () => {
   it('indentInternal skips hidden lines in selection', () => {
-    const state = stateWithLines('a', '☑ done', 'b')
-    state.setSelection(0, state.text.length)
-    state.indentInternal(new Set([1]))
-    expect(state.lines[0]!.text).toBe('\ta')
-    expect(state.lines[1]!.text).toBe('☑ done')
-    expect(state.lines[2]!.text).toBe('\tb')
+    // 'a'/'b' sit under 'sib' so they can indent; the hidden '☑ done' is skipped.
+    const state = stateWithLines('root', 'sib', 'a', '☑ done', 'b')
+    state.setSelection(state.getLineStartOffset(2), state.text.length)
+    state.indentInternal(new Set([3]))
+    expect(state.lines[2]!.text).toBe('\ta')
+    expect(state.lines[3]!.text).toBe('☑ done')
+    expect(state.lines[4]!.text).toBe('\tb')
   })
 
   it('unindentInternal skips hidden lines in selection', () => {

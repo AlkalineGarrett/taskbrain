@@ -213,7 +213,10 @@ class UndoManagerTest {
 
     @Test
     fun `consecutive indent commands are grouped`() {
-        editorState.initFromText("item")
+        // 'item' indents under its previous sibling 'sib' (decision #1: a first
+        // child has no sibling to nest under, so indent would be a no-op).
+        editorState.initFromText("root\nsib\nitem")
+        editorState.focusedLineIndex = 2
 
         // First indent
         undoManager.recordCommand(editorState, CommandType.INDENT)
@@ -232,7 +235,7 @@ class UndoManagerTest {
 
         // Should be one undo step that restores original
         val snapshot = undoManager.undo(editorState)
-        assertEquals(listOf("item"), snapshot!!.lineContents)
+        assertEquals(listOf("root", "sib", "item"), snapshot!!.lineContents)
 
         // No more undo steps
         assertFalse(undoManager.canUndo)
@@ -282,7 +285,10 @@ class UndoManagerTest {
 
     @Test
     fun `bullet breaks indent sequence`() {
-        editorState.initFromText("item")
+        // 'item' indents under its previous sibling 'sib' (decision #1: a first
+        // child has no sibling to nest under, so indent would be a no-op).
+        editorState.initFromText("root\nsib\nitem")
+        editorState.focusedLineIndex = 2
 
         // First indent
         undoManager.recordCommand(editorState, CommandType.INDENT)
@@ -296,13 +302,13 @@ class UndoManagerTest {
         // Two separate undo steps
         assertTrue(undoManager.canUndo)
         val snapshot1 = undoManager.undo(editorState)
-        assertEquals(listOf("\titem"), snapshot1!!.lineContents)
+        assertEquals(listOf("root", "sib", "\titem"), snapshot1!!.lineContents)
 
-        editorState.initFromText("\titem")
+        editorState.initFromText("root\nsib\n\titem")
 
         assertTrue(undoManager.canUndo)
         val snapshot2 = undoManager.undo(editorState)
-        assertEquals(listOf("item"), snapshot2!!.lineContents)
+        assertEquals(listOf("root", "sib", "item"), snapshot2!!.lineContents)
     }
 
     // ==================== Alarm Tracking ====================
@@ -1606,13 +1612,13 @@ class UndoManagerTest {
 
     @Test
     fun `undo after indent restores cursor position`() {
-        // User has "item" with cursor at position 3
-        // User indents (becomes "\titem")
-        // Undo should restore cursor to position 3
+        // User has "item" (under a previous sibling 'sib') with cursor at
+        // position 3. User indents (becomes "\titem").
+        // Undo should restore cursor to position 3.
 
-        editorState.initFromText("item")
-        editorState.focusedLineIndex = 0
-        editorState.lines[0].updateFull("item", 3)
+        editorState.initFromText("root\nsib\nitem")
+        editorState.focusedLineIndex = 2
+        editorState.lines[2].updateFull("item", 3)
 
         undoManager.recordCommand(editorState, CommandType.INDENT)
         editorState.indentInternal() // Now "\titem"
@@ -1621,7 +1627,7 @@ class UndoManagerTest {
         val snapshot = undoManager.undo(editorState)
 
         assertEquals("Cursor should be at position 3", 3, snapshot!!.cursorPosition)
-        assertEquals(listOf("item"), snapshot.lineContents)
+        assertEquals(listOf("root", "sib", "item"), snapshot.lineContents)
     }
 
     @Test

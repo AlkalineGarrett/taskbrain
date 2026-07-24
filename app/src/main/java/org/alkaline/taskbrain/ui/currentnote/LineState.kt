@@ -14,7 +14,8 @@ import java.util.UUID
 class LineState(
     text: String,
     cursorPosition: Int = text.length,
-    branchIds: List<String> = emptyList()
+    branchIds: List<String> = emptyList(),
+    parentBranchId: String? = null,
 ) {
     var text by mutableStateOf(text)
         private set
@@ -23,6 +24,19 @@ class LineState(
 
     /** NoteBranch IDs associated with this line (first = primary, rest = from merges). */
     var branchIds: List<String> = branchIds
+        internal set
+
+    /**
+     * Structural parent pointer (Phase 6): the branchId of this line's immediate
+     * hierarchical parent, or null for a top-level line (direct child of the note
+     * root). Source of truth for outline depth — replaces leading tabs in [text].
+     * Render computes depth by walking this chain; save reads it directly.
+     *
+     * Observable ([mutableStateOf]) because reparenting changes the rendered
+     * indent and must trigger recomposition — following [branchIds]'s plain-var
+     * declaration here would be a silent no-repaint bug.
+     */
+    var parentBranchId: String? by mutableStateOf(parentBranchId)
         internal set
 
     /**

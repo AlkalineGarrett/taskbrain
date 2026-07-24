@@ -12,6 +12,13 @@ import { performSimilarityMatching } from './ContentSimilarity'
 import { newSentinelBranchId } from '@/data/BranchIdSentinel'
 import * as MTF from './MoveTargetFinder'
 import * as ME from './MoveExecutor'
+import {
+  deriveParentBranchIds,
+  deriveParentsFromDepths,
+  structuralDepths,
+  assertParentBranchIdsConsistent,
+  isStructuralParentOracleEnabled,
+} from './deriveParentBranchIds'
 
 const DOUBLE_SPACE_THRESHOLD_MS = 250
 
@@ -251,12 +258,60 @@ export class EditorState {
     return true
   }
 
+  /**
+   * Tab-convention depth per line (root and top-level both 0), derived from the
+   * structural `parentBranchId` chain rather than the tabs — so this stays
+   * correct after tabs are retired. `structuralDepths` counts the root as an
+   * ancestor; tab-depth doesn't, hence the -1 for non-root lines.
+   */
+  tabDepthsFromStructure(): number[] {
+    return structuralDepths(this.lines).map((d, i) => (i === 0 ? 0 : Math.max(0, d - 1)))
+  }
+
+  /**
+   * Phase 6: after a structural edit has mutated `this.lines`, reassign every
+   * line's `parentBranchId` positionally from `newDepths` — the post-edit
+   * tab-convention depth of each line, aligned index-for-index to the new
+   * `this.lines`. The caller computes `newDepths` flip-safely from the pre-edit
+   * structural depths (`tabDepthsFromStructure`) ± the op's splice/permutation,
+   * so no site reads tabs. `deriveParentsFromDepths` is the shared positional
+   * arbiter, so pointer maintenance can never drift from the tab derivation the
+   * oracle checks against.
+   */
+  reassignParentsFromDepths(newDepths: number[]): void {
+    const parents = deriveParentsFromDepths(this.lines, newDepths)
+    this.lines.forEach((l, i) => { l.parentBranchId = parents[i]! })
+  }
+
   indentInternal(hiddenIndices: Set<number> = new Set()): void {
     const linesToIndent = this.getSelectedLineIndices(hiddenIndices)
+    if (linesToIndent.length === 0) return
+
+    // Decision #1 (Phase 6): a line indents only under an existing previous
+    // sibling. If the block's first line has none, the whole op is a no-op —
+    // no tab, no reparent — dropping today's structurally-meaningless tab.
+    // Sibling test is by parentBranchId (not depth), so the note root — which
+    // shares tab-depth 0 with top-level lines — is never mistaken for a sibling.
+    const top = linesToIndent[0]!
+    const topParent = this.lines[top]!.parentBranchId
+    const hasPreviousSibling = this.lines
+      .slice(0, top)
+      .some((l) => l.parentBranchId === topParent)
+    if (!hasPreviousSibling) return
+
     const hadSelection = this.hasSelection
     const oldSelStart = this.selection.start
     const oldSelEnd = this.selection.end
 
+    // Structural reparent: bump each selected line's depth and re-derive parents
+    // positionally. deriveParentsFromDepths is the same algorithm the tabs feed,
+    // so the result matches the tab derivation the oracle checks against.
+    const newDepths = this.tabDepthsFromStructure()
+    for (const i of linesToIndent) newDepths[i] = newDepths[i]! + 1
+    const newParents = deriveParentsFromDepths(this.lines, newDepths)
+    this.lines.forEach((l, i) => { l.parentBranchId = newParents[i]! })
+
+    // Dual-write the tab representation (retired at the flip).
     for (const lineIndex of linesToIndent) {
       this.lines[lineIndex]?.indent()
     }
@@ -283,6 +338,15 @@ export class EditorState {
     const oldSelEnd = this.selection.end
     const [startLine] = hadSelection ? this.getLineAndLocalOffset(oldSelStart) : [0]
     const [endLine] = hadSelection ? this.getLineAndLocalOffset(oldSelEnd) : [0]
+
+    // Structural reparent: drop each selected line's depth by one (lines already
+    // at depth 0 are unaffected) and re-derive parents positionally, mirroring
+    // the tab derivation the oracle checks against.
+    const depths = this.tabDepthsFromStructure()
+    const newDepths = depths.slice()
+    for (const i of linesToUnindent) newDepths[i] = Math.max(0, depths[i]! - 1)
+    const newParents = deriveParentsFromDepths(this.lines, newDepths)
+    this.lines.forEach((l, i) => { l.parentBranchId = newParents[i]! })
 
     const unindentedLines: number[] = []
     for (const lineIndex of linesToUnindent) {
@@ -418,7 +482,16 @@ export class EditorState {
       }
       return ids
     })
+    // Capture each line's structural depth before the rebuild drops
+    // parentBranchId, then re-derive positionally on the new order (decision F:
+    // recompute parent from destination). `newLineOrder[i]` is the old index of
+    // the line now at position i, so permuting the depths and re-running the
+    // shared derivation reproduces today's implicit save-time reparent.
+    const oldDepths = this.tabDepthsFromStructure()
     this.lines = result.newLines.map((t, i) => new LineState(t, undefined, reorderedBranchIds[i]))
+    const movedDepths = result.newLineOrder.map((oldIdx) => oldDepths[oldIdx] ?? 0)
+    const movedParents = deriveParentsFromDepths(this.lines, movedDepths)
+    this.lines.forEach((l, i) => { l.parentBranchId = movedParents[i]! })
     this.focusedLineIndex = result.newFocusedLineIndex
     if (result.newSelection) {
       this.selection = result.newSelection
@@ -508,6 +581,11 @@ export class EditorState {
 
     this.lines = noteLines.map((nl) => new LineState(nl.text, undefined, nl.branchIds))
     this.parentId = noteLines[0]?.branchIds[0] ?? ''
+    // Phase 6: seed structural parent pointers from the loaded tab depth.
+    // (Scaffold gate 1 — populated here but not yet read; tabs remain the
+    // live representation until the render/save flip.)
+    const parents = deriveParentBranchIds(this.lines)
+    this.lines.forEach((l, i) => { l.parentBranchId = parents[i]! })
     this.clearSelection()
 
     if (preserveCursor && prevBranchId) {
@@ -563,6 +641,8 @@ export class EditorState {
   }
 
   notifyChange(): void {
+    // Phase 6 dual-write oracle (test/debug only; default off in production).
+    if (isStructuralParentOracleEnabled()) assertParentBranchIdsConsistent(this.lines)
     this.onTextChange?.(this.text)
   }
 
