@@ -12,6 +12,9 @@ export function StructuralMismatchCounter() {
     structuralMismatchStore.subscribe,
     structuralMismatchStore.getSnapshot,
   )
+  // Gated here (not by the caller) so both platforms own the debug decision in
+  // the same place — Android's mirror does the same with BuildConfig.DEBUG.
+  if (!import.meta.env.DEV) return null
   return (
     <span
       className={`${styles.mismatchCounter} ${count > 0 ? styles.mismatchCounterActive : ''}`}

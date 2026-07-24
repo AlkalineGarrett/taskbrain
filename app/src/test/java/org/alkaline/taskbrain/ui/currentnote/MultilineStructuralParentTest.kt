@@ -21,9 +21,6 @@ class MultilineStructuralParentTest {
         setStructuralParentOracle(false)
     }
 
-    private fun parents(c: EditorController): List<String?> =
-        c.state.lines.map { it.parentBranchId }
-
     @Test
     fun `surgical replace splitting a line reattaches its child to the after-half`() {
         val c = controllerWith(

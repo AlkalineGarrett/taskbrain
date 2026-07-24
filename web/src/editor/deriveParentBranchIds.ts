@@ -23,6 +23,19 @@
  * tab-based derivation and the per-op structural logic delegate to, so they
  * cannot drift.
  */
+/**
+ * Number of leading tabs in `text` — the single definition of tab depth used by
+ * the Phase 6 scaffolding. Scans char codes rather than allocating a regex match
+ * or a stripped copy: this runs per line, per derivation, on the per-keystroke
+ * `notifyChange` path. `tabDepth(t) < t.length` is also the content-bearing test
+ * (a line that is nothing but tabs has no content).
+ */
+export function tabDepth(text: string): number {
+  let d = 0
+  while (d < text.length && text.charCodeAt(d) === 9) d++
+  return d
+}
+
 export function deriveParentsFromDepths(
   lines: Array<{ text: string; branchIds: string[] }>,
   depths: number[],
@@ -37,15 +50,16 @@ export function deriveParentsFromDepths(
 
   for (let i = 1; i < lines.length; i++) {
     const depth = depths[i] ?? 0
-    // Empty lines (no content after stripping any leading tabs) never become
-    // parents — flip-safe because post-tab text has nothing to strip.
-    const content = lines[i]!.text.replace(/^\t+/, '')
+    // Empty lines (nothing after the leading tabs) never become parents —
+    // flip-safe because post-tab text has nothing to strip.
+    const text = lines[i]!.text
+    const hasContent = tabDepth(text) < text.length
 
     while (stack.length > 1 && stack[stack.length - 1]!.depth >= depth) {
       stack.pop()
     }
     result[i] = headId(stack[stack.length - 1]!.lineIndex)
-    if (content !== '') {
+    if (hasContent) {
       stack.push({ depth, lineIndex: i })
     }
   }
@@ -59,8 +73,11 @@ export function deriveParentsFromDepths(
  * tabs — so per-op logic built on it keeps working after tabs are retired, and
  * the oracle stays a genuine cross-check (pointer-derived vs tab-derived).
  *
- * A parent id that doesn't resolve to a preceding line, or a cycle, terminates
- * the walk (treated as root-level) rather than looping.
+ * Single forward pass: a parent is always an *earlier* line (the derivation only
+ * ever picks a stack frame with `lineIndex < i`), so its depth is already known
+ * and can be memoized. A parent id that doesn't resolve, or resolves to a line
+ * at or after this one (the only way a cycle can arise), is treated as
+ * root-level rather than walked.
  */
 export function structuralDepths(
   lines: Array<{ branchIds: string[]; parentBranchId: string | null }>,
@@ -71,19 +88,15 @@ export function structuralDepths(
     if (h != null && !indexByHead.has(h)) indexByHead.set(h, i)
   })
 
-  return lines.map((line) => {
-    let depth = 0
-    let parent = line.parentBranchId
-    const seen = new Set<number>()
-    while (parent != null) {
-      const pi = indexByHead.get(parent)
-      if (pi == null || seen.has(pi)) break
-      seen.add(pi)
-      depth++
-      parent = lines[pi]!.parentBranchId
-    }
-    return depth
-  })
+  const depths: number[] = new Array(lines.length).fill(0)
+  for (let i = 0; i < lines.length; i++) {
+    const parent = lines[i]!.parentBranchId
+    if (parent == null) continue
+    const pi = indexByHead.get(parent)
+    if (pi == null || pi >= i) continue
+    depths[i] = depths[pi]! + 1
+  }
+  return depths
 }
 
 /**
@@ -94,8 +107,7 @@ export function structuralDepths(
 export function deriveParentBranchIds(
   lines: Array<{ text: string; branchIds: string[] }>,
 ): (string | null)[] {
-  const depths = lines.map((l) => l.text.match(/^\t*/)?.[0].length ?? 0)
-  return deriveParentsFromDepths(lines, depths)
+  return deriveParentsFromDepths(lines, lines.map((l) => tabDepth(l.text)))
 }
 
 /**
@@ -126,16 +138,13 @@ export function isStructuralParentOracleEnabled(): boolean {
 export function assertParentBranchIdsConsistent(
   lines: Array<{ text: string; branchIds: string[]; parentBranchId: string | null }>,
 ): void {
-  const expected = deriveParentBranchIds(lines)
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i]!.parentBranchId !== expected[i]) {
-      throw new Error(
-        `[structural-parent-oracle] line ${i} (${JSON.stringify(lines[i]!.text)}): ` +
-          `parentBranchId=${JSON.stringify(lines[i]!.parentBranchId)} but tab-derivation ` +
-          `expects ${JSON.stringify(expected[i] ?? null)}`,
-      )
-    }
-  }
+  const v = findParentBranchIdViolations(lines)[0]
+  if (!v) return
+  throw new Error(
+    `[structural-parent-oracle] line ${v.index} (${JSON.stringify(v.text)}): ` +
+      `parentBranchId=${JSON.stringify(v.actual)} but tab-derivation ` +
+      `expects ${JSON.stringify(v.expected)}`,
+  )
 }
 
 /**

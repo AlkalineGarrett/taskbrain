@@ -3,9 +3,7 @@ package org.alkaline.taskbrain.data
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateMapOf
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -57,11 +55,13 @@ object StructuralMismatchStore {
     private const val MAX_RECORDS = 500
 
     private var prefs: SharedPreferences? = null
-    private val records = LinkedHashMap<String, StructuralMismatchRecord>()
 
-    /** Reactive distinct-record count; Compose observes this for the counter. */
-    var distinctCount by mutableIntStateOf(0)
-        private set
+    // Observable map: Compose reads `distinctCount` and recomposes on mutation,
+    // so there is no separate counter field to keep in sync.
+    private val records = mutableStateMapOf<String, StructuralMismatchRecord>()
+
+    /** Reactive distinct-record count; Compose observes the backing map. */
+    val distinctCount: Int get() = records.size
 
     fun attach(context: Context) {
         synchronized(this) {
@@ -73,16 +73,22 @@ object StructuralMismatchStore {
 
     fun record(noteId: String, violations: List<StructuralViolation>) {
         if (violations.isEmpty()) return
-        val signature = violations.joinToString(";") { "${it.index}|${it.text}|${it.expected}|${it.actual}" }
+        // NOTE: text is deliberately NOT part of the identity -- otherwise typing on
+        // a drifting line mints a new record per keystroke. Text stays in `detail`.
+        val signature = violations.joinToString(";") { "${it.index}|${it.expected}|${it.actual}" }
         val key = "$noteId::$signature"
         val now = System.currentTimeMillis()
         val existing = records[key]
         if (existing != null) {
+            // Already recorded and persisted; bump in memory only. Re-serializing
+            // the whole store here would run on every keystroke for as long as the
+            // drift lasts -- which is exactly when this code is active.
             existing.occurrences++
             existing.lastSeen = now
+            return
         } else {
             if (records.size >= MAX_RECORDS) {
-                records.entries.minByOrNull { it.value.firstSeen }?.let { records.remove(it.key) }
+                records.keys.firstOrNull()?.let { records.remove(it) }
             }
             val detail = violations.joinToString("\n") { formatViolation(it) }
             records[key] = StructuralMismatchRecord(key, noteId, now, now, 1, detail)
@@ -92,7 +98,6 @@ object StructuralMismatchStore {
                     "still authoritative — see Admin > Mismatches:\n$detail",
             )
         }
-        distinctCount = records.size
         save()
     }
 
@@ -100,7 +105,6 @@ object StructuralMismatchStore {
 
     fun clear() {
         records.clear()
-        distinctCount = 0
         save()
     }
 
@@ -148,11 +152,9 @@ object StructuralMismatchStore {
                     detail = o.optString("detail", ""),
                 )
             }
-            distinctCount = records.size
         } catch (e: Exception) {
             Log.w(TAG, "Failed to load mismatch records from prefs; resetting", e)
             records.clear()
-            distinctCount = 0
         }
     }
 

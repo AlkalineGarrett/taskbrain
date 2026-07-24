@@ -9,7 +9,6 @@ import { splitBranchIds } from './ContentSimilarity'
 import { isSentinelBranchId, isRealBranchId } from '@/data/BranchIdSentinel'
 import { noteStore } from '@/data/NoteStore'
 import { DeletionSource } from '@/data/DeletionSource'
-import { deriveParentsFromDepths } from './deriveParentBranchIds'
 
 export enum OperationType {
   COMMAND_BULLET = 'COMMAND_BULLET',
@@ -566,9 +565,7 @@ export class EditorController {
         line.branchIds = oldBranchIds[origIndex]!
         line.branchIdContentLengths = oldContentLengths[origIndex]!
       })
-      const sortedDepths = permutation.map((origIdx) => oldDepths[origIdx] ?? 0)
-      const sortedParents = deriveParentsFromDepths(this.state.lines, sortedDepths)
-      this.state.lines.forEach((l, i) => { l.parentBranchId = sortedParents[i]! })
+      this.state.reassignParentsFromDepths(permutation.map((origIdx) => oldDepths[origIdx] ?? 0))
       this.state.notifyChange()
     })
     return true
@@ -828,19 +825,20 @@ export class EditorController {
     newLineContent: string,
     currentPrefix: string,
     branchIds: string[] = [],
-    preserveChecked = false,
-    preDepths?: number[],
+    preserveChecked: boolean,
+    preDepths: number[],
   ): void {
     const newLinePrefix = this.getNewLinePrefix(currentPrefix, preserveChecked)
     const newLineText = newLinePrefix + newLineContent
     const newLineCursor = newLinePrefix.length
     // Phase 6: the new line continues at the source line's indent (its prefix,
-    // including any leading tabs, is copied). `preDepths` MUST be captured by the
-    // caller before any branchId reassignment (split arbitration can dangle a
-    // child's pointer); fall back to a fresh read only for callers that mutate
-    // no ids first. Insert the new line at the source depth and re-derive
-    // positionally so any child of the source reattaches to the after-half.
-    const depths = preDepths ?? this.state.tabDepthsFromStructure()
+    // including any leading tabs, is copied). `preDepths` is required and MUST be
+    // captured by the caller before any branchId reassignment — split arbitration
+    // can move the original id onto the after-half, transiently dangling a
+    // child's pointer, so a later structural read would miscompute its depth.
+    // Insert the new line at the source depth and re-derive positionally so any
+    // child of the source reattaches to the after-half.
+    const depths = preDepths
     const srcDepth = depths[lineIndex] ?? 0
     this.state.lines.splice(lineIndex + 1, 0, new LineState(newLineText, newLineCursor, branchIds))
     this.state.reassignParentsFromDepths(

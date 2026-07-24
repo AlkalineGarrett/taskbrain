@@ -143,3 +143,6 @@ fun controllerWith(vararg entries: Pair<String, List<String>>): EditorController
     state.initFromNoteLines(entries.toList())
     return EditorController(state)
 }
+
+/** Phase 6: each line's structural parent head, in line order. */
+fun parents(c: EditorController): List<String?> = c.state.lines.map { it.parentBranchId }

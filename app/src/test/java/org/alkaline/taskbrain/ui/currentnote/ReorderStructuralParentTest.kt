@@ -21,9 +21,6 @@ class ReorderStructuralParentTest {
         setStructuralParentOracle(false)
     }
 
-    private fun parents(c: EditorController): List<String?> =
-        c.state.lines.map { it.parentBranchId }
-
     @Test
     fun `move down reparents a moved child to its destination parent`() {
         val c = controllerWith(

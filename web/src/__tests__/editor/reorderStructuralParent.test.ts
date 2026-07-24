@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { controllerWith } from './idStabilityHelpers'
+import { controllerWith, parents } from './idStabilityHelpers'
 import {
   setStructuralParentOracle,
   deriveParentBranchIds,
@@ -12,10 +12,6 @@ import {
  * parent from destination). The oracle is enabled, so `notifyChange` throws if a
  * reorder leaves a stale pointer — the test failing loud is the point.
  */
-function parents(c: ReturnType<typeof controllerWith>): (string | null)[] {
-  return c.state.lines.map((l) => l.parentBranchId)
-}
-
 describe('Phase 6 reorder structural parent', () => {
   afterEach(() => setStructuralParentOracle(false))
 

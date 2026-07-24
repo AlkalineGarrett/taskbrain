@@ -143,3 +143,8 @@ export function controllerWith(
   state.initFromNoteLines(entries)
   return new EditorController(state)
 }
+
+/** Phase 6: each line's structural parent head, in line order. */
+export function parents(c: EditorController): (string | null)[] {
+  return c.state.lines.map((l) => l.parentBranchId)
+}

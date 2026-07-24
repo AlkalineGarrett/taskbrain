@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { controllerWith } from './idStabilityHelpers'
+import { controllerWith, parents } from './idStabilityHelpers'
 import { setStructuralParentOracle } from '../../editor/deriveParentBranchIds'
 
 /**
@@ -11,10 +11,6 @@ import { setStructuralParentOracle } from '../../editor/deriveParentBranchIds'
  * parentBranchId head of each line is asserted directly; `head[i]` is the head
  * branchId of line i's parent (or null for the root / top-level lines' root).
  */
-function parents(c: ReturnType<typeof controllerWith>): (string | null)[] {
-  return c.state.lines.map((l) => l.parentBranchId)
-}
-
 describe('Phase 6 indent/unindent structural parent', () => {
   afterEach(() => setStructuralParentOracle(false))
 

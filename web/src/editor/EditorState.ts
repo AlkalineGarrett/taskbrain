@@ -13,7 +13,7 @@ import { newSentinelBranchId } from '@/data/BranchIdSentinel'
 import * as MTF from './MoveTargetFinder'
 import * as ME from './MoveExecutor'
 import {
-  deriveParentBranchIds,
+  tabDepth,
   deriveParentsFromDepths,
   structuralDepths,
   assertParentBranchIdsConsistent,
@@ -221,7 +221,6 @@ export class EditorState {
       }
     }
 
-    const tabDepth = (t: string): number => t.match(/^\t*/)?.[0].length ?? 0
     this.reassignParentsFromDepths(
       this.lines.map((l) => structuralDepthByLine.get(l) ?? tabDepth(l.text)),
     )
@@ -297,7 +296,9 @@ export class EditorState {
    */
   reassignParentsFromDepths(newDepths: number[]): void {
     const parents = deriveParentsFromDepths(this.lines, newDepths)
-    this.lines.forEach((l, i) => { l.parentBranchId = parents[i]! })
+    this.lines.forEach((l, i) => {
+      if (l.parentBranchId !== parents[i]) l.parentBranchId = parents[i]!
+    })
   }
 
   /**
@@ -309,8 +310,7 @@ export class EditorState {
    * clipboard payload; retained lines keep their pointers.)
    */
   reassignParentsFromTabs(): void {
-    const parents = deriveParentBranchIds(this.lines)
-    this.lines.forEach((l, i) => { l.parentBranchId = parents[i]! })
+    this.reassignParentsFromDepths(this.lines.map((l) => tabDepth(l.text)))
   }
 
   indentInternal(hiddenIndices: Set<number> = new Set()): void {
@@ -338,8 +338,7 @@ export class EditorState {
     // so the result matches the tab derivation the oracle checks against.
     const newDepths = this.tabDepthsFromStructure()
     for (const i of linesToIndent) newDepths[i] = newDepths[i]! + 1
-    const newParents = deriveParentsFromDepths(this.lines, newDepths)
-    this.lines.forEach((l, i) => { l.parentBranchId = newParents[i]! })
+    this.reassignParentsFromDepths(newDepths)
 
     // Dual-write the tab representation (retired at the flip).
     for (const lineIndex of linesToIndent) {
@@ -372,11 +371,13 @@ export class EditorState {
     // Structural reparent: drop each selected line's depth by one (lines already
     // at depth 0 are unaffected) and re-derive parents positionally, mirroring
     // the tab derivation the oracle checks against.
-    const depths = this.tabDepthsFromStructure()
-    const newDepths = depths.slice()
-    for (const i of linesToUnindent) newDepths[i] = Math.max(0, depths[i]! - 1)
-    const newParents = deriveParentsFromDepths(this.lines, newDepths)
-    this.lines.forEach((l, i) => { l.parentBranchId = newParents[i]! })
+    //
+    // NOTE: do NOT skip this when every selected structural depth is 0 — the root
+    // line is pinned to structural depth 0 even when its text carries a leading
+    // tab, so `unindent()` below can still have real work to do.
+    const newDepths = this.tabDepthsFromStructure()
+    for (const i of linesToUnindent) newDepths[i] = Math.max(0, newDepths[i]! - 1)
+    this.reassignParentsFromDepths(newDepths)
 
     const unindentedLines: number[] = []
     for (const lineIndex of linesToUnindent) {
@@ -520,8 +521,7 @@ export class EditorState {
     const oldDepths = this.tabDepthsFromStructure()
     this.lines = result.newLines.map((t, i) => new LineState(t, undefined, reorderedBranchIds[i]))
     const movedDepths = result.newLineOrder.map((oldIdx) => oldDepths[oldIdx] ?? 0)
-    const movedParents = deriveParentsFromDepths(this.lines, movedDepths)
-    this.lines.forEach((l, i) => { l.parentBranchId = movedParents[i]! })
+    this.reassignParentsFromDepths(movedDepths)
     this.focusedLineIndex = result.newFocusedLineIndex
     if (result.newSelection) {
       this.selection = result.newSelection
@@ -619,8 +619,7 @@ export class EditorState {
     // Phase 6: seed structural parent pointers from the loaded tab depth.
     // (Scaffold gate 1 — populated here but not yet read; tabs remain the
     // live representation until the render/save flip.)
-    const parents = deriveParentBranchIds(this.lines)
-    this.lines.forEach((l, i) => { l.parentBranchId = parents[i]! })
+    this.reassignParentsFromTabs()
     this.clearSelection()
 
     if (preserveCursor && prevBranchId) {

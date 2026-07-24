@@ -29,12 +29,10 @@ export class LineState {
     text: string,
     cursorPosition?: number,
     branchIds: string[] = [],
-    parentBranchId: string | null = null,
   ) {
     this.text = text
     this.cursorPosition = clamp(cursorPosition ?? text.length, 0, text.length)
     this.branchIds = branchIds
-    this.parentBranchId = parentBranchId
     this.tempId = crypto.randomUUID()
   }
 

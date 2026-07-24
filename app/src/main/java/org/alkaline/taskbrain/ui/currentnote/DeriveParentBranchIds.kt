@@ -4,6 +4,21 @@ import org.alkaline.taskbrain.data.StructuralMismatchStore
 import org.alkaline.taskbrain.data.StructuralViolation
 
 /**
+ * Number of leading tabs in [text] -- the single definition of tab depth used by
+ * the Phase 6 scaffolding. Scans chars rather than allocating a trimmed copy:
+ * this runs per line, per derivation, on the per-keystroke `notifyChange` path.
+ * `tabDepth(t) < t.length` is also the content-bearing test (a line that is
+ * nothing but tabs has no content).
+ *
+ * Cross-platform mirror: web/src/editor/deriveParentBranchIds.ts.
+ */
+fun tabDepth(text: String): Int {
+    var d = 0
+    while (d < text.length && text[d] == '\t') d++
+    return d
+}
+
+/**
  * Shared parent-derivation core: given each line's depth (however computed) and
  * its content/head-id, assign each line the head branchId of its positional
  * parent (nearest preceding content-bearing line at a strictly smaller depth),
@@ -25,15 +40,16 @@ fun deriveParentsFromDepths(lines: List<LineState>, depths: List<Int>): List<Str
 
     for (i in 1 until lines.size) {
         val depth = depths.getOrElse(i) { 0 }
-        // Empty lines (no content after stripping any leading tabs) never become
-        // parents -- flip-safe because post-tab text has nothing to strip.
-        val content = lines[i].text.trimStart('\t')
+        // Empty lines (nothing after the leading tabs) never become parents --
+        // flip-safe because post-tab text has nothing to strip.
+        val text = lines[i].text
+        val hasContent = tabDepth(text) < text.length
 
         while (stack.size > 1 && stack.last().depth >= depth) {
             stack.removeLast()
         }
         result[i] = headId(stack.last().lineIndex)
-        if (content.isNotEmpty()) {
+        if (hasContent) {
             stack.addLast(Frame(depth = depth, lineIndex = i))
         }
     }
@@ -47,8 +63,11 @@ fun deriveParentsFromDepths(lines: List<LineState>, depths: List<Int>): List<Str
  * tabs -- so per-op logic built on it keeps working after tabs are retired, and
  * the oracle stays a genuine cross-check (pointer-derived vs tab-derived).
  *
- * A parent id that doesn't resolve to a preceding line, or a cycle, terminates
- * the walk (treated as root-level) rather than looping.
+ * Single forward pass: a parent is always an *earlier* line (the derivation only
+ * ever picks a stack frame with `lineIndex < i`), so its depth is already known
+ * and can be memoized. A parent id that doesn't resolve, or resolves to a line at
+ * or after this one (the only way a cycle can arise), is treated as root-level
+ * rather than walked.
  *
  * Cross-platform mirror: web/src/editor/deriveParentBranchIds.ts.
  */
@@ -59,19 +78,14 @@ fun structuralDepths(lines: List<LineState>): List<Int> {
         if (h != null && !indexByHead.containsKey(h)) indexByHead[h] = i
     }
 
-    return lines.map { line ->
-        var depth = 0
-        var parent = line.parentBranchId
-        val seen = HashSet<Int>()
-        while (parent != null) {
-            val pi = indexByHead[parent]
-            if (pi == null || seen.contains(pi)) break
-            seen.add(pi)
-            depth++
-            parent = lines[pi].parentBranchId
-        }
-        depth
+    val depths = MutableList(lines.size) { 0 }
+    for (i in lines.indices) {
+        val parent = lines[i].parentBranchId ?: continue
+        val pi = indexByHead[parent] ?: continue
+        if (pi >= i) continue
+        depths[i] = depths[pi] + 1
     }
+    return depths
 }
 
 /**
@@ -94,8 +108,7 @@ fun structuralDepths(lines: List<LineState>): List<Int> {
  * Cross-platform mirror: web/src/editor/deriveParentBranchIds.ts.
  */
 fun deriveParentBranchIds(lines: List<LineState>): List<String?> {
-    val depths = lines.map { it.text.takeWhile { c -> c == '\t' }.length }
-    return deriveParentsFromDepths(lines, depths)
+    return deriveParentsFromDepths(lines, lines.map { tabDepth(it.text) })
 }
 
 /**
@@ -124,16 +137,11 @@ fun setStructuralParentOracle(enabled: Boolean) {
 fun isStructuralParentOracleEnabled(): Boolean = structuralParentOracleEnabled
 
 fun assertParentBranchIdsConsistent(lines: List<LineState>) {
-    val expected = deriveParentBranchIds(lines)
-    for (i in lines.indices) {
-        if (lines[i].parentBranchId != expected[i]) {
-            throw IllegalStateException(
-                "[structural-parent-oracle] line $i (\"${lines[i].text}\"): " +
-                    "parentBranchId=${lines[i].parentBranchId} but tab-derivation " +
-                    "expects ${expected[i]}",
-            )
-        }
-    }
+    val v = findParentBranchIdViolations(lines).firstOrNull() ?: return
+    throw IllegalStateException(
+        "[structural-parent-oracle] line ${v.index} (\"${v.text}\"): " +
+            "parentBranchId=${v.actual} but tab-derivation expects ${v.expected}",
+    )
 }
 
 /**

@@ -22,9 +22,6 @@ class IndentStructuralParentTest {
         setStructuralParentOracle(false)
     }
 
-    private fun parents(c: EditorController): List<String?> =
-        c.state.lines.map { it.parentBranchId }
-
     private fun texts(c: EditorController): List<String> =
         c.state.lines.map { it.text }
 

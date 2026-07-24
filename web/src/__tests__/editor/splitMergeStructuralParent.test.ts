@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { controllerWith } from './idStabilityHelpers'
+import { controllerWith, parents } from './idStabilityHelpers'
 import {
   setStructuralParentOracle,
   deriveParentBranchIds,
@@ -11,10 +11,6 @@ import {
  * after-half, merge promotes a removed line's children to the nearest surviving
  * shallower line. The oracle is enabled, so `notifyChange` throws on any drift.
  */
-function parents(c: ReturnType<typeof controllerWith>): (string | null)[] {
-  return c.state.lines.map((l) => l.parentBranchId)
-}
-
 describe('Phase 6 split/merge structural parent', () => {
   afterEach(() => setStructuralParentOracle(false))
 

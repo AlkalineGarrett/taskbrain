@@ -784,9 +784,7 @@ class EditorController(
                 line.branchIds = oldBranchIds[origIndex]
                 line.branchIdContentLengths = oldContentLengths[origIndex]
             }
-            val sortedDepths = permutation.map { oldDepths.getOrElse(it) { 0 } }
-            val sortedParents = deriveParentsFromDepths(state.lines, sortedDepths)
-            state.lines.forEachIndexed { i, l -> l.parentBranchId = sortedParents[i] }
+            state.reassignParentsFromDepths(permutation.map { oldDepths.getOrElse(it) { 0 } })
             state.notifyChange()
         }
         return true
@@ -1054,20 +1052,21 @@ class EditorController(
         newLineContent: String,
         currentPrefix: String,
         branchIds: List<String> = emptyList(),
-        preserveChecked: Boolean = false,
-        preDepths: List<Int>? = null,
+        preserveChecked: Boolean,
+        preDepths: List<Int>,
     ) {
         val newLinePrefix = getNewLinePrefix(currentPrefix, preserveChecked)
         val newLineText = newLinePrefix + newLineContent
         val newLineCursor = newLinePrefix.length
 
         // Phase 6: the new line continues at the source line's indent (its prefix,
-        // including any leading tabs, is copied). [preDepths] MUST be captured by
-        // the caller before any branchId reassignment (split arbitration can
-        // dangle a child's pointer); fall back to a fresh read only for callers
-        // that mutate no ids first. Insert the new line at the source depth and
-        // re-derive positionally so any child reattaches to the after-half.
-        val depths = preDepths ?: state.tabDepthsFromStructure()
+        // including any leading tabs, is copied). [preDepths] is required and MUST
+        // be captured by the caller before any branchId reassignment -- split
+        // arbitration can move the original id onto the after-half, transiently
+        // dangling a child's pointer, so a later structural read would miscompute
+        // its depth. Insert the new line at the source depth and re-derive
+        // positionally so any child reattaches to the after-half.
+        val depths = preDepths
         val srcDepth = depths.getOrElse(lineIndex) { 0 }
         state.lines.add(lineIndex + 1, LineState(newLineText, newLineCursor, branchIds))
         state.reassignParentsFromDepths(

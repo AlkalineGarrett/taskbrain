@@ -19,9 +19,6 @@ class SplitMergeStructuralParentTest {
         setStructuralParentOracle(false)
     }
 
-    private fun parents(c: EditorController): List<String?> =
-        c.state.lines.map { it.parentBranchId }
-
     @Test
     fun `split reattaches a child to the after-half (positional)`() {
         val c = controllerWith(

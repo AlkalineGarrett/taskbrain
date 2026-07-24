@@ -195,7 +195,7 @@ export function CommandBar({
       </div>
 
       <div className={styles.group}>
-        {import.meta.env.DEV && <StructuralMismatchCounter />}
+        <StructuralMismatchCounter />
         <button
           className={styles.button}
           onClick={onUndo}

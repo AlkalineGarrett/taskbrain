@@ -76,26 +76,33 @@ class StructuralMismatchStore {
   record(noteId: string, violations: Violation[]): void {
     if (violations.length === 0) return
     this.ensureLoaded()
-    const signature = violations.map((v) => `${v.index}|${v.text}|${v.expected}|${v.actual}`).join(';')
+    // NOTE: text is deliberately NOT part of the identity — otherwise typing on a
+    // drifting line mints a new record per keystroke. The text is kept in `detail`.
+    const signature = violations.map((v) => `${v.index}|${v.expected}|${v.actual}`).join(';')
     const key = `${noteId}::${signature}`
     const now = Date.now()
     const existing = this.records.get(key)
     if (existing) {
+      // Already recorded and persisted; bump in memory only. Re-serializing the
+      // whole store here would run on every keystroke for as long as the drift
+      // lasts — which is exactly when this code is active.
       existing.occurrences++
       existing.lastSeen = now
-    } else {
-      if (this.records.size >= MAX_RECORDS) {
-        const oldest = [...this.records.values()].sort((a, b) => a.firstSeen - b.firstSeen)[0]
-        if (oldest) this.records.delete(oldest.key)
-      }
-      const detail = violations.map(formatViolation).join('\n')
-      this.records.set(key, { key, noteId, firstSeen: now, lastSeen: now, occurrences: 1, detail })
-      // eslint-disable-next-line no-console
-      console.error(
-        `[structural-parent-oracle] parentBranchId drift recorded (note ${noteId || '(unsaved)'}). ` +
-          `Tabs are still authoritative — see Admin → Structural mismatches:\n${detail}`,
-      )
+      this.notify()
+      return
     }
+
+    if (this.records.size >= MAX_RECORDS) {
+      const oldestKey = this.records.keys().next().value
+      if (oldestKey !== undefined) this.records.delete(oldestKey)
+    }
+    const detail = violations.map(formatViolation).join('\n')
+    this.records.set(key, { key, noteId, firstSeen: now, lastSeen: now, occurrences: 1, detail })
+    // eslint-disable-next-line no-console
+    console.error(
+      `[structural-parent-oracle] parentBranchId drift recorded (note ${noteId || '(unsaved)'}). ` +
+        `Tabs are still authoritative — see Admin → Structural mismatches:\n${detail}`,
+    )
     this.persist()
     this.notify()
   }

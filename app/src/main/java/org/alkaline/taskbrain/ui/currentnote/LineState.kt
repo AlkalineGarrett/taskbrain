@@ -15,7 +15,6 @@ class LineState(
     text: String,
     cursorPosition: Int = text.length,
     branchIds: List<String> = emptyList(),
-    parentBranchId: String? = null,
 ) {
     var text by mutableStateOf(text)
         private set
@@ -36,7 +35,7 @@ class LineState(
      * indent and must trigger recomposition — following [branchIds]'s plain-var
      * declaration here would be a silent no-repaint bug.
      */
-    var parentBranchId: String? by mutableStateOf(parentBranchId)
+    var parentBranchId: String? by mutableStateOf(null)
         internal set
 
     /**

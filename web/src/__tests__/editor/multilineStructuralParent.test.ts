@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { controllerWith } from './idStabilityHelpers'
+import { controllerWith, parents } from './idStabilityHelpers'
 import {
   setStructuralParentOracle,
   deriveParentBranchIds,
@@ -13,10 +13,6 @@ import {
  * resulting tabs; paste / agent / undo derive from the (tab-carrying) payload.
  * The oracle is enabled so `notifyChange` throws on any drift.
  */
-function parents(c: ReturnType<typeof controllerWith>): (string | null)[] {
-  return c.state.lines.map((l) => l.parentBranchId)
-}
-
 describe('Phase 6 multi-line boundary ops structural parent', () => {
   afterEach(() => setStructuralParentOracle(false))
 

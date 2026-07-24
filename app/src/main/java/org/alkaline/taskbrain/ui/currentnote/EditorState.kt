@@ -426,7 +426,9 @@ class EditorState {
      */
     internal fun reassignParentsFromDepths(newDepths: List<Int>) {
         val parents = deriveParentsFromDepths(lines, newDepths)
-        lines.forEachIndexed { i, l -> l.parentBranchId = parents[i] }
+        lines.forEachIndexed { i, l ->
+            if (l.parentBranchId != parents[i]) l.parentBranchId = parents[i]
+        }
     }
 
     /**
@@ -439,8 +441,7 @@ class EditorState {
      * Cross-platform mirror: web/src/editor/EditorState.ts.
      */
     internal fun reassignParentsFromTabs() {
-        val parents = deriveParentBranchIds(lines)
-        lines.forEachIndexed { i, l -> l.parentBranchId = parents[i] }
+        reassignParentsFromDepths(lines.map { tabDepth(it.text) })
     }
 
     /**
@@ -468,7 +469,7 @@ class EditorState {
         structuralByLine: java.util.IdentityHashMap<LineState, Int>,
     ) {
         reassignParentsFromDepths(
-            lines.map { l -> structuralByLine[l] ?: l.text.takeWhile { c -> c == '\t' }.length },
+            lines.map { l -> structuralByLine[l] ?: tabDepth(l.text) },
         )
     }
 
@@ -495,8 +496,7 @@ class EditorState {
         // so the result matches the tab derivation the oracle checks against.
         val newDepths = tabDepthsFromStructure().toMutableList()
         linesToIndent.forEach { newDepths[it] = newDepths[it] + 1 }
-        val newParents = deriveParentsFromDepths(lines, newDepths)
-        lines.forEachIndexed { i, l -> l.parentBranchId = newParents[i] }
+        reassignParentsFromDepths(newDepths)
 
         // Dual-write the tab representation (retired at the flip).
         linesToIndent.forEach { lineIndex ->
@@ -533,11 +533,12 @@ class EditorState {
         // Structural reparent: drop each selected line's depth by one (lines already
         // at depth 0 are unaffected) and re-derive parents positionally, mirroring
         // the tab derivation the oracle checks against.
-        val depths = tabDepthsFromStructure()
-        val newDepths = depths.toMutableList()
-        linesToUnindent.forEach { newDepths[it] = (depths[it] - 1).coerceAtLeast(0) }
-        val newParents = deriveParentsFromDepths(lines, newDepths)
-        lines.forEachIndexed { i, l -> l.parentBranchId = newParents[i] }
+        // NOTE: do NOT skip this when every selected structural depth is 0 -- the
+        // root line is pinned to structural depth 0 even when its text carries a
+        // leading tab, so `unindent()` below can still have real work to do.
+        val newDepths = tabDepthsFromStructure().toMutableList()
+        linesToUnindent.forEach { newDepths[it] = (newDepths[it] - 1).coerceAtLeast(0) }
+        reassignParentsFromDepths(newDepths)
 
         // Track which lines actually unindented
         val unindentedLines = mutableListOf<Int>()
@@ -738,9 +739,7 @@ class EditorState {
 
         // Re-derive parentBranchId positionally on the new order (decision F:
         // recompute parent from destination), using the preserved depths.
-        val movedDepths = lines.map { depthByLine[it] ?: 0 }
-        val movedParents = deriveParentsFromDepths(lines, movedDepths)
-        lines.forEachIndexed { i, l -> l.parentBranchId = movedParents[i] }
+        reassignParentsFromDepths(lines.map { depthByLine[it] ?: 0 })
 
         focusedLineIndex = result.newFocusedLineIndex
         if (result.newSelection != null) {
@@ -900,8 +899,7 @@ class EditorState {
         // Phase 6: seed structural parent pointers from the loaded tab depth.
         // (Scaffold gate 1 — populated here but not yet read; tabs remain the
         // live representation until the render/save flip.)
-        val parents = deriveParentBranchIds(lines)
-        lines.forEachIndexed { i, l -> l.parentBranchId = parents[i] }
+        reassignParentsFromTabs()
 
         if (preserveCursor && prevBranchId != null) {
             // Find the line with the same noteId
