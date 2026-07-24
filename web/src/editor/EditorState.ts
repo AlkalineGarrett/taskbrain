@@ -14,6 +14,7 @@ import * as MTF from './MoveTargetFinder'
 import * as ME from './MoveExecutor'
 import {
   tabDepth,
+  deriveParentBranchIds,
   deriveParentsFromDepths,
   structuralDepths,
   assertParentBranchIdsConsistent,
@@ -22,6 +23,8 @@ import {
   findParentBranchIdViolations,
 } from './deriveParentBranchIds'
 import { structuralMismatchStore } from '@/data/StructuralMismatchStore'
+import { compareStoredHierarchyToTabs } from '@/data/StoredHierarchyCheck'
+import { noteStore } from '@/data/NoteStore'
 
 const DOUBLE_SPACE_THRESHOLD_MS = 250
 
@@ -320,13 +323,21 @@ export class EditorState {
     // Decision #1 (Phase 6): a line indents only under an existing previous
     // sibling. If the block's first line has none, the whole op is a no-op —
     // no tab, no reparent — dropping today's structurally-meaningless tab.
-    // Sibling test is by parentBranchId (not depth), so the note root — which
-    // shares tab-depth 0 with top-level lines — is never mistaken for a sibling.
+    // Sibling test is by PARENT (not depth), so the note root — which shares
+    // tab-depth 0 with top-level lines — is never mistaken for a sibling.
+    //
+    // SAFETY (dual-write): this is the ONE place where a structural parent
+    // decides something user-visible and savable (whether a tab is written), so
+    // it reads the AUTHORITATIVE representation — the tab derivation — not the
+    // stored `parentBranchId`. That keeps the scaffolding inert: a drifted
+    // pointer cannot silently drop a real indent or fabricate a spurious one.
+    // Identical to the pointer form whenever the oracle is green; pinned by
+    // `structuralScaffoldingInertness.test.ts`. Switch to the pointer chain at
+    // the flip, together with every other reader.
     const top = linesToIndent[0]!
-    const topParent = this.lines[top]!.parentBranchId
-    const hasPreviousSibling = this.lines
-      .slice(0, top)
-      .some((l) => l.parentBranchId === topParent)
+    const tabParents = deriveParentBranchIds(this.lines)
+    const topParent = tabParents[top]
+    const hasPreviousSibling = tabParents.slice(0, top).some((p) => p === topParent)
     if (!hasPreviousSibling) return
 
     const hadSelection = this.hasSelection
@@ -620,6 +631,7 @@ export class EditorState {
     // (Scaffold gate 1 — populated here but not yet read; tabs remain the
     // live representation until the render/save flip.)
     this.reassignParentsFromTabs()
+    this.verifyStoredHierarchyAgainstTabs()
     this.clearSelection()
 
     if (preserveCursor && prevBranchId) {
@@ -684,17 +696,73 @@ export class EditorState {
     }
   }
 
+  /**
+   * Phase 6 verification (diagnostic only, read-only, never throws).
+   *
+   * Because the seed above derives pointers *from* tabs, the dual-write oracle
+   * compares the tab derivation against itself here and can never fail. The one
+   * genuinely independent source is the hierarchy stored in Firestore
+   * (`NoteBranch.parentId`) — which is also what the editor will read after the
+   * flip. Comparing them on every note load answers the real question: *would
+   * switching readers to the structural pointer change the tree we persist?*
+   *
+   * A hit means the stored tree and the rendered tabs disagree for this note —
+   * e.g. a branch parented onto an empty line, which the tab derivation refuses
+   * to reproduce. That is a flip blocker for that note, not a live-data bug:
+   * tabs remain authoritative until the flip.
+   */
+  private verifyStoredHierarchyAgainstTabs(): void {
+    if (!isStructuralParentOracleLoggingEnabled()) return
+    try {
+      const mismatches = compareStoredHierarchyToTabs(
+        this.lines,
+        (branchId) => noteStore.getBranch(branchId)?.parentId,
+      )
+      if (mismatches.length === 0) return
+      structuralMismatchStore.record(
+        this.parentId,
+        mismatches.map((m) => ({
+          index: m.index,
+          text: this.lines[m.index]?.text ?? '',
+          expected: m.tabParentId,
+          actual: m.storedParentId,
+        })),
+        'stored',
+      )
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.error('[structural-parent-oracle] stored-hierarchy check failed (ignored):', e)
+    }
+  }
+
   notifyChange(): void {
     // Phase 6 dual-write oracle. Tests enable the throwing variant (fail fast);
     // dev/debug builds enable the log-only variant (real-data diagnostic that
     // never crashes an in-progress edit — tabs are still authoritative).
-    if (isStructuralParentOracleEnabled()) {
-      assertParentBranchIdsConsistent(this.lines)
-    } else if (isStructuralParentOracleLoggingEnabled()) {
-      const violations = findParentBranchIdViolations(this.lines)
-      if (violations.length > 0) structuralMismatchStore.record(this.parentId, violations)
+    // SAFETY: diagnostics must never prevent the app from learning about an
+    // edit. `onTextChange` is what marks the note dirty and schedules the save —
+    // if a diagnostic threw before it, the user's edit would be silently lost.
+    // The `finally` guarantees the notification always fires; the throwing
+    // oracle (tests only) still propagates, just after the app has been told.
+    try {
+      if (isStructuralParentOracleEnabled()) {
+        assertParentBranchIdsConsistent(this.lines)
+      } else if (isStructuralParentOracleLoggingEnabled()) {
+        // The real-data diagnostic runs on live edits: contain it completely so
+        // a bug in violation-finding or persistence can't disturb the editor.
+        try {
+          const violations = findParentBranchIdViolations(this.lines)
+          if (violations.length > 0) {
+            structuralMismatchStore.record(this.parentId, violations, 'pointer')
+          }
+        } catch (e) {
+          // eslint-disable-next-line no-console
+          console.error('[structural-parent-oracle] diagnostic failed (ignored):', e)
+        }
+      }
+    } finally {
+      this.onTextChange?.(this.text)
     }
-    this.onTextChange?.(this.text)
   }
 
   notifySelectionChange(): void {

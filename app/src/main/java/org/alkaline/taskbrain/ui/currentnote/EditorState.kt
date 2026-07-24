@@ -10,6 +10,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.NoteLine
+import org.alkaline.taskbrain.data.MismatchSource
+import org.alkaline.taskbrain.data.NoteStore
+import org.alkaline.taskbrain.data.StoredParent
+import org.alkaline.taskbrain.data.StructuralMismatchStore
+import org.alkaline.taskbrain.data.compareStoredHierarchyToTabs
 import org.alkaline.taskbrain.ui.currentnote.move.MoveExecutor
 import org.alkaline.taskbrain.ui.currentnote.move.MoveTargetFinder
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelection
@@ -480,11 +485,21 @@ class EditorState {
         // Decision #1 (Phase 6): a line indents only under an existing previous
         // sibling. If the block's first line has none, the whole op is a no-op --
         // no tab, no reparent -- dropping today's structurally-meaningless tab.
-        // Sibling test is by parentBranchId (not depth), so the note root -- which
-        // shares tab-depth 0 with top-level lines -- is never mistaken for a sibling.
+        // Sibling test is by PARENT (not depth), so the note root -- which shares
+        // tab-depth 0 with top-level lines -- is never mistaken for a sibling.
+        //
+        // SAFETY (dual-write): this is the ONE place where a structural parent
+        // decides something user-visible and savable (whether a tab is written),
+        // so it reads the AUTHORITATIVE representation -- the tab derivation --
+        // not the stored `parentBranchId`. That keeps the scaffolding inert: a
+        // drifted pointer cannot silently drop a real indent or fabricate a
+        // spurious one. Identical to the pointer form whenever the oracle is
+        // green; pinned by StructuralScaffoldingInertnessTest. Switch to the
+        // pointer chain at the flip, together with every other reader.
         val top = linesToIndent.first()
-        val topParent = lines[top].parentBranchId
-        val hasPreviousSibling = (0 until top).any { lines[it].parentBranchId == topParent }
+        val tabParents = deriveParentBranchIds(lines)
+        val topParent = tabParents[top]
+        val hasPreviousSibling = (0 until top).any { tabParents[it] == topParent }
         if (!hasPreviousSibling) return
 
         val hadSelection = hasSelection
@@ -900,6 +915,7 @@ class EditorState {
         // (Scaffold gate 1 — populated here but not yet read; tabs remain the
         // live representation until the render/save flip.)
         reassignParentsFromTabs()
+        verifyStoredHierarchyAgainstTabs()
 
         if (preserveCursor && prevBranchId != null) {
             // Find the line with the same noteId
@@ -960,19 +976,87 @@ class EditorState {
         }
     }
 
+    /**
+     * Phase 6 verification (diagnostic only, read-only, never throws).
+     *
+     * Because the seed above derives pointers *from* tabs, the dual-write oracle
+     * compares the tab derivation against itself here and can never fail. The one
+     * genuinely independent source is the hierarchy stored in Firestore
+     * (`NoteBranch.parentId`) -- which is also what the editor will read after the
+     * flip. Comparing them on every note load answers the real question: *would
+     * switching readers to the structural pointer change the tree we persist?*
+     *
+     * A hit means the stored tree and the rendered tabs disagree for this note --
+     * e.g. a branch parented onto an empty line, which the tab derivation refuses
+     * to reproduce. That is a flip blocker for that note, not a live-data bug:
+     * tabs remain authoritative until the flip.
+     */
+    private fun verifyStoredHierarchyAgainstTabs() {
+        if (!isStructuralParentOracleLoggingEnabled()) return
+        try {
+            val mismatches = compareStoredHierarchyToTabs(lines) { branchId ->
+                val branch = NoteStore.getBranch(branchId)
+                if (branch == null) StoredParent.NotLoaded else StoredParent.Known(branch.parentId)
+            }
+            if (mismatches.isEmpty()) return
+            StructuralMismatchStore.record(
+                parentId,
+                mismatches.map { m ->
+                    org.alkaline.taskbrain.data.StructuralViolation(
+                        index = m.index,
+                        text = lines.getOrNull(m.index)?.text ?: "",
+                        expected = m.tabParentId,
+                        actual = m.storedParentId,
+                    )
+                },
+                MismatchSource.STORED,
+            )
+        } catch (e: Exception) {
+            android.util.Log.e(
+                "structural-parent-oracle",
+                "stored-hierarchy check failed (ignored)",
+                e,
+            )
+        }
+    }
+
     internal fun notifyChange() {
         // Phase 6 dual-write oracle. Tests enable the throwing variant (fail fast);
         // debug builds enable the log-only variant (real-data diagnostic that never
         // crashes an in-progress edit — tabs are still authoritative).
-        if (isStructuralParentOracleEnabled()) {
-            assertParentBranchIdsConsistent(lines)
-        } else if (isStructuralParentOracleLoggingEnabled()) {
-            val violations = findParentBranchIdViolations(lines)
-            if (violations.isNotEmpty()) {
-                org.alkaline.taskbrain.data.StructuralMismatchStore.record(parentId, violations)
+        // SAFETY: diagnostics must never prevent the app from learning about an
+        // edit. `onTextChange` is what marks the note dirty and schedules the
+        // save -- if a diagnostic threw before it, the user's edit would be
+        // silently lost. The `finally` guarantees the notification always fires;
+        // the throwing oracle (tests only) still propagates, just after the app
+        // has been told.
+        try {
+            if (isStructuralParentOracleEnabled()) {
+                assertParentBranchIdsConsistent(lines)
+            } else if (isStructuralParentOracleLoggingEnabled()) {
+                // The real-data diagnostic runs on live edits: contain it
+                // completely so a bug in violation-finding or persistence can't
+                // disturb the editor.
+                try {
+                    val violations = findParentBranchIdViolations(lines)
+                    if (violations.isNotEmpty()) {
+                        StructuralMismatchStore.record(
+                            parentId,
+                            violations,
+                            MismatchSource.POINTER,
+                        )
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e(
+                        "structural-parent-oracle",
+                        "diagnostic failed (ignored)",
+                        e,
+                    )
+                }
             }
+        } finally {
+            onTextChange?.invoke(text)
         }
-        onTextChange?.invoke(text)
     }
 
     /**

@@ -135,9 +135,54 @@ export function isStructuralParentOracleEnabled(): boolean {
   return structuralParentOracleEnabled
 }
 
+/**
+ * Tab-INDEPENDENT structural check: every non-null `parentBranchId` must resolve
+ * to a STRICTLY PRECEDING line. Dangling ids, self-references and forward
+ * references (the only way a cycle can form) are all anomalies.
+ *
+ * This is the only check with teeth at the `reassignParentsFromTabs` sites. There
+ * the pointer is assigned *from* `deriveParentBranchIds`, so the oracle's
+ * pointer-vs-tab comparison comes out equal by construction and can never fail —
+ * it is comparing the tab derivation against itself. This check doesn't look at
+ * tabs at all, so it still catches a structurally broken pointer set.
+ */
+export function findStructuralPointerAnomalies(
+  lines: Array<{ text: string; branchIds: string[]; parentBranchId: string | null }>,
+): ParentBranchIdViolation[] {
+  const indexByHead = new Map<string, number>()
+  lines.forEach((l, i) => {
+    const h = l.branchIds[0]
+    if (h != null && !indexByHead.has(h)) indexByHead.set(h, i)
+  })
+  const out: ParentBranchIdViolation[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const parent = lines[i]!.parentBranchId
+    if (parent == null) continue
+    const pi = indexByHead.get(parent)
+    if (pi === undefined || pi >= i) {
+      out.push({
+        index: i,
+        text: lines[i]!.text,
+        expected: pi === undefined ? '<a resolvable preceding line>' : '<a STRICTLY preceding line>',
+        actual: parent,
+      })
+    }
+  }
+  return out
+}
+
 export function assertParentBranchIdsConsistent(
   lines: Array<{ text: string; branchIds: string[]; parentBranchId: string | null }>,
 ): void {
+  // Structural anomalies first: they're representation-independent, so they stay
+  // meaningful even where the tab comparison below is tautological.
+  const a = findStructuralPointerAnomalies(lines)[0]
+  if (a) {
+    throw new Error(
+      `[structural-parent-oracle] line ${a.index} (${JSON.stringify(a.text)}): ` +
+        `parentBranchId=${JSON.stringify(a.actual)} does not resolve to ${a.expected}`,
+    )
+  }
   const v = findParentBranchIdViolations(lines)[0]
   if (!v) return
   throw new Error(
@@ -184,6 +229,10 @@ export interface ParentBranchIdViolation {
 export function findParentBranchIdViolations(
   lines: Array<{ text: string; branchIds: string[]; parentBranchId: string | null }>,
 ): ParentBranchIdViolation[] {
+  // Representation-independent anomalies count as drift too — and are the only
+  // thing detectable at the tab-derived assignment sites.
+  const anomalies = findStructuralPointerAnomalies(lines)
+  if (anomalies.length > 0) return anomalies
   const expected = deriveParentBranchIds(lines)
   const out: ParentBranchIdViolation[] = []
   for (let i = 0; i < lines.length; i++) {

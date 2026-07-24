@@ -136,7 +136,51 @@ fun setStructuralParentOracle(enabled: Boolean) {
 
 fun isStructuralParentOracleEnabled(): Boolean = structuralParentOracleEnabled
 
+/**
+ * Tab-INDEPENDENT structural check: every non-null `parentBranchId` must resolve
+ * to a STRICTLY PRECEDING line. Dangling ids, self-references and forward
+ * references (the only way a cycle can form) are all anomalies.
+ *
+ * This is the only check with teeth at the `reassignParentsFromTabs` sites. There
+ * the pointer is assigned *from* [deriveParentBranchIds], so the oracle's
+ * pointer-vs-tab comparison comes out equal by construction and can never fail --
+ * it is comparing the tab derivation against itself. This check doesn't look at
+ * tabs at all, so it still catches a structurally broken pointer set.
+ */
+fun findStructuralPointerAnomalies(lines: List<LineState>): List<StructuralViolation> {
+    val indexByHead = HashMap<String, Int>()
+    lines.forEachIndexed { i, l ->
+        val h = l.branchIds.firstOrNull()
+        if (h != null && !indexByHead.containsKey(h)) indexByHead[h] = i
+    }
+    val out = mutableListOf<StructuralViolation>()
+    for (i in lines.indices) {
+        val parent = lines[i].parentBranchId ?: continue
+        val pi = indexByHead[parent]
+        if (pi == null || pi >= i) {
+            out.add(
+                StructuralViolation(
+                    index = i,
+                    text = lines[i].text,
+                    expected = if (pi == null) "<a resolvable preceding line>"
+                    else "<a STRICTLY preceding line>",
+                    actual = parent,
+                ),
+            )
+        }
+    }
+    return out
+}
+
 fun assertParentBranchIdsConsistent(lines: List<LineState>) {
+    // Structural anomalies first: they're representation-independent, so they stay
+    // meaningful even where the tab comparison below is tautological.
+    findStructuralPointerAnomalies(lines).firstOrNull()?.let { a ->
+        throw IllegalStateException(
+            "[structural-parent-oracle] line ${a.index} (\"${a.text}\"): " +
+                "parentBranchId=${a.actual} does not resolve to ${a.expected}",
+        )
+    }
     val v = findParentBranchIdViolations(lines).firstOrNull() ?: return
     throw IllegalStateException(
         "[structural-parent-oracle] line ${v.index} (\"${v.text}\"): " +
@@ -172,6 +216,10 @@ fun isStructuralParentOracleLoggingEnabled(): Boolean = structuralParentOracleLo
  * are still authoritative, so a drift is a signal, not data loss.
  */
 fun findParentBranchIdViolations(lines: List<LineState>): List<StructuralViolation> {
+    // Representation-independent anomalies count as drift too -- and are the only
+    // thing detectable at the tab-derived assignment sites.
+    val anomalies = findStructuralPointerAnomalies(lines)
+    if (anomalies.isNotEmpty()) return anomalies
     val expected = deriveParentBranchIds(lines)
     val out = mutableListOf<StructuralViolation>()
     for (i in lines.indices) {

@@ -29,40 +29,40 @@ class StructuralMismatchStoreTest {
     @Test
     fun `records a distinct mismatch and exposes it to the counter`() {
         assertEquals(0, StructuralMismatchStore.distinctCount)
-        StructuralMismatchStore.record("note-1", drift)
+        StructuralMismatchStore.record("note-1", drift, MismatchSource.POINTER)
         assertEquals(1, StructuralMismatchStore.distinctCount)
     }
 
     @Test
     fun `dedupes the same drift on the same note into one record with an occurrence count`() {
-        repeat(3) { StructuralMismatchStore.record("note-1", drift) }
+        repeat(3) { StructuralMismatchStore.record("note-1", drift, MismatchSource.POINTER) }
         assertEquals(1, StructuralMismatchStore.distinctCount)
         assertEquals(3, StructuralMismatchStore.getAll()[0].occurrences)
     }
 
     @Test
     fun `treats the same drift on a different note as distinct`() {
-        StructuralMismatchStore.record("note-1", drift)
-        StructuralMismatchStore.record("note-2", drift)
+        StructuralMismatchStore.record("note-1", drift, MismatchSource.POINTER)
+        StructuralMismatchStore.record("note-2", drift, MismatchSource.POINTER)
         assertEquals(2, StructuralMismatchStore.distinctCount)
     }
 
     @Test
     fun `ignores an empty violation list`() {
-        StructuralMismatchStore.record("note-1", emptyList())
+        StructuralMismatchStore.record("note-1", emptyList(), MismatchSource.POINTER)
         assertEquals(0, StructuralMismatchStore.distinctCount)
     }
 
     @Test
     fun `clear resets the counter`() {
-        StructuralMismatchStore.record("note-1", drift)
+        StructuralMismatchStore.record("note-1", drift, MismatchSource.POINTER)
         StructuralMismatchStore.clear()
         assertEquals(0, StructuralMismatchStore.distinctCount)
     }
 
     @Test
     fun `formats a copyable report containing the note and the drifted line`() {
-        StructuralMismatchStore.record("note-1", drift)
+        StructuralMismatchStore.record("note-1", drift, MismatchSource.POINTER)
         val report = StructuralMismatchStore.formatForClipboard()
         assertTrue(report.contains("note-1"))
         assertTrue(report.contains("tab layout implies a"))

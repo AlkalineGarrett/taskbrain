@@ -18,6 +18,7 @@
 
 export interface StructuralMismatchRecord {
   key: string
+  source: MismatchSource
   noteId: string
   firstSeen: number
   lastSeen: number
@@ -32,15 +33,25 @@ interface Violation {
   actual: string | null
 }
 
+/**
+ * Which representation the drift was found in.
+ * - `pointer`: the maintained `parentBranchId` disagrees with the tab layout.
+ * - `stored`:  Firestore's `NoteBranch.parentId` disagrees with the tab layout.
+ *   This is the only independent check at the six sites where the pointer is
+ *   *derived from* tabs and so can never disagree with them.
+ */
+export type MismatchSource = 'pointer' | 'stored'
+
 const STORAGE_KEY = 'structuralParentMismatches'
 // Bound the store so a pathological, always-drifting build can't grow it without
 // limit; the oldest record is dropped first (log() below reports drops).
 const MAX_RECORDS = 500
 
-function formatViolation(v: Violation): string {
+function formatViolation(v: Violation, source: MismatchSource): string {
+  const lhs = source === 'stored' ? 'Firestore parentId' : 'parentBranchId'
   return (
     `  line ${v.index} ${JSON.stringify(v.text)}: ` +
-    `parentBranchId=${JSON.stringify(v.actual)} but tab layout implies ${JSON.stringify(v.expected)}`
+    `${lhs}=${JSON.stringify(v.actual)} but tab layout implies ${JSON.stringify(v.expected)}`
   )
 }
 
@@ -73,13 +84,13 @@ class StructuralMismatchStore {
     }
   }
 
-  record(noteId: string, violations: Violation[]): void {
+  record(noteId: string, violations: Violation[], source: MismatchSource): void {
     if (violations.length === 0) return
     this.ensureLoaded()
     // NOTE: text is deliberately NOT part of the identity — otherwise typing on a
     // drifting line mints a new record per keystroke. The text is kept in `detail`.
     const signature = violations.map((v) => `${v.index}|${v.expected}|${v.actual}`).join(';')
-    const key = `${noteId}::${signature}`
+    const key = `${source}::${noteId}::${signature}`
     const now = Date.now()
     const existing = this.records.get(key)
     if (existing) {
@@ -96,12 +107,12 @@ class StructuralMismatchStore {
       const oldestKey = this.records.keys().next().value
       if (oldestKey !== undefined) this.records.delete(oldestKey)
     }
-    const detail = violations.map(formatViolation).join('\n')
-    this.records.set(key, { key, noteId, firstSeen: now, lastSeen: now, occurrences: 1, detail })
+    const detail = violations.map((v) => formatViolation(v, source)).join('\n')
+    this.records.set(key, { key, source, noteId, firstSeen: now, lastSeen: now, occurrences: 1, detail })
     // eslint-disable-next-line no-console
     console.error(
-      `[structural-parent-oracle] parentBranchId drift recorded (note ${noteId || '(unsaved)'}). ` +
-        `Tabs are still authoritative — see Admin → Structural mismatches:\n${detail}`,
+      `[structural-parent-oracle] ${source} drift recorded (note ${noteId || '(unsaved)'}). ` +
+        `Tabs are still authoritative — see Admin → Mismatches:\n${detail}`,
     )
     this.persist()
     this.notify()
@@ -134,7 +145,7 @@ class StructuralMismatchStore {
     all.forEach((r, i) => {
       lines.push('')
       lines.push(
-        `[${i + 1}] noteId=${r.noteId || '(unsaved)'}  x${r.occurrences}  ` +
+        `[${i + 1}] ${(r.source ?? 'pointer').toUpperCase()}  noteId=${r.noteId || '(unsaved)'}  x${r.occurrences}  ` +
           `first=${new Date(r.firstSeen).toISOString()}  last=${new Date(r.lastSeen).toISOString()}`,
       )
       lines.push(r.detail)

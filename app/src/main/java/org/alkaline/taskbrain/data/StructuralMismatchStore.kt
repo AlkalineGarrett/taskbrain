@@ -19,8 +19,18 @@ data class StructuralViolation(
     val actual: String?, // the (drifted) parentBranchId
 )
 
+/**
+ * Which representation the drift was found in.
+ * - [POINTER]: the maintained `parentBranchId` disagrees with the tab layout.
+ * - [STORED]:  Firestore's `NoteBranch.parentId` disagrees with the tab layout.
+ *   This is the only independent check at the six sites where the pointer is
+ *   *derived from* tabs and so can never disagree with them.
+ */
+enum class MismatchSource { POINTER, STORED }
+
 data class StructuralMismatchRecord(
     val key: String,
+    val source: MismatchSource,
     val noteId: String,
     val firstSeen: Long,
     var lastSeen: Long,
@@ -71,12 +81,12 @@ object StructuralMismatchStore {
         }
     }
 
-    fun record(noteId: String, violations: List<StructuralViolation>) {
+    fun record(noteId: String, violations: List<StructuralViolation>, source: MismatchSource) {
         if (violations.isEmpty()) return
         // NOTE: text is deliberately NOT part of the identity -- otherwise typing on
         // a drifting line mints a new record per keystroke. Text stays in `detail`.
         val signature = violations.joinToString(";") { "${it.index}|${it.expected}|${it.actual}" }
-        val key = "$noteId::$signature"
+        val key = "$source::$noteId::$signature"
         val now = System.currentTimeMillis()
         val existing = records[key]
         if (existing != null) {
@@ -90,11 +100,11 @@ object StructuralMismatchStore {
             if (records.size >= MAX_RECORDS) {
                 records.keys.firstOrNull()?.let { records.remove(it) }
             }
-            val detail = violations.joinToString("\n") { formatViolation(it) }
-            records[key] = StructuralMismatchRecord(key, noteId, now, now, 1, detail)
+            val detail = violations.joinToString("\n") { formatViolation(it, source) }
+            records[key] = StructuralMismatchRecord(key, source, noteId, now, now, 1, detail)
             Log.e(
                 TAG,
-                "parentBranchId drift recorded (note ${noteId.ifEmpty { "(unsaved)" }}). Tabs are " +
+                "$source drift recorded (note ${noteId.ifEmpty { "(unsaved)" }}). Tabs are " +
                     "still authoritative — see Admin > Mismatches:\n$detail",
             )
         }
@@ -117,7 +127,7 @@ object StructuralMismatchStore {
         all.forEachIndexed { i, r ->
             sb.append('\n')
             sb.append(
-                "[${i + 1}] noteId=${r.noteId.ifEmpty { "(unsaved)" }}  x${r.occurrences}  " +
+                "[${i + 1}] ${r.source}  noteId=${r.noteId.ifEmpty { "(unsaved)" }}  x${r.occurrences}  " +
                     "first=${iso(r.firstSeen)}  last=${iso(r.lastSeen)}\n",
             )
             sb.append(r.detail).append('\n')
@@ -125,8 +135,10 @@ object StructuralMismatchStore {
         return sb.toString()
     }
 
-    private fun formatViolation(v: StructuralViolation): String =
-        "  line ${v.index} \"${v.text}\": parentBranchId=${v.actual} but tab layout implies ${v.expected}"
+    private fun formatViolation(v: StructuralViolation, source: MismatchSource): String {
+        val lhs = if (source == MismatchSource.STORED) "Firestore parentId" else "parentBranchId"
+        return "  line ${v.index} \"${v.text}\": $lhs=${v.actual} but tab layout implies ${v.expected}"
+    }
 
     private fun iso(ms: Long): String {
         val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
@@ -145,6 +157,9 @@ object StructuralMismatchStore {
                 val key = o.getString("key")
                 records[key] = StructuralMismatchRecord(
                     key = key,
+                    source = runCatching {
+                        MismatchSource.valueOf(o.optString("source", "POINTER"))
+                    }.getOrDefault(MismatchSource.POINTER),
                     noteId = o.optString("noteId", ""),
                     firstSeen = o.optLong("firstSeen"),
                     lastSeen = o.optLong("lastSeen"),
@@ -166,6 +181,7 @@ object StructuralMismatchStore {
                 arr.put(
                     JSONObject()
                         .put("key", r.key)
+                        .put("source", r.source.name)
                         .put("noteId", r.noteId)
                         .put("firstSeen", r.firstSeen)
                         .put("lastSeen", r.lastSeen)
