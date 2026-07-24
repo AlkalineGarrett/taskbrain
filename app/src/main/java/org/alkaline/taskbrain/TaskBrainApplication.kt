@@ -23,6 +23,16 @@ import org.alkaline.taskbrain.ui.currentnote.undo.UndoStatePersistence
 class TaskBrainApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Phase 6 real-data diagnostic: in debug builds, record (don't throw) when a
+        // mutation leaves parentBranchId out of sync with the tab layout. Surfaces
+        // editing scenarios the unit tests don't cover before the reader flip.
+        // Safe — tabs are still authoritative, so a drift is a signal, not data loss.
+        // Drift is persisted (survives restarts), counted in the status bar, and
+        // readable/copyable from Admin > Mismatches.
+        if (BuildConfig.DEBUG) {
+            org.alkaline.taskbrain.data.StructuralMismatchStore.attach(this)
+            org.alkaline.taskbrain.ui.currentnote.setStructuralParentOracleLogging(true)
+        }
         if (BuildConfig.USE_FIREBASE_EMULATOR) {
             // 10.0.2.2 is the Android emulator's alias for the host machine.
             // Wire Auth before Firestore so the Firestore SDK picks up Auth

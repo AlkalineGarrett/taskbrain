@@ -68,6 +68,11 @@
     <string name="action_firestore_usage">Usage</string>
     <string name="firestore_usage_title">Firestore Usage</string>
     <string name="firestore_usage_close">Close</string>
+    <!-- Phase 6 real-data diagnostic (structural parent drift) -->
+    <string name="action_structural_mismatches">Mismatches (%1$d)</string>
+    <string name="structural_mismatches_title">Structural Parent Mismatches</string>
+    <string name="structural_mismatches_copy">Copy all</string>
+    <string name="structural_mismatches_clear">Clear</string>
     <string name="firestore_usage_reset">Reset counters</string>
     <string name="action_migrate_schedules">Migrate schedules</string>
     <string name="schedule_migration_title">Schedule branch-id migration</string>

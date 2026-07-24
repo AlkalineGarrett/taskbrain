@@ -1,5 +1,6 @@
 import type { EditorController } from '@/editor/EditorController'
 import { MdIcon } from './MdIcon'
+import { StructuralMismatchCounter } from './StructuralMismatchCounter'
 import { useDropdown, DropdownMenuContainer, DropdownMenuPanel, MenuItem } from './DropdownMenu'
 import {
   SAVE, SAVING, SAVED, NEEDS_FIX,
@@ -194,6 +195,7 @@ export function CommandBar({
       </div>
 
       <div className={styles.group}>
+        {import.meta.env.DEV && <StructuralMismatchCounter />}
         <button
           className={styles.button}
           onClick={onUndo}

@@ -18,7 +18,10 @@ import {
   structuralDepths,
   assertParentBranchIdsConsistent,
   isStructuralParentOracleEnabled,
+  isStructuralParentOracleLoggingEnabled,
+  findParentBranchIdViolations,
 } from './deriveParentBranchIds'
+import { structuralMismatchStore } from '@/data/StructuralMismatchStore'
 
 const DOUBLE_SPACE_THRESHOLD_MS = 250
 
@@ -683,8 +686,15 @@ export class EditorState {
   }
 
   notifyChange(): void {
-    // Phase 6 dual-write oracle (test/debug only; default off in production).
-    if (isStructuralParentOracleEnabled()) assertParentBranchIdsConsistent(this.lines)
+    // Phase 6 dual-write oracle. Tests enable the throwing variant (fail fast);
+    // dev/debug builds enable the log-only variant (real-data diagnostic that
+    // never crashes an in-progress edit — tabs are still authoritative).
+    if (isStructuralParentOracleEnabled()) {
+      assertParentBranchIdsConsistent(this.lines)
+    } else if (isStructuralParentOracleLoggingEnabled()) {
+      const violations = findParentBranchIdViolations(this.lines)
+      if (violations.length > 0) structuralMismatchStore.record(this.parentId, violations)
+    }
     this.onTextChange?.(this.text)
   }
 

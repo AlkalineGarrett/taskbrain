@@ -963,8 +963,17 @@ class EditorState {
     }
 
     internal fun notifyChange() {
-        // Phase 6 dual-write oracle (test/debug only; default off in production).
-        if (isStructuralParentOracleEnabled()) assertParentBranchIdsConsistent(lines)
+        // Phase 6 dual-write oracle. Tests enable the throwing variant (fail fast);
+        // debug builds enable the log-only variant (real-data diagnostic that never
+        // crashes an in-progress edit — tabs are still authoritative).
+        if (isStructuralParentOracleEnabled()) {
+            assertParentBranchIdsConsistent(lines)
+        } else if (isStructuralParentOracleLoggingEnabled()) {
+            val violations = findParentBranchIdViolations(lines)
+            if (violations.isNotEmpty()) {
+                org.alkaline.taskbrain.data.StructuralMismatchStore.record(parentId, violations)
+            }
+        }
         onTextChange?.invoke(text)
     }
 

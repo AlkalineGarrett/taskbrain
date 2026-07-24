@@ -43,6 +43,13 @@ export const FIRESTORE_USAGE_TITLE = 'Firestore Usage'
 export const FIRESTORE_USAGE_CLOSE = 'Close'
 export const FIRESTORE_USAGE_RESET = 'Reset counters'
 
+// Phase 6 real-data diagnostic (structural parent drift)
+export const STRUCTURAL_MISMATCHES = 'Mismatches'
+export const STRUCTURAL_MISMATCHES_TITLE = 'Structural Parent Mismatches'
+export const STRUCTURAL_MISMATCHES_COPY = 'Copy all'
+export const STRUCTURAL_MISMATCHES_COPIED = 'Copied!'
+export const STRUCTURAL_MISMATCHES_CLEAR = 'Clear'
+
 // NoteBranch list (Android: action_add_note, action_delete_note, action_restore_note, etc.)
 export const ADD_NOTE = 'Add note'
 

@@ -160,6 +160,9 @@ fun StatusBar(
         // Flexible spacer pushes undo/redo to right
         Spacer(modifier = Modifier.weight(1f))
 
+        // Phase 6 real-data diagnostic counter (debug builds only)
+        StructuralMismatchCounter()
+
         // Undo button
         IconButton(
             onClick = onUndoClick,

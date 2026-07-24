@@ -1,5 +1,8 @@
 package org.alkaline.taskbrain.ui.currentnote
 
+import org.alkaline.taskbrain.data.StructuralMismatchStore
+import org.alkaline.taskbrain.data.StructuralViolation
+
 /**
  * Shared parent-derivation core: given each line's depth (however computed) and
  * its content/head-id, assign each line the head branchId of its positional
@@ -131,4 +134,49 @@ fun assertParentBranchIdsConsistent(lines: List<LineState>) {
             )
         }
     }
+}
+
+/**
+ * Phase 6 real-data diagnostic (log-only sibling of the throwing oracle).
+ *
+ * The throwing oracle is for tests — fail fast. On the developer's real data we
+ * want the same drift detection *without* crashing an in-progress edit: tabs are
+ * still the authoritative representation (dual-write), so a `parentBranchId`
+ * drift does not mis-save or mis-render anything — it only means some mutation
+ * failed to keep the structural pointer in sync, which is exactly the signal we
+ * want before the reader flip. Enabled in debug builds (see [TaskBrainApplication]).
+ *
+ * Cross-platform mirror: web/src/editor/deriveParentBranchIds.ts.
+ */
+private var structuralParentOracleLogging = false
+
+fun setStructuralParentOracleLogging(enabled: Boolean) {
+    structuralParentOracleLogging = enabled
+}
+
+fun isStructuralParentOracleLoggingEnabled(): Boolean = structuralParentOracleLogging
+
+/**
+ * Pure drift finder for the real-data diagnostic: returns every line whose
+ * `parentBranchId` disagrees with the tab layout (empty when consistent). The
+ * caller (debug-build `notifyChange`) hands the result to [StructuralMismatchStore],
+ * which dedupes, persists, and drives the status-bar counter. Never throws — tabs
+ * are still authoritative, so a drift is a signal, not data loss.
+ */
+fun findParentBranchIdViolations(lines: List<LineState>): List<StructuralViolation> {
+    val expected = deriveParentBranchIds(lines)
+    val out = mutableListOf<StructuralViolation>()
+    for (i in lines.indices) {
+        if (lines[i].parentBranchId != expected[i]) {
+            out.add(
+                StructuralViolation(
+                    index = i,
+                    text = lines[i].text,
+                    expected = expected[i],
+                    actual = lines[i].parentBranchId,
+                ),
+            )
+        }
+    }
+    return out
 }

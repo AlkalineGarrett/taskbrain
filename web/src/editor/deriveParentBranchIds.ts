@@ -137,3 +137,55 @@ export function assertParentBranchIdsConsistent(
     }
   }
 }
+
+/**
+ * Phase 6 real-data diagnostic (log-only sibling of the throwing oracle).
+ *
+ * The throwing oracle is for tests — fail fast. On the developer's real data we
+ * want the same drift detection *without* crashing an in-progress edit: tabs are
+ * still the authoritative representation (dual-write), so a `parentBranchId`
+ * drift does not mis-save or mis-render anything — it only means some mutation
+ * failed to keep the structural pointer in sync, which is exactly the signal we
+ * want before the reader flip. Enabled in dev/debug builds (see `main.tsx`).
+ */
+let structuralParentOracleLogging = false
+
+export function setStructuralParentOracleLogging(enabled: boolean): void {
+  structuralParentOracleLogging = enabled
+}
+
+export function isStructuralParentOracleLoggingEnabled(): boolean {
+  return structuralParentOracleLogging
+}
+
+export interface ParentBranchIdViolation {
+  index: number
+  text: string
+  expected: string | null // what the tab layout implies the parent head should be
+  actual: string | null // the (drifted) parentBranchId
+}
+
+/**
+ * Pure drift finder for the real-data diagnostic: returns every line whose
+ * `parentBranchId` disagrees with the tab layout (empty when consistent). The
+ * caller (dev/debug `notifyChange`) hands the result to `StructuralMismatchStore`,
+ * which dedupes, persists, and drives the command-bar counter. Never throws —
+ * tabs are still authoritative, so a drift is a signal, not data loss.
+ */
+export function findParentBranchIdViolations(
+  lines: Array<{ text: string; branchIds: string[]; parentBranchId: string | null }>,
+): ParentBranchIdViolation[] {
+  const expected = deriveParentBranchIds(lines)
+  const out: ParentBranchIdViolation[] = []
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i]!.parentBranchId !== expected[i]) {
+      out.push({
+        index: i,
+        text: lines[i]!.text,
+        expected: expected[i] ?? null,
+        actual: lines[i]!.parentBranchId,
+      })
+    }
+  }
+  return out
+}

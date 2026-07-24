@@ -1,0 +1,179 @@
+package org.alkaline.taskbrain.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+/** One violating editor line, as found by `findParentBranchIdViolations`. */
+data class StructuralViolation(
+    val index: Int,
+    val text: String,
+    val expected: String?, // what the tab layout implies the parent head should be
+    val actual: String?, // the (drifted) parentBranchId
+)
+
+data class StructuralMismatchRecord(
+    val key: String,
+    val noteId: String,
+    val firstSeen: Long,
+    var lastSeen: Long,
+    var occurrences: Int,
+    val detail: String,
+)
+
+/**
+ * Phase 6 real-data diagnostic store. Persists distinct `parentBranchId` drift
+ * events (recorded in `EditorState.notifyChange` on debug builds) so they survive
+ * app restarts, drives the status-bar counter, and feeds the Admin screen's
+ * detail + copy view.
+ *
+ * Dedup key = noteId + the violation signature, so the same drift on the same
+ * note collapses into one record with an occurrence count (rather than one per
+ * keystroke); the same drift on a different note is a distinct record. The
+ * status-bar counter shows the number of DISTINCT records.
+ *
+ * Tabs are still authoritative (dual-write), so a recorded drift is a signal that
+ * some mutation failed to maintain the pointer — not data loss.
+ *
+ * Cross-platform mirror: web/src/data/StructuralMismatchStore.ts — keep the
+ * record model and clipboard format in sync.
+ */
+object StructuralMismatchStore {
+    private const val TAG = "structural-parent-oracle"
+    private const val PREFS_NAME = "structural_mismatches"
+    private const val KEY_RECORDS = "records"
+
+    // Bound the store so a pathological, always-drifting build can't grow it
+    // without limit; the oldest record is dropped first.
+    private const val MAX_RECORDS = 500
+
+    private var prefs: SharedPreferences? = null
+    private val records = LinkedHashMap<String, StructuralMismatchRecord>()
+
+    /** Reactive distinct-record count; Compose observes this for the counter. */
+    var distinctCount by mutableIntStateOf(0)
+        private set
+
+    fun attach(context: Context) {
+        synchronized(this) {
+            if (prefs != null) return
+            prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            load()
+        }
+    }
+
+    fun record(noteId: String, violations: List<StructuralViolation>) {
+        if (violations.isEmpty()) return
+        val signature = violations.joinToString(";") { "${it.index}|${it.text}|${it.expected}|${it.actual}" }
+        val key = "$noteId::$signature"
+        val now = System.currentTimeMillis()
+        val existing = records[key]
+        if (existing != null) {
+            existing.occurrences++
+            existing.lastSeen = now
+        } else {
+            if (records.size >= MAX_RECORDS) {
+                records.entries.minByOrNull { it.value.firstSeen }?.let { records.remove(it.key) }
+            }
+            val detail = violations.joinToString("\n") { formatViolation(it) }
+            records[key] = StructuralMismatchRecord(key, noteId, now, now, 1, detail)
+            Log.e(
+                TAG,
+                "parentBranchId drift recorded (note ${noteId.ifEmpty { "(unsaved)" }}). Tabs are " +
+                    "still authoritative — see Admin > Mismatches:\n$detail",
+            )
+        }
+        distinctCount = records.size
+        save()
+    }
+
+    fun getAll(): List<StructuralMismatchRecord> = records.values.sortedByDescending { it.lastSeen }
+
+    fun clear() {
+        records.clear()
+        distinctCount = 0
+        save()
+    }
+
+    fun formatForClipboard(): String {
+        val all = getAll()
+        if (all.isEmpty()) return "No structural parent mismatches recorded."
+        val sb = StringBuilder()
+        sb.append("Structural parent mismatches — ${all.size} distinct (platform: android)\n")
+        sb.append("=".repeat(56)).append('\n')
+        all.forEachIndexed { i, r ->
+            sb.append('\n')
+            sb.append(
+                "[${i + 1}] noteId=${r.noteId.ifEmpty { "(unsaved)" }}  x${r.occurrences}  " +
+                    "first=${iso(r.firstSeen)}  last=${iso(r.lastSeen)}\n",
+            )
+            sb.append(r.detail).append('\n')
+        }
+        return sb.toString()
+    }
+
+    private fun formatViolation(v: StructuralViolation): String =
+        "  line ${v.index} \"${v.text}\": parentBranchId=${v.actual} but tab layout implies ${v.expected}"
+
+    private fun iso(ms: Long): String {
+        val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+        fmt.timeZone = TimeZone.getTimeZone("UTC")
+        return fmt.format(Date(ms))
+    }
+
+    private fun load() {
+        val p = prefs ?: return
+        try {
+            val raw = p.getString(KEY_RECORDS, null) ?: return
+            val arr = JSONArray(raw)
+            records.clear()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val key = o.getString("key")
+                records[key] = StructuralMismatchRecord(
+                    key = key,
+                    noteId = o.optString("noteId", ""),
+                    firstSeen = o.optLong("firstSeen"),
+                    lastSeen = o.optLong("lastSeen"),
+                    occurrences = o.optInt("occurrences", 1),
+                    detail = o.optString("detail", ""),
+                )
+            }
+            distinctCount = records.size
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to load mismatch records from prefs; resetting", e)
+            records.clear()
+            distinctCount = 0
+        }
+    }
+
+    private fun save() {
+        val p = prefs ?: return
+        try {
+            val arr = JSONArray()
+            for (r in records.values) {
+                arr.put(
+                    JSONObject()
+                        .put("key", r.key)
+                        .put("noteId", r.noteId)
+                        .put("firstSeen", r.firstSeen)
+                        .put("lastSeen", r.lastSeen)
+                        .put("occurrences", r.occurrences)
+                        .put("detail", r.detail),
+                )
+            }
+            p.edit().putString(KEY_RECORDS, arr.toString()).apply()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to persist mismatch records", e)
+        }
+    }
+}
