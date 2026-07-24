@@ -515,6 +515,10 @@ describe('EditorController sortCompletedToBottom noteId reordering', () => {
   ): EditorController {
     const state = new EditorState()
     state.lines = lines.map((l) => new LineState(l.text, undefined, l.branchIds))
+    // Seed parentBranchId like the real init path (initFromNoteLines) so the
+    // editor starts in a structurally valid state — ops read depth from the
+    // pointer chain, which must be consistent before the first mutation.
+    state.reassignParentsFromTabs()
     state.focusedLineIndex = 0
     return new EditorController(state)
   }

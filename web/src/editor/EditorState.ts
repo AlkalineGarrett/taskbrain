@@ -162,6 +162,16 @@ export class EditorState {
     const b = this.lines[lineB]
     if (!a || !b) return
 
+    // Phase 6: every line UNTOUCHED by this op keeps its structural depth
+    // (identity-keyed, flip-safe). The boundary lines (a, b) and any newly
+    // inserted line take their depth from the resulting text's leading tabs —
+    // paste/replace is a legitimate tab→structure boundary (like clipboard
+    // export). Re-deriving positionally at the end reparents any line below the
+    // edited range onto its new nearest-shallower neighbour.
+    const preDepths = this.tabDepthsFromStructure()
+    const structuralDepthByLine = new Map<LineState, number>()
+    this.lines.forEach((l, i) => { if (l !== a && l !== b) structuralDepthByLine.set(l, preDepths[i]!) })
+
     const prefix = a.text.substring(0, offsetA)
     const suffix = b.text.substring(offsetB)
     const parts = replacement.split('\n')
@@ -183,31 +193,35 @@ export class EditorState {
       }
       if (lineA !== lineB) this.lines.splice(lineA + 1, lineB - lineA)
       this.focusedLineIndex = lineA
-      return
-    }
-
-    // Replacement crosses line boundaries.
-    const first = parts[0]!
-    const last = parts[parts.length - 1]!
-    const middle = parts.slice(1, -1)
-    a.updateFull(prefix + first, offsetA + first.length)
-
-    if (lineA === lineB) {
-      // One line split into multiple: everything after offsetA becomes new lines.
-      // Stamp a sentinel on each newly introduced LineState so the save layer
-      // can attribute fresh-doc allocations to the surgical-replace path.
-      const newLast = new LineState(last + suffix, last.length, [newSentinelBranchId('surgical')])
-      const mid = middle.map(t => new LineState(t, undefined, [newSentinelBranchId('surgical')]))
-      this.lines.splice(lineA + 1, 0, ...mid, newLast)
-      this.focusedLineIndex = lineA + 1 + middle.length
     } else {
-      // Multi-line selection: reuse lineB as the trailing line so we retain its
-      // branchIds for the suffix that survived the selection.
-      b.updateFull(last + suffix, last.length)
-      const mid = middle.map(t => new LineState(t, undefined, [newSentinelBranchId('surgical')]))
-      this.lines.splice(lineA + 1, lineB - lineA - 1, ...mid)
-      this.focusedLineIndex = lineA + 1 + middle.length
+      // Replacement crosses line boundaries.
+      const first = parts[0]!
+      const last = parts[parts.length - 1]!
+      const middle = parts.slice(1, -1)
+      a.updateFull(prefix + first, offsetA + first.length)
+
+      if (lineA === lineB) {
+        // One line split into multiple: everything after offsetA becomes new lines.
+        // Stamp a sentinel on each newly introduced LineState so the save layer
+        // can attribute fresh-doc allocations to the surgical-replace path.
+        const newLast = new LineState(last + suffix, last.length, [newSentinelBranchId('surgical')])
+        const mid = middle.map(t => new LineState(t, undefined, [newSentinelBranchId('surgical')]))
+        this.lines.splice(lineA + 1, 0, ...mid, newLast)
+        this.focusedLineIndex = lineA + 1 + middle.length
+      } else {
+        // Multi-line selection: reuse lineB as the trailing line so we retain its
+        // branchIds for the suffix that survived the selection.
+        b.updateFull(last + suffix, last.length)
+        const mid = middle.map(t => new LineState(t, undefined, [newSentinelBranchId('surgical')]))
+        this.lines.splice(lineA + 1, lineB - lineA - 1, ...mid)
+        this.focusedLineIndex = lineA + 1 + middle.length
+      }
     }
+
+    const tabDepth = (t: string): number => t.match(/^\t*/)?.[0].length ?? 0
+    this.reassignParentsFromDepths(
+      this.lines.map((l) => structuralDepthByLine.get(l) ?? tabDepth(l.text)),
+    )
   }
 
   /** Extends selection from anchor to the given global offset. Sets anchor from cursor if not yet set. */
@@ -280,6 +294,19 @@ export class EditorState {
    */
   reassignParentsFromDepths(newDepths: number[]): void {
     const parents = deriveParentsFromDepths(this.lines, newDepths)
+    this.lines.forEach((l, i) => { l.parentBranchId = parents[i]! })
+  }
+
+  /**
+   * Phase 6: re-derive `parentBranchId` from the current tab layout. Reserved
+   * for the paste/clipboard boundary, which is inherently tab-driven — it parses
+   * indentation out of the clipboard payload, and the retained before/after
+   * lines' tab depth equals their structural depth during dual-write, so this
+   * stays oracle-consistent. (At the flip, paste keeps reading depth from the
+   * clipboard payload; retained lines keep their pointers.)
+   */
+  reassignParentsFromTabs(): void {
+    const parents = deriveParentBranchIds(this.lines)
     this.lines.forEach((l, i) => { l.parentBranchId = parents[i]! })
   }
 
@@ -567,6 +594,11 @@ export class EditorState {
         first.branchIds = [this.parentId, ...first.branchIds.filter(id => id !== this.parentId)]
       }
     }
+
+    // Phase 6: agent-rewrite is a text→structure boundary (the agent emits text
+    // with tabs); re-derive parentBranchId from the rebuilt tab layout. Runs
+    // after the line-0 parentId fixup so children resolve against the real head.
+    this.reassignParentsFromTabs()
   }
 
   /**
@@ -606,6 +638,9 @@ export class EditorState {
     for (let i = 0; i < this.lines.length && i < lineBranchIds.length; i++) {
       this.lines[i]!.branchIds = lineBranchIds[i]!
     }
+    // Phase 6: heads may have changed; parentBranchId references heads, and the
+    // tab structure is unchanged, so re-derive so pointers track the new heads.
+    this.reassignParentsFromTabs()
   }
 
   /**
@@ -627,6 +662,13 @@ export class EditorState {
       if (realId !== undefined) {
         line.branchIds = [realId]
       }
+    }
+    // Phase 6: a child's parentBranchId references its parent's head — remap any
+    // that pointed at a now-renamed sentinel so pointers stay consistent.
+    for (const line of this.lines) {
+      if (line.parentBranchId == null) continue
+      const realId = sentinelToReal.get(line.parentBranchId)
+      if (realId !== undefined) line.parentBranchId = realId
     }
   }
 

@@ -44,6 +44,10 @@ export function useDirectiveMutations(
               for (const lineText of newLines) {
                 editorState.lines.push(new LineState(lineText, undefined, [newSentinelBranchId('directive')]))
               }
+              // Phase 6: directive append is a text→structure boundary — the
+              // appended text carries its own tabs; re-derive parentBranchId so
+              // the pushed lines attach positionally (oracle stays green).
+              editorState.reassignParentsFromTabs()
               editorState.requestFocusUpdate()
               editorState.notifyChange()
               controller.resetUndoHistory()

@@ -184,6 +184,10 @@ class EditorController(
         snapshot.lineContents.forEachIndexed { index, lineText ->
             state.lines.add(LineState(lineText, lineText.length, snapshot.lineBranchIds[index]))
         }
+        // Phase 6: the undo snapshot doesn't yet carry parentBranchId (added to the
+        // snapshot at the flip); re-derive from the restored tab layout so the
+        // oracle stays green. The restored tabs are exactly the pre-undo structure.
+        state.reassignParentsFromTabs()
         state.focusedLineIndex = snapshot.focusedLineIndex.coerceIn(0, state.lines.lastIndex.coerceAtLeast(0))
         state.lines.getOrNull(state.focusedLineIndex)?.let { line ->
             line.updateFull(line.text, snapshot.cursorPosition.coerceIn(0, line.text.length))
@@ -401,6 +405,9 @@ class EditorController(
             state.lines[result.cursorLineIndex].text,
             result.cursorPosition,
         )
+        // Phase 6: paste is the tab→structure boundary — re-derive parentBranchId
+        // from the pasted tab layout before notifying (keeps the oracle green).
+        state.reassignParentsFromTabs()
         state.clearSelection()
         state.requestFocusUpdate()
         state.notifyChange()

@@ -176,7 +176,9 @@ class EditorState {
         val (startLineIdx, startLocalOffset) = getLineAndLocalOffset(selStart)
         val (endLineIdx, endLocalOffset) = getLineAndLocalOffset(selEnd)
 
+        val structuralByLine = captureStructuralDepthsExcluding(startLineIdx, endLineIdx)
         removeSelectedRange(startLineIdx, startLocalOffset, endLineIdx, endLocalOffset)
+        reassignParentsAfterBoundaryEdit(structuralByLine)
 
         clearSelection()
         focusedLineIndex = startLineIdx.coerceIn(0, lines.lastIndex.coerceAtLeast(0))
@@ -203,13 +205,18 @@ class EditorState {
      */
     internal fun replaceSelectionInternal(replacement: String): Int {
         // 1. Resolve the deletion range, then delete it (no-op if no selection).
+        // Phase 6: snapshot untouched lines' structural depth before mutating; the
+        // affected range (deletion span, or the split line when there's no
+        // selection) is excluded so its resulting lines take their tab depth.
         val anchorLineIdx: Int
         val anchorLocalOffset: Int
+        val structuralByLine: java.util.IdentityHashMap<LineState, Int>
         if (hasSelection) {
             val fullText = text
             val (selStart, selEnd) = getEffectiveSelectionRange(fullText)
             val (startLineIdx, startLocalOffset) = getLineAndLocalOffset(selStart)
             val (endLineIdx, endLocalOffset) = getLineAndLocalOffset(selEnd)
+            structuralByLine = captureStructuralDepthsExcluding(startLineIdx, endLineIdx)
             removeSelectedRange(startLineIdx, startLocalOffset, endLineIdx, endLocalOffset)
             anchorLineIdx = startLineIdx.coerceIn(0, lines.lastIndex.coerceAtLeast(0))
             anchorLocalOffset = startLocalOffset.coerceIn(
@@ -221,6 +228,7 @@ class EditorState {
             val currentLine = lines.getOrNull(focusedLineIndex) ?: return 0
             anchorLineIdx = focusedLineIndex
             anchorLocalOffset = currentLine.cursorPosition
+            structuralByLine = captureStructuralDepthsExcluding(anchorLineIdx, anchorLineIdx)
         }
 
         // 2. Insert the replacement at (anchorLineIdx, anchorLocalOffset).
@@ -239,6 +247,7 @@ class EditorState {
         val newCursorPos = getLineStartOffset(cursorLineIdx) + cursorLocalOffset
         removeEmptyLineAtCursor(newCursorPos)
 
+        reassignParentsAfterBoundaryEdit(structuralByLine)
         requestFocusUpdate()
         notifyChange()
         return newCursorPos
@@ -418,6 +427,49 @@ class EditorState {
     internal fun reassignParentsFromDepths(newDepths: List<Int>) {
         val parents = deriveParentsFromDepths(lines, newDepths)
         lines.forEachIndexed { i, l -> l.parentBranchId = parents[i] }
+    }
+
+    /**
+     * Phase 6: re-derive `parentBranchId` from the current tab layout. Reserved
+     * for text→structure boundaries (paste, agent-rewrite, directive append,
+     * undo-restore) where the payload carries its own indentation. Retained lines'
+     * tab depth equals their structural depth during dual-write, so the result
+     * stays oracle-consistent.
+     *
+     * Cross-platform mirror: web/src/editor/EditorState.ts.
+     */
+    internal fun reassignParentsFromTabs() {
+        val parents = deriveParentBranchIds(lines)
+        lines.forEachIndexed { i, l -> l.parentBranchId = parents[i] }
+    }
+
+    /**
+     * Phase 6: snapshot each UNTOUCHED line's structural depth (keyed by instance
+     * identity), for lines outside the affected range `[excludeFrom, excludeTo]`
+     * of a text-boundary edit. Capture BEFORE mutating. The boundary/new lines are
+     * excluded so [reassignParentsAfterBoundaryEdit] falls back to their resulting
+     * tab depth (paste/replace is a legitimate tab→structure boundary).
+     */
+    private fun captureStructuralDepthsExcluding(
+        excludeFrom: Int,
+        excludeTo: Int,
+    ): java.util.IdentityHashMap<LineState, Int> {
+        val preDepths = tabDepthsFromStructure()
+        val map = java.util.IdentityHashMap<LineState, Int>()
+        lines.forEachIndexed { i, l -> if (i < excludeFrom || i > excludeTo) map[l] = preDepths[i] }
+        return map
+    }
+
+    /** Phase 6: after a text-boundary edit, reassign parents — untouched survivors
+     *  keep structural depth (from [structuralByLine]); boundary/new lines take
+     *  their resulting leading-tab depth. Re-derives positionally so any line
+     *  below the edited range reattaches to its new nearest-shallower neighbour. */
+    private fun reassignParentsAfterBoundaryEdit(
+        structuralByLine: java.util.IdentityHashMap<LineState, Int>,
+    ) {
+        reassignParentsFromDepths(
+            lines.map { l -> structuralByLine[l] ?: l.text.takeWhile { c -> c == '\t' }.length },
+        )
     }
 
     internal fun indentInternal(hiddenIndices: Set<Int> = emptySet()) {
@@ -752,6 +804,8 @@ class EditorState {
                     BranchIdSentinel.new(BranchIdSentinel.Origin.DIRECTIVE)
                 )))
             }
+            // Phase 6: directive rewrite is a text→structure boundary.
+            reassignParentsFromTabs()
             notifyChange()
             return
         }
@@ -763,6 +817,8 @@ class EditorState {
                 BranchIdSentinel.new(BranchIdSentinel.Origin.DIRECTIVE)
             )))
         }
+        // Phase 6: directive rewrite is a text→structure boundary.
+        reassignParentsFromTabs()
         notifyChange()
     }
 
@@ -783,6 +839,9 @@ class EditorState {
                 BranchIdSentinel.new(BranchIdSentinel.Origin.DIRECTIVE)
             )))
         }
+        // Phase 6: directive append is a text→structure boundary — the appended
+        // text carries its own tabs; re-derive parentBranchId positionally.
+        reassignParentsFromTabs()
         notifyChange()
     }
 
@@ -872,6 +931,13 @@ class EditorState {
             val head = line.branchIds.firstOrNull() ?: continue
             val realId = sentinelToReal[head] ?: continue
             line.branchIds = listOf(realId)
+        }
+        // Phase 6: a child's parentBranchId references its parent's head — remap
+        // any that pointed at a now-renamed sentinel so pointers stay consistent.
+        for (line in lines) {
+            val parent = line.parentBranchId ?: continue
+            val realId = sentinelToReal[parent] ?: continue
+            line.parentBranchId = realId
         }
     }
 

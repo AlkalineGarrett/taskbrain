@@ -82,6 +82,9 @@ function applyPasteResultToState(state: EditorState, result: { lines: LineState[
     state.lines[result.cursorLineIndex]!.text,
     result.cursorPosition,
   )
+  // Phase 6: paste is the tab→structure boundary — re-derive parentBranchId from
+  // the pasted tab layout before notifying (keeps the oracle green).
+  state.reassignParentsFromTabs()
   state.clearSelection()
   state.requestFocusUpdate()
   state.notifyChange()
@@ -209,6 +212,10 @@ export class EditorController {
     this.state.lines = snapshot.lineContents.map((t, i) =>
       new LineState(t, undefined, snapshot.lineBranchIds[i]!),
     )
+    // Phase 6: the undo snapshot doesn't yet carry parentBranchId (added to the
+    // snapshot at the flip); re-derive from the restored tab layout so the
+    // oracle stays green. The restored tabs are exactly the pre-undo structure.
+    this.state.reassignParentsFromTabs()
     this.state.focusedLineIndex = Math.max(0, Math.min(snapshot.focusedLineIndex, this.state.lines.length - 1))
     const line = this.state.lines[this.state.focusedLineIndex]
     if (line) {
