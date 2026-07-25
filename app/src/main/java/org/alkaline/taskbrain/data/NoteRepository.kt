@@ -701,7 +701,15 @@ class NoteRepository(
             )
         }
 
-        val directToDelete = realContainedNotes - survivingBranchIds
+        // Count children this save will ACTUALLY soft-delete — i.e. those in the
+        // real [toDelete] set. Using `children - survivors` instead over-counts:
+        // a child parked in the cut buffer (pendingCuts) or preserved as a
+        // concurrent subtree is not a survivor here, yet it's excluded from
+        // [toDelete] and won't be deleted. Cutting a majority of a note's
+        // top-level children (a legitimate move, pending paste) was tripping this
+        // guard and hard-blocking every autosave of the source note. [toDelete]
+        // already encodes every "this line is safe" exclusion, so intersect it.
+        val directToDelete = realContainedNotes.intersect(toDelete)
         if (realContainedNotes.size >= 3 && directToDelete.size > realContainedNotes.size / 2) {
             val diagnostics = buildContentDropDiagnostics(
                 noteId, trackedLines, linesToSave, existingDescendantIds, survivingBranchIds, toDelete
@@ -1237,8 +1245,13 @@ class NoteRepository(
         val rootBranch = NoteStore.getBranch(noteId)
         val children = rootBranch?.children ?: emptyList()
         appendLine("  children: ${children.size} $children")
-        val directToDelete = children.toSet() - survivingBranchIds
-        appendLine("  directToDelete (children - surviving): ${directToDelete.size} $directToDelete")
+        // The guard keys on children actually in [toDelete]; `children - surviving`
+        // is shown too because the gap between them is usually the tell (cut-buffer
+        // / concurrent-subtree lines that are non-surviving but not deleted).
+        val directToDelete = children.filter { it in toDelete }
+        val nonSurviving = children.filter { it !in survivingBranchIds }
+        appendLine("  directToDelete (children ∩ toDelete): ${directToDelete.size} $directToDelete")
+        appendLine("  nonSurviving (children - surviving): ${nonSurviving.size} $nonSurviving")
 
         appendLine("--- trackedLines detail ---")
         for ((i, line) in originalTrackedLines.withIndex()) {

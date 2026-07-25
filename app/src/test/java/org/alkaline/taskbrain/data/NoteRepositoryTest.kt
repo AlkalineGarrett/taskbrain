@@ -1107,6 +1107,38 @@ class NoteRepositoryTest {
         verify(exactly = 0) { batch.commit() }
     }
 
+    @Test
+    fun `saveNote does not trip content-drop guard when a majority of children are in the cut buffer`() = runTest {
+        // Repro of a real save failure: the user cut 3 of a note's 5 top-level
+        // children (parked in the session cut buffer, pending paste). They aren't
+        // survivors, but pendingCuts protects them from soft-delete, so the real
+        // toDelete is EMPTY. The guard was measuring `children - survivors` (= 3,
+        // a majority) instead of the real deletion set, aborting a save that
+        // deletes nothing.
+        val root = NoteBranch(id = "note_1", selfLine = "root", children = listOf("s1", "s2", "c1", "c2", "c3"))
+        val kids = listOf("s1", "s2", "c1", "c2", "c3").map {
+            NoteBranch(id = it, selfLine = it, parentId = "note_1", rootId = "note_1")
+        }
+        every { NoteStore.getBranch("note_1") } returns root
+        every { NoteStore.getNote("note_1") } returns root.toNote()
+        kids.forEach { every { NoteStore.getBranch(it.id) } returns it }
+        every { NoteStore.getDescendantBranchIds("note_1") } returns setOf("s1", "s2", "c1", "c2", "c3")
+        every { NoteStore.getPendingCuts() } returns mapOf("c1" to "c1", "c2" to "c2", "c3" to "c3")
+        mockDocument("note_1", root)
+        kids.forEach { mockDocument(it.id, it) }
+        mockBatch()
+
+        // Editor now holds only the root + the two uncut survivors.
+        val result = repository.saveNote(
+            "note_1",
+            listOf(NoteLine("root", "note_1"), NoteLine("\ts1", "s1"), NoteLine("\ts2", "s2")),
+            extraOpsBuilder = null,
+            childrenBases = mapOf("note_1" to listOf("s1", "s2", "c1", "c2", "c3")),
+        )
+
+        assertTrue("save should succeed, got: ${result.exceptionOrNull()}", result.isSuccess)
+    }
+
     // endregion
 
     // region Cross-note move via cut-delete (Phase 5)

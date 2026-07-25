@@ -1039,9 +1039,17 @@ export class NoteRepository {
         `[${orphanRefs.join(', ')}]`,
       )
     }
+    // Count children this save will ACTUALLY soft-delete — i.e. those in the
+    // real `toDelete` set. Using `children − survivors` instead over-counts:
+    // a child that's parked in the cut buffer (pendingCuts) or preserved as a
+    // concurrent subtree is not a survivor here, yet it's excluded from
+    // `toDelete` and won't be deleted. Cutting a majority of a note's top-level
+    // children (a legitimate move, pending paste) was tripping this guard and
+    // hard-blocking every autosave of the source note. `toDelete` already
+    // encodes every "this line is safe" exclusion, so intersect with it.
     const directToDelete = new Set<string>()
     for (const id of realContainedNotes) {
-      if (!survivingBranchIds.has(id)) directToDelete.add(id)
+      if (toDelete.has(id)) directToDelete.add(id)
     }
     if (realContainedNotes.size < 3) return
     if (directToDelete.size <= realContainedNotes.size / 2) return
@@ -1432,11 +1440,13 @@ function buildContentDropDiagnostics(
   lines.push('--- children guard ---')
   const children = rootBranch?.children ?? []
   lines.push(`  children: ${children.length} [${children.join(', ')}]`)
-  const directToDelete: string[] = []
-  for (const id of children) {
-    if (!survivingBranchIds.has(id)) directToDelete.push(id)
-  }
-  lines.push(`  directToDelete (children − surviving): ${directToDelete.length} [${directToDelete.join(', ')}]`)
+  // The guard keys on children actually in `toDelete`; `children − surviving` is
+  // shown too because the gap between them is usually the tell (cut-buffer /
+  // concurrent-subtree lines that are non-surviving but not deleted).
+  const directToDelete = children.filter((id) => toDelete.has(id))
+  const nonSurviving = children.filter((id) => !survivingBranchIds.has(id))
+  lines.push(`  directToDelete (children ∩ toDelete): ${directToDelete.length} [${directToDelete.join(', ')}]`)
+  lines.push(`  nonSurviving (children − surviving): ${nonSurviving.length} [${nonSurviving.join(', ')}]`)
 
   lines.push('--- trackedLines detail ---')
   for (let i = 0; i < originalTrackedLines.length; i++) {

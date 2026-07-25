@@ -1136,6 +1136,44 @@ describe('NoteRepository', () => {
       expect(note2WithC1).toBeDefined()
     })
 
+    it('does NOT trip the content-drop guard when a majority of children are in the cut buffer', async () => {
+      // Repro of a real save failure: the user cut 3 of a note's 5 top-level
+      // children (parked in the session cut buffer, pending paste). The editor
+      // no longer shows them, so they aren't survivors — but they're protected
+      // from soft-delete via pendingCuts, so the actual toDelete is EMPTY. The
+      // content-drop guard was measuring `children − survivors` (= 3, a majority)
+      // instead of the real deletion set, and aborted a save that deletes nothing.
+      const root = branch({ id: 'note_1', children: ['s1', 's2', 'c1', 'c2', 'c3'] })
+      const survivors = ['s1', 's2'].map((id) =>
+        branch({ id, selfLine: id, parentId: 'note_1', rootId: 'note_1' }),
+      )
+      const cuts = ['c1', 'c2', 'c3'].map((id) =>
+        branch({ id, selfLine: id, parentId: 'note_1', rootId: 'note_1' }),
+      )
+      const byId = new Map([root, ...survivors, ...cuts].map((b) => [b.id, b]))
+      vi.spyOn(noteStore, 'getNote').mockImplementation((id): any => byId.get(id))
+      vi.spyOn(noteStore, 'getBranch').mockImplementation((id) => byId.get(id))
+      vi.spyOn(noteStore, 'getDescendantBranchIds').mockReturnValue(
+        new Set(['s1', 's2', 'c1', 'c2', 'c3']),
+      )
+      for (const id of ['c1', 'c2', 'c3']) noteStore.recordCut(id, id)
+      vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] } as any))
+      setupSaveBatch()
+
+      // Editor now holds only the root + the two uncut survivors.
+      await expect(
+        repository.saveNote(
+          'note_1',
+          [
+            { content: 'root', branchId: 'note_1' },
+            { content: '\ts1', branchId: 's1' },
+            { content: '\ts2', branchId: 's2' },
+          ],
+          new Map([['note_1', ['s1', 's2', 'c1', 'c2', 'c3']]]),
+        ),
+      ).resolves.toBeDefined()
+    })
+
     it('clears pendingCuts after commit', async () => {
       const root = branch({ id: 'note_1', children: [] })
       const c1 = branch({ id: 'c1', selfLine: 'orphan', parentId: 'old_root', rootId: 'old_root' })
