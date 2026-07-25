@@ -66,14 +66,28 @@ object CompletedLineUtils {
                 result.add(DisplayItem.VisibleLine(i))
                 i++
             } else {
-                val blockStart = i
-                val placeholderIndent = IndentationUtils.getIndentLevel(lines[i])
-                var count = 0
+                // A contiguous hidden run can span multiple sibling groups at
+                // different indents -- e.g. a bullet's completed children (indent 1)
+                // immediately followed by the root's completed children (indent 0),
+                // with nothing visible between them. Emit a separate placeholder
+                // each time the indent drops below the current group's indent, so
+                // each sibling group gets its own "(N completed)" summary at its
+                // own indent. Deeper lines are subsumed into the current group
+                // (they're the collapsed subtrees of its items).
                 while (i < lines.size && i in hidden) {
-                    if (IndentationUtils.getIndentLevel(lines[i]) == placeholderIndent) count++
-                    i++
+                    val blockStart = i
+                    val placeholderIndent = IndentationUtils.getIndentLevel(lines[i])
+                    var count = 0
+                    while (
+                        i < lines.size &&
+                        i in hidden &&
+                        IndentationUtils.getIndentLevel(lines[i]) >= placeholderIndent
+                    ) {
+                        if (IndentationUtils.getIndentLevel(lines[i]) == placeholderIndent) count++
+                        i++
+                    }
+                    result.add(DisplayItem.CompletedPlaceholder(count, placeholderIndent, blockStart))
                 }
-                result.add(DisplayItem.CompletedPlaceholder(count, placeholderIndent, blockStart))
             }
         }
         return result

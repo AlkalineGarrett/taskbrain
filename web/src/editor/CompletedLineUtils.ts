@@ -75,14 +75,27 @@ export function computeDisplayItemsFromHidden(lines: string[], hidden: Set<numbe
       result.push({ type: 'visible', realIndex: i })
       i++
     } else {
-      const startIndex = i
-      const placeholderIndent = getIndentLevelFromText(lines[i]!)
-      let count = 0
+      // A contiguous hidden run can span multiple sibling groups at different
+      // indents — e.g. a bullet's completed children (indent 1) immediately
+      // followed by the root's completed children (indent 0), with nothing
+      // visible between them. Emit a separate placeholder each time the indent
+      // drops below the current group's indent, so each sibling group gets its
+      // own "(N completed)" summary at its own indent. Deeper lines are subsumed
+      // into the current group (they're the collapsed subtrees of its items).
       while (i < lines.length && hidden.has(i)) {
-        if (getIndentLevelFromText(lines[i]!) === placeholderIndent) count++
-        i++
+        const startIndex = i
+        const placeholderIndent = getIndentLevelFromText(lines[i]!)
+        let count = 0
+        while (
+          i < lines.length &&
+          hidden.has(i) &&
+          getIndentLevelFromText(lines[i]!) >= placeholderIndent
+        ) {
+          if (getIndentLevelFromText(lines[i]!) === placeholderIndent) count++
+          i++
+        }
+        result.push({ type: 'placeholder', count, indentLevel: placeholderIndent, startIndex, endIndex: i - 1 })
       }
-      result.push({ type: 'placeholder', count, indentLevel: placeholderIndent, startIndex, endIndex: i - 1 })
     }
   }
   return result

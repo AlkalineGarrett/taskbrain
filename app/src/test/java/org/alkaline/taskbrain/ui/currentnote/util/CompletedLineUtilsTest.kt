@@ -123,6 +123,44 @@ class CompletedLineUtilsTest {
         assertEquals(DisplayItem.VisibleLine(3), items[3])
     }
 
+    @Test
+    fun `splits a contiguous hidden run that spans two indent groups`() {
+        // Repro of a real note: a bullet's completed children (indent 1),
+        // immediately followed by the root's completed children (indent 0), with
+        // nothing visible between them. Each sibling group must get its own
+        // placeholder at its own indent — the old code merged them into one
+        // indent-1 placeholder that counted only the indent-1 items and silently
+        // dropped the top-level ones.
+        val lines = listOf(
+            "Title",
+            "• Shopping",
+            "\t☑ Groceries",
+            "\t\t☑ Milk",
+            "\t☑ Electronics",
+            "☑ Pay rent",
+            "☑ Enroll",
+        )
+        val items = CompletedLineUtils.computeDisplayItems(lines, false)
+        assertEquals(4, items.size)
+        assertEquals(DisplayItem.VisibleLine(0), items[0])
+        assertEquals(DisplayItem.VisibleLine(1), items[1])
+        // Shopping's 2 completed children (Groceries, Electronics); Milk subsumed.
+        assertEquals(DisplayItem.CompletedPlaceholder(2, 1, 2), items[2])
+        // Root's 2 completed children.
+        assertEquals(DisplayItem.CompletedPlaceholder(2, 0, 5), items[3])
+    }
+
+    @Test
+    fun `subsumes deeper hidden lines into the shallower group`() {
+        // A completed top-level item with completed children: still ONE
+        // placeholder at indent 0 counting only the top-level item.
+        val lines = listOf("Title", "☑ Parent", "\t☑ Child", "\t\t☑ Grandchild")
+        val items = CompletedLineUtils.computeDisplayItems(lines, false)
+        assertEquals(2, items.size)
+        assertEquals(DisplayItem.VisibleLine(0), items[0])
+        assertEquals(DisplayItem.CompletedPlaceholder(1, 0, 1), items[1])
+    }
+
     // ==================== sortCompletedToBottom ====================
 
     @Test

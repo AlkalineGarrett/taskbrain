@@ -109,6 +109,43 @@ describe('computeDisplayItems', () => {
     ])
   })
 
+  it('splits a contiguous hidden run that spans two indent groups', () => {
+    // Repro of a real note: a bullet's completed children (indent 1), immediately
+    // followed by the root's completed children (indent 0), with nothing visible
+    // between them. Each sibling group must get its own placeholder at its own
+    // indent — the old code merged them into one indent-1 placeholder that
+    // counted only the indent-1 items and silently dropped the top-level ones.
+    const lines = [
+      'Title',
+      '• Shopping',
+      '\t☑ Groceries',
+      '\t\t☑ Milk',
+      '\t☑ Electronics',
+      '☑ Pay rent',
+      '☑ Enroll',
+    ]
+    const items = computeDisplayItems(lines, false)
+    expect(items).toEqual([
+      { type: 'visible', realIndex: 0 },
+      { type: 'visible', realIndex: 1 },
+      // Shopping's 2 completed children (Groceries, Electronics); Milk subsumed.
+      { type: 'placeholder', count: 2, indentLevel: 1, startIndex: 2, endIndex: 4 },
+      // Root's 2 completed children.
+      { type: 'placeholder', count: 2, indentLevel: 0, startIndex: 5, endIndex: 6 },
+    ])
+  })
+
+  it('subsumes deeper hidden lines into the shallower group (no false split)', () => {
+    // A completed top-level item with completed children: still ONE placeholder
+    // at indent 0 counting only the top-level item (children are its subtree).
+    const lines = ['Title', '☑ Parent', '\t☑ Child', '\t\t☑ Grandchild']
+    const items = computeDisplayItems(lines, false)
+    expect(items).toEqual([
+      { type: 'visible', realIndex: 0 },
+      { type: 'placeholder', count: 1, indentLevel: 0, startIndex: 1, endIndex: 3 },
+    ])
+  })
+
 })
 
 describe('sortCompletedToBottom', () => {
