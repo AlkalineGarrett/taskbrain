@@ -9,7 +9,7 @@ import { noteStatsRepo } from '@/data/NoteStatsRepository'
 import { noteStore } from '@/data/NoteStore'
 import { resolveBranchIds } from '@/editor/resolveBranchIds'
 import { isSentinelBranchId } from '@/data/BranchIdSentinel'
-import { getDb, auth } from '@/firebase/config'
+import { getDb, getDbAsync, auth } from '@/firebase/config'
 import { ERROR_LOAD, ERROR_SAVE, SAVE_ERROR_BANNER } from '@/strings'
 
 const PENDING_SAVE_ERROR_KEY = 'pendingSaveError'
@@ -241,7 +241,14 @@ export function useEditor(noteId: string | undefined) {
           }
         }
 
-        const { lines, showCompleted } = await new NoteRepository(getDb(), auth).loadNote(noteId)
+        // getDbAsync (not getDb) so a load fired at mount/effect time before
+        // the visibility observer's async start() settles — cold boot, a
+        // discarded-tab restore, or a remount racing wake-from-idle — waits
+        // for Firestore to start instead of throwing "not started" and
+        // rendering the full-screen error branch (blanking the note).
+        const db = await getDbAsync()
+        if (cancelled) return
+        const { lines, showCompleted } = await new NoteRepository(db, auth).loadNote(noteId)
         setShowCompleted(showCompleted)
         populateEditor(toEditorLines(lines), false)
         captureLocalBase(noteId)

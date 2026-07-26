@@ -6,7 +6,7 @@ import { findDirectives, directiveHash } from '@/dsl/directives/DirectiveFinder'
 import { executeDirectiveWithMutations } from '@/dsl/directives/DirectiveExecutor'
 import { noteStore } from '@/data/NoteStore'
 import { NoteRepository } from '@/data/NoteRepository'
-import { getDb, auth } from '@/firebase/config'
+import { getDbAsync, auth } from '@/firebase/config'
 import { InlineEditSession } from '@/editor/InlineEditSession'
 import { useActiveEditor } from '@/editor/ActiveEditorContext'
 import { useEditorInteractions } from '@/editor/useEditorInteractions'
@@ -58,7 +58,11 @@ export function ViewDirectiveRenderer({ viewVal, onEditDirective, parentBranchId
   useEffect(() => {
     let cancelled = false
     void sessionManager
-      .ensureSessions(notes, (id) => new NoteRepository(getDb(), auth).loadNoteAwait(id))
+      // getDbAsync (not getDb): this session-init effect can run on wake from
+      // idle before the visibility observer's async start() settles; the
+      // synchronous getDb would throw "not started" and fail every embedded
+      // view session. See useEditor's load path for the same fix.
+      .ensureSessions(notes, async (id) => new NoteRepository(await getDbAsync(), auth).loadNoteAwait(id))
       .then(() => { if (!cancelled) setReadyTick((t) => t + 1) })
       .catch((err) => {
         if (!cancelled) console.error('ensureSessions failed:', err)

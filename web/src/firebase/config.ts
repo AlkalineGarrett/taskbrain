@@ -62,3 +62,16 @@ if (useEmulator) {
 export function getDb(): Firestore {
   return firestoreLifecycle.requireDb()
 }
+
+/**
+ * Async counterpart to [getDb]: resolves with the live Firestore, kicking a
+ * lifecycle start if the SDK is currently stopped (woke from idle, or a
+ * remount raced the visibility observer's asynchronous start). Use this in
+ * load paths that run at mount / effect time; reserve the synchronous [getDb]
+ * for code where a start is already guaranteed (event handlers on a visible
+ * tab). Calling the throwing [getDb] from a mount-time path is what surfaces
+ * "Firestore is not started" and blanks the screen on wake-from-idle.
+ */
+export function getDbAsync(): Promise<Firestore> {
+  return firestoreLifecycle.whenStarted()
+}

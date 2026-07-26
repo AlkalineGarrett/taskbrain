@@ -90,6 +90,29 @@ class FirestoreLifecycle {
     return this._db
   }
 
+  /**
+   * Resolves with the live Firestore, kicking a start() first if the SDK is
+   * not currently started. Unlike [requireDb], this never throws for the
+   * merely-not-started-yet case — it awaits readiness.
+   *
+   * Use this (not requireDb) in async paths that run at mount / effect time
+   * and can therefore race the visibility observer's asynchronous start():
+   * cold boot, a discarded-tab restore after a long idle, or a component
+   * remount that fires its load effect while the lifecycle is still
+   * `stopped` / `starting`. start()/stop() are serialized on `this.pending`,
+   * so a start kicked here queues correctly behind any in-flight stop.
+   *
+   * A stop that lands between the await and requireDb (tab hidden again mid-
+   * load) makes requireDb throw — a genuine "stopped again" case, not the
+   * spurious not-started-yet throw this method exists to eliminate.
+   */
+  async whenStarted(): Promise<Firestore> {
+    if (this._snapshot.state !== 'started') {
+      await this.start()
+    }
+    return this.requireDb()
+  }
+
   /** Stable across lifecycle cycles — Auth survives terminate(). */
   requireAuth(): Auth {
     if (!this.auth) throw new Error('FirestoreLifecycle not configured')

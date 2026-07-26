@@ -192,6 +192,61 @@ describe('FirestoreLifecycle', () => {
     expect(() => firestoreLifecycle.requireDb()).toThrow(/not started/)
   })
 
+  it('whenStarted resolves with the live db when already started', async () => {
+    const { firestoreLifecycle } = await loadLifecycle()
+    firestoreLifecycle.configure({} as FirebaseApp, {} as Auth, false)
+    await firestoreLifecycle.start()
+
+    const db = await firestoreLifecycle.whenStarted()
+    expect(db).toBe(firestoreLifecycle.requireDb())
+    // Already started → no extra initializeFirestore.
+    expect(initializeFirestoreSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('whenStarted starts the SDK when stopped and resolves with a live db (does not throw)', async () => {
+    const { firestoreLifecycle } = await loadLifecycle()
+    firestoreLifecycle.configure({} as FirebaseApp, {} as Auth, false)
+
+    // Reproduces the wake-from-idle race: a load path calls the accessor
+    // while the lifecycle is stopped. The synchronous requireDb throws here;
+    // whenStarted must instead kick a start and resolve.
+    expect(() => firestoreLifecycle.requireDb()).toThrow(/not started/)
+
+    const db = await firestoreLifecycle.whenStarted()
+    expect(db).toBeDefined()
+    expect(firestoreLifecycle.state).toBe('started')
+    expect(db).toBe(firestoreLifecycle.requireDb())
+  })
+
+  it('whenStarted while a start is in flight awaits it rather than double-initializing', async () => {
+    const { firestoreLifecycle } = await loadLifecycle()
+    firestoreLifecycle.configure({} as FirebaseApp, {} as Auth, false)
+
+    // Kick start() but don't await — state is now 'starting'.
+    const startPromise = firestoreLifecycle.start()
+    const dbFromWhenStarted = await firestoreLifecycle.whenStarted()
+    await startPromise
+
+    expect(firestoreLifecycle.state).toBe('started')
+    expect(initializeFirestoreSpy).toHaveBeenCalledTimes(1)
+    expect(dbFromWhenStarted).toBe(firestoreLifecycle.requireDb())
+  })
+
+  it('whenStarted after a stop returns a fresh started db', async () => {
+    const { firestoreLifecycle } = await loadLifecycle()
+    firestoreLifecycle.configure({} as FirebaseApp, {} as Auth, false)
+
+    await firestoreLifecycle.start()
+    const first = firestoreLifecycle.requireDb()
+    await firestoreLifecycle.stop()
+    expect(() => firestoreLifecycle.requireDb()).toThrow(/not started/)
+
+    const second = await firestoreLifecycle.whenStarted()
+    expect(second).not.toBe(first)
+    expect(firestoreLifecycle.state).toBe('started')
+    expect(initializeFirestoreSpy).toHaveBeenCalledTimes(2)
+  })
+
   it('subscribeState fires on each state transition (not synchronously on subscribe)', async () => {
     const { firestoreLifecycle } = await loadLifecycle()
     firestoreLifecycle.configure({} as FirebaseApp, {} as Auth, false)
