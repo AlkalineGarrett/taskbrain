@@ -134,6 +134,27 @@ class NoteStoreTest {
     }
 
     @Test
+    fun `reconstructLinesFromCache returns healed lines from memory even when getNote lines is null`() {
+        // The orphan-view-note case: getNote().lines is nulled on heal, forcing a
+        // Firestore fallback. reconstructLinesFromCache serves the healed lines
+        // (orphan dropped) from the in-memory branches instead — no network.
+        val root = NoteBranch(id = "root", selfLine = "Root", children = listOf("c1", "missing"))
+        val c1 = NoteBranch(id = "c1", selfLine = "Child 1", parentId = "root", rootId = "root")
+        NoteStore.applyDeltaForTest(listOf(root, c1)) // 'missing' orphan never delivered
+
+        org.junit.Assert.assertNull(NoteStore.getNote("root")?.lines) // null-on-fix
+        assertEquals(
+            listOf(NoteLine("Root", "root"), NoteLine("Child 1", "c1")),
+            NoteStore.reconstructLinesFromCache("root"),
+        )
+    }
+
+    @Test
+    fun `reconstructLinesFromCache returns null for a note absent from the store`() {
+        org.junit.Assert.assertNull(NoteStore.reconstructLinesFromCache("nope"))
+    }
+
+    @Test
     fun `getNoteLinesById returns null when a stray child is appended`() {
         val root = NoteBranch(id = "root", selfLine = "Root", children = emptyList())
         val stray = NoteBranch(id = "s", selfLine = "Stray", parentId = "root", rootId = "root")

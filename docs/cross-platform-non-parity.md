@@ -23,6 +23,16 @@ When you add or remove an entry here, also update the link from any nested doc t
 - **Why:** Building this kind of cross-note recovery UI on Android is harder than the value justifies. The user explicitly chose to scope it to web.
 - **How to apply:** When extending Recover-screen functionality (parked cuts, orphan recovery, batch-deleted clusters, etc.), do not propose Android parity as a follow-up. Android's `NoteListScreen` has an inline deleted-notes section, but that's a different concern (top-level soft-deleted notes in the list view) — not a Recover-screen substitute and not something to expand toward Recover-screen feature parity.
 
+### Fresh-load performance optimizations — some web-only
+
+A round of cold-start / view-directive load tuning landed on both platforms where it applied, and web-only where the mechanism has no Android analog. Ported to **both**: view directives / editor loads complete off the cache hydrate rather than the network pull (`DeltaPullEngine.hydrateFromCache` calls `markLoaded`); and healed notes (dangling child ref → `getNote().lines == null`) are served from the in-memory tree via `NoteStore.reconstructLinesFromCache` instead of a Firestore round-trip in `loadNoteFullyAwait`.
+
+**Web-only, by design:**
+- **`field-sizing: content` textarea auto-size** (`EditorLine.module.css` + `useTextareaAutoResize` feature-detect). Eliminates a per-`<textarea>` `scrollHeight` reflow storm when many embedded view editors mount at once. Android's editor doesn't render a DOM textarea per line, so there's no analog.
+- **Optimistic pre-auth cache hydrate** (`authCache.ts`, `NoteStore.attach` → `DeltaPullEngine.hydrateOnlyFromCache`, `ProtectedRoute`). Paints from the local cache using a cached uid before Firebase JS auth restoration finishes; network pull/writes still wait for real auth. Specific to the web Firebase-JS cold-start sequence.
+- **Incremental inline-session publishing + in-flight dedup** (`InlineSessionManager.ensureSessions`). Android's `InlineEditState.ensureSessionsForNotes` deliberately publishes all sessions in one `Snapshot.withMutableSnapshot` (one recomposition), and its `LaunchedEffect(viewNotes)` cancels-and-restarts rather than overlapping — so neither the per-session incremental publish nor the concurrent-load dedup applies. The shared in-memory-heal fix already removes the slow-note (orphan-fallback) gate that motivated incremental publishing on web.
+- **How to apply:** Don't port these to Android or treat them as parity gaps.
+
 ### DSL cache hash algorithm — different by platform
 
 - **Web:** `web/src/dsl/cache/ContentHasher.ts` / `MetadataHasher.ts` use a fast DJB2-style string hash, 8-char hex output.

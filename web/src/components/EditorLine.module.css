@@ -85,6 +85,13 @@
   min-width: 0;
   /* Textarea-specific */
   resize: none;
+  /* Auto-size height to content via CSS — no JS scrollHeight measurement.
+     Eliminates the per-textarea layout-thrash (write height, read scrollHeight)
+     that turns mounting many editors at once (a view directive with dozens of
+     embedded notes) into an O(n^2) reflow storm. useTextareaAutoResize keeps a
+     JS fallback for browsers without field-sizing. */
+  field-sizing: content;
+  min-height: 1.5rem;
   overflow: hidden;
   white-space: pre-wrap;
   overflow-wrap: break-word;

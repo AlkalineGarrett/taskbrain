@@ -21,6 +21,15 @@ Three mechanisms keep each subsystem's cache aligned with Firestore:
 
 The signal write is best-effort — failures are logged and swallowed. Pull-side self-healing recovers correctness: the next foreground pull picks up the missed change because `updatedAt > lastSync` is canonical.
 
+### Load completes at the cache hydrate, not the network pull
+
+`ensureLoaded()` / `isLoaded()` resolve as soon as the **cache hydrate** applies a non-empty snapshot (`DeltaPullEngine.hydrateFromCache` calls `markLoaded()`), not only after the network `pullDelta`. The store already holds the full collection from the persistent cache at that point, so anything gated on "the whole note list is available" runs immediately. The network pull + count() detection still run afterward to refresh and self-heal. Only when the persistent cache is empty (first-ever load, cleared cache, private browsing) does `ensureLoaded()` fall through to completing after the pull.
+
+This is the fix for the fresh-load view-directive lag: `[view find(...)]` needs the whole collection, and its execution awaits load completion. Before, it waited for the round-trip even though the data was cached, so the view content appeared a couple seconds after the core note content.
+
+- **Android**: `NoteDirectiveManager.loadDirectiveResults` → `ensureNotesLoaded()` → `NoteStore.ensureLoaded()` now returns at hydrate, so the view directive executes and bumps `directiveCacheGeneration` right away.
+- **Web**: the directive recompute is driven by `useDirectives`' generation bump, which keys off `subscribeChangedNoteIds`. `NoteStore.applyFullPull` (the hydrate path) now emits changed-note-ids for every reconstructed note so that recompute fires at hydrate — `applyDelta` was never the trigger on a cold start.
+
 `UserDocSignal.bump` is **fire-and-forget**: it launches on its own internal scope and returns a `Job` (Android) / `Promise` (web) that callers do not await. The save returns as soon as the collection write commits; the user-doc write lands later. Callers that await it would (a) block the save on an unrelated write and (b) inherit any pathologies of the user-doc write path. Don't reintroduce `await`.
 
 All writes to a channel's collection must fire the signal bump. On Android:

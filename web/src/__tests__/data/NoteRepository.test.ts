@@ -1447,25 +1447,17 @@ describe('NoteRepository', () => {
       } as any)
     }
 
-    function seedPartialNoteStore() {
+    // A note absent from the loaded store: getBranch returns undefined even
+    // after the brief await, so the loader falls through to the Firestore
+    // one-shot. This is the only path that still hits the network.
+    function seedAbsentFromStore() {
       vi.spyOn(noteStore, 'awaitNoteLoaded').mockResolvedValue(false)
-      vi.spyOn(noteStore, 'getBranch').mockReturnValue({
-        id: 'root',
-        selfLine: 'Root',
-        children: ['c1', 'c2'],
-      } as any)
-      vi.spyOn(noteStore, 'getNote').mockReturnValue({
-        id: 'root',
-        text: 'Root',
-        lines: [
-          { content: 'Root', branchId: 'root' },
-          { content: 'Child 1', branchId: 'c1' },
-        ],
-      } as any)
+      vi.spyOn(noteStore, 'getBranch').mockReturnValue(undefined)
+      vi.spyOn(noteStore, 'getNote').mockReturnValue(undefined)
     }
 
-    it('loadNote bypasses NoteStore and reads Firestore when awaitNoteLoaded reports incomplete', async () => {
-      seedPartialNoteStore()
+    it('loadNote reads Firestore when the note is absent from the loaded store', async () => {
+      seedAbsentFromStore()
       seedFirestoreTree()
 
       const { lines } = await repository.loadNote('root')
@@ -1478,7 +1470,7 @@ describe('NoteRepository', () => {
     })
 
     it('loadNoteAwait routes through the same shared loader', async () => {
-      seedPartialNoteStore()
+      seedAbsentFromStore()
       seedFirestoreTree()
 
       const loaded = await repository.loadNoteAwait('root')
@@ -1488,6 +1480,31 @@ describe('NoteRepository', () => {
         { content: 'Child 1', branchId: 'c1' },
         { content: 'Child 2', branchId: 'c2' },
       ])
+    })
+
+    it('serves healed lines from the in-memory store instead of reading Firestore', async () => {
+      // The orphan-view-note case: the branch is present and the store is
+      // loaded, but reconstruction healed (getNote().lines null). The loader
+      // reconstructs from the in-memory tree — no Firestore round-trip.
+      vi.spyOn(noteStore, 'getBranch').mockReturnValue({
+        id: 'root', selfLine: 'Root', children: ['c1', 'missing'],
+        state: null, showCompleted: true, tags: [], onceCache: {},
+        parentId: null, rootId: null, path: '',
+      } as any)
+      vi.spyOn(noteStore, 'getNote').mockReturnValue({ id: 'root', text: 'Root', lines: null } as any)
+      const reconstructSpy = vi.spyOn(noteStore, 'reconstructLinesFromCache').mockReturnValue([
+        { content: 'Root', branchId: 'root' },
+        { content: 'Child 1', branchId: 'c1' },
+      ])
+
+      const { lines } = await repository.loadNote('root')
+
+      expect(lines).toEqual([
+        { content: 'Root', branchId: 'root' },
+        { content: 'Child 1', branchId: 'c1' },
+      ])
+      expect(reconstructSpy).toHaveBeenCalledWith('root')
+      expect(mockGetDoc).not.toHaveBeenCalled()
     })
 
     it('uses NoteStore fast path when awaitNoteLoaded confirms full tree', async () => {

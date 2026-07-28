@@ -57,17 +57,36 @@ export function ViewDirectiveRenderer({ viewVal, onEditDirective, parentBranchId
   const [, setReadyTick] = useState(0)
   useEffect(() => {
     let cancelled = false
+    // Coalesce the re-renders driven by incremental session publishing: many
+    // sessions resolve in the same microtask, so bump once per animation frame
+    // instead of once per session (which would be O(n^2) renders of the
+    // growing section list).
+    let rafId: number | null = null
+    const scheduleTick = () => {
+      if (cancelled || rafId != null) return
+      rafId = requestAnimationFrame(() => {
+        rafId = null
+        if (!cancelled) setReadyTick((t) => t + 1)
+      })
+    }
     void sessionManager
       // getDbAsync (not getDb): this session-init effect can run on wake from
       // idle before the visibility observer's async start() settles; the
       // synchronous getDb would throw "not started" and fail every embedded
       // view session. See useEditor's load path for the same fix.
-      .ensureSessions(notes, async (id) => new NoteRepository(await getDbAsync(), auth).loadNoteAwait(id))
-      .then(() => { if (!cancelled) setReadyTick((t) => t + 1) })
+      // scheduleTick renders each session as it resolves, so one slow note
+      // (orphan-fallback) doesn't gate the other dozens from appearing.
+      .ensureSessions(notes, async (id) => new NoteRepository(await getDbAsync(), auth).loadNoteAwait(id), scheduleTick)
+      .then(() => {
+        if (!cancelled) setReadyTick((t) => t + 1)
+      })
       .catch((err) => {
         if (!cancelled) console.error('ensureSessions failed:', err)
       })
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+      if (rafId != null) cancelAnimationFrame(rafId)
+    }
   }, [notes, sessionManager])
 
   // Per-viewed-note directive results.

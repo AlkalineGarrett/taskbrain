@@ -67,6 +67,7 @@ export class DeltaPullEngine<T> {
   private loaded = false
   private loadResolve: (() => void) | null = null
   private loadPromise: Promise<void> | null = null
+  private earlyHydrate: Promise<void> | null = null
 
   constructor(
     private readonly channel: Channel,
@@ -105,10 +106,31 @@ export class DeltaPullEngine<T> {
     })
 
     void (async () => {
+      // Await any optimistic pre-auth hydrate so this hydrate no-ops (localCount
+      // guard) instead of racing a second cache read.
+      await (this.earlyHydrate ?? Promise.resolve()).catch(() => undefined)
       await this.hydrateFromCache()
       await this.pullDelta('attach')
       await this.runDetectionOnce()
     })()
+  }
+
+  /**
+   * Optimistic cache-only hydrate before full auth: populate the sink from the
+   * persistent cache using a (possibly cached) userId, WITHOUT the network pull,
+   * signal listener, or detection — those need a live auth token and run in
+   * [start]. Safe to call before Firebase auth resolves; the cache read needs
+   * only the uid for its query filter, not a token. Idempotent; a no-op once
+   * [start] has run. Resolves [ensureLoaded] on a non-empty cache so consumers
+   * can paint immediately.
+   */
+  hydrateOnlyFromCache(db: Firestore, userId: string): Promise<void> {
+    if (this.started) return Promise.resolve()
+    if (this.earlyHydrate) return this.earlyHydrate
+    this.currentDb = db
+    this.currentUserId = userId
+    this.earlyHydrate = this.hydrateFromCache()
+    return this.earlyHydrate
   }
 
   /** Tear down the subscription, cancel in-flight pulls, drop engine state. */
@@ -120,11 +142,14 @@ export class DeltaPullEngine<T> {
     this.detectionRanThisSession = false
     this.loadPromise = null
     this.loadResolve = null
+    this.earlyHydrate = null
     this.currentDb = null
     this.currentUserId = null
   }
 
-  /** Resolves once the initial hydrate+pull has completed. */
+  /** Resolves once the store holds data — after the cache hydrate when the
+   *  persistent cache was non-empty, otherwise after the initial network pull
+   *  (including the empty-result case). */
   ensureLoaded(): Promise<void> {
     if (this.loaded) return Promise.resolve()
     if (!this.loadPromise) {
@@ -167,6 +192,14 @@ export class DeltaPullEngine<T> {
     }
     firestoreUsage.recordRead(`${this.tag}.hydrate`, 'HYDRATE_CACHED', items.length)
     this.sink.applyFullPull(items)
+    // Mark loaded off the cache hydrate, not just the network pull: the store
+    // now holds the full collection from the persistent cache, so anything
+    // awaiting ensureLoaded() (e.g. view-directive execution that needs the
+    // whole note list) can run immediately instead of blocking on the
+    // round-trip. The network pull + count() detection still run afterward to
+    // refresh and self-heal. Only when the cache is empty do we fall through
+    // to markLoaded() in pullDelta.
+    if (items.length > 0) this.markLoaded()
   }
 
   /** Serialized through pullTail so attach + signal don't double-pull. */

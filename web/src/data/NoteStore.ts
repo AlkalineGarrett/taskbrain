@@ -15,8 +15,12 @@ import { UserDocSignal } from './UserDocSignal'
 import {
   rebuildAllNotes,
   rebuildAffectedNotes,
+  reconstructNoteLines,
+  indexChildrenByParent,
   type RebuildResult,
 } from './NoteReconstruction'
+import type { NoteLine } from './Note'
+import { getCachedUid } from '../firebase/authCache'
 
 /** Cap for waiting on the engine to surface a specific note. Mirrors the
  *  Android NoteStore constant; also reused by NoteRepository.loadNote. */
@@ -153,6 +157,15 @@ export class NoteStore {
       this.branches.clear()
       for (const note of items) this.branches.set(note.id, note)
       this.rebuildAll()
+      // Notify changed-note-id subscribers on a full pull too — not just on
+      // applyDelta. A full pull is how the cache hydrate populates the store on
+      // fresh load; without this, view-directive consumers (useDirectives'
+      // generation bump keys off changedNoteIds) don't recompute until some
+      // later delta arrives, so the view content lags the core content by the
+      // network round-trip. The changed set is every reconstructed note.
+      if (this.reconstructedNotes.length > 0) {
+        this.emitChangedNoteIds(new Set(this.reconstructedNotes.map((n) => n.id)))
+      }
     },
     applyDelta: (items: NoteBranch[]) => {
       if (items.length === 0) return
@@ -195,25 +208,58 @@ export class NoteStore {
     const userId = auth.currentUser?.uid
     if (!userId) {
       // Auth state is async — at app boot the lifecycle.start handler runs
-      // before onAuthStateChanged fires. Defer until a user appears.
+      // before onAuthStateChanged fires. Rather than block the whole tree on
+      // that round-trip, optimistically hydrate the local cache using the
+      // last-known uid so the notes paint immediately. Cache reads need only
+      // the uid for the query filter, not a live token; the network pull,
+      // signal listener, and all writes still wait for real auth below.
+      const cachedUid = getCachedUid()
+      if (cachedUid) {
+        void this.pullEngine.hydrateOnlyFromCache(db, cachedUid)
+      }
       this.pendingAuthUnsub?.()
       this.pendingAuthUnsub = onAuthStateChanged(auth, (user) => {
-        if (!user) return
+        if (!user) {
+          // Auth resolved signed-out: discard the optimistic hydrate (take the
+          // notes away) so the login screen shows real state. Keep listening —
+          // the user may sign in via the login screen.
+          this.resetForSignedOut()
+          return
+        }
         this.pendingAuthUnsub?.()
         this.pendingAuthUnsub = null
-        this.attach(db, auth)
+        this.startEngine(db, user.uid)
       })
       return
     }
     this.pendingAuthUnsub?.()
     this.pendingAuthUnsub = null
-    this.surfacePersistentCacheError()
+    this.startEngine(db, userId)
+  }
 
+  /** Start the network side of the engine (signal + pull + detection) with a
+   *  real authenticated uid. Hydrate is skipped if an optimistic pre-auth
+   *  hydrate already populated the store. */
+  private startEngine(db: Firestore, userId: string): void {
+    this.surfacePersistentCacheError()
     // Create-on-login: belt-and-suspenders alongside `UserDocSignal.bump`'s
     // setDoc(merge=true) so the signal listener's first snapshot has fields.
     void UserDocSignal.ensureExists(db, userId)
-
     this.pullEngine.start(db, userId)
+  }
+
+  /** Discard an optimistic pre-auth hydrate when auth resolves signed-out,
+   *  without dropping the auth listener (the user may still sign in). */
+  private resetForSignedOut(): void {
+    this.pullEngine.clear()
+    SignalListener.clear()
+    this.branches.clear()
+    this.reconstructedNotes = []
+    this._error = null
+    this._notesNeedingFix = new Set()
+    this.emitChange()
+    this.emitErrorChange()
+    this.emitNeedsFixChange()
   }
 
   /** Test seam: invoke applyDelta directly without going through the engine's
@@ -221,6 +267,13 @@ export class NoteStore {
    *  changedNoteIds emission contract. */
   applyDeltaForTest(notes: NoteBranch[]): void {
     this.noteSink.applyDelta(notes)
+  }
+
+  /** Test seam: invoke applyFullPull directly (the cache-hydrate / full-repair
+   *  path). Used to pin that a full pull notifies changed-note-id subscribers
+   *  so view-directive recomputation fires at hydrate time. */
+  applyFullPullForTest(notes: NoteBranch[]): void {
+    this.noteSink.applyFullPull(notes)
   }
 
   /**
@@ -485,6 +538,28 @@ export class NoteStore {
       if (note.rootId === noteId && isLive(note.state)) result.add(note.id)
     }
     return result
+  }
+
+  /**
+   * Reconstruct a note's lines from the in-memory branch tree — the same walk
+   * `rebuildAll` runs, but for a single note and returning the HEALED result
+   * (orphan dropped / stray appended) that `getNote().lines` nulls out per the
+   * null-on-fix contract.
+   *
+   * Used by `NoteRepository.loadNoteFullyAwait` to avoid a redundant Firestore
+   * round-trip for a healed note: once the store is loaded, its `branches` are
+   * the authoritative full-pull data, so reconstructing from them yields the
+   * same lines the Firestore fallback would produce — without the network.
+   * Returns null if the note isn't in `branches`. Callers must gate on
+   * `isLoaded()` so a mid-load partial tree doesn't produce a spuriously-healed
+   * result.
+   */
+  reconstructLinesFromCache(noteId: string): NoteLine[] | null {
+    const branch = this.branches.get(noteId)
+    if (!branch) return null
+    const childrenByParent = indexChildrenByParent(this.branches)
+    const [lines] = reconstructNoteLines(branch, this.branches, childrenByParent)
+    return lines
   }
 
   /** IDs of all descendants of [noteId] including soft-deleted ones. */

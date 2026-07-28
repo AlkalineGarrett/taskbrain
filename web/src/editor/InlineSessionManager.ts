@@ -12,32 +12,57 @@ import { InlineEditSession } from './InlineEditSession'
  */
 export class InlineSessionManager {
   private readonly sessions = new Map<string, InlineEditSession>()
+  /**
+   * In-flight loads keyed by noteId. A session is only recorded in [sessions]
+   * after its load resolves, so without this, concurrent ensureSessions calls
+   * (React StrictMode's double-invoke, or several directive-generation bumps
+   * in quick succession on a view that matches many notes) each see an empty
+   * [sessions] map and re-issue the same loads — multiplying the per-note cost
+   * (including any expensive orphan-fallback Firestore reads) by the number of
+   * overlapping calls. Sharing the promise collapses them to one load per note.
+   */
+  private readonly pendingLoads = new Map<string, Promise<Note>>()
 
   /**
    * Ensure sessions exist for the given notes, creating new ones as needed.
    * Existing sessions (including dirty ones) are preserved. Returns true
    * if any new sessions were created.
    *
-   * [loadLines] resolves a note's tracked lines (root + descendants with
+   * [loadNote] resolves a note's tracked lines (root + descendants with
    * real branchIds) — typically backed by [NoteRepository.loadNoteAwait],
    * which awaits the listener and falls back to a Firestore read so we
-   * never initialize a session from synthesized null-id lines.
+   * never initialize a session from synthesized null-id lines. Concurrent
+   * calls for the same note share a single [loadNote] invocation (see
+   * [pendingLoads]).
    */
   async ensureSessions(
     notes: Note[],
     loadNote: (noteId: string) => Promise<Note>,
+    onSessionReady?: (noteId: string) => void,
   ): Promise<boolean> {
     const toCreate = notes.filter((n) => !this.sessions.has(n.id))
     if (toCreate.length === 0) return false
-    const resolved = await Promise.all(
-      toCreate.map(async (note) => [note, await loadNote(note.id)] as const),
-    )
     let created = false
-    for (const [note, loaded] of resolved) {
-      if (this.sessions.has(note.id)) continue
-      this.sessions.set(note.id, new InlineEditSession(note.id, loaded.lines ?? []))
-      created = true
-    }
+    // Publish each session the instant its load resolves — do NOT batch behind
+    // Promise.all. Most view notes resolve from the in-memory store in a
+    // microtask; a single slow one (e.g. an orphan-bearing note that pays the
+    // Firestore fallback) must not gate the other dozens from rendering.
+    // onSessionReady lets the caller re-render as sessions arrive (coalesced).
+    await Promise.all(
+      toCreate.map(async (note) => {
+        let load = this.pendingLoads.get(note.id)
+        if (!load) {
+          load = loadNote(note.id)
+          this.pendingLoads.set(note.id, load)
+          void load.finally(() => this.pendingLoads.delete(note.id))
+        }
+        const loaded = await load
+        if (this.sessions.has(note.id)) return
+        this.sessions.set(note.id, new InlineEditSession(note.id, loaded.lines ?? []))
+        created = true
+        onSessionReady?.(note.id)
+      }),
+    )
     return created
   }
 
@@ -137,5 +162,6 @@ export class InlineSessionManager {
 
   clear(): void {
     this.sessions.clear()
+    this.pendingLoads.clear()
   }
 }

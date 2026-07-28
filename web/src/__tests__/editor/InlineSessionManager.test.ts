@@ -58,6 +58,68 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     expect(session.isDirty).toBe(false)
   })
 
+  it('dedups in-flight loads across concurrent ensureSessions calls (fresh-load view perf)', async () => {
+    // Regression: on a view matching many notes, concurrent ensureSessions
+    // calls (StrictMode double-invoke, or several directive-generation bumps
+    // in quick succession) each saw an empty sessions map and re-issued the
+    // same loads — multiplying every note's load (including slow orphan
+    // fallbacks) by the number of overlapping calls. The pending-load map
+    // collapses them to one load per note.
+    seedMultiLineNote('n1')
+    const manager = new InlineSessionManager()
+    const noteForView = note({ id: 'n1', text: joinedContent('n1') })
+
+    let calls = 0
+    let resolveLoad!: (n: ReturnType<typeof note>) => void
+    const loadNote = (_id: string) => {
+      calls++
+      return new Promise<ReturnType<typeof note>>((res) => { resolveLoad = res })
+    }
+
+    // Two overlapping calls fired before the first load resolves.
+    const p1 = manager.ensureSessions([noteForView], loadNote)
+    const p2 = manager.ensureSessions([noteForView], loadNote)
+    resolveLoad(noteStore.getNote('n1')!)
+    await Promise.all([p1, p2])
+
+    expect(calls).toBe(1)
+    expect(manager.getSession('n1')).toBeDefined()
+  })
+
+  it('publishes each session as it resolves — a slow note does not block fast ones', async () => {
+    // Regression: ensureSessions used to await Promise.all and publish all
+    // sessions in one batch, so a single slow load (e.g. an orphan-bearing
+    // note paying the Firestore fallback) gated every other note's session —
+    // and thus the whole view — from rendering.
+    noteStore.applyDeltaForTest([
+      branch({ id: 'fast', selfLine: 'Fast' }),
+      branch({ id: 'slow', selfLine: 'Slow' }),
+    ])
+    const manager = new InlineSessionManager()
+    const fastNote = note({ id: 'fast', text: 'Fast' })
+    const slowNote = note({ id: 'slow', text: 'Slow' })
+
+    let resolveSlow!: (n: ReturnType<typeof note>) => void
+    const loadNote = (id: string) =>
+      id === 'slow'
+        ? new Promise<ReturnType<typeof note>>((res) => { resolveSlow = res })
+        : Promise.resolve(noteStore.getNote(id)!)
+
+    const ready: string[] = []
+    const done = manager.ensureSessions([fastNote, slowNote], loadNote, (id) => ready.push(id))
+
+    // Flush microtasks: the fast note resolves; the slow one is still pending.
+    await new Promise((r) => setTimeout(r, 0))
+    expect(ready).toEqual(['fast'])
+    expect(manager.getSession('fast')).toBeDefined()
+    expect(manager.getSession('slow')).toBeUndefined()
+
+    resolveSlow(noteStore.getNote('slow')!)
+    await done
+    expect(ready).toEqual(['fast', 'slow'])
+    expect(manager.getSession('slow')).toBeDefined()
+  })
+
   it('syncExternalChanges is a no-op when newContent matches session content', async () => {
     seedMultiLineNote('n1')
     const manager = new InlineSessionManager()

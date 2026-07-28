@@ -366,6 +366,25 @@ object NoteStore {
      */
     fun getBranch(noteId: String): NoteBranch? = rawNotesLock.read { branches[noteId] }
 
+    /**
+     * Reconstruct a note's lines from the in-memory branch tree — the same walk
+     * [rebuildAllNotes] runs, but for a single note and returning the HEALED
+     * result (orphan dropped / stray appended) that [getNote]`.lines` nulls out
+     * per the null-on-fix contract.
+     *
+     * Used by [NoteRepository.loadNoteFullyAwait] to avoid a redundant Firestore
+     * round-trip for a healed note: once the store is loaded, [branches] is the
+     * authoritative full-pull data, so reconstructing from it yields the same
+     * lines the Firestore fallback would produce — without the network. Returns
+     * null if the note isn't in [branches]. Callers must gate on [isLoaded] so a
+     * mid-load partial tree doesn't produce a spuriously-healed result.
+     */
+    fun reconstructLinesFromCache(noteId: String): List<NoteLine>? = rawNotesLock.read {
+        val branch = branches[noteId] ?: return@read null
+        val childrenByParent = indexChildrenByParent(branches)
+        reconstructNoteLines(branch, branches, childrenByParent).first
+    }
+
     /** Find a note by its path from in-memory data. */
     fun getNoteByPath(path: String): NoteBranch? = rawNotesLock.read {
         branches.values.find { it.path == path && isLive(it.state) }

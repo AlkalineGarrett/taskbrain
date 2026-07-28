@@ -149,6 +149,35 @@ describe('NoteStore', () => {
     })
   })
 
+  describe('applyFullPull notifies changed-note-id subscribers (fresh-load view recompute)', () => {
+    // Regression: on fresh load the cache hydrate populates the store via a
+    // full pull, but view directives only recompute when changedNoteIds fires.
+    // Without this notification the view content lagged the core content by the
+    // network round-trip; see useDirectives' generation bump.
+    it('fires changedNoteIds with every reconstructed note on a full pull', () => {
+      const s = new NoteStore()
+      const changed = vi.fn()
+      s.subscribeChangedNoteIds(changed)
+
+      const rootA = branch({ id: 'a', selfLine: 'Alpha' })
+      const rootB = branch({ id: 'b', selfLine: 'Beta', children: ['b1'] })
+      const b1 = branch({ id: 'b1', selfLine: 'Beta child', parentId: 'b', rootId: 'b' })
+      s.applyFullPullForTest([rootA, rootB, b1])
+
+      expect(changed).toHaveBeenCalledTimes(1)
+      // Only the reconstructed roots — children are folded into their root.
+      expect(changed).toHaveBeenCalledWith(new Set(['a', 'b']))
+    })
+
+    it('does not fire changedNoteIds for an empty full pull', () => {
+      const s = new NoteStore()
+      const changed = vi.fn()
+      s.subscribeChangedNoteIds(changed)
+      s.applyFullPullForTest([])
+      expect(changed).not.toHaveBeenCalled()
+    })
+  })
+
   describe('getNote(id)?.lines (null-on-fix contract)', () => {
     let s: NoteStore
 
@@ -178,6 +207,25 @@ describe('NoteStore', () => {
 
       expect(s.getNote('root')?.lines).toBeNull()
       expect(s.getNotesNeedingFixSnapshot().has('root')).toBe(true)
+    })
+
+    it('reconstructLinesFromCache returns healed lines from memory even when getNote().lines is null', () => {
+      // The orphan-view-note case: getNote().lines is nulled on heal, forcing a
+      // Firestore fallback. reconstructLinesFromCache serves the healed lines
+      // (orphan dropped) from the in-memory branches instead — no network.
+      const root = branch({ id: 'root', selfLine: 'Root', children: ['c1', 'missing'] })
+      const c1 = branch({ id: 'c1', selfLine: 'Child 1', parentId: 'root', rootId: 'root' })
+      s.applyDeltaForTest([root, c1]) // 'missing' orphan ref never delivered
+
+      expect(s.getNote('root')?.lines).toBeNull() // null-on-fix
+      expect(s.reconstructLinesFromCache('root')).toEqual([
+        { content: 'Root', branchId: 'root' },
+        { content: 'Child 1', branchId: 'c1' },
+      ])
+    })
+
+    it('reconstructLinesFromCache returns null for a note absent from the store', () => {
+      expect(s.reconstructLinesFromCache('nope')).toBeNull()
     })
 
     it('lines is null when a stray child is appended', () => {

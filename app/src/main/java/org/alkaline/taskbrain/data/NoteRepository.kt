@@ -136,34 +136,44 @@ class NoteRepository(
      * `FirestoreUsage.recordRead("loadNoteFullyAwait.firestoreOneShot")`.
      */
     private suspend fun loadNoteFullyAwait(noteId: String): Note {
-        val userId = requireUserId()
+        // NB: requireUserId() is deferred to the Firestore fallback below, not
+        // called here — the in-memory store-serve path needs no auth token, so a
+        // note can be served during the optimistic pre-auth cache hydrate.
 
         if (!NoteStore.isLoaded()) {
             withTimeoutOrNull(NOTE_STORE_AWAIT_MS) { NoteStore.ensureLoaded() }
         }
 
-        // Skip awaitNoteLoaded when the prime didn't surface a loaded store —
-        // its `changedNoteIds` wait would just burn another NOTE_STORE_AWAIT_MS
-        // waiting on a signal the delta-pull is no longer going to emit.
-        if (NoteStore.isLoaded() && NoteStore.awaitNoteLoaded(noteId)) {
-            val rawNote = NoteStore.getBranch(noteId)
-            val storeNote = if (rawNote != null) NoteStore.getNote(noteId) else null
-            if (rawNote != null && storeNote?.lines != null) {
-                return storeNote
+        // Serve from the in-memory store whenever it holds the note. Only wait
+        // (briefly) when the branch isn't present yet — a just-referenced id may
+        // be arriving via a concurrent delta; a complete tree is served
+        // immediately.
+        if (NoteStore.isLoaded()) {
+            if (NoteStore.getBranch(noteId) == null) {
+                NoteStore.awaitNoteLoaded(noteId, LOADED_TREE_AWAIT_MS)
             }
-            if (rawNote != null && storeNote?.lines == null) {
-                val stack = Throwable("loadNoteFullyAwait NoteStore mismatch").stackTraceToString()
-                Log.w(
-                    TAG,
-                    "[NoteStore inconsistency] loadNoteFullyAwait(noteId=$noteId): " +
-                        "getBranch returned a note but getNote(...)?.lines was null. " +
-                        "Falling back to Firestore. State: parentId=${rawNote.parentId}, " +
-                        "rootId=${rawNote.rootId}, state=${rawNote.state}, " +
-                        "children=${rawNote.children.size}.\n$stack"
-                )
+            val rawNote = NoteStore.getBranch(noteId)
+            if (rawNote != null) {
+                val storeNote = NoteStore.getNote(noteId)
+                if (storeNote?.lines != null) return storeNote
+                // Reconstruction healed (lines null) or noteId isn't a top-level
+                // root, so getNote() can't hand us per-line data. Reconstruct the
+                // healed lines from the in-memory branch tree rather than
+                // re-reading Firestore: once isLoaded(), branches is the
+                // authoritative full-pull data, so this yields the same result
+                // the one-shot below would — without the network round-trip. This
+                // was the recurring per-load cost paid by every orphan-bearing
+                // note referenced by a view directive.
+                val healed = NoteStore.reconstructLinesFromCache(noteId)
+                if (!healed.isNullOrEmpty()) {
+                    return branchToNote(rawNote, healed)
+                }
             }
         }
 
+        // The note isn't in the local cache — the only path that needs the
+        // network, and thus a real authenticated uid.
+        val userId = requireUserId()
         val document = noteRef(noteId).get().await()
         FirestoreUsage.recordRead("loadNoteFullyAwait.firestoreOneShot", FirestoreUsage.ReadType.DOC_GET)
         val branch = if (document.exists()) document.toObject(NoteBranch::class.java)?.copy(id = noteId) else null
@@ -185,23 +195,7 @@ class NoteRepository(
                 deletionBatchId = null,
             )
         } else {
-            val lines = loadNoteLines(branch)
-            Note(
-                id = noteId,
-                userId = branch.userId,
-                parentId = branch.parentId,
-                rootId = branch.rootId,
-                path = branch.path,
-                text = lines.joinToString("\n") { it.content },
-                lines = lines,
-                state = branch.state,
-                showCompleted = branch.showCompleted,
-                tags = branch.tags,
-                onceCache = branch.onceCache,
-                createdAt = branch.createdAt,
-                updatedAt = branch.updatedAt,
-                deletionBatchId = branch.deletionBatchId,
-            )
+            branchToNote(branch, loadNoteLines(branch))
         }
     }
 
@@ -1484,8 +1478,39 @@ class NoteRepository(
         private const val TAG = "NoteRepository"
         private const val MAX_BATCH_SIZE = 500
         private const val NOTE_STORE_AWAIT_MS = 1500L
+        /**
+         * Shorter cap used once the store is already fully loaded. When the
+         * initial pull is done, a still-missing child is a genuine orphan (it
+         * isn't coming), so waiting the full [NOTE_STORE_AWAIT_MS] before the
+         * Firestore one-shot is dead time paid per orphan-bearing note — a view
+         * directive can reference dozens. A short grace still covers a delta
+         * that's momentarily in flight.
+         */
+        private const val LOADED_TREE_AWAIT_MS = 250L
     }
 }
+
+/**
+ * Assemble a user-facing [Note] from a root [NoteBranch] and its resolved
+ * lines. Shared by the in-memory heal path and the Firestore one-shot in
+ * [NoteRepository.loadNoteFullyAwait] so both produce an identically-shaped Note.
+ */
+private fun branchToNote(branch: NoteBranch, lines: List<NoteLine>): Note = Note(
+    id = branch.id,
+    userId = branch.userId,
+    parentId = branch.parentId,
+    rootId = branch.rootId,
+    path = branch.path,
+    text = lines.joinToString("\n") { it.content },
+    lines = lines,
+    state = branch.state,
+    showCompleted = branch.showCompleted,
+    tags = branch.tags,
+    onceCache = branch.onceCache,
+    createdAt = branch.createdAt,
+    updatedAt = branch.updatedAt,
+    deletionBatchId = branch.deletionBatchId,
+)
 
 /**
  * Thrown when [NoteRepository.saveNote] aborts because the save

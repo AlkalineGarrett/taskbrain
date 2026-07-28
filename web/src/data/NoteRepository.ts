@@ -30,6 +30,28 @@ export interface NoteLoadResult {
   showCompleted: boolean
 }
 
+/** Assemble a user-facing [Note] from a root [NoteBranch] and its resolved
+ *  lines. Shared by the in-memory heal path and the Firestore one-shot in
+ *  [loadNoteFullyAwait] so both produce an identically-shaped Note. */
+function branchToNote(branch: NoteBranch, lines: NoteLine[]): Note {
+  return {
+    id: branch.id,
+    userId: branch.userId,
+    parentId: branch.parentId,
+    rootId: branch.rootId,
+    path: branch.path,
+    text: lines.map((l) => l.content).join('\n'),
+    lines,
+    state: branch.state,
+    showCompleted: branch.showCompleted ?? true,
+    tags: branch.tags,
+    onceCache: branch.onceCache,
+    createdAt: branch.createdAt,
+    updatedAt: branch.updatedAt,
+    deletionBatchId: branch.deletionBatchId,
+  }
+}
+
 interface BatchWriteOp {
   ref: DocumentReference
   data: Record<string, unknown>
@@ -112,6 +134,15 @@ export interface SaveItem {
 
 /** Cap for waiting on the listener to surface a specific note. */
 const NOTE_STORE_AWAIT_MS = 1500
+/**
+ * Shorter cap used once the store is already fully loaded. When the initial
+ * pull is done, a still-missing child is a genuine orphan (it isn't coming),
+ * so waiting the full NOTE_STORE_AWAIT_MS before falling back to the Firestore
+ * one-shot is dead time — and it's paid per orphan-bearing note, which a view
+ * directive can reference by the dozen. A short grace still covers a delta
+ * that's momentarily in flight.
+ */
+const LOADED_TREE_AWAIT_MS = 250
 const MAX_BATCH_SIZE = 500
 
 /**
@@ -325,7 +356,9 @@ export class NoteRepository {
    * `firestoreUsage.recordRead('loadNoteFullyAwait.firestoreOneShot')`.
    */
   private async loadNoteFullyAwait(noteId: string): Promise<Note> {
-    const userId = this.requireUserId()
+    // NB: requireUserId() is deferred to the Firestore fallback below, not
+    // called here — the in-memory store-serve path needs no auth token, so a
+    // note can be served during the optimistic pre-auth cache hydrate.
 
     if (!noteStore.isLoaded()) {
       let timer: ReturnType<typeof setTimeout> | undefined
@@ -335,27 +368,34 @@ export class NoteRepository {
       ])
     }
 
-    // Skip awaitNoteLoaded when the prime didn't surface a loaded store —
-    // its `changedNoteIds` wait would just burn another NOTE_STORE_AWAIT_MS
-    // waiting on a signal the delta-pull is no longer going to emit.
-    if (noteStore.isLoaded() && await noteStore.awaitNoteLoaded(noteId)) {
-      const rawNote = noteStore.getBranch(noteId)
-      const storeNote = rawNote ? noteStore.getNote(noteId) : undefined
-      if (rawNote && storeNote?.lines) {
-        return storeNote
+    // Serve from the in-memory store whenever it holds the note. Only wait
+    // (briefly) when the branch isn't present yet — a just-referenced id may be
+    // arriving via a concurrent delta; a complete tree is served immediately.
+    if (noteStore.isLoaded()) {
+      if (!noteStore.getBranch(noteId)) {
+        await noteStore.awaitNoteLoaded(noteId, LOADED_TREE_AWAIT_MS)
       }
-      if (rawNote && !storeNote?.lines) {
-        console.warn(
-          `[NoteStore inconsistency] loadNoteFullyAwait(noteId=${noteId}): ` +
-            `getBranch returned a branch but getNote(...)?.lines was unavailable ` +
-            `(reconstruction healed, or noteId is not a root). ` +
-            `Falling back to Firestore. State: parentId=${rawNote.parentId}, ` +
-            `rootId=${rawNote.rootId}, state=${rawNote.state}, ` +
-            `children=${rawNote.children.length}.`,
-        )
+      const rawNote = noteStore.getBranch(noteId)
+      if (rawNote) {
+        const storeNote = noteStore.getNote(noteId)
+        if (storeNote?.lines) return storeNote
+        // Reconstruction healed (lines null) or noteId isn't a top-level root,
+        // so getNote() can't hand us per-line data. Reconstruct the healed
+        // lines from the in-memory branch tree rather than re-reading Firestore:
+        // once isLoaded(), `branches` is the authoritative full-pull data, so
+        // this yields the same result the one-shot below would — without the
+        // network round-trip. This was the recurring per-load cost paid by
+        // every orphan-bearing note referenced by a view directive.
+        const healedLines = noteStore.reconstructLinesFromCache(noteId)
+        if (healedLines && healedLines.length > 0) {
+          return branchToNote(rawNote, healedLines)
+        }
       }
     }
 
+    // The note isn't in the local cache — this is the only path that needs the
+    // network, and thus a real authenticated uid.
+    const userId = this.requireUserId()
     const docSnap = await getDoc(this.noteRef(noteId))
     firestoreUsage.recordRead('loadNoteFullyAwait.firestoreOneShot', 'DOC_GET')
     if (!docSnap.exists()) {
@@ -379,22 +419,7 @@ export class NoteRepository {
 
     const branch = noteFromFirestore(docSnap.id, docSnap.data())
     const lines = await this.loadNoteLines(branch)
-    return {
-      id: noteId,
-      userId: branch.userId,
-      parentId: branch.parentId,
-      rootId: branch.rootId,
-      path: branch.path,
-      text: lines.map((l) => l.content).join('\n'),
-      lines,
-      state: branch.state,
-      showCompleted: branch.showCompleted ?? true,
-      tags: branch.tags,
-      onceCache: branch.onceCache,
-      createdAt: branch.createdAt,
-      updatedAt: branch.updatedAt,
-      deletionBatchId: branch.deletionBatchId,
-    }
+    return branchToNote(branch, lines)
   }
 
   /**

@@ -132,8 +132,9 @@ class DeltaPullEngine<T>(
         userId = null
     }
 
-    /** Suspends until the initial hydrate+pull has completed (whether with
-     *  data or an empty result). */
+    /** Suspends until the store holds data — completing after the cache
+     *  hydrate when the persistent cache was non-empty, otherwise after the
+     *  initial network pull (including the empty-result case). */
     suspend fun ensureLoaded() {
         val deferred = loadDeferred
             ?: CompletableDeferred<Unit>().also { loadDeferred = it }
@@ -177,6 +178,15 @@ class DeltaPullEngine<T>(
             items.size,
         )
         sink.applyFullPull(items)
+        // Mark loaded off the cache hydrate, not just the network pull: the
+        // store now holds the full collection from the persistent cache, so
+        // anything awaiting ensureLoaded() (e.g. view-directive execution that
+        // needs the whole note list — see NoteDirectiveManager.loadDirectiveResults)
+        // can run immediately instead of blocking on the round-trip. The
+        // network pull + count() detection still run afterward to refresh and
+        // self-heal. Only when the cache is empty do we fall through to
+        // markLoaded() in pullDelta.
+        if (items.isNotEmpty()) markLoaded()
     }
 
     /** Serialized through [pullMutex] so attach + signal don't double-pull. */

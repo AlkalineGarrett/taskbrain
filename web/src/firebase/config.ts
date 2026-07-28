@@ -1,8 +1,9 @@
 import { initializeApp } from 'firebase/app'
-import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth'
+import { connectAuthEmulator, getAuth, onAuthStateChanged, signInAnonymously } from 'firebase/auth'
 import type { Firestore } from 'firebase/firestore'
 
 import { firestoreLifecycle } from './lifecycle'
+import { setCachedUid } from './authCache'
 
 const firebaseConfig = {
   apiKey: "AIzaSyDbbjG7ynlks5DodHoATVjJLHu_K_JX3KI",
@@ -15,6 +16,10 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig)
 export const auth = getAuth(app)
+
+// Persist the last-known uid for the next cold start's optimistic cache
+// hydrate. Cleared on sign-out so a logged-out reload doesn't paint stale data.
+onAuthStateChanged(auth, (user) => setCachedUid(user?.uid ?? null))
 
 const useEmulator = import.meta.env.VITE_USE_FIREBASE_EMULATOR === 'true'
 
