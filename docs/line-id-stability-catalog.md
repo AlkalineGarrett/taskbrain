@@ -117,7 +117,7 @@ Both platforms write the save's `createdBranchIds` back into the editor by **lin
 - Web: `useEditor.ts:332-333 editorState.updateNoteIds(newTracked.map((line, index) => [result.createdBranchIds.get(index) ?? line.noteId]))`
 - Android: `CurrentNoteViewModel.kt:240-247` apply createdBranchIds when `stillCurrent`
 
-**No test covers this scenario.** See Step 4 D6.
+**Fixed (D6, round 2).** Both platforms now map `createdBranchIds` back by head id, not prepare-time index (`replaceSentinelIds` on web, `applySentinelReplacements` on Android), so a line inserted between prepare and apply keeps its sentinel and prepare-time sentinels resolve regardless of position shift. Covered by the flipped reproduction tests in `IdStabilityMutating.test.ts` (web) / `IdStabilityMutatingTest.kt` (Android). See Step 4 D6 below.
 
 ## Runtime assertions landed (Step 3)
 
