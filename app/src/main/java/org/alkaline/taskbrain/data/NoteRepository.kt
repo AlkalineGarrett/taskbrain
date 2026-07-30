@@ -1,6 +1,7 @@
 package org.alkaline.taskbrain.data
 
 import android.util.Log
+import org.alkaline.taskbrain.BuildConfig
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
@@ -710,10 +711,17 @@ class NoteRepository(
             )
             Log.e(TAG, diagnostics)
             launchDescendantDiagnostics(noteId, toDelete)
+            val summary = "would delete ${toDelete.size} of " +
+                "${existingDescendantIds.size} child notes (saving ${linesToSave.size} lines)"
+            // Persist the failure (debug builds only) so it survives app restarts
+            // and can be read from Admin > Guard failures long after logcat has
+            // rotated it out. The guard itself runs in every build; only this
+            // diagnostic capture is debug-gated. Mirror: web planSave.
+            if (BuildConfig.DEBUG) {
+                ContentGuardFailureStore.record(noteId, summary, diagnostics)
+            }
             throw ContentDropAbortException(
-                "Save aborted: would delete ${toDelete.size} of " +
-                    "${existingDescendantIds.size} child notes " +
-                    "(saving ${linesToSave.size} lines). " +
+                "Save aborted: $summary. " +
                     "This was blocked to prevent data loss. " +
                     "Your note content is still safe — please save again. " +
                     "Connect to a computer and check logcat tag '$TAG' for diagnostics."

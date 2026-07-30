@@ -1,20 +1,24 @@
 import { useState } from 'react'
 import { firestoreUsage } from '@/data/FirestoreUsage'
 import { structuralMismatchStore } from '@/data/StructuralMismatchStore'
+import { contentGuardFailureStore } from '@/data/ContentGuardFailureStore'
 import { ActionButton } from '@/components/ActionButton'
 import {
   FIRESTORE_USAGE, FIRESTORE_USAGE_TITLE, FIRESTORE_USAGE_CLOSE, FIRESTORE_USAGE_RESET,
   STRUCTURAL_MISMATCHES, STRUCTURAL_MISMATCHES_TITLE, STRUCTURAL_MISMATCHES_COPY,
   STRUCTURAL_MISMATCHES_COPIED, STRUCTURAL_MISMATCHES_CLEAR,
+  CONTENT_GUARD_FAILURES, CONTENT_GUARD_FAILURES_TITLE,
 } from '@/strings'
 import styles from './AdminScreen.module.css'
 
 const IC_ASSESSMENT = "M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"
 const IC_BUG = "M20 8h-2.81a5.985 5.985 0 0 0-1.82-1.96L17 4.41 15.59 3l-2.17 2.17a6.002 6.002 0 0 0-2.83 0L8.41 3 7 4.41l1.62 1.63C7.88 6.55 7.26 7.22 6.81 8H4v2h2.09c-.05.33-.09.66-.09 1v1H4v2h2v1c0 .34.04.67.09 1H4v2h2.81a5.99 5.99 0 0 0 10.38 0H20v-2h-2.09c.05-.33.09-.66.09-1v-1h2v-2h-2v-1c0-.34-.04-.67-.09-1H20V8zm-6 8h-4v-2h4v2zm0-4h-4v-2h4v2z"
+const IC_WARNING = "M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"
 
 export function AdminScreen() {
   const [usageReport, setUsageReport] = useState<string | null>(null)
   const [mismatchReport, setMismatchReport] = useState<string | null>(null)
+  const [guardReport, setGuardReport] = useState<string | null>(null)
 
   const openUsageReport = () => {
     const report = firestoreUsage.getReport()
@@ -31,6 +35,11 @@ export function AdminScreen() {
           label={`${STRUCTURAL_MISMATCHES} (${structuralMismatchStore.distinctCount})`}
           onClick={() => setMismatchReport(structuralMismatchStore.formatForClipboard())}
         />
+        <ActionButton
+          icon={IC_WARNING}
+          label={`${CONTENT_GUARD_FAILURES} (${contentGuardFailureStore.count})`}
+          onClick={() => setGuardReport(contentGuardFailureStore.formatForClipboard())}
+        />
       </div>
 
       {usageReport != null && (
@@ -45,7 +54,8 @@ export function AdminScreen() {
       )}
 
       {mismatchReport != null && (
-        <StructuralMismatchDialog
+        <DiagnosticReportDialog
+          title={STRUCTURAL_MISMATCHES_TITLE}
           report={mismatchReport}
           onClose={() => setMismatchReport(null)}
           onClear={() => {
@@ -54,21 +64,35 @@ export function AdminScreen() {
           }}
         />
       )}
+
+      {guardReport != null && (
+        <DiagnosticReportDialog
+          title={CONTENT_GUARD_FAILURES_TITLE}
+          report={guardReport}
+          onClose={() => setGuardReport(null)}
+          onClear={() => {
+            contentGuardFailureStore.clear()
+            setGuardReport(contentGuardFailureStore.formatForClipboard())
+          }}
+        />
+      )}
     </div>
   )
 }
 
 /**
- * Phase 6 real-data diagnostic: full detail for every recorded `parentBranchId`
- * drift, with a copy button that puts the whole report on the clipboard (written
- * in JS per `feedback_clipboard_keys_no_native`) so it can be pasted into a
- * report or a file.
+ * Full detail for a persisted diagnostic store (structural mismatches, content
+ * guard failures), with a copy button that puts the whole report on the
+ * clipboard (written in JS per `feedback_clipboard_keys_no_native`) so it can be
+ * pasted into a report or a file.
  */
-function StructuralMismatchDialog({
+function DiagnosticReportDialog({
+  title,
   report,
   onClose,
   onClear,
 }: {
+  title: string
   report: string
   onClose: () => void
   onClear: () => void
@@ -88,9 +112,9 @@ function StructuralMismatchDialog({
     )
   }
   return (
-    <div className={styles.usageOverlay} role="dialog" aria-label={STRUCTURAL_MISMATCHES_TITLE}>
+    <div className={styles.usageOverlay} role="dialog" aria-label={title}>
       <div className={styles.usageDialog}>
-        <h3 className={styles.usageTitle}>{STRUCTURAL_MISMATCHES_TITLE}</h3>
+        <h3 className={styles.usageTitle}>{title}</h3>
         <pre className={styles.usagePre}>{report}</pre>
         <div className={styles.usageActions}>
           <button className={styles.dialogButton} onClick={copy}>

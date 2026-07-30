@@ -163,6 +163,9 @@ fun StatusBar(
         // Phase 6 real-data diagnostic counter (debug builds only)
         StructuralMismatchCounter()
 
+        // Content-drop guard failure counter (debug builds only)
+        ContentGuardFailureCounter()
+
         // Undo button
         IconButton(
             onClick = onUndoClick,

@@ -8,6 +8,8 @@
 > - The Phase-3 line-id stability audit (`docs/archive/line-id-stability-audit.md`) produced the current authoritative catalog of mutation paths and their guarantees in `docs/line-id-stability-catalog.md`. **CLAUDE.md's "Foundational invariants" section is the source of truth**, not the body of this doc.
 >
 > The analysis below is preserved as historical context for understanding *why* the current model exists.
+>
+> **The content-drop guard shipped and is now cross-platform** — the body's "web has NO content drop guard" gap is closed. For the guard's current behavior and its persistent failure-diagnostics store, see **`docs/content-drop-guard.md`**.
 
 ---
 

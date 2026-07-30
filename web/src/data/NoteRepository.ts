@@ -18,6 +18,7 @@ import { noteFromFirestore, type NoteBranch } from './NoteBranch'
 import { reconstructNote, reconstructNoteLines } from './NoteReconstruction'
 import { noteStore, NoteStoreNotLoadedError } from './NoteStore'
 import { firestoreUsage } from './FirestoreUsage'
+import { contentGuardFailureStore } from './ContentGuardFailureStore'
 import { isRealBranchId, newSentinelBranchId } from './BranchIdSentinel'
 import { isLive, NoteState } from './NoteState'
 import { DeletionSource, newDeletionBatchId } from './DeletionSource'
@@ -1083,10 +1084,18 @@ export class NoteRepository {
       noteId, originalTrackedLines, linesToSave, existingDescendantIds, survivingBranchIds, toDelete, storeNote, rootBranch,
     )
     console.error(diagnostics)
+    const summary =
+      `would delete ${toDelete.size} of ${existingDescendantIds.size} child notes ` +
+      `(saving ${linesToSave.length} lines)`
+    // Persist the failure (dev/debug only) so it survives a reload and can be
+    // read from Admin → Guard failures long after the console is gone. The
+    // guard itself runs in every build; only this diagnostic capture is
+    // dev-gated. Mirror: Android planSave.
+    if (import.meta.env.DEV) {
+      contentGuardFailureStore.record(noteId, summary, diagnostics)
+    }
     throw new ContentDropAbortError(
-      `Save aborted: would delete ${toDelete.size} of ` +
-      `${existingDescendantIds.size} child notes ` +
-      `(saving ${linesToSave.length} lines). ` +
+      `Save aborted: ${summary}. ` +
       `This was blocked to prevent data loss. ` +
       `Your note content is still safe — please save again. ` +
       `Open devtools console for full diagnostics.`,

@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.alkaline.taskbrain.R
+import org.alkaline.taskbrain.data.ContentGuardFailureStore
 import org.alkaline.taskbrain.data.FirestoreUsage
 import org.alkaline.taskbrain.data.StructuralMismatchStore
 import org.alkaline.taskbrain.dsl.directives.ScheduleManager
@@ -38,6 +40,7 @@ fun AdminScreen() {
     var migrationResult by remember { mutableStateOf<String?>(null) }
     var migrationRunning by remember { mutableStateOf(false) }
     var mismatchReport by remember { mutableStateOf<String?>(null) }
+    var guardReport by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     mismatchReport?.let { report ->
@@ -47,6 +50,17 @@ fun AdminScreen() {
             onClear = {
                 StructuralMismatchStore.clear()
                 mismatchReport = StructuralMismatchStore.formatForClipboard()
+            },
+        )
+    }
+
+    guardReport?.let { report ->
+        ContentGuardFailureDialog(
+            report = report,
+            onClose = { guardReport = null },
+            onClear = {
+                ContentGuardFailureStore.clear()
+                guardReport = ContentGuardFailureStore.formatForClipboard()
             },
         )
     }
@@ -103,6 +117,14 @@ fun AdminScreen() {
             icon = Icons.Filled.BugReport,
             onClick = { mismatchReport = StructuralMismatchStore.formatForClipboard() },
         )
+        ActionButton(
+            text = stringResource(
+                R.string.action_content_guard_failures,
+                ContentGuardFailureStore.count,
+            ),
+            icon = Icons.Filled.Warning,
+            onClick = { guardReport = ContentGuardFailureStore.formatForClipboard() },
+        )
     }
 }
 
@@ -121,6 +143,49 @@ private fun StructuralMismatchDialog(
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.structural_mismatches_title)) },
+        text = {
+            SelectionContainer {
+                Text(
+                    text = report,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { clipboard.setText(AnnotatedString(report)) }) {
+                Text(stringResource(R.string.structural_mismatches_copy))
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onClear) {
+                    Text(stringResource(R.string.structural_mismatches_clear))
+                }
+                TextButton(onClick = onClose) {
+                    Text(stringResource(R.string.firestore_usage_close))
+                }
+            }
+        },
+    )
+}
+
+/**
+ * Content-drop guard failures: full detail for every recorded save the guard
+ * refused, with a copy button that puts the whole report on the clipboard so it
+ * can be pasted into a report or a file long after logcat has rotated it out.
+ */
+@Composable
+private fun ContentGuardFailureDialog(
+    report: String,
+    onClose: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val clipboard = LocalClipboardManager.current
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.content_guard_failures_title)) },
         text = {
             SelectionContainer {
                 Text(

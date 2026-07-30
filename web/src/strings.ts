@@ -49,6 +49,8 @@ export const STRUCTURAL_MISMATCHES_TITLE = 'Structural Parent Mismatches'
 export const STRUCTURAL_MISMATCHES_COPY = 'Copy all'
 export const STRUCTURAL_MISMATCHES_COPIED = 'Copied!'
 export const STRUCTURAL_MISMATCHES_CLEAR = 'Clear'
+export const CONTENT_GUARD_FAILURES = 'Guard failures'
+export const CONTENT_GUARD_FAILURES_TITLE = 'Content Guard Failures'
 
 // NoteBranch list (Android: action_add_note, action_delete_note, action_restore_note, etc.)
 export const ADD_NOTE = 'Add note'
