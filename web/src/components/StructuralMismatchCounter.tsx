@@ -25,7 +25,7 @@ export function StructuralMismatchCounter() {
       }
       aria-label={`Structural parent mismatches: ${count}`}
     >
-      {count}
+      {`H${count}`}
     </span>
   )
 }

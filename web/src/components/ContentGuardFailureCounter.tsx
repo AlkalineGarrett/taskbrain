@@ -29,7 +29,7 @@ export function ContentGuardFailureCounter() {
       }
       aria-label={`Content guard failures: ${count}`}
     >
-      {count}
+      {`L${count}`}
     </span>
   )
 }

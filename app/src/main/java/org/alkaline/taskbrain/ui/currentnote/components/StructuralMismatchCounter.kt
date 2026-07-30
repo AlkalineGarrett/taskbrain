@@ -39,7 +39,9 @@ fun StructuralMismatchCounter() {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = count.toString(),
+            // "H" = Hopper Phase 6 structural mismatches, to disambiguate from
+            // the adjacent content-loss-guard ("L") badge.
+            text = "H$count",
             color = Color.White,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,

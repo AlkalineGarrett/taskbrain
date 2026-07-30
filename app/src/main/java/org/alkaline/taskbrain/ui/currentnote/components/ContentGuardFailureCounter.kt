@@ -41,7 +41,9 @@ fun ContentGuardFailureCounter() {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = count.toString(),
+            // "L" = content-Loss guard failures, to disambiguate from the
+            // adjacent Hopper structural-mismatch ("H") badge.
+            text = "L$count",
             color = Color.White,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
