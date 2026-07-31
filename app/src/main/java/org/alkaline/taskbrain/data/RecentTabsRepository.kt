@@ -8,7 +8,11 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,6 +41,10 @@ class RecentTabsRepository(
 ) {
     private val cacheLock = Any()
     private val _cachedTabs = MutableStateFlow<List<RecentTab>>(emptyList())
+
+    // Persist the local tab-cache mirror off the main thread — the Firestore
+    // snapshot listener fires on the main thread, and file IO shouldn't ride it.
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
      * The full shared history (capped at [MAX_STORED]). Observe to react to
@@ -69,6 +77,18 @@ class RecentTabsRepository(
 
             val deferred = loadDeferred ?: CompletableDeferred<Unit>().also { loadDeferred = it }
             if (listener != null) return deferred
+
+            // Seed the bar from the on-disk cache so it paints immediately on
+            // cold start instead of waiting for the Firestore listener (which is
+            // queued behind NoteStore's hydrate on the SDK worker). We do NOT
+            // complete `deferred` here — mutation paths (enforceTabLimit,
+            // removeTabsNotIn) await it and must act on real Firestore data, not
+            // this provisional seed. Only the reactive `cachedTabs` observers
+            // (the bar) see it; the listener overwrites it on first delivery.
+            if (_cachedTabs.value.isEmpty()) {
+                val seeded = RecentTabsLocalCache.load(userId)
+                if (seeded.isNotEmpty()) _cachedTabs.value = seeded
+            }
 
             // No `.limit(MAX_STORED)` here: the cache holds the full openTabs
             // list so [enforceTabLimit] can compute trim deletes from memory
@@ -119,6 +139,11 @@ class RecentTabsRepository(
                         }
                     }
                     _cachedTabs.value = tabs
+                    // Mirror Firestore truth to disk (off the main thread — the
+                    // listener runs on it) so the next cold start can seed the bar
+                    // instantly. See the seed in ensureListenerAttached.
+                    val toPersist = tabs.take(MAX_STORED)
+                    ioScope.launch { RecentTabsLocalCache.save(userId, toPersist) }
                     if (!deferred.isCompleted) deferred.complete(Unit)
                 }
             return deferred
@@ -135,6 +160,7 @@ class RecentTabsRepository(
             listener = null
             loadDeferred = null
             _cachedTabs.value = emptyList()
+            ioScope.coroutineContext.cancelChildren()
         }
     }
 

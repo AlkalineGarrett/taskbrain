@@ -258,8 +258,12 @@ class InlineEditState {
      * Line layouts for view notes, keyed by noteId.
      * Decoupled from the editing session so they survive session transitions.
      * Updated by InlineNoteEditor/ViewNoteDisplayLines via onGloballyPositioned.
+     *
+     * Snapshot-backed (like the main note's `lineLayouts`) so the gutter recomposes
+     * when a note first registers its layouts — otherwise a plain-map put wouldn't
+     * invalidate the gutter and it could keep showing the unmeasured fallback.
      */
-    internal val viewLineLayouts = mutableMapOf<String, List<org.alkaline.taskbrain.ui.currentnote.gestures.LineLayoutInfo>>()
+    internal val viewLineLayouts = mutableStateMapOf<String, List<org.alkaline.taskbrain.ui.currentnote.gestures.LineLayoutInfo>>()
 
     /**
      * Gutter selection states for view notes, keyed by noteId.

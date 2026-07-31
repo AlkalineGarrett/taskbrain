@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.alkaline.taskbrain.data.Alarm
 import org.alkaline.taskbrain.data.AlarmRepository
@@ -25,6 +26,8 @@ import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.DeletionSource
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteRepository
+import org.alkaline.taskbrain.data.NoteSnapshot
+import org.alkaline.taskbrain.data.NoteSnapshotStore
 import org.alkaline.taskbrain.data.NoteState
 import org.alkaline.taskbrain.data.NoteStatsRepository
 import org.alkaline.taskbrain.data.NoteStore
@@ -33,6 +36,7 @@ import org.alkaline.taskbrain.data.RecurringAlarmRepository
 import org.alkaline.taskbrain.dsl.cache.MetadataHasher
 import org.alkaline.taskbrain.dsl.directives.DirectiveResultRepository
 import org.alkaline.taskbrain.dsl.runtime.NoteRepositoryOperations
+import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.alkaline.taskbrain.service.AlarmScheduler
 import org.alkaline.taskbrain.service.AlarmStateManager
 import org.alkaline.taskbrain.service.RecurrenceConfigMapper
@@ -145,6 +149,10 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     // that subscribe to StateFlows whose first emission is synchronous; those lambdas
     // dereference currentNoteId and would NPE on the uninitialized JVM backing field.
     private val LAST_VIEWED_NOTE_KEY = "last_viewed_note_id"
+    // Last authenticated uid, persisted so the cold-start snapshot path can pick
+    // the right per-user snapshot dir before FirebaseAuth has restored its
+    // in-memory currentUser (which is async on process start).
+    private val LAST_UID_KEY = "last_uid"
     private var currentNoteId = sharedPreferences.getString(LAST_VIEWED_NOTE_KEY, null) ?: ""
 
     // Expose current note ID for UI (e.g., undo state persistence).
@@ -160,6 +168,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         val userId = FirebaseAuth.getInstance().currentUser?.uid
         if (userId != null) {
             NoteStore.start(FirebaseFirestore.getInstance(), userId)
+            sharedPreferences.edit().putString(LAST_UID_KEY, userId).apply()
         }
         // Wire up the persist callback so every NoteStore.updateNote() automatically
         // saves to Firestore (fire-and-forget). Track in-flight persist jobs so a
@@ -195,6 +204,20 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 val noteId = currentNoteId.takeIf { it.isNotEmpty() } ?: return@collect
 
                 directiveManager.invalidateDirectivesForChangedNotes(changedIds)
+
+                // Mark any on-disk snapshot dirty whose main or embedded note
+                // just changed remotely, so a future cold start distrusts it and
+                // takes the authoritative path. (Changes made while the app was
+                // closed aren't seen here — those are caught by the post-hydrate
+                // reconcile instead; this is the belt to that's suspenders.)
+                currentUserId()?.let { uid ->
+                    if (changedIds.isNotEmpty()) {
+                        val changedSet = changedIds.toSet()
+                        viewModelScope.launch(Dispatchers.IO) {
+                            NoteSnapshotStore.invalidateContaining(uid, changedSet)
+                        }
+                    }
+                }
 
                 // Reload editor if the current note itself changed
                 if (noteId !in changedIds) return@collect
@@ -346,6 +369,9 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         _loadStatus.value = LoadStatus.Success(noteId, lines)
         viewModelScope.launch {
             directiveManager.loadDirectiveResults(content, noteId)
+            // Refresh the on-disk cold-start snapshot with the freshly reconciled
+            // directive results (no-op until the store is loaded).
+            persistSnapshotIfLoaded(noteId)
         }
         alarmManager.loadAlarmStates()
     }
@@ -380,6 +406,71 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         val existing = NoteStore.getNote(noteId) ?: return
         if (existing.text == content) return
         NoteStore.updateNote(noteId, existing.copy(text = content), persist = false)
+    }
+
+    /** Auth uid, falling back to the last-known uid pref for the pre-auth window
+     *  on cold start (see [LAST_UID_KEY]). */
+    private fun currentUserId(): String? =
+        FirebaseAuth.getInstance().currentUser?.uid
+            ?: sharedPreferences.getString(LAST_UID_KEY, null)
+
+    /**
+     * Persist a cold-start snapshot for [noteId] once the note store is loaded
+     * (so directive results are the real, reconciled ones — never bootstrap
+     * placeholders). Captures the main note's lines (with branchIds), the
+     * computed directive results (including the `[view]` result), and the ids of
+     * every embedded note so a later remote change can invalidate the snapshot.
+     * No-op when the store isn't loaded, the note changed under us, or there's
+     * no uid. See [NoteSnapshotStore].
+     */
+    private fun persistSnapshotIfLoaded(noteId: String) {
+        if (!NoteStore.isLoaded()) return
+        if (currentNoteId != noteId) return
+        val uid = currentUserId() ?: return
+        val lines = currentNoteLines
+        val content = lines.joinToString("\n") { it.content }
+        val results = directiveManager.computeDirectiveResults(content, noteId, lines.map { it.branchId })
+        val containedNoteIds = results.values
+            .mapNotNull { (it.toValue() as? ViewVal)?.notes }
+            .flatten()
+            .map { it.id }
+            .distinct()
+        val snapshot = NoteSnapshot(
+            noteId = noteId,
+            isDeleted = _isNoteDeleted.value == true,
+            showCompleted = _showCompleted.value ?: true,
+            lines = lines,
+            containedNoteIds = containedNoteIds,
+            directiveResults = results,
+        )
+        viewModelScope.launch(Dispatchers.IO) { NoteSnapshotStore.write(uid, snapshot) }
+    }
+
+    /**
+     * After a cold-start snapshot paint, reconcile the main note against the
+     * authoritative store once it hydrates. The snapshot is last-known-good; a
+     * remote edit made while the app was closed isn't reflected until the store
+     * loads. `loadNote` waits on the hydrate, so this runs in the background.
+     * Re-applies only when the user hasn't started editing and the content
+     * actually differs — otherwise just adopts refreshed branchIds.
+     */
+    private fun reconcileMainNoteAfterHydrate(noteId: String) {
+        viewModelScope.launch {
+            repository.loadNote(noteId).onSuccess { result ->
+                if (currentNoteId != noteId) return@onSuccess
+                // Mirror the external-change handler's guard: never clobber
+                // unsaved edits or an in-flight save.
+                if (dirty || saving) return@onSuccess
+                val painted = currentNoteLines.joinToString("\n") { it.content }
+                val fresh = result.lines.joinToString("\n") { it.content }
+                when {
+                    fresh != painted ->
+                        applyNoteContent(noteId, result.lines, result.isDeleted, result.showCompleted)
+                    result.lines != currentNoteLines ->
+                        currentNoteLines = result.lines
+                }
+            }
+        }
     }
 
     fun loadContent(noteId: String? = null, recentTabsViewModel: RecentTabsViewModel? = null) {
@@ -471,6 +562,29 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         }
         // Clean cache entries are not useful — NoteStore has fresher data
         recentTabsViewModel?.invalidateCache(noteId)
+
+        // Path 0: on-disk snapshot — cold-start fast paint. The note store's
+        // full-collection hydrate holds Firestore's single worker for ~1.4s at
+        // launch, so Paths 2/3 both stall behind it. A snapshot is plain local
+        // file IO (no Firestore, no auth, no shared worker), so the note + its
+        // embedded view paint in tens of ms. Only on cold start (store not
+        // loaded) and only for a non-dirty snapshot (a remote change since the
+        // snapshot was written marks it dirty — distrust it and take the slow,
+        // authoritative path). The view reconciles via applyNoteContent's
+        // loadDirectiveResults; the main note reconciles via the background
+        // loadNote below once the store hydrates.
+        if (!NoteStore.isLoaded()) {
+            val uid = currentUserId()
+            val snapshot = uid?.let { NoteSnapshotStore.read(it, noteId) }
+            if (snapshot != null && !snapshot.dirty) {
+                Log.d(TAG, "loadContent: cold-start snapshot serve for $noteId (${snapshot.lines.size} lines, ${snapshot.directiveResults.size} directives, ${snapshot.containedNoteIds.size} embedded notes)")
+                directiveManager.primeBootstrapResults(noteId, snapshot.directiveResults)
+                applyNoteContent(noteId, snapshot.lines, snapshot.isDeleted, snapshot.showCompleted)
+                scheduleRecordView(noteId)
+                reconcileMainNoteAfterHydrate(noteId)
+                return
+            }
+        }
 
         // Path 2: NoteStore — instant display from the collection listener's data.
         // Requires both the raw note AND a structured line list with full branchIds
@@ -688,6 +802,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 alarmManager.syncAlarmBranchIds(trackedLines)
                 if (currentNoteId == savedNoteId) {
                     directiveManager.onSaveCompleted(content)
+                    persistSnapshotIfLoaded(savedNoteId)
                 }
             }
         }
@@ -1021,6 +1136,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                             // See InlineEditSession.refreshChildrenBase.
                             mainResult?.let { currentLocalBases = it.postSaveChildren }
                             directiveManager.onSaveCompleted(content)
+                            persistSnapshotIfLoaded(savedNoteId)
                             _saveStatus.value = UnifiedSaveStatus.Saved(savedNoteId)
                             _saveCompleted.tryEmit(Unit)
                             markAsSaved()

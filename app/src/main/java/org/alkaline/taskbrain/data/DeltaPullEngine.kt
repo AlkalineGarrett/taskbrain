@@ -164,14 +164,22 @@ class DeltaPullEngine<T>(
         val db = this.db ?: return
         val uid = this.userId ?: return
         if (sink.localCount() > 0L) return
+        val fetchStart = System.nanoTime()
         val snapshot = try {
             collectionRef(db, uid).get(Source.CACHE).await()
         } catch (e: Exception) {
             Log.d(tag, "hydrateFromCache skipped: ${e.message}")
             return
         }
+        val fetchMs = (System.nanoTime() - fetchStart) / 1_000_000
         if (snapshot.isEmpty) return
+        val parseStart = System.nanoTime()
         val items = snapshot.documents.mapNotNull { parse(it) }
+        val parseMs = (System.nanoTime() - parseStart) / 1_000_000
+        Log.i(
+            tag,
+            "hydrateTiming: fetch(Source.CACHE)=${fetchMs}ms parse(toObject x${snapshot.size()})=${parseMs}ms docs=${snapshot.size()}",
+        )
         FirestoreUsage.recordRead(
             "$tag.hydrate",
             FirestoreUsage.ReadType.HYDRATE_CACHED,

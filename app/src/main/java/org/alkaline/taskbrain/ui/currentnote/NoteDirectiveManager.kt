@@ -86,6 +86,19 @@ class NoteDirectiveManager(
     // Tracks which directives are expanded (by hash key). Default state is collapsed.
     private val expandedDirectiveHashes = mutableSetOf<String>()
 
+    // Cold-start bootstrap results, keyed noteId -> (directiveHash -> result),
+    // primed from the on-disk NoteSnapshot before the note store hydrates.
+    // computeDirectiveResults serves these ONLY while notes aren't loaded — so a
+    // persisted `[view]` result can paint immediately. Once the store hydrates,
+    // the real execution path takes over and reconciles; these are then ignored.
+    private val bootstrapResults = mutableMapOf<String, Map<String, DirectiveResult>>()
+
+    /** Prime cold-start bootstrap results for [noteId] (see [bootstrapResults]). */
+    fun primeBootstrapResults(noteId: String, results: Map<String, DirectiveResult>) {
+        if (results.isEmpty()) bootstrapResults.remove(noteId)
+        else bootstrapResults[noteId] = results
+    }
+
     // Staged once cache entries from computeDirectiveResults, persisted during save.
     private var pendingOnceCacheEntries: Map<String, Map<String, Any?>>? = null
     private var pendingOnceCacheNoteId: String? = null
@@ -416,10 +429,21 @@ class NoteDirectiveManager(
                         ).result
                     }
                 } else {
-                    // Notes not loaded yet — only alarm directives can be resolved
-                    val alarmId = DirectiveSegment.Directive.alarmIdFromSource(directive.sourceText)
-                        ?: DirectiveSegment.Directive.recurringAlarmIdFromSource(directive.sourceText)
-                    if (alarmId != null) DirectiveResult.success(AlarmVal(alarmId)) else continue
+                    // Notes not loaded yet (cold start). Serve a bootstrap result
+                    // persisted from a prior session if we have one — this is what
+                    // lets a [view] paint from the on-disk snapshot before the
+                    // full note store hydrates. Otherwise only alarm directives
+                    // (trivial pure functions) resolve; everything else waits for
+                    // the hydrate + generation bump to reconcile.
+                    val bootstrap = bootstrapResults[effectiveNoteId]
+                        ?.get(DirectiveResult.hashDirective(directive.sourceText))
+                    if (bootstrap != null) {
+                        bootstrap
+                    } else {
+                        val alarmId = DirectiveSegment.Directive.alarmIdFromSource(directive.sourceText)
+                            ?: DirectiveSegment.Directive.recurringAlarmIdFromSource(directive.sourceText)
+                        if (alarmId != null) DirectiveResult.success(AlarmVal(alarmId)) else continue
+                    }
                 }
 
                 val hash = DirectiveResult.hashDirective(directive.sourceText)

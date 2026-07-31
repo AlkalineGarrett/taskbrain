@@ -34,7 +34,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.alkaline.taskbrain.data.AlarmRepository
 import org.alkaline.taskbrain.data.NoteStatsRepository
+import org.alkaline.taskbrain.data.NoteSnapshotStore
 import org.alkaline.taskbrain.data.NoteStore
+import org.alkaline.taskbrain.data.RecentTabsLocalCache
 import org.alkaline.taskbrain.data.RecurringAlarmRepository
 import org.alkaline.taskbrain.data.SignalListener
 import org.alkaline.taskbrain.util.PermissionHelper
@@ -108,6 +110,13 @@ class MainActivity : AppCompatActivity() {
                     RecurringAlarmRepository.clear()
                     NoteStatsRepository.clear()
                     SignalListener.clear()
+                    // Drop this user's on-disk cold-start snapshots (note content)
+                    // before signing out. Per-uid keying already prevents the next
+                    // user from reading them; this also stops retaining the content.
+                    auth.currentUser?.uid?.let {
+                        NoteSnapshotStore.clearUser(it)
+                        RecentTabsLocalCache.clearUser(it)
+                    }
                     auth.signOut()
                 },
                 isFingerDown = isFingerDown,

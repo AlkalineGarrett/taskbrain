@@ -49,6 +49,12 @@ object EditorConfig {
     /** Height of the separator between notes in a multi-note view (matches NoteSeparator's 6.dp vertical padding × 2) */
     val NoteSeparatorHeight: Dp = 12.dp
 
+    /** Top (and bottom) padding around the notes rendered inside a `view` directive.
+     *  Single source of truth: `ViewDirectiveContent` pads its content by this, and
+     *  the gutter/hit-test top-align the embedded notes by the same value (rather than
+     *  centering) so gutter boxes line up with the rendered lines. */
+    val ViewContentVerticalPadding: Dp = 4.dp
+
     /** Background color for the gutter */
     val GutterBackgroundColor = Color(0xFFE0E0E0) // Light gray
 
@@ -57,6 +63,10 @@ object EditorConfig {
 
     /** Color for selected lines in the gutter */
     val GutterSelectionColor = Color(0xFF90CAF9) // Light blue
+
+    /** Dark stripe color for the "not loaded yet" diagonal hatch shown in a view
+     *  line's gutter while its embedded editors are still measuring. */
+    val GutterLoadingHatchColor = Color(0xFFBDBDBD) // Medium gray
 
     // ============================================
     // Selection

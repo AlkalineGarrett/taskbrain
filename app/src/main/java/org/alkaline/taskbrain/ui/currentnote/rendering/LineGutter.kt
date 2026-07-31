@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -23,6 +25,7 @@ import org.alkaline.taskbrain.dsl.directives.onceAwareKey
 import org.alkaline.taskbrain.ui.currentnote.EditorConfig
 import org.alkaline.taskbrain.ui.currentnote.EditorState
 import org.alkaline.taskbrain.ui.currentnote.gestures.LineLayoutInfo
+import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
 
 // Layout constants for directive edit row gaps
 private val DirectiveEditRowGapHeightFallback = 40.dp  // Fallback if no measured height available
@@ -251,15 +254,84 @@ private data class GutterLineLayout(
 )
 
 /**
- * Height of the placeholder rendered for a contiguous hidden block.
- * CompletedPlaceholderRow writes its measured height into lineLayouts[blockStart] so the
- * gutter stays aligned with the editor — fall back to defaultLineHeight before that fires.
+ * One row in the gutter for a single editor's lines: either a visible line or a
+ * collapsed run of hidden (completed) lines shown as one placeholder row.
+ * [startIndex] is the real line index the row maps to; [startIndex, endExclusive)
+ * bounds the block for selection. A hidden block's placeholder height is measured
+ * into `lineLayouts[startIndex]`, so `lineLayouts[startIndex].height` is the right
+ * height for both a visible line and a collapsed block — one formula covers both.
  */
-private fun placeholderHeightAt(
+internal data class GutterRow(
+    val startIndex: Int,
+    val endExclusive: Int,
+    val height: Float,
+    val isHidden: Boolean,
+)
+
+/**
+ * THE canonical gutter row layout for one editor's lines — the single source of
+ * truth shared by the main-note and embedded-note gutters, display and hit-test
+ * alike (see [GutterLineBoxes], [GutterContent], [computeGutterLineLayouts], and
+ * `HangingIndentEditor.resolveViewLineAtY`).
+ *
+ * It derives its rows from the SAME [CompletedLineUtils.computeDisplayItemsFromHidden]
+ * the editor renders from — so a gutter row corresponds one-to-one with a rendered
+ * row, including the indent-aware collapse where one contiguous hidden run yields
+ * several "(N completed)" placeholders (one per sibling group). Re-deriving the
+ * collapse independently is what made the gutter drift from the content; consuming
+ * the content's own display items makes that drift structurally impossible.
+ *
+ * Each row's height is the measured height at its [GutterRow.startIndex] (the
+ * placeholder's height is measured into `lineLayouts[blockStart]`), defaulting to
+ * [defaultLineHeight] until measured. Directive edit-row gaps and multi-note-view
+ * expansion are layered on top by callers.
+ */
+internal fun computeGutterRows(
+    lineTexts: List<String>,
     lineLayouts: List<LineLayoutInfo>,
-    blockStart: Int,
-    fallback: Float
-): Float = lineLayouts.getOrNull(blockStart)?.height?.takeIf { it > 0f } ?: fallback
+    hiddenIndices: Set<Int>,
+    defaultLineHeight: Float,
+): List<GutterRow> {
+    val items = CompletedLineUtils.computeDisplayItemsFromHidden(lineTexts, hiddenIndices)
+    fun startOf(item: CompletedLineUtils.DisplayItem): Int = when (item) {
+        is CompletedLineUtils.DisplayItem.VisibleLine -> item.realIndex
+        is CompletedLineUtils.DisplayItem.CompletedPlaceholder -> item.blockStartIndex
+    }
+    val rows = ArrayList<GutterRow>(items.size)
+    for (idx in items.indices) {
+        val item = items[idx]
+        val start = startOf(item)
+        val endExclusive = if (idx + 1 < items.size) startOf(items[idx + 1]) else lineTexts.size
+        val height = lineLayouts.getOrNull(start)?.height?.takeIf { it > 0f } ?: defaultLineHeight
+        rows.add(GutterRow(start, endExclusive, height, isHidden = item is CompletedLineUtils.DisplayItem.CompletedPlaceholder))
+    }
+    return rows
+}
+
+/**
+ * Total pixel height of the expanded directive edit-row gaps on [index]'s line.
+ * Shared by the main gutter's display and hit-test so they never disagree on where
+ * a directive edit row pushes subsequent gutter rows.
+ */
+private fun directiveGapHeight(
+    state: EditorState,
+    index: Int,
+    directiveResults: Map<String, DirectiveResult>,
+    directiveEditHeights: Map<String, Int>,
+    fallbackGapHeight: Float,
+): Float {
+    val lineState = state.lines.getOrNull(index) ?: return 0f
+    val branchId = lineState.branchIds.firstOrNull()
+    var gap = 0f
+    for (found in DirectiveFinder.findDirectives(lineState.content)) {
+        val key = onceAwareKey(found.sourceText, branchId)
+        val result = directiveResults[key]
+        if (result != null && !result.collapsed) {
+            gap += directiveEditHeights[key]?.toFloat() ?: fallbackGapHeight
+        }
+    }
+    return gap
+}
 
 /**
  * Computes gutter line layouts based on line heights and expanded directive gaps.
@@ -277,41 +349,11 @@ private fun computeGutterLineLayouts(
 ): List<GutterLineLayout> {
     val result = mutableListOf<GutterLineLayout>()
     var currentY = 0f
-    var index = 0
-
-    while (index < lineCount) {
-        if (index in hiddenIndices) {
-            val blockStart = index
-            while (index < lineCount && index in hiddenIndices) {
-                index++
-            }
-            val placeholderHeight = placeholderHeightAt(lineLayouts, blockStart, defaultLineHeight)
-            result.add(GutterLineLayout(blockStart, currentY, placeholderHeight))
-            currentY += placeholderHeight
-            continue
-        }
-
-        val layoutInfo = lineLayouts.getOrNull(index)
-        val lineHeight = layoutInfo?.height?.takeIf { it > 0f } ?: defaultLineHeight
-
-        result.add(GutterLineLayout(index, currentY, lineHeight))
-        currentY += lineHeight
-
-        // Add gap height for each expanded directive on this line
-        val lineState = state.lines.getOrNull(index)
-        val lineContent = lineState?.content ?: ""
-        val lineBranchId = lineState?.branchIds?.firstOrNull()
-        for (found in DirectiveFinder.findDirectives(lineContent)) {
-            val hashKey = onceAwareKey(found.sourceText, lineBranchId)
-            val directiveResult = directiveResults[hashKey]
-            if (directiveResult != null && !directiveResult.collapsed) {
-                val measuredHeight = directiveEditHeights[hashKey]
-                currentY += measuredHeight?.toFloat() ?: fallbackGapHeight
-            }
-        }
-        index++
+    for (row in computeGutterRows(state.lines.map { it.text }, lineLayouts, hiddenIndices, defaultLineHeight)) {
+        result.add(GutterLineLayout(row.startIndex, currentY, row.height))
+        currentY += row.height +
+            directiveGapHeight(state, row.startIndex, directiveResults, directiveEditHeights, fallbackGapHeight)
     }
-
     return result
 }
 
@@ -398,90 +440,89 @@ private fun GutterContent(
     gutterWidthPx: Float,
     density: androidx.compose.ui.unit.Density
 ) {
-    var index = 0
-    while (index < lineCount) {
-        if (index in hiddenIndices) {
-            val blockStart = index
-            while (index < lineCount && index in hiddenIndices) {
-                index++
-            }
-            val placeholderHeight = placeholderHeightAt(lineLayouts, blockStart, defaultLineHeight)
-            // Block is selected if any hidden line in it overlaps the selection
-            val blockSelected = (blockStart until index).any { isLineInSelection(it, state) }
-            GutterBox(
-                height = with(density) { placeholderHeight.toDp() },
-                width = EditorConfig.GutterWidth,
-                isSelected = blockSelected,
-                gutterWidthPx = gutterWidthPx
-            )
-            continue
-        }
+    val lineTexts = state.lines.map { it.text }
+    for (row in computeGutterRows(lineTexts, lineLayouts, hiddenIndices, defaultLineHeight)) {
+        val index = row.startIndex
+        val lineHeight = row.height
 
-        val layoutInfo = lineLayouts.getOrNull(index)
-        val lineHeight = layoutInfo?.height?.takeIf { it > 0f } ?: defaultLineHeight
-
-        if (index in inlineEditLineIndices) {
+        if (!row.isHidden && index in inlineEditLineIndices) {
             // Look up view notes from InlineEditState — render gutter for ALL notes in the view
             val inlineEditStateLocal = org.alkaline.taskbrain.ui.currentnote.LocalInlineEditState.current
             val viewNotes = findViewNotesForLine(index, state, directiveResults)
 
             if (viewNotes != null && viewNotes.isNotEmpty() && inlineEditStateLocal != null) {
+                // The embedded editors populate their per-line layouts asynchronously
+                // (session creation + measurement). Until every note in the view has
+                // measured, drawing per-line boxes would paint them at fallback heights
+                // that then visibly snap into place. Instead, show a "loading" hatch
+                // spanning the view line's box until the real heights are in.
+                val viewReady = viewNotes.all { note ->
+                    val layouts = inlineEditStateLocal.viewLineLayouts[note.id]
+                    inlineEditStateLocal.viewSessions[note.id]?.editorState != null &&
+                        layouts != null && layouts.any { it.height > 0f }
+                }
+                if (!viewReady) {
+                    GutterLoadingHatch(
+                        height = with(density) { lineHeight.toDp() },
+                        width = EditorConfig.GutterWidth,
+                    )
+                    continue
+                }
                 val separatorHeightPx = with(density) { EditorConfig.NoteSeparatorHeight.toPx() }
-                val metrics = computeViewLayoutMetrics(viewNotes, inlineEditStateLocal, lineHeight, separatorHeightPx, defaultLineHeight)
+                val contentTopPaddingPx = with(density) { EditorConfig.ViewContentVerticalPadding.toPx() }
+                val metrics = computeViewLayoutMetrics(
+                    viewNotes, inlineEditStateLocal, lineHeight, separatorHeightPx, defaultLineHeight, contentTopPaddingPx
+                )
+                // Top-align: fixed top padding, matching the render (not a centering gap).
                 if (metrics.topGap > 1f) {
                     GutterGap(height = with(density) { metrics.topGap.toDp() }, width = EditorConfig.GutterWidth)
                 }
 
                 viewNotes.forEachIndexed { noteIdx, note ->
+                    // Separator BEFORE every note except the first (mirrors ViewDirectiveContent).
                     if (noteIdx > 0) {
                         GutterGap(height = EditorConfig.NoteSeparatorHeight, width = EditorConfig.GutterWidth)
                     }
 
                     val layouts = inlineEditStateLocal.viewLineLayouts[note.id]
                     val noteState = inlineEditStateLocal.viewSessions[note.id]?.editorState
+                    val viewHidden = inlineEditStateLocal.viewSessions[note.id]?.controller?.hiddenIndices ?: emptySet()
 
-                    if (layouts != null && layouts.isNotEmpty() && noteState != null) {
-                        val viewHidden = inlineEditStateLocal.viewSessions[note.id]?.controller?.hiddenIndices ?: emptySet()
-                        var viewLineIdx = 0
-                        while (viewLineIdx < noteState.lines.size) {
-                            if (viewLineIdx in viewHidden) {
-                                val blockStart = viewLineIdx
-                                while (viewLineIdx < noteState.lines.size && viewLineIdx in viewHidden) {
-                                    viewLineIdx++
-                                }
-                                val placeholderHeight = placeholderHeightAt(layouts, blockStart, defaultLineHeight)
-                                val blockSelected = (blockStart until viewLineIdx).any { isLineInSelection(it, noteState) }
-                                GutterBox(
-                                    height = with(density) { placeholderHeight.toDp() },
-                                    width = EditorConfig.GutterWidth,
-                                    isSelected = blockSelected,
-                                    gutterWidthPx = gutterWidthPx
-                                )
-                                continue
-                            }
-                            val viewLayout = layouts.getOrNull(viewLineIdx)
-                            val viewLineHeight = viewLayout?.height?.takeIf { it > 0f } ?: defaultLineHeight
-                            val viewSelected = isLineInSelection(viewLineIdx, noteState)
-                            GutterBox(
-                                height = with(density) { viewLineHeight.toDp() },
-                                width = EditorConfig.GutterWidth,
-                                isSelected = viewSelected,
-                                gutterWidthPx = gutterWidthPx
-                            )
-                            viewLineIdx++
-                        }
+                    if (noteState != null) {
+                        // Identical rows to the note's own rendered content (shared
+                        // computeGutterRows → computeDisplayItemsFromHidden), so the gutter
+                        // for an embedded note matches it exactly — no per-note residual to
+                        // anchor away.
+                        GutterLineBoxes(
+                            lineTexts = noteState.lines.map { it.text },
+                            lineLayouts = layouts ?: emptyList(),
+                            state = noteState,
+                            hiddenIndices = viewHidden,
+                            defaultLineHeight = defaultLineHeight,
+                            gutterWidthPx = gutterWidthPx,
+                            density = density
+                        )
                     } else {
-                        val lineCountForNote = note.text.count { ch -> ch == '\n' } + 1
-                        val perLineHeight = metrics.noteHeights[noteIdx] / lineCountForNote
-                        for (viewLineIdx in 0 until lineCountForNote) {
+                        // Session not populated yet: one default-height box per logical line
+                        // (per-line default, NOT a uniform division of an estimate). Wrapping
+                        // resolves once the session measures. Matches how the main gutter shows
+                        // an as-yet-unmeasured line.
+                        val logicalLines = note.text.count { ch -> ch == '\n' } + 1
+                        repeat(logicalLines) {
                             GutterBox(
-                                height = with(density) { perLineHeight.toDp() },
+                                height = with(density) { defaultLineHeight.toDp() },
                                 width = EditorConfig.GutterWidth,
                                 isSelected = false,
                                 gutterWidthPx = gutterWidthPx
                             )
                         }
                     }
+                }
+
+                // Bottom slack so the view's gutter section height equals the parent
+                // line's measured height (keeps the following line's boxes aligned).
+                if (metrics.bottomGap > 1f) {
+                    GutterGap(height = with(density) { metrics.bottomGap.toDp() }, width = EditorConfig.GutterWidth)
                 }
             } else {
                 // No view notes found — render single gutter box
@@ -493,31 +534,22 @@ private fun GutterContent(
                 )
             }
         } else {
-            val isSelected = isLineInSelection(index, state)
+            // Visible line OR a collapsed hidden block — both are one box at the
+            // row's measured height; selection covers the row's line range.
             GutterBox(
                 height = with(density) { lineHeight.toDp() },
                 width = EditorConfig.GutterWidth,
-                isSelected = isSelected,
+                isSelected = (row.startIndex until row.endExclusive).any { isLineInSelection(it, state) },
                 gutterWidthPx = gutterWidthPx
             )
         }
 
-        // Add gaps for expanded directive edit rows on this line
-        val gutterLineState = state.lines.getOrNull(index)
-        val lineContent = gutterLineState?.content ?: ""
-        val gutterLineBranchId = gutterLineState?.branchIds?.firstOrNull()
-        for (found in DirectiveFinder.findDirectives(lineContent)) {
-            val hashKey = onceAwareKey(found.sourceText, gutterLineBranchId)
-            val result = directiveResults[hashKey]
-            if (result != null && !result.collapsed) {
-                val measuredHeight = directiveEditHeights[hashKey]
-                val gapHeight = with(density) {
-                    (measuredHeight?.toFloat() ?: fallbackGapHeight).toDp()
-                }
-                GutterGap(height = gapHeight, width = EditorConfig.GutterWidth)
-            }
+        // Gap for this line's expanded directive edit rows (same accounting the
+        // hit-test uses via directiveGapHeight, so display and taps stay aligned).
+        val gap = directiveGapHeight(state, index, directiveResults, directiveEditHeights, fallbackGapHeight)
+        if (gap > 1f) {
+            GutterGap(height = with(density) { gap.toDp() }, width = EditorConfig.GutterWidth)
         }
-        index++
     }
 }
 
@@ -534,20 +566,9 @@ internal fun computeNoteViewHeight(
     val session = inlineEditState.viewSessions[note.id]
     val noteState = session?.editorState
     return if (layouts != null && layouts.isNotEmpty() && noteState != null) {
-        val hidden = session.controller.hiddenIndices
-        var sum = 0f
-        var i = 0
-        while (i < layouts.size) {
-            if (i in hidden) {
-                val blockStart = i
-                while (i < layouts.size && i in hidden) i++
-                sum += placeholderHeightAt(layouts, blockStart, defaultLineHeight)
-                continue
-            }
-            sum += layouts[i].height.takeIf { it > 0f } ?: defaultLineHeight
-            i++
-        }
-        sum
+        // Exactly the rows the gutter draws for this note (shared [computeGutterRows],
+        // which now matches the rendered content row-for-row).
+        sumGutterBoxHeights(noteState.lines.map { it.text }, layouts, session.controller.hiddenIndices, defaultLineHeight)
     } else {
         val lineCountForNote = note.text.count { ch -> ch == '\n' } + 1
         lineCountForNote * defaultLineHeight
@@ -560,24 +581,37 @@ internal fun computeNoteViewHeight(
 internal data class ViewLayoutMetrics(
     val noteHeights: List<Float>,
     val totalViewHeight: Float,
-    val topGap: Float
+    /** Gap above the first note — the view content's top padding (top-aligned, same
+     *  as the render), NOT a centering offset. */
+    val topGap: Float,
+    /** Slack below the last note so the gutter section's total height equals the
+     *  parent line's measured height (keeps following lines aligned). Absorbs any
+     *  measurement lag at the bottom, where it's least visible, instead of splitting
+     *  it top+bottom the way centering did. */
+    val bottomGap: Float
 )
 
 /**
- * Computes layout metrics (per-note heights, total height, centering gap) for a multi-note view.
+ * Computes layout metrics (per-note heights, total height, top/bottom gaps) for a
+ * multi-note view. The embedded notes are **top-aligned** under the view content's
+ * top padding — mirroring how `ViewDirectiveContent` renders them and how the main
+ * gutter stacks lines — rather than vertically centered. Any difference between the
+ * measured content height and the parent line's height is parked in [bottomGap].
  */
 internal fun computeViewLayoutMetrics(
     viewNotes: List<org.alkaline.taskbrain.data.Note>,
     inlineEditState: org.alkaline.taskbrain.ui.currentnote.InlineEditState,
     parentLineHeight: Float,
     separatorHeightPx: Float,
-    defaultLineHeight: Float
+    defaultLineHeight: Float,
+    contentTopPaddingPx: Float
 ): ViewLayoutMetrics {
     val noteHeights = viewNotes.map { computeNoteViewHeight(it, inlineEditState, defaultLineHeight) }
     val totalSeparatorHeight = if (viewNotes.size > 1) separatorHeightPx * (viewNotes.size - 1) else 0f
     val totalViewHeight = noteHeights.sum() + totalSeparatorHeight
-    val topGap = (parentLineHeight - totalViewHeight).coerceAtLeast(0f) / 2f
-    return ViewLayoutMetrics(noteHeights, totalViewHeight, topGap)
+    val topGap = contentTopPaddingPx
+    val bottomGap = (parentLineHeight - topGap - totalViewHeight).coerceAtLeast(0f)
+    return ViewLayoutMetrics(noteHeights, totalViewHeight, topGap, bottomGap)
 }
 
 /** Find all notes for a view-directive line. */
@@ -607,6 +641,77 @@ internal fun findViewNoteIdForLine(
     directiveResults: Map<String, DirectiveResult>
 ): String? {
     return findViewNotesForLine(lineIndex, state, directiveResults)?.firstOrNull()?.id
+}
+
+/** Total pixel height of the gutter boxes for one editor's lines — the same rows
+ *  [GutterLineBoxes] draws, summed. */
+private fun sumGutterBoxHeights(
+    lineTexts: List<String>,
+    lineLayouts: List<LineLayoutInfo>,
+    hiddenIndices: Set<Int>,
+    defaultLineHeight: Float
+): Float = computeGutterRows(lineTexts, lineLayouts, hiddenIndices, defaultLineHeight)
+    .fold(0f) { acc, row -> acc + row.height }
+
+/**
+ * Renders one gutter box per [computeGutterRows] row for a single editor (main
+ * note or an embedded view note): each visible line and each collapsed hidden
+ * block, at its measured height. Sourcing the rows from [computeGutterRows] is
+ * what keeps embedded and main gutters — and display vs hit-test — identical.
+ */
+@Composable
+private fun GutterLineBoxes(
+    lineTexts: List<String>,
+    lineLayouts: List<LineLayoutInfo>,
+    state: EditorState,
+    hiddenIndices: Set<Int>,
+    defaultLineHeight: Float,
+    gutterWidthPx: Float,
+    density: androidx.compose.ui.unit.Density
+) {
+    for (row in computeGutterRows(lineTexts, lineLayouts, hiddenIndices, defaultLineHeight)) {
+        GutterBox(
+            height = with(density) { row.height.toDp() },
+            width = EditorConfig.GutterWidth,
+            isSelected = (row.startIndex until row.endExclusive).any { isLineInSelection(it, state) },
+            gutterWidthPx = gutterWidthPx
+        )
+    }
+}
+
+/**
+ * A "not loaded yet" placeholder for a view line's gutter: a diagonal light/dark
+ * hatch spanning the line's height. Shown while the embedded editors are still
+ * creating sessions / measuring, so the gutter never paints per-line boxes at
+ * fallback heights that then visibly snap into place once measurement lands.
+ */
+@Composable
+private fun GutterLoadingHatch(height: Dp, width: Dp) {
+    Box(
+        modifier = Modifier
+            .width(width)
+            .height(height)
+            .clipToBounds()
+            .drawBehind {
+                drawRect(EditorConfig.GutterBackgroundColor)
+                val stripe = 5.dp.toPx()
+                val h = size.height
+                val w = size.width
+                // 45° dark bands from bottom-left to top-right, light gaps between.
+                var start = -h
+                while (start < w) {
+                    val path = Path().apply {
+                        moveTo(start, h)
+                        lineTo(start + h, 0f)
+                        lineTo(start + h + stripe, 0f)
+                        lineTo(start + stripe, h)
+                        close()
+                    }
+                    drawPath(path, EditorConfig.GutterLoadingHatchColor)
+                    start += stripe * 2
+                }
+            }
+    )
 }
 
 /**

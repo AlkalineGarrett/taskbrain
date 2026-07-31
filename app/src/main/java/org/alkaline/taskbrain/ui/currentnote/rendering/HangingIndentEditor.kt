@@ -312,6 +312,7 @@ private fun EditorRow(
     val density = LocalDensity.current
     val gutterDefaultLineHeight = with(density) { EditorConfig.DefaultLineHeight.toPx() }
     val gutterSeparatorHeight = with(density) { EditorConfig.NoteSeparatorHeight.toPx() }
+    val gutterContentTopPadding = with(density) { EditorConfig.ViewContentVerticalPadding.toPx() }
 
     Row(modifier = Modifier.fillMaxWidth()) {
         if (showGutter) {
@@ -325,7 +326,7 @@ private fun EditorRow(
                 onLineSelected = { lineIndex, yPosition ->
                     val coordinator = gutterCoordinator
                     if (lineIndex in inlineEditLineIndices) {
-                        val res = resolveViewLineAtY(lineIndex, yPosition, lineLayouts, inlineEditState, directiveResults, state, gutterDefaultLineHeight, gutterSeparatorHeight)
+                        val res = resolveViewLineAtY(lineIndex, yPosition, lineLayouts, inlineEditState, directiveResults, state, gutterDefaultLineHeight, gutterSeparatorHeight, gutterContentTopPadding)
                         if (res != null) {
                             coordinator?.activate(EditorId.View(res.noteId))
                             res.sessionGutter.selectLine(res.viewLineIndex, res.sessionState)
@@ -343,7 +344,7 @@ private fun EditorRow(
                 onLineDragStart = { lineIndex, yPosition ->
                     val coordinator = gutterCoordinator
                     if (lineIndex in inlineEditLineIndices) {
-                        val res = resolveViewLineAtY(lineIndex, yPosition, lineLayouts, inlineEditState, directiveResults, state, gutterDefaultLineHeight, gutterSeparatorHeight)
+                        val res = resolveViewLineAtY(lineIndex, yPosition, lineLayouts, inlineEditState, directiveResults, state, gutterDefaultLineHeight, gutterSeparatorHeight, gutterContentTopPadding)
                         if (res != null) {
                             coordinator?.activate(EditorId.View(res.noteId))
                             res.sessionGutter.startDrag(res.viewLineIndex, res.sessionState)
@@ -359,7 +360,7 @@ private fun EditorRow(
                 },
                 onLineDragUpdate = { lineIndex, yPosition ->
                     if (lineIndex in inlineEditLineIndices) {
-                        val res = resolveViewLineAtY(lineIndex, yPosition, lineLayouts, inlineEditState, directiveResults, state, gutterDefaultLineHeight, gutterSeparatorHeight)
+                        val res = resolveViewLineAtY(lineIndex, yPosition, lineLayouts, inlineEditState, directiveResults, state, gutterDefaultLineHeight, gutterSeparatorHeight, gutterContentTopPadding)
                         if (res != null) {
                             res.sessionGutter.extendSelectionToLine(res.viewLineIndex, res.sessionState)
                         }
@@ -823,7 +824,8 @@ private fun resolveViewLineAtY(
     directiveResults: Map<String, DirectiveResult>,
     parentState: EditorState,
     defaultLineHeight: Float,
-    separatorHeightPx: Float
+    separatorHeightPx: Float,
+    contentTopPaddingPx: Float
 ): ViewLineResolution? {
     if (inlineEditState == null) return null
     val viewNotes = findViewNotesForLine(parentLineIndex, parentState, directiveResults)
@@ -831,7 +833,7 @@ private fun resolveViewLineAtY(
 
     val parentLayout = parentLineLayouts.getOrNull(parentLineIndex) ?: return null
     val relativeY = yPosition - parentLayout.yOffset
-    val metrics = computeViewLayoutMetrics(viewNotes, inlineEditState, parentLayout.height, separatorHeightPx, defaultLineHeight)
+    val metrics = computeViewLayoutMetrics(viewNotes, inlineEditState, parentLayout.height, separatorHeightPx, defaultLineHeight, contentTopPaddingPx)
     var adjustedY = relativeY - metrics.topGap
 
     for ((noteIdx, note) in viewNotes.withIndex()) {
@@ -849,15 +851,20 @@ private fun resolveViewLineAtY(
         val noteState = session.editorState
 
         if (adjustedY < metrics.noteHeights[noteIdx]) {
-            var viewLineIndex = 0
+            // Resolve the tap against the SAME rows the visual gutter draws for this
+            // note (shared computeGutterRows) — collapsed hidden blocks and measured
+            // heights identical to display, so a tap can't resolve to the wrong line.
+            val rows = computeGutterRows(
+                noteState.lines.map { it.text }, layouts ?: emptyList(), session.controller.hiddenIndices, defaultLineHeight
+            )
             var accumulatedY = 0f
-            for (i in noteState.lines.indices) {
-                val h = layouts?.getOrNull(i)?.height?.takeIf { it > 0f } ?: defaultLineHeight
-                if (adjustedY < accumulatedY + h) { viewLineIndex = i; break }
-                accumulatedY += h
-                viewLineIndex = i
+            for (row in rows) {
+                if (adjustedY < accumulatedY + row.height) {
+                    return ViewLineResolution(row.startIndex, noteState, gutter, note.id)
+                }
+                accumulatedY += row.height
             }
-            return ViewLineResolution(viewLineIndex, noteState, gutter, note.id)
+            return ViewLineResolution(rows.lastOrNull()?.startIndex ?: 0, noteState, gutter, note.id)
         }
         adjustedY -= metrics.noteHeights[noteIdx]
     }

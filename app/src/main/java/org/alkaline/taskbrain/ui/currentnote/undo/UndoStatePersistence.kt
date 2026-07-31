@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import org.alkaline.taskbrain.data.AlarmStage
 import org.alkaline.taskbrain.data.AlarmStageType
 import org.alkaline.taskbrain.data.TimeOfDay
+import org.alkaline.taskbrain.data.sanitizeForFilename
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -113,9 +114,7 @@ object UndoStatePersistence {
     }
 
     private fun getStateFile(context: Context, noteId: String): File {
-        // Sanitize noteId for use as filename
-        val safeNoteId = noteId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
-        return File(getUndoStateDir(context), "$safeNoteId.json")
+        return File(getUndoStateDir(context), "${sanitizeForFilename(noteId)}.json")
     }
 
     // =========================================================================

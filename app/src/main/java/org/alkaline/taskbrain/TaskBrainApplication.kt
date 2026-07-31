@@ -69,6 +69,14 @@ class TaskBrainApplication : Application() {
         // Hook up the delta-pull watermark storage so NoteStore.pullDelta
         // can read/write `lastSync_${uid}` from SharedPreferences.
         LastSyncStorage.attach(this)
+        // On-disk cold-start snapshots: paint the current note + its embedded
+        // view from local files before the full note-store hydrate (which holds
+        // Firestore's worker ~1.4s at launch) completes. See NoteSnapshotStore.
+        org.alkaline.taskbrain.data.NoteSnapshotStore.attach(this)
+        // On-disk mirror of the recent-tabs bar, so the tab row (and the current
+        // tab's real title) paints on cold start instead of a placeholder while
+        // the Firestore openTabs listener is queued behind the hydrate.
+        org.alkaline.taskbrain.data.RecentTabsLocalCache.attach(this)
         // Create-on-login: ensure `users/{uid}` exists for the signal
         // listener to observe. `UserDocSignal.bump` also uses set(merge=true)
         // so it auto-creates on first call, but doing it explicitly on auth

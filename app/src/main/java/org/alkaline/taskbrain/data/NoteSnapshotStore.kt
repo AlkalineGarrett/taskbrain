@@ -1,0 +1,233 @@
+package org.alkaline.taskbrain.data
+
+import android.content.Context
+import android.util.Log
+import androidx.annotation.VisibleForTesting
+import org.alkaline.taskbrain.dsl.directives.DirectiveResult
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Everything needed to repaint a note's editor view from disk on cold start,
+ * without touching Firestore:
+ *  - [lines]: the main note's per-line content + branchIds (identity-safe — the
+ *    same shape the editor loads, never synthesized from text).
+ *  - [directiveResults]: the computed directive output keyed by directive hash,
+ *    including the `[view ...]` result (a serialized `ViewVal` carrying each
+ *    embedded note's rendered content). This is what lets the embedded view
+ *    paint before the full note store has hydrated.
+ *  - [containedNoteIds]: ids of every note the view embeds, so a delta pull can
+ *    mark this snapshot dirty when one of them changes remotely.
+ *
+ * A snapshot is a NON-AUTHORITATIVE bootstrap cache. The background hydrate is
+ * always the authority and always reconciles: a snapshot only has to be good
+ * enough for the first paint, and is corrected within the same ~1.4s hydrate
+ * the app already pays. [dirty] records that a remote change landed on a
+ * contained note since the snapshot was written, so first paint can distrust it.
+ */
+data class NoteSnapshot(
+    val noteId: String,
+    val isDeleted: Boolean,
+    val showCompleted: Boolean,
+    val lines: List<NoteLine>,
+    val containedNoteIds: List<String>,
+    val directiveResults: Map<String, DirectiveResult>,
+    val dirty: Boolean = false,
+)
+
+/**
+ * On-disk, per-user cache of [NoteSnapshot]s — one JSON file per note under
+ * `<filesDir>/note_snapshots/<userId>/<noteId>.json`.
+ *
+ * The point is to decouple first paint from Firestore's cold-start hydrate.
+ * NoteStore eagerly reads the entire notes collection out of the SDK's SQLite
+ * cache at launch (~1.4s for a large account, growing with note count), and it
+ * monopolizes Firestore's single worker thread while it does — so no Firestore
+ * read (even a keyed one) can beat it. Reading a snapshot is plain local file
+ * IO on no shared worker, so it paints in tens of ms. See the cold-start
+ * investigation in `docs/` and [DeltaPullEngine.hydrateFromCache].
+ *
+ * Bounded to [MAX_SNAPSHOTS_PER_USER] (> the open-tab cap so every open tab
+ * keeps a snapshot); the least-recently-written file is evicted first.
+ *
+ * All methods do synchronous file IO — call them off the main thread.
+ */
+object NoteSnapshotStore {
+    private const val TAG = "NoteSnapshotStore"
+    private const val DIR = "note_snapshots"
+
+    /** Open tabs cap at [RecentTabsRepository.MAX_STORED] (10); keep headroom so
+     *  every open tab retains a snapshot even after a few recently-closed ones. */
+    private const val MAX_SNAPSHOTS_PER_USER = 16
+
+    private var baseDir: File? = null
+
+    fun attach(context: Context) {
+        baseDir = File(context.filesDir, DIR)
+    }
+
+    /** Test seam: point the store at a temp directory without a Context. */
+    @VisibleForTesting
+    fun attachForTest(dir: File) {
+        baseDir = dir
+    }
+
+    @VisibleForTesting
+    fun detachForTest() {
+        baseDir = null
+    }
+
+    private fun userDir(userId: String): File? {
+        val base = baseDir ?: return null
+        if (userId.isBlank()) return null
+        return File(base, sanitizeForFilename(userId))
+    }
+
+    private fun fileFor(userId: String, noteId: String): File? {
+        if (noteId.isBlank()) return null
+        return userDir(userId)?.let { File(it, "${sanitizeForFilename(noteId)}.json") }
+    }
+
+
+    fun write(userId: String, snapshot: NoteSnapshot) {
+        val file = fileFor(userId, snapshot.noteId) ?: return
+        try {
+            file.parentFile?.mkdirs()
+            file.writeText(serialize(snapshot).toString())
+            evictIfNeeded(userId)
+        } catch (e: Exception) {
+            Log.w(TAG, "write failed for ${snapshot.noteId}: ${e.message}")
+        }
+    }
+
+    fun read(userId: String, noteId: String): NoteSnapshot? {
+        val file = fileFor(userId, noteId) ?: return null
+        if (!file.exists()) return null
+        return try {
+            deserialize(JSONObject(file.readText()))
+        } catch (e: Exception) {
+            Log.w(TAG, "read failed for $noteId: ${e.message} — dropping corrupt snapshot")
+            file.delete()
+            null
+        }
+    }
+
+    /** Mark any snapshot dirty whose main note, or an embedded note, is in
+     *  [changedNoteIds] — a remote change means first paint should distrust it.
+     *  Reads each of the (≤ [MAX_SNAPSHOTS_PER_USER]) files once, checking the
+     *  whole set in a single pass. */
+    fun invalidateContaining(userId: String, changedNoteIds: Set<String>) {
+        if (changedNoteIds.isEmpty()) return
+        val dir = userDir(userId) ?: return
+        val files = dir.listFiles() ?: return
+        for (file in files) {
+            try {
+                val snap = deserialize(JSONObject(file.readText()))
+                if (snap.dirty) continue
+                if (snap.noteId in changedNoteIds ||
+                    snap.containedNoteIds.any { it in changedNoteIds }
+                ) {
+                    file.writeText(serialize(snap.copy(dirty = true)).toString())
+                }
+            } catch (e: Exception) {
+                file.delete()
+            }
+        }
+    }
+
+    /** Drop everything for a user (logout). */
+    fun clearUser(userId: String) {
+        userDir(userId)?.deleteRecursively()
+    }
+
+    private fun evictIfNeeded(userId: String) {
+        val dir = userDir(userId) ?: return
+        val files = dir.listFiles()?.filter { it.isFile } ?: return
+        if (files.size <= MAX_SNAPSHOTS_PER_USER) return
+        files.sortedBy { it.lastModified() }
+            .take(files.size - MAX_SNAPSHOTS_PER_USER)
+            .forEach { it.delete() }
+    }
+
+    // region serialization
+
+    private fun serialize(s: NoteSnapshot): JSONObject = JSONObject().apply {
+        put("noteId", s.noteId)
+        put("isDeleted", s.isDeleted)
+        put("showCompleted", s.showCompleted)
+        put("dirty", s.dirty)
+        put("lines", JSONArray().apply {
+            s.lines.forEach { line ->
+                put(JSONObject().apply {
+                    put("content", line.content)
+                    put("branchId", line.branchId)
+                })
+            }
+        })
+        put("containedNoteIds", JSONArray(s.containedNoteIds))
+        put("results", JSONObject().apply {
+            s.directiveResults.forEach { (hash, result) ->
+                put(hash, JSONObject().apply {
+                    put("result", result.result?.let { mapToJson(it) } ?: JSONObject.NULL)
+                    put("error", result.error ?: JSONObject.NULL)
+                    put("collapsed", result.collapsed)
+                })
+            }
+        })
+    }
+
+    private fun deserialize(obj: JSONObject): NoteSnapshot {
+        val linesArr = obj.getJSONArray("lines")
+        val lines = (0 until linesArr.length()).map { i ->
+            val l = linesArr.getJSONObject(i)
+            NoteLine(l.getString("content"), l.getString("branchId"))
+        }
+        val containedArr = obj.optJSONArray("containedNoteIds") ?: JSONArray()
+        val contained = (0 until containedArr.length()).map { containedArr.getString(it) }
+        val resultsObj = obj.optJSONObject("results") ?: JSONObject()
+        val results = mutableMapOf<String, DirectiveResult>()
+        for (hash in resultsObj.keys()) {
+            val r = resultsObj.getJSONObject(hash)
+            @Suppress("UNCHECKED_CAST")
+            val resultMap = r.opt("result").takeUnless { it == JSONObject.NULL }
+                ?.let { jsonToValue(it) as? Map<String, Any?> }
+            results[hash] = DirectiveResult(
+                result = resultMap,
+                error = r.opt("error").takeUnless { it == JSONObject.NULL } as? String,
+                collapsed = r.optBoolean("collapsed", true),
+            )
+        }
+        return NoteSnapshot(
+            noteId = obj.getString("noteId"),
+            isDeleted = obj.optBoolean("isDeleted", false),
+            showCompleted = obj.optBoolean("showCompleted", true),
+            lines = lines,
+            containedNoteIds = contained,
+            directiveResults = results,
+            dirty = obj.optBoolean("dirty", false),
+        )
+    }
+
+    private fun mapToJson(map: Map<String, Any?>): JSONObject = JSONObject().apply {
+        map.forEach { (k, v) -> put(k, valueToJson(v)) }
+    }
+
+    private fun valueToJson(v: Any?): Any = when (v) {
+        null -> JSONObject.NULL
+        is Map<*, *> -> JSONObject().apply {
+            v.forEach { (k, value) -> put(k.toString(), valueToJson(value)) }
+        }
+        is List<*> -> JSONArray().apply { v.forEach { put(valueToJson(it)) } }
+        else -> v
+    }
+
+    private fun jsonToValue(v: Any?): Any? = when (v) {
+        null, JSONObject.NULL -> null
+        is JSONObject -> buildMap { for (k in v.keys()) put(k, jsonToValue(v.get(k))) }
+        is JSONArray -> (0 until v.length()).map { jsonToValue(v.get(it)) }
+        else -> v
+    }
+
+    // endregion
+}

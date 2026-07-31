@@ -482,7 +482,23 @@ fun CurrentNoteScreen(
     ) {
         val notesNeedingFix by NoteStore.notesNeedingFix.collectAsState()
         val currentTabForBar = displayedNoteId?.let { id ->
-            TabState.CurrentTab(noteId = id, displayText = TabState.extractDisplayText(editorContent.userContent))
+            // While the note is still loading, editorContent is empty — falling back
+            // to extractDisplayText("") would label the current tab "New Note" even
+            // though its title is already known. Use the persisted RecentTabs title
+            // for this note (the same source the other tabs render from) until the
+            // real content arrives, so the current tab shows its title immediately.
+            // While the note is still loading, editorContent is empty and
+            // extractDisplayText returns the "New Note" PLACEHOLDER (not ""), so we
+            // must branch on the raw content, not the extracted title. Prefer the
+            // persisted RecentTabs title (same source the other tabs use) until the
+            // real content arrives.
+            val persisted = recentTabs.firstOrNull { it.noteId == id }?.displayText
+            val displayText = if (editorContent.userContent.isEmpty()) {
+                persisted?.takeIf { it.isNotEmpty() } ?: TabState.extractDisplayText(editorContent.userContent)
+            } else {
+                TabState.extractDisplayText(editorContent.userContent)
+            }
+            TabState.CurrentTab(noteId = id, displayText = displayText)
         }
         // Save the displayed note's dirty edits before switching to a
         // different tab/note. The cacheNoteContent call lets a quick

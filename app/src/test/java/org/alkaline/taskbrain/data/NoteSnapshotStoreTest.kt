@@ -1,0 +1,147 @@
+package org.alkaline.taskbrain.data
+
+import org.alkaline.taskbrain.dsl.directives.DirectiveResult
+import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/**
+ * Disk round-trip + eviction + invalidation for the cold-start snapshot cache.
+ * Uses a real temp directory (the store's file logic is Context-free via
+ * [NoteSnapshotStore.attachForTest]), so these exercise actual serialization
+ * and file IO rather than mocks.
+ */
+class NoteSnapshotStoreTest {
+
+    @Rule
+    @JvmField
+    val tmp = TemporaryFolder()
+
+    private val user = "user_1"
+
+    @Before
+    fun setUp() = NoteSnapshotStore.attachForTest(tmp.newFolder("snapshots"))
+
+    @After
+    fun tearDown() = NoteSnapshotStore.detachForTest()
+
+    private fun snapshot(
+        noteId: String,
+        lines: List<NoteLine> = listOf(NoteLine("Main line", noteId)),
+        contained: List<String> = emptyList(),
+        results: Map<String, DirectiveResult> = emptyMap(),
+        dirty: Boolean = false,
+    ) = NoteSnapshot(
+        noteId = noteId,
+        isDeleted = false,
+        showCompleted = true,
+        lines = lines,
+        containedNoteIds = contained,
+        directiveResults = results,
+        dirty = dirty,
+    )
+
+    @Test
+    fun `round-trips main note lines with branchIds`() {
+        val lines = listOf(NoteLine("Parent", "note_1"), NoteLine("Child", "child_1"))
+        NoteSnapshotStore.write(user, snapshot("note_1", lines = lines))
+
+        val read = NoteSnapshotStore.read(user, "note_1")!!
+        assertEquals(lines, read.lines)
+        assertTrue(read.showCompleted)
+        assertFalse(read.dirty)
+    }
+
+    @Test
+    fun `round-trips an embedded view result so the view can paint from disk`() {
+        val embedded = NoteBranch(
+            id = "embed_1",
+            userId = user,
+            path = "inbox/task",
+            selfLine = "Embedded note first line",
+        ).toNote()
+        val view = ViewVal(listOf(embedded), listOf("Embedded rendered content"))
+        val results = mapOf(
+            DirectiveResult.hashDirective("[view(find())]") to DirectiveResult.success(view, collapsed = false),
+        )
+
+        NoteSnapshotStore.write(
+            user,
+            snapshot("note_1", contained = listOf("embed_1"), results = results),
+        )
+
+        val read = NoteSnapshotStore.read(user, "note_1")!!
+        val hash = DirectiveResult.hashDirective("[view(find())]")
+        val restored = read.directiveResults[hash]!!.toValue() as ViewVal
+        assertEquals(1, restored.notes.size)
+        assertEquals("Embedded note first line", restored.notes[0].text)
+        assertEquals(listOf("Embedded rendered content"), restored.renderedContents)
+        assertEquals(listOf("embed_1"), read.containedNoteIds)
+        // collapsed must survive so the view restores expanded/collapsed as saved.
+        assertFalse(read.directiveResults[hash]!!.collapsed)
+    }
+
+    @Test
+    fun `read returns null for an absent note`() {
+        assertNull(NoteSnapshotStore.read(user, "missing"))
+    }
+
+    @Test
+    fun `snapshots are isolated per user`() {
+        NoteSnapshotStore.write(user, snapshot("note_1", lines = listOf(NoteLine("A", "note_1"))))
+        assertNull(NoteSnapshotStore.read("other_user", "note_1"))
+    }
+
+    @Test
+    fun `eviction caps the per-user snapshot count`() {
+        // 20 distinct notes; the store must bound to its 16-file cap.
+        repeat(20) { i -> NoteSnapshotStore.write(user, snapshot("note_$i")) }
+        val count = tmp.root.resolve("snapshots").resolve(user).listFiles()?.size ?: 0
+        assertTrue("expected <= 16 snapshot files, got $count", count in 1..16)
+    }
+
+    @Test
+    fun `invalidateContaining marks the main note snapshot dirty`() {
+        NoteSnapshotStore.write(user, snapshot("note_1"))
+        NoteSnapshotStore.invalidateContaining(user, setOf("note_1"))
+        assertTrue(NoteSnapshotStore.read(user, "note_1")!!.dirty)
+    }
+
+    @Test
+    fun `invalidateContaining marks a snapshot dirty when a contained note changes`() {
+        NoteSnapshotStore.write(user, snapshot("note_1", contained = listOf("embed_1")))
+        NoteSnapshotStore.invalidateContaining(user, setOf("embed_1"))
+        assertTrue(NoteSnapshotStore.read(user, "note_1")!!.dirty)
+    }
+
+    @Test
+    fun `invalidateContaining leaves unrelated snapshots clean`() {
+        NoteSnapshotStore.write(user, snapshot("note_1", contained = listOf("embed_1")))
+        NoteSnapshotStore.invalidateContaining(user, setOf("unrelated"))
+        assertFalse(NoteSnapshotStore.read(user, "note_1")!!.dirty)
+    }
+
+    @Test
+    fun `clearUser drops all snapshots for that user`() {
+        NoteSnapshotStore.write(user, snapshot("note_1"))
+        NoteSnapshotStore.write(user, snapshot("note_2"))
+        NoteSnapshotStore.clearUser(user)
+        assertNull(NoteSnapshotStore.read(user, "note_1"))
+        assertNull(NoteSnapshotStore.read(user, "note_2"))
+    }
+
+    @Test
+    fun `a corrupt snapshot file reads as null and is dropped`() {
+        NoteSnapshotStore.write(user, snapshot("note_1"))
+        tmp.root.resolve("snapshots").resolve(user).resolve("note_1.json")
+            .writeText("{ not valid json")
+        assertNull(NoteSnapshotStore.read(user, "note_1"))
+    }
+}

@@ -32,6 +32,7 @@ import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.alkaline.taskbrain.dsl.ui.DirectiveEditRow
+import org.alkaline.taskbrain.ui.currentnote.EditorConfig
 import org.alkaline.taskbrain.ui.currentnote.EditorId
 import org.alkaline.taskbrain.ui.currentnote.LocalInlineEditState
 import org.alkaline.taskbrain.ui.currentnote.LocalSaveInFlight
@@ -77,7 +78,11 @@ internal fun ViewDirectiveInlineContent(
         modifier = Modifier
             .fillMaxWidth()
             .viewIndicator(ViewIndicatorColor)
-            .padding(start = 8.dp, top = 4.dp, bottom = 4.dp)
+            .padding(
+                start = 8.dp,
+                top = EditorConfig.ViewContentVerticalPadding,
+                bottom = EditorConfig.ViewContentVerticalPadding,
+            )
     ) {
         // Directive edit row at the TOP when expanded
         if (isDirectiveExpanded) {
@@ -293,19 +298,26 @@ private fun EditableViewNoteSection(
         )
 
         if (onOpenNote != null) {
-            IconButton(
+            // matchParentSize: the icon overlays the note section (sized by the
+            // editor) WITHOUT contributing to its measured height. Otherwise the
+            // 24dp icon sets a minimum height on a one-line note, making its section
+            // taller than its single line — which the gutter then has to pad,
+            // producing an unsightly gap between short notes.
+            Box(Modifier.matchParentSize()) {
+              IconButton(
                 onClick = onOpenNote,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(end = linkOutEndPadding)
                     .size(ViewEditButtonSize)
-            ) {
+              ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                     contentDescription = "Open note",
                     tint = ViewIconColor,
                     modifier = Modifier.size(ViewEditIconSize)
                 )
+              }
             }
         }
 
