@@ -109,9 +109,10 @@ class NoteDirectiveManager(
         get() {
             // If a provider was injected (for testing), use it
             noteOperationsProvider?.let { return it() }
-            // Otherwise, use Firebase (production)
+            // Otherwise, use Firebase (production). Content mutations route through
+            // the injected NoteRepository so they write per-branch, not a single doc.
             val userId = FirebaseAuth.getInstance().currentUser?.uid ?: return null
-            return NoteRepositoryOperations(FirebaseFirestore.getInstance(), userId)
+            return NoteRepositoryOperations(FirebaseFirestore.getInstance(), userId, repository)
         }
 
     // Bumped after directive cache or expanded state changes, triggering recomposition
@@ -533,7 +534,12 @@ class NoteDirectiveManager(
                     NoteContext(
                         notes = NoteStore.notes.value,
                         currentNote = NoteStore.getNote(capturedNoteId),
-                        noteOperations = noteOperations
+                        noteOperations = noteOperations,
+                        // The tapped button lives in the note open in THIS editor, which
+                        // consumes the CONTENT_APPENDED mutation and persists it. So DSL
+                        // content ops must not also persist the current note (that caused
+                        // the duplicate/reorder + a main-thread Firestore commit → ANR).
+                        liveEditorForCurrentNote = true,
                     )
                 )
 
@@ -561,7 +567,12 @@ class NoteDirectiveManager(
 
                 // Get and process mutations from the fresh environment
                 // For button clicks, we DO want to update the editor since we're not
-                // in the middle of an editing operation (unlike live directive execution)
+                // in the middle of an editing operation (unlike live directive execution).
+                // alreadyPersisted stays false: for the CURRENT note the DSL op did NOT
+                // persist (the editor owns that note's save — see NoteMethodHandler),
+                // so the editor must apply + save the mutation normally. For non-current
+                // notes the op persisted but the current-note editor callback doesn't
+                // fire, so the flag is moot.
                 val mutations = env.getMutations()
                 if (mutations.isNotEmpty()) {
                     processMutations(mutations, skipEditorCallback = false)

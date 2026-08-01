@@ -66,16 +66,27 @@ object NoteMethodHandler {
             else -> text.toDisplayString()
         }
 
-        val ops = env.getNoteOperations()
-            ?: throw ExecutionException(
-                "Cannot append to note: note operations not available",
-                position
-            )
+        val note = noteVal.note
+        val newText = if (note.text.isEmpty()) textStr else "${note.text}\n$textStr"
 
-        val updatedNote = kotlinx.coroutines.runBlocking {
-            ops.appendToNote(noteVal.note.id, textStr)
+        // If we're appending to the note that's OPEN in the editor, do NOT persist
+        // here. The editor owns the current note's save; persisting from here would
+        // (1) race the editor's own save with a different branchId, duplicating and
+        // reordering the appended line, and (2) block the main thread on a Firestore
+        // batch commit via runBlocking below → ANR. Registering the mutation is
+        // enough: the editor appends the line (CONTENT_APPENDED) and saves it. For a
+        // NON-current note there is no editor, so we persist branch-aware here.
+        val updatedNote = if (env.liveEditorForCurrentNote() && env.getCurrentNoteRaw()?.id == note.id) {
+            note.copy(text = newText)
+        } else {
+            val ops = env.getNoteOperations()
+                ?: throw ExecutionException(
+                    "Cannot append to note: note operations not available",
+                    position
+                )
+            kotlinx.coroutines.runBlocking { ops.appendToNote(note.id, textStr) }
         }
-        env.registerMutation(NoteMutation(noteVal.note.id, updatedNote, MutationType.CONTENT_APPENDED, appendedText = textStr))
+        env.registerMutation(NoteMutation(note.id, updatedNote, MutationType.CONTENT_APPENDED, appendedText = textStr))
         return NoteVal(updatedNote)
     }
 }

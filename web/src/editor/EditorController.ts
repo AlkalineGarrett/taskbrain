@@ -83,7 +83,7 @@ function applyPasteResultToState(state: EditorState, result: { lines: LineState[
   )
   // Phase 6: paste is the tab→structure boundary — re-derive parentBranchId from
   // the pasted tab layout before notifying (keeps the oracle green).
-  state.reassignParentsFromTabs()
+  state.reassignParentsFromTabs('paste')
   state.clearSelection()
   state.requestFocusUpdate()
   state.notifyChange()
@@ -214,7 +214,7 @@ export class EditorController {
     // Phase 6: the undo snapshot doesn't yet carry parentBranchId (added to the
     // snapshot at the flip); re-derive from the restored tab layout so the
     // oracle stays green. The restored tabs are exactly the pre-undo structure.
-    this.state.reassignParentsFromTabs()
+    this.state.reassignParentsFromTabs('undo-restore')
     this.state.focusedLineIndex = Math.max(0, Math.min(snapshot.focusedLineIndex, this.state.lines.length - 1))
     const line = this.state.lines[this.state.focusedLineIndex]
     if (line) {
@@ -527,7 +527,7 @@ export class EditorController {
 
     let moved = false
     this.executeOperation(OperationType.RECYCLE, () => {
-      const newRange = s.moveLinesInternal(plan.rangeFirst, plan.rangeLast, plan.target)
+      const newRange = s.moveLinesInternal(plan.rangeFirst, plan.rangeLast, plan.target, 'recycle')
       if (newRange) {
         moved = true
         s.clearSelection()
@@ -565,7 +565,7 @@ export class EditorController {
         line.branchIds = oldBranchIds[origIndex]!
         line.branchIdContentLengths = oldContentLengths[origIndex]!
       })
-      this.state.reassignParentsFromDepths(permutation.map((origIdx) => oldDepths[origIdx] ?? 0))
+      this.state.reassignParentsFromDepths(permutation.map((origIdx) => oldDepths[origIdx] ?? 0), 'sort-completed')
       this.state.notifyChange()
     })
     return true
@@ -843,6 +843,7 @@ export class EditorController {
     this.state.lines.splice(lineIndex + 1, 0, new LineState(newLineText, newLineCursor, branchIds))
     this.state.reassignParentsFromDepths(
       [...depths.slice(0, lineIndex + 1), srcDepth, ...depths.slice(lineIndex + 1)],
+      'split',
     )
     this.state.focusedLineIndex = lineIndex + 1
     this.state.requestFocusUpdate()
@@ -875,6 +876,7 @@ export class EditorController {
       this.state.lines.splice(lineIndex + 1, 0, new LineState(afterText, 0, newBranchIds))
       this.state.reassignParentsFromDepths(
         [...depths.slice(0, lineIndex + 1), srcDepth, ...depths.slice(lineIndex + 1)],
+        'split',
       )
       this.state.focusedLineIndex = lineIndex + 1
       this.state.requestFocusUpdate()
@@ -946,7 +948,7 @@ export class EditorController {
     survivor.branchIds = merged.branchIds
     survivor.branchIdContentLengths = merged.contentLengths
     this.state.lines.splice(removeIndex, 1)
-    this.state.reassignParentsFromDepths(depths.filter((_, i) => i !== removeIndex))
+    this.state.reassignParentsFromDepths(depths.filter((_, i) => i !== removeIndex), 'merge')
     this.state.focusedLineIndex = focusIndex
     this.state.requestFocusUpdate()
     this.state.notifyChange()
@@ -971,7 +973,7 @@ export class EditorController {
     previousLine.branchIds = merged.branchIds
     previousLine.branchIdContentLengths = merged.contentLengths
     this.state.lines.splice(lineIndex, 1)
-    this.state.reassignParentsFromDepths(depths.filter((_, i) => i !== lineIndex))
+    this.state.reassignParentsFromDepths(depths.filter((_, i) => i !== lineIndex), 'merge')
     this.state.focusedLineIndex = prevIdx
     this.state.requestFocusUpdate()
     this.state.notifyChange()
@@ -997,7 +999,7 @@ export class EditorController {
     currentLine.branchIds = merged.branchIds
     currentLine.branchIdContentLengths = merged.contentLengths
     this.state.lines.splice(nextIdx, 1)
-    this.state.reassignParentsFromDepths(depths.filter((_, i) => i !== nextIdx))
+    this.state.reassignParentsFromDepths(depths.filter((_, i) => i !== nextIdx), 'merge')
     this.state.requestFocusUpdate()
     this.state.notifyChange()
 

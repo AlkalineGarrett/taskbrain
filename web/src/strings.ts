@@ -49,6 +49,8 @@ export const STRUCTURAL_MISMATCHES_TITLE = 'Structural Parent Mismatches'
 export const STRUCTURAL_MISMATCHES_COPY = 'Copy all'
 export const STRUCTURAL_MISMATCHES_COPIED = 'Copied!'
 export const STRUCTURAL_MISMATCHES_CLEAR = 'Clear'
+export const STRUCTURAL_COVERAGE = 'Coverage'
+export const STRUCTURAL_COVERAGE_TITLE = 'Structural Path Coverage'
 export const CONTENT_GUARD_FAILURES = 'Guard failures'
 export const CONTENT_GUARD_FAILURES_TITLE = 'Content Guard Failures'
 

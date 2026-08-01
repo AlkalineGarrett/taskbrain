@@ -31,6 +31,10 @@ class TaskBrainApplication : Application() {
         // readable/copyable from Admin > Mismatches.
         if (BuildConfig.DEBUG) {
             org.alkaline.taskbrain.data.StructuralMismatchStore.attach(this)
+            // Coverage counts which parentBranchId paths actually ran during the
+            // soak (readable from Admin > Coverage) so unexercised paths are
+            // visible before the reader flip. Same enablement as the oracle below.
+            org.alkaline.taskbrain.data.StructuralCoverageStore.attach(this)
             org.alkaline.taskbrain.ui.currentnote.setStructuralParentOracleLogging(true)
             // Persist content-drop guard aborts so they survive app restarts and
             // can be read from Admin > Guard failures after logcat has rotated

@@ -4,14 +4,15 @@ import {
   getDoc,
   getDocs,
   query,
-  setDoc,
   serverTimestamp,
   updateDoc,
   where,
   type Firestore,
 } from 'firebase/firestore'
-import type { Note } from '@/data/Note'
+import type { Note, NoteLine } from '@/data/Note'
 import { branchToNote, noteFromFirestore } from '@/data/NoteBranch'
+import { newSentinelBranchId } from '@/data/BranchIdSentinel'
+import { NoteRepository } from '@/data/NoteRepository'
 import { firestoreUsage } from '@/data/FirestoreUsage'
 import { UserDocSignal } from '@/data/UserDocSignal'
 import { type NoteOperations, NoteOperationException } from './NoteOperations'
@@ -25,6 +26,11 @@ export class NoteRepositoryOperations implements NoteOperations {
   constructor(
     private readonly db: Firestore,
     private readonly userId: string,
+    // Branch-aware save authority. Content mutations (append / setContent / new)
+    // MUST route through this — a note's lines are separate NoteBranch docs, so a
+    // raw single-doc `content` write would collapse the whole note into the root
+    // branch's first-line-only `selfLine` field (the 2026-05-26 schema split).
+    private readonly noteRepository: NoteRepository,
   ) {
     this.notesRef = collection(db, 'notes')
   }
@@ -51,18 +57,11 @@ export class NoteRepositoryOperations implements NoteOperations {
   }
 
   async createNote(path: string, content: string): Promise<Note> {
-    const newRef = doc(this.notesRef)
-    await setDoc(newRef, {
-      userId: this.userId,
-      content,
-      path,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-      parentNoteId: null,
-    })
-    firestoreUsage.recordWrite('dsl.createNote', 'SET')
-    void UserDocSignal.bump(this.db, this.userId, 'NOTES')
-    return this.fetchNote(newRef.id)
+    // Branch-aware create so multi-line content becomes a per-line tree rather
+    // than a single collapsed selfLine. Then stamp the path (a root-level field,
+    // safe as a single-doc update).
+    const newId = await this.noteRepository.createMultiLineNote(content)
+    return this.updateAndFetch(newId, { path })
   }
 
   async getNoteById(noteId: string): Promise<Note | null> {
@@ -100,14 +99,31 @@ export class NoteRepositoryOperations implements NoteOperations {
   }
 
   async updateContent(noteId: string, newContent: string): Promise<Note> {
-    return this.updateAndFetch(noteId, { content: newContent })
+    // Branch-aware save: splits newContent into per-line NoteBranch docs. A raw
+    // single-doc `content` write would collapse a multi-line note (see ctor doc).
+    await this.noteRepository.saveNoteFromText(noteId, newContent)
+    return this.noteRepository.loadNoteAwait(noteId)
   }
 
   async appendToNote(noteId: string, text: string): Promise<Note> {
-    const note = await this.fetchNote(noteId)
-    const newContent = note.text.length > 0
-      ? note.text + '\n' + text
-      : text
-    return this.updateAndFetch(noteId, { content: newContent })
+    // Structural append, NOT content-matching: keep every existing line's real
+    // branchId untouched and give each appended line a fresh sentinel, then call
+    // saveNote directly. A full re-derive through content matching
+    // (saveNoteFromText) can resolve two lines onto the same effective id, which
+    // planSave rejects as a [collision] — especially on a note the old corrupting
+    // append left multi-line. Each editor line is its own NoteBranch doc.
+    const note = await this.noteRepository.loadNoteAwait(noteId)
+    const existing = note.lines
+    if (!existing) {
+      throw new NoteOperationException(
+        `Cannot append to note ${noteId}: its lines could not be reconstructed`,
+      )
+    }
+    const appended: NoteLine[] = text.split('\n').map((content) => ({
+      content,
+      branchId: newSentinelBranchId('typed'),
+    }))
+    await this.noteRepository.saveNote(noteId, [...existing, ...appended], null)
+    return this.noteRepository.loadNoteAwait(noteId)
   }
 }

@@ -13,6 +13,7 @@ import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.MismatchSource
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.data.StoredParent
+import org.alkaline.taskbrain.data.StructuralCoverageStore
 import org.alkaline.taskbrain.data.StructuralMismatchStore
 import org.alkaline.taskbrain.data.compareStoredHierarchyToTabs
 import org.alkaline.taskbrain.ui.currentnote.move.MoveExecutor
@@ -429,10 +430,16 @@ class EditorState {
      *
      * Cross-platform mirror: web/src/editor/EditorState.ts.
      */
-    internal fun reassignParentsFromDepths(newDepths: List<Int>) {
+    internal fun reassignParentsFromDepths(newDepths: List<Int>, coverageLabel: String? = null) {
         val parents = deriveParentsFromDepths(lines, newDepths)
         lines.forEachIndexed { i, l ->
             if (l.parentBranchId != parents[i]) l.parentBranchId = parents[i]
+        }
+        // Phase 6 coverage: single choke every pointer-op reparent flows through,
+        // so labelling it here records which op ran without the callers needing
+        // the store. Gated on the same flag as the oracle (debug only).
+        if (coverageLabel != null && isStructuralParentOracleLoggingEnabled()) {
+            StructuralCoverageStore.record(coverageLabel, parentId)
         }
     }
 
@@ -445,8 +452,8 @@ class EditorState {
      *
      * Cross-platform mirror: web/src/editor/EditorState.ts.
      */
-    internal fun reassignParentsFromTabs() {
-        reassignParentsFromDepths(lines.map { tabDepth(it.text) })
+    internal fun reassignParentsFromTabs(coverageLabel: String? = null) {
+        reassignParentsFromDepths(lines.map { tabDepth(it.text) }, coverageLabel)
     }
 
     /**
@@ -475,6 +482,7 @@ class EditorState {
     ) {
         reassignParentsFromDepths(
             lines.map { l -> structuralByLine[l] ?: tabDepth(l.text) },
+            "surgical-edit",
         )
     }
 
@@ -511,7 +519,7 @@ class EditorState {
         // so the result matches the tab derivation the oracle checks against.
         val newDepths = tabDepthsFromStructure().toMutableList()
         linesToIndent.forEach { newDepths[it] = newDepths[it] + 1 }
-        reassignParentsFromDepths(newDepths)
+        reassignParentsFromDepths(newDepths, "indent")
 
         // Dual-write the tab representation (retired at the flip).
         linesToIndent.forEach { lineIndex ->
@@ -553,7 +561,7 @@ class EditorState {
         // leading tab, so `unindent()` below can still have real work to do.
         val newDepths = tabDepthsFromStructure().toMutableList()
         linesToUnindent.forEach { newDepths[it] = (newDepths[it] - 1).coerceAtLeast(0) }
-        reassignParentsFromDepths(newDepths)
+        reassignParentsFromDepths(newDepths, "unindent")
 
         // Track which lines actually unindented
         val unindentedLines = mutableListOf<Int>()
@@ -724,7 +732,11 @@ class EditorState {
      * Adjusts focused line and selection to follow the moved lines.
      * Returns the new range of the moved lines, or null if move failed.
      */
-    internal fun moveLinesInternal(sourceRange: IntRange, targetIndex: Int): IntRange? {
+    internal fun moveLinesInternal(
+        sourceRange: IntRange,
+        targetIndex: Int,
+        coverageLabel: String = "move",
+    ): IntRange? {
         // Calculate the move result using pure function
         val selectionForCalc = if (hasSelection) selection else null
         val result = MoveExecutor.calculateMove(
@@ -754,7 +766,7 @@ class EditorState {
 
         // Re-derive parentBranchId positionally on the new order (decision F:
         // recompute parent from destination), using the preserved depths.
-        reassignParentsFromDepths(lines.map { depthByLine[it] ?: 0 })
+        reassignParentsFromDepths(lines.map { depthByLine[it] ?: 0 }, coverageLabel)
 
         focusedLineIndex = result.newFocusedLineIndex
         if (result.newSelection != null) {
@@ -819,7 +831,7 @@ class EditorState {
                 )))
             }
             // Phase 6: directive rewrite is a text→structure boundary.
-            reassignParentsFromTabs()
+            reassignParentsFromTabs("directive-append")
             notifyChange()
             return
         }
@@ -832,7 +844,7 @@ class EditorState {
             )))
         }
         // Phase 6: directive rewrite is a text→structure boundary.
-        reassignParentsFromTabs()
+        reassignParentsFromTabs("directive-append")
         notifyChange()
     }
 
@@ -855,7 +867,7 @@ class EditorState {
         }
         // Phase 6: directive append is a text→structure boundary — the appended
         // text carries its own tabs; re-derive parentBranchId positionally.
-        reassignParentsFromTabs()
+        reassignParentsFromTabs("directive-append")
         notifyChange()
     }
 
@@ -914,7 +926,7 @@ class EditorState {
         // Phase 6: seed structural parent pointers from the loaded tab depth.
         // (Scaffold gate 1 — populated here but not yet read; tabs remain the
         // live representation until the render/save flip.)
-        reassignParentsFromTabs()
+        reassignParentsFromTabs("load-seed")
         verifyStoredHierarchyAgainstTabs()
 
         if (preserveCursor && prevBranchId != null) {
@@ -994,6 +1006,10 @@ class EditorState {
     private fun verifyStoredHierarchyAgainstTabs() {
         if (!isStructuralParentOracleLoggingEnabled()) return
         try {
+            // Coverage: count every run (not just hits) so the soak shows how many
+            // distinct notes actually got the stored-vs-tab check — the breadth
+            // that gates the flip.
+            StructuralCoverageStore.record("stored-check", parentId)
             val mismatches = compareStoredHierarchyToTabs(lines) { branchId ->
                 val branch = NoteStore.getBranch(branchId)
                 if (branch == null) StoredParent.NotLoaded else StoredParent.Known(branch.parentId)
@@ -1038,6 +1054,9 @@ class EditorState {
                 // completely so a bug in violation-finding or persistence can't
                 // disturb the editor.
                 try {
+                    // Coverage: count every run so the soak shows the pointer
+                    // check is live and how many distinct notes were edited.
+                    StructuralCoverageStore.record("pointer-check", parentId)
                     val violations = findParentBranchIdViolations(lines)
                     if (violations.isNotEmpty()) {
                         StructuralMismatchStore.record(

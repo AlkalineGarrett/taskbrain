@@ -73,6 +73,8 @@
     <string name="structural_mismatches_title">Structural Parent Mismatches</string>
     <string name="structural_mismatches_copy">Copy all</string>
     <string name="structural_mismatches_clear">Clear</string>
+    <string name="action_structural_coverage">Coverage (%1$d/%2$d)</string>
+    <string name="structural_coverage_title">Structural Path Coverage</string>
     <string name="action_content_guard_failures">Guard failures (%1$d)</string>
     <string name="content_guard_failures_title">Content Guard Failures</string>
     <string name="firestore_usage_reset">Reset counters</string>

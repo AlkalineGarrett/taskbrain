@@ -113,7 +113,7 @@ class ScheduleWorker(
 
             // Create note operations for mutations
             val db = FirebaseFirestore.getInstance()
-            val noteOperations = NoteRepositoryOperations(db, userId)
+            val noteOperations = NoteRepositoryOperations(db, userId, noteRepository)
 
             // Parse the directive to get the ScheduleVal
             val tokens = Lexer(schedule.directiveSource).tokenize()

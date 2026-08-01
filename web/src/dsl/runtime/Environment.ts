@@ -19,6 +19,13 @@ interface NoteContext {
   cachedExecutor?: CachedExecutorInterface
   /** The branchId of the specific line containing the directive being executed. */
   lineBranchId?: string
+  /**
+   * True when `currentNote` is open in a live editor that will apply and persist a
+   * content mutation to it (button taps in the editor). In that case DSL content
+   * ops MUST NOT persist the current note themselves — the editor owns it, and a
+   * second write duplicates/reorders the line. False for headless contexts.
+   */
+  liveEditorForCurrentNote?: boolean
 }
 
 /**
@@ -103,6 +110,11 @@ export class Environment {
 
   getCurrentNoteRaw(): Note | undefined {
     return this.context.currentNote ?? this.parent?.getCurrentNoteRaw()
+  }
+
+  /** See `NoteContext.liveEditorForCurrentNote`. */
+  liveEditorForCurrentNote(): boolean {
+    return this.context.liveEditorForCurrentNote ?? this.parent?.liveEditorForCurrentNote() ?? false
   }
 
   getNoteOperations(): NoteOperations | undefined {

@@ -38,12 +38,24 @@ async function handleAppend(nv: NoteVal, args: Arguments, env: Environment, posi
   const text = args.require(0, 'text')
   const textStr = text.kind === 'StringVal' ? text.value : toDisplayString(text)
 
-  const ops = env.getNoteOperations()
-  if (!ops) throw new ExecutionException('Cannot append to note: note operations not available', position)
+  const note = nv.note
+  const newText = note.text.length > 0 ? note.text + '\n' + textStr : textStr
 
-  const updatedNote = await ops.appendToNote(nv.note.id, textStr)
+  // If we're appending to the note OPEN in the editor, don't persist here. The
+  // editor owns the current note's save; persisting from here would race it with a
+  // different branchId and duplicate/reorder the appended line. Registering the
+  // mutation is enough — the editor appends the line (CONTENT_APPENDED) and saves
+  // it. For a NON-current note there is no editor, so we persist branch-aware.
+  let updatedNote: typeof note
+  if (env.liveEditorForCurrentNote() && env.getCurrentNoteRaw()?.id === note.id) {
+    updatedNote = { ...note, text: newText }
+  } else {
+    const ops = env.getNoteOperations()
+    if (!ops) throw new ExecutionException('Cannot append to note: note operations not available', position)
+    updatedNote = await ops.appendToNote(note.id, textStr)
+  }
   env.registerMutation({
-    noteId: nv.note.id,
+    noteId: note.id,
     updatedNote,
     mutationType: MutationType.CONTENT_APPENDED,
     appendedText: textStr,

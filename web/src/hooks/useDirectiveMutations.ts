@@ -47,7 +47,7 @@ export function useDirectiveMutations(
               // Phase 6: directive append is a text→structure boundary — the
               // appended text carries its own tabs; re-derive parentBranchId so
               // the pushed lines attach positionally (oracle stays green).
-              editorState.reassignParentsFromTabs()
+              editorState.reassignParentsFromTabs('directive-append')
               editorState.requestFocusUpdate()
               editorState.notifyChange()
               controller.resetUndoHistory()

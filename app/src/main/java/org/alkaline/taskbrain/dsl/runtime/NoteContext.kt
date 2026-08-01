@@ -78,7 +78,16 @@ data class NoteContext(
     val mockedTime: LocalDateTime? = null,
     val cachedExecutor: CachedExecutorInterface? = null,
     /** The branchId of the specific line containing the directive being executed. */
-    val lineBranchId: String? = null
+    val lineBranchId: String? = null,
+    /**
+     * True when [currentNote] is open in a live editor that will apply and persist
+     * a content mutation to it (button taps in the editor). In that case DSL
+     * content ops MUST NOT persist the current note themselves — the editor owns
+     * it, and a second write here duplicates/reorders the line and blocks the main
+     * thread on a Firestore commit. False for headless contexts (schedules,
+     * alarms, tests): no editor, so DSL ops persist directly.
+     */
+    val liveEditorForCurrentNote: Boolean = false,
 ) {
     companion object {
         val EMPTY = NoteContext()

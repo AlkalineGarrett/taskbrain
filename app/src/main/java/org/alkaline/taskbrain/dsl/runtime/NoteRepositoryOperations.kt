@@ -4,9 +4,12 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.FirestoreUsage
 import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.NoteLine
+import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.data.UserDocSignal
 import org.alkaline.taskbrain.data.toNote
@@ -20,7 +23,12 @@ import org.alkaline.taskbrain.data.toNote
  */
 class NoteRepositoryOperations(
     private val db: FirebaseFirestore,
-    private val userId: String
+    private val userId: String,
+    // Branch-aware save authority. Content mutations (append / setContent / new)
+    // MUST route through this — a note's lines are separate NoteBranch docs, so a
+    // raw single-doc `content` write would collapse the whole note into the root
+    // branch's first-line-only `selfLine` field (the 2026-05-26 schema split).
+    private val noteRepository: NoteRepository,
 ) : NoteOperations {
 
     private val notesCollection get() = db.collection("notes")
@@ -68,24 +76,24 @@ class NoteRepositoryOperations(
             throw NoteOperationException("Note already exists at path: $path")
         }
 
-        val noteRef = notesCollection.document()
-        val noteData = hashMapOf<String, Any>(
-            "userId" to userId,
-            "content" to content,
-            "path" to path,
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp(),
-        )
-        noteRef.set(noteData).await()
-        FirestoreUsage.recordWrite("dsl.createNote", FirestoreUsage.WriteType.SET)
+        // Branch-aware create so multi-line content becomes a per-line tree rather
+        // than a single collapsed selfLine. Then stamp the path (a root-level field,
+        // safe as a single-doc update).
+        val noteId = noteRepository.createMultiLineNote(content).getOrThrow()
+        notesCollection.document(noteId)
+            .update(mapOf("path" to path, "updatedAt" to FieldValue.serverTimestamp()))
+            .await()
+        FirestoreUsage.recordWrite("dsl.createNote.setPath", FirestoreUsage.WriteType.UPDATE)
         UserDocSignal.bump(db, userId, UserDocSignal.Channel.NOTES)
 
-        // Return the created note as a Note (lossy projection — lines = null).
+        // Return a first-line projection (lossy — lines = null); reconstruction of
+        // the full tree happens via NoteStore once the listener catches up.
+        val firstLine = content.lineSequence().firstOrNull()?.trimStart('\t') ?: ""
         return NoteBranch(
-            id = noteRef.id,
+            id = noteId,
             userId = userId,
             path = path,
-            selfLine = content,
+            selfLine = firstLine,
             createdAt = Timestamp.now(),
             updatedAt = Timestamp.now()
         ).toNote()
@@ -125,18 +133,32 @@ class NoteRepositoryOperations(
     }
 
     override suspend fun updateContent(noteId: String, newContent: String): Note {
-        return updateAndFetch(noteId, content = newContent)
+        // Branch-aware save: splits newContent into per-line NoteBranch docs. A raw
+        // single-doc `content` write would collapse a multi-line note into the root
+        // branch's first-line-only selfLine (see class doc).
+        noteRepository.saveNoteFromText(noteId, newContent).getOrThrow()
+        return getNoteById(noteId)
+            ?: throw NoteOperationException("Note not found after content update: $noteId")
     }
 
     override suspend fun appendToNote(noteId: String, text: String): Note {
-        // Get current content
-        val note = getNoteById(noteId)
-            ?: throw NoteOperationException("Note not found: $noteId")
-
-        // Append text (with newline if content exists)
-        val newContent = if (note.text.isEmpty()) text else "${note.text}\n$text"
-
-        return updateAndFetch(noteId, content = newContent)
+        // Structural append, NOT content-matching: keep every existing line's real
+        // branchId untouched and give each appended line a fresh sentinel. Routing a
+        // full re-derive through content matching (saveNoteFromText) can resolve two
+        // lines onto the same effective id — planSave then throws a [collision] —
+        // especially on a note the old corrupting append left multi-line. Each
+        // editor line is its own NoteBranch doc; appended lines land as new docs.
+        val existing = NoteStore.getNote(noteId)?.lines
+            ?: noteRepository.loadNoteAwait(noteId).getOrThrow().lines
+            ?: throw NoteOperationException(
+                "Cannot append to note $noteId: its lines could not be reconstructed",
+            )
+        val appended = text.split("\n").map {
+            NoteLine(it, BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))
+        }
+        noteRepository.saveNote(noteId, existing + appended, null, null).getOrThrow()
+        return getNoteById(noteId)
+            ?: throw NoteOperationException("Note not found after append: $noteId")
     }
 
     companion object {
@@ -144,8 +166,12 @@ class NoteRepositoryOperations(
          * Create a NoteRepositoryOperations instance if user is authenticated.
          * Returns null if no user is signed in.
          */
-        fun createIfAuthenticated(db: FirebaseFirestore, userId: String?): NoteRepositoryOperations? {
-            return userId?.let { NoteRepositoryOperations(db, it) }
+        fun createIfAuthenticated(
+            db: FirebaseFirestore,
+            userId: String?,
+            noteRepository: NoteRepository,
+        ): NoteRepositoryOperations? {
+            return userId?.let { NoteRepositoryOperations(db, it, noteRepository) }
         }
     }
 }

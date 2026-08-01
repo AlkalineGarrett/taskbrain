@@ -227,6 +227,31 @@ class NoteMutationTest {
     }
 
     @Test
+    fun `append to the live-editor current note does NOT persist via ops`() {
+        // When the current note is open in a live editor (liveEditorForCurrentNote),
+        // the editor owns the save. DSL append must NOT also persist it — that
+        // duplicated/reordered the appended line and blocked the main thread on a
+        // Firestore commit (ANR). The mutation is still registered (returned note
+        // carries the appended text) so the editor can apply + save it.
+        mockOps.addNote(testNote)
+        val tokens = Lexer("[.append(\"New line\")]").tokenize()
+        val directive = Parser(tokens, "[.append(\"New line\")]").parseDirective()
+        val env = Environment(
+            NoteContext(
+                currentNote = testNote.toNote(),
+                noteOperations = mockOps,
+                liveEditorForCurrentNote = true,
+            ),
+        )
+
+        val result = executor.execute(directive, env)
+
+        assertEquals("ops must not be called for the live-editor current note", 0, mockOps.appendedTexts.size)
+        assertTrue(result is NoteVal)
+        assertTrue((result as NoteVal).note.text.contains("New line"))
+    }
+
+    @Test
     fun `append without note operations throws error`() {
         try {
             execute("[.append(\"text\")]", currentNote = testNote.toNote(), noteOps = null)

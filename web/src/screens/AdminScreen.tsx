@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { firestoreUsage } from '@/data/FirestoreUsage'
 import { structuralMismatchStore } from '@/data/StructuralMismatchStore'
+import { structuralCoverageStore, KNOWN_PATHS } from '@/data/StructuralCoverageStore'
 import { contentGuardFailureStore } from '@/data/ContentGuardFailureStore'
 import { ActionButton } from '@/components/ActionButton'
 import {
   FIRESTORE_USAGE, FIRESTORE_USAGE_TITLE, FIRESTORE_USAGE_CLOSE, FIRESTORE_USAGE_RESET,
   STRUCTURAL_MISMATCHES, STRUCTURAL_MISMATCHES_TITLE, STRUCTURAL_MISMATCHES_COPY,
   STRUCTURAL_MISMATCHES_COPIED, STRUCTURAL_MISMATCHES_CLEAR,
+  STRUCTURAL_COVERAGE, STRUCTURAL_COVERAGE_TITLE,
   CONTENT_GUARD_FAILURES, CONTENT_GUARD_FAILURES_TITLE,
 } from '@/strings'
 import styles from './AdminScreen.module.css'
@@ -18,6 +20,7 @@ const IC_WARNING = "M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"
 export function AdminScreen() {
   const [usageReport, setUsageReport] = useState<string | null>(null)
   const [mismatchReport, setMismatchReport] = useState<string | null>(null)
+  const [coverageReport, setCoverageReport] = useState<string | null>(null)
   const [guardReport, setGuardReport] = useState<string | null>(null)
 
   const openUsageReport = () => {
@@ -34,6 +37,11 @@ export function AdminScreen() {
           icon={IC_BUG}
           label={`${STRUCTURAL_MISMATCHES} (${structuralMismatchStore.distinctCount})`}
           onClick={() => setMismatchReport(structuralMismatchStore.formatForClipboard())}
+        />
+        <ActionButton
+          icon={IC_ASSESSMENT}
+          label={`${STRUCTURAL_COVERAGE} (${structuralCoverageStore.exercisedCount}/${KNOWN_PATHS.length})`}
+          onClick={() => setCoverageReport(structuralCoverageStore.formatForClipboard())}
         />
         <ActionButton
           icon={IC_WARNING}
@@ -61,6 +69,18 @@ export function AdminScreen() {
           onClear={() => {
             structuralMismatchStore.clear()
             setMismatchReport(structuralMismatchStore.formatForClipboard())
+          }}
+        />
+      )}
+
+      {coverageReport != null && (
+        <DiagnosticReportDialog
+          title={STRUCTURAL_COVERAGE_TITLE}
+          report={coverageReport}
+          onClose={() => setCoverageReport(null)}
+          onClear={() => {
+            structuralCoverageStore.clear()
+            setCoverageReport(structuralCoverageStore.formatForClipboard())
           }}
         />
       )}

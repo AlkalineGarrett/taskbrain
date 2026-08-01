@@ -96,6 +96,13 @@ class Environment private constructor(
     internal fun getCurrentNoteRaw(): Note? = context.currentNote ?: parent?.getCurrentNoteRaw()
 
     /**
+     * True when the current note is open in a live editor that will persist a
+     * content mutation to it (see [NoteContext.liveEditorForCurrentNote]).
+     */
+    internal fun liveEditorForCurrentNote(): Boolean =
+        context.liveEditorForCurrentNote || parent?.liveEditorForCurrentNote() == true
+
+    /**
      * Get the note operations interface for performing mutations.
      * Searches up the parent chain if not set locally.
      */

@@ -187,7 +187,7 @@ class EditorController(
         // Phase 6: the undo snapshot doesn't yet carry parentBranchId (added to the
         // snapshot at the flip); re-derive from the restored tab layout so the
         // oracle stays green. The restored tabs are exactly the pre-undo structure.
-        state.reassignParentsFromTabs()
+        state.reassignParentsFromTabs("undo-restore")
         state.focusedLineIndex = snapshot.focusedLineIndex.coerceIn(0, state.lines.lastIndex.coerceAtLeast(0))
         state.lines.getOrNull(state.focusedLineIndex)?.let { line ->
             line.updateFull(line.text, snapshot.cursorPosition.coerceIn(0, line.text.length))
@@ -407,7 +407,7 @@ class EditorController(
         )
         // Phase 6: paste is the tab→structure boundary — re-derive parentBranchId
         // from the pasted tab layout before notifying (keeps the oracle green).
-        state.reassignParentsFromTabs()
+        state.reassignParentsFromTabs("paste")
         state.clearSelection()
         state.requestFocusUpdate()
         state.notifyChange()
@@ -745,7 +745,7 @@ class EditorController(
         val plan = state.getRecyclePlan() ?: return false
         var moved = false
         executeOperation(OperationType.RECYCLE) {
-            val newRange = state.moveLinesInternal(plan.sourceRange, plan.target)
+            val newRange = state.moveLinesInternal(plan.sourceRange, plan.target, "recycle")
             if (newRange != null) {
                 moved = true
                 state.clearSelection()
@@ -784,7 +784,7 @@ class EditorController(
                 line.branchIds = oldBranchIds[origIndex]
                 line.branchIdContentLengths = oldContentLengths[origIndex]
             }
-            state.reassignParentsFromDepths(permutation.map { oldDepths.getOrElse(it) { 0 } })
+            state.reassignParentsFromDepths(permutation.map { oldDepths.getOrElse(it) { 0 } }, "sort-completed")
             state.notifyChange()
         }
         return true
@@ -1071,6 +1071,7 @@ class EditorController(
         state.lines.add(lineIndex + 1, LineState(newLineText, newLineCursor, branchIds))
         state.reassignParentsFromDepths(
             depths.subList(0, lineIndex + 1) + srcDepth + depths.subList(lineIndex + 1, depths.size),
+            "split",
         )
         state.focusedLineIndex = lineIndex + 1
         state.requestFocusUpdate()
@@ -1111,6 +1112,7 @@ class EditorController(
             state.lines.add(lineIndex + 1, LineState(afterText, 0, newBranchIds))
             state.reassignParentsFromDepths(
                 depths.subList(0, lineIndex + 1) + srcDepth + depths.subList(lineIndex + 1, depths.size),
+                "split",
             )
             state.focusedLineIndex = lineIndex + 1
             state.requestFocusUpdate()
@@ -1183,7 +1185,7 @@ class EditorController(
         survivor.branchIds = merged.branchIds
         survivor.branchIdContentLengths = merged.contentLengths
         state.lines.removeAt(removeIndex)
-        state.reassignParentsFromDepths(depths.filterIndexed { i, _ -> i != removeIndex })
+        state.reassignParentsFromDepths(depths.filterIndexed { i, _ -> i != removeIndex }, "merge")
         state.focusedLineIndex = focusIndex
         state.requestFocusUpdate()
         state.notifyChange()
@@ -1212,7 +1214,7 @@ class EditorController(
         previousLine.branchIds = merged.branchIds
         previousLine.branchIdContentLengths = merged.contentLengths
         state.lines.removeAt(lineIndex)
-        state.reassignParentsFromDepths(depths.filterIndexed { i, _ -> i != lineIndex })
+        state.reassignParentsFromDepths(depths.filterIndexed { i, _ -> i != lineIndex }, "merge")
         state.focusedLineIndex = targetIndex
         state.requestFocusUpdate()
         state.notifyChange()
@@ -1243,7 +1245,7 @@ class EditorController(
         currentLine.branchIds = merged.branchIds
         currentLine.branchIdContentLengths = merged.contentLengths
         state.lines.removeAt(targetIndex)
-        state.reassignParentsFromDepths(depths.filterIndexed { i, _ -> i != targetIndex })
+        state.reassignParentsFromDepths(depths.filterIndexed { i, _ -> i != targetIndex }, "merge")
         state.requestFocusUpdate()
         state.notifyChange()
 

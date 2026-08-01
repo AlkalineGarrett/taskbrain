@@ -130,7 +130,7 @@ export function NoteEditorScreen() {
     if (lifecycle.state !== 'started') return undefined
     const userId = auth.currentUser?.uid
     if (!userId) return undefined
-    return new NoteRepositoryOperations(getDb(), userId)
+    return new NoteRepositoryOperations(getDb(), userId, new NoteRepository(getDb(), auth))
     // Re-create on every lifecycle wake so the captured `notesRef` always
     // references a live Firestore instance (terminate(db) invalidates the
     // collection ref from the prior generation).

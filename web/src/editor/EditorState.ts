@@ -23,6 +23,7 @@ import {
   findParentBranchIdViolations,
 } from './deriveParentBranchIds'
 import { structuralMismatchStore } from '@/data/StructuralMismatchStore'
+import { structuralCoverageStore } from '@/data/StructuralCoverageStore'
 import { compareStoredHierarchyToTabs } from '@/data/StoredHierarchyCheck'
 import { noteStore } from '@/data/NoteStore'
 
@@ -226,6 +227,7 @@ export class EditorState {
 
     this.reassignParentsFromDepths(
       this.lines.map((l) => structuralDepthByLine.get(l) ?? tabDepth(l.text)),
+      'surgical-edit',
     )
   }
 
@@ -297,11 +299,17 @@ export class EditorState {
    * arbiter, so pointer maintenance can never drift from the tab derivation the
    * oracle checks against.
    */
-  reassignParentsFromDepths(newDepths: number[]): void {
+  reassignParentsFromDepths(newDepths: number[], coverageLabel?: string): void {
     const parents = deriveParentsFromDepths(this.lines, newDepths)
     this.lines.forEach((l, i) => {
       if (l.parentBranchId !== parents[i]) l.parentBranchId = parents[i]!
     })
+    // Phase 6 coverage: this is the single choke every pointer-op reparent flows
+    // through, so labelling it here records which op ran without the callers
+    // needing the store. Gated on the same flag as the oracle (dev/debug only).
+    if (coverageLabel && isStructuralParentOracleLoggingEnabled()) {
+      structuralCoverageStore.record(coverageLabel, this.parentId)
+    }
   }
 
   /**
@@ -312,8 +320,8 @@ export class EditorState {
    * stays oracle-consistent. (At the flip, paste keeps reading depth from the
    * clipboard payload; retained lines keep their pointers.)
    */
-  reassignParentsFromTabs(): void {
-    this.reassignParentsFromDepths(this.lines.map((l) => tabDepth(l.text)))
+  reassignParentsFromTabs(coverageLabel?: string): void {
+    this.reassignParentsFromDepths(this.lines.map((l) => tabDepth(l.text)), coverageLabel)
   }
 
   indentInternal(hiddenIndices: Set<number> = new Set()): void {
@@ -349,7 +357,7 @@ export class EditorState {
     // so the result matches the tab derivation the oracle checks against.
     const newDepths = this.tabDepthsFromStructure()
     for (const i of linesToIndent) newDepths[i] = newDepths[i]! + 1
-    this.reassignParentsFromDepths(newDepths)
+    this.reassignParentsFromDepths(newDepths, 'indent')
 
     // Dual-write the tab representation (retired at the flip).
     for (const lineIndex of linesToIndent) {
@@ -388,7 +396,7 @@ export class EditorState {
     // tab, so `unindent()` below can still have real work to do.
     const newDepths = this.tabDepthsFromStructure()
     for (const i of linesToUnindent) newDepths[i] = Math.max(0, newDepths[i]! - 1)
-    this.reassignParentsFromDepths(newDepths)
+    this.reassignParentsFromDepths(newDepths, 'unindent')
 
     const unindentedLines: number[] = []
     for (const lineIndex of linesToUnindent) {
@@ -497,7 +505,12 @@ export class EditorState {
     )
   }
 
-  moveLinesInternal(sourceFirst: number, sourceLast: number, targetIndex: number): [number, number] | null {
+  moveLinesInternal(
+    sourceFirst: number,
+    sourceLast: number,
+    targetIndex: number,
+    coverageLabel = 'move',
+  ): [number, number] | null {
     const selectionForCalc = this.hasSelection ? this.selection : null
     // Capture branchIds before move
     const oldBranchIds = this.lines.map((l) => l.branchIds)
@@ -532,7 +545,7 @@ export class EditorState {
     const oldDepths = this.tabDepthsFromStructure()
     this.lines = result.newLines.map((t, i) => new LineState(t, undefined, reorderedBranchIds[i]))
     const movedDepths = result.newLineOrder.map((oldIdx) => oldDepths[oldIdx] ?? 0)
-    this.reassignParentsFromDepths(movedDepths)
+    this.reassignParentsFromDepths(movedDepths, coverageLabel)
     this.focusedLineIndex = result.newFocusedLineIndex
     if (result.newSelection) {
       this.selection = result.newSelection
@@ -612,7 +625,7 @@ export class EditorState {
     // Phase 6: agent-rewrite is a text→structure boundary (the agent emits text
     // with tabs); re-derive parentBranchId from the rebuilt tab layout. Runs
     // after the line-0 parentId fixup so children resolve against the real head.
-    this.reassignParentsFromTabs()
+    this.reassignParentsFromTabs('agent-rewrite')
   }
 
   /**
@@ -630,7 +643,7 @@ export class EditorState {
     // Phase 6: seed structural parent pointers from the loaded tab depth.
     // (Scaffold gate 1 — populated here but not yet read; tabs remain the
     // live representation until the render/save flip.)
-    this.reassignParentsFromTabs()
+    this.reassignParentsFromTabs('load-seed')
     this.verifyStoredHierarchyAgainstTabs()
     this.clearSelection()
 
@@ -714,6 +727,10 @@ export class EditorState {
   private verifyStoredHierarchyAgainstTabs(): void {
     if (!isStructuralParentOracleLoggingEnabled()) return
     try {
+      // Coverage: count every run (not just hits) so the soak shows how many
+      // distinct notes actually got the stored-vs-tab check — the breadth that
+      // gates the flip.
+      structuralCoverageStore.record('stored-check', this.parentId)
       const mismatches = compareStoredHierarchyToTabs(
         this.lines,
         (branchId) => noteStore.getBranch(branchId)?.parentId,
@@ -751,6 +768,9 @@ export class EditorState {
         // The real-data diagnostic runs on live edits: contain it completely so
         // a bug in violation-finding or persistence can't disturb the editor.
         try {
+          // Coverage: count every run so the soak shows the pointer check is
+          // live and how many distinct notes were edited under it.
+          structuralCoverageStore.record('pointer-check', this.parentId)
           const violations = findParentBranchIdViolations(this.lines)
           if (violations.length > 0) {
             structuralMismatchStore.record(this.parentId, violations, 'pointer')

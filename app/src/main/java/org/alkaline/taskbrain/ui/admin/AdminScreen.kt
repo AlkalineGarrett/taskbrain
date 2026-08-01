@@ -1,13 +1,18 @@
 package org.alkaline.taskbrain.ui.admin
 
 import android.util.Log
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -24,15 +29,16 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.alkaline.taskbrain.R
 import org.alkaline.taskbrain.data.ContentGuardFailureStore
 import org.alkaline.taskbrain.data.FirestoreUsage
+import org.alkaline.taskbrain.data.StructuralCoverageStore
 import org.alkaline.taskbrain.data.StructuralMismatchStore
 import org.alkaline.taskbrain.dsl.directives.ScheduleManager
 import org.alkaline.taskbrain.ui.components.ActionButton
-import org.alkaline.taskbrain.ui.components.ActionButtonBar
 
 @Composable
 fun AdminScreen() {
@@ -40,11 +46,13 @@ fun AdminScreen() {
     var migrationResult by remember { mutableStateOf<String?>(null) }
     var migrationRunning by remember { mutableStateOf(false) }
     var mismatchReport by remember { mutableStateOf<String?>(null) }
+    var coverageReport by remember { mutableStateOf<String?>(null) }
     var guardReport by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     mismatchReport?.let { report ->
-        StructuralMismatchDialog(
+        DiagnosticReportDialog(
+            title = stringResource(R.string.structural_mismatches_title),
             report = report,
             onClose = { mismatchReport = null },
             onClear = {
@@ -54,8 +62,21 @@ fun AdminScreen() {
         )
     }
 
+    coverageReport?.let { report ->
+        DiagnosticReportDialog(
+            title = stringResource(R.string.structural_coverage_title),
+            report = report,
+            onClose = { coverageReport = null },
+            onClear = {
+                StructuralCoverageStore.clear()
+                coverageReport = StructuralCoverageStore.formatForClipboard()
+            },
+        )
+    }
+
     guardReport?.let { report ->
-        ContentGuardFailureDialog(
+        DiagnosticReportDialog(
+            title = stringResource(R.string.content_guard_failures_title),
             report = report,
             onClose = { guardReport = null },
             onClear = {
@@ -84,7 +105,10 @@ fun AdminScreen() {
         )
     }
 
-    ActionButtonBar {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         ActionButton(
             text = stringResource(R.string.action_firestore_usage),
             icon = Icons.Filled.Assessment,
@@ -93,6 +117,7 @@ fun AdminScreen() {
                 Log.i("FirestoreUsage", "\n$report")
                 usageReport = report
             },
+            modifier = Modifier.fillMaxWidth(),
         )
         ActionButton(
             text = stringResource(R.string.action_migrate_schedules),
@@ -108,6 +133,7 @@ fun AdminScreen() {
                     }
                 }
             },
+            modifier = Modifier.fillMaxWidth(),
         )
         ActionButton(
             text = stringResource(
@@ -116,6 +142,17 @@ fun AdminScreen() {
             ),
             icon = Icons.Filled.BugReport,
             onClick = { mismatchReport = StructuralMismatchStore.formatForClipboard() },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ActionButton(
+            text = stringResource(
+                R.string.action_structural_coverage,
+                StructuralCoverageStore.exercisedCount,
+                StructuralCoverageStore.KNOWN_PATHS.size,
+            ),
+            icon = Icons.Filled.Checklist,
+            onClick = { coverageReport = StructuralCoverageStore.formatForClipboard() },
+            modifier = Modifier.fillMaxWidth(),
         )
         ActionButton(
             text = stringResource(
@@ -124,17 +161,20 @@ fun AdminScreen() {
             ),
             icon = Icons.Filled.Warning,
             onClick = { guardReport = ContentGuardFailureStore.formatForClipboard() },
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
 
 /**
- * Phase 6 real-data diagnostic: full detail for every recorded `parentBranchId`
- * drift, with a copy button that puts the whole report on the clipboard so it can
- * be pasted into a report or a file.
+ * Generic copy/clear report dialog (title-parameterized) for the persisted
+ * diagnostic stores (structural mismatches, coverage, content-guard failures):
+ * full detail with a copy button that puts the whole report on the clipboard so
+ * it can be pasted into a report or a file long after logcat has rotated it out.
  */
 @Composable
-private fun StructuralMismatchDialog(
+private fun DiagnosticReportDialog(
+    title: String,
     report: String,
     onClose: () -> Unit,
     onClear: () -> Unit,
@@ -142,50 +182,7 @@ private fun StructuralMismatchDialog(
     val clipboard = LocalClipboardManager.current
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.structural_mismatches_title)) },
-        text = {
-            SelectionContainer {
-                Text(
-                    text = report,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { clipboard.setText(AnnotatedString(report)) }) {
-                Text(stringResource(R.string.structural_mismatches_copy))
-            }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = onClear) {
-                    Text(stringResource(R.string.structural_mismatches_clear))
-                }
-                TextButton(onClick = onClose) {
-                    Text(stringResource(R.string.firestore_usage_close))
-                }
-            }
-        },
-    )
-}
-
-/**
- * Content-drop guard failures: full detail for every recorded save the guard
- * refused, with a copy button that puts the whole report on the clipboard so it
- * can be pasted into a report or a file long after logcat has rotated it out.
- */
-@Composable
-private fun ContentGuardFailureDialog(
-    report: String,
-    onClose: () -> Unit,
-    onClear: () -> Unit,
-) {
-    val clipboard = LocalClipboardManager.current
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.content_guard_failures_title)) },
+        title = { Text(title) },
         text = {
             SelectionContainer {
                 Text(
