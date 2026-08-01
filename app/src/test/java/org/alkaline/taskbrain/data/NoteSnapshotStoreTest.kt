@@ -61,12 +61,22 @@ class NoteSnapshotStoreTest {
 
     @Test
     fun `round-trips an embedded view result so the view can paint from disk`() {
+        // Embedded note carries its per-line branchIds (a tab-indented child too),
+        // so a cold-start inline-edit session can be built from the snapshot
+        // without waiting for the Firestore hydrate to resolve line ids.
+        val embeddedLines = listOf(
+            NoteLine("Embedded note first line", "embed_1"),
+            NoteLine("\tsub task", "embed_child_1"),
+        )
         val embedded = NoteBranch(
             id = "embed_1",
             userId = user,
             path = "inbox/task",
             selfLine = "Embedded note first line",
-        ).toNote()
+        ).toNote().copy(
+            lines = embeddedLines,
+            text = embeddedLines.joinToString("\n") { it.content },
+        )
         val view = ViewVal(listOf(embedded), listOf("Embedded rendered content"))
         val results = mapOf(
             DirectiveResult.hashDirective("[view(find())]") to DirectiveResult.success(view, collapsed = false),
@@ -81,11 +91,37 @@ class NoteSnapshotStoreTest {
         val hash = DirectiveResult.hashDirective("[view(find())]")
         val restored = read.directiveResults[hash]!!.toValue() as ViewVal
         assertEquals(1, restored.notes.size)
-        assertEquals("Embedded note first line", restored.notes[0].text)
+        assertEquals("Embedded note first line\n\tsub task", restored.notes[0].text)
+        // The embedded note's per-line identity must survive the full disk
+        // round-trip (ViewVal serialization + NoteSnapshotStore JSON), tabs and all.
+        assertEquals(embeddedLines, restored.notes[0].lines)
         assertEquals(listOf("Embedded rendered content"), restored.renderedContents)
         assertEquals(listOf("embed_1"), read.containedNoteIds)
         // collapsed must survive so the view restores expanded/collapsed as saved.
         assertFalse(read.directiveResults[hash]!!.collapsed)
+    }
+
+    @Test
+    fun `legacy embedded view result without lines restores null lines`() {
+        // A snapshot written before embedded-note lines were serialized: the
+        // note map has `content` but no `lines`. Deserialize must yield
+        // Note.lines == null so the cold-start reader falls through to
+        // loadNoteAwait instead of synthesizing a tree.
+        val embedded = NoteBranch(
+            id = "embed_1", userId = user, path = "inbox/task",
+            selfLine = "Embedded note first line",
+        ).toNote() // .lines == null, no copy — mirrors the pre-fix serialized shape
+        val view = ViewVal(listOf(embedded), listOf("Embedded rendered content"))
+        val results = mapOf(
+            DirectiveResult.hashDirective("[view(find())]") to DirectiveResult.success(view, collapsed = false),
+        )
+
+        NoteSnapshotStore.write(user, snapshot("note_1", results = results))
+
+        val read = NoteSnapshotStore.read(user, "note_1")!!
+        val hash = DirectiveResult.hashDirective("[view(find())]")
+        val restored = read.directiveResults[hash]!!.toValue() as ViewVal
+        assertNull(restored.notes[0].lines)
     }
 
     @Test

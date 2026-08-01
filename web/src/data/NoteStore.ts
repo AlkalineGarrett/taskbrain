@@ -169,13 +169,29 @@ export class NoteStore {
     },
     applyDelta: (items: NoteBranch[]) => {
       if (items.length === 0) return
-      const affectedRoots = new Set<string>()
+      // The delta query re-fetches with a 5s watermark overlap
+      // (DeltaPullEngine.overlapBuffered), so every pull re-delivers the
+      // most-recently-updated docs byte-identical. A branch whose updatedAt is
+      // unchanged is the same version — its reconstruction can't have changed, so
+      // there is nothing to rebuild or notify. Emitting those as "changed"
+      // spuriously invalidated cold-start caches and triggered editor reloads.
+      // updatedAt is Firestore's per-write version marker. Mirrors Android
+      // NoteStore.applyDelta.
+      const changedRoots = new Set<string>()
       for (const note of items) {
+        const existing = this.branches.get(note.id)
         this.branches.set(note.id, note)
-        affectedRoots.add(note.rootId ?? note.id)
+        const changed =
+          existing == null ||
+          note.updatedAt == null ||
+          existing.updatedAt == null ||
+          !existing.updatedAt.isEqual(note.updatedAt)
+        if (changed) changedRoots.add(note.rootId ?? note.id)
       }
-      this.rebuildAffected(affectedRoots)
-      if (affectedRoots.size > 0) this.emitChangedNoteIds(affectedRoots)
+      if (changedRoots.size > 0) {
+        this.rebuildAffected(changedRoots)
+        this.emitChangedNoteIds(changedRoots)
+      }
     },
     localCount: () => this.branches.size,
     raiseSyncWarning: (message: string) => {

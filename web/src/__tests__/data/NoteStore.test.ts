@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { Timestamp } from 'firebase/firestore'
 import { NoteStore } from '../../data/NoteStore'
 import type { Note } from '../../data/Note'
 import { branch, note } from "../factories"
@@ -175,6 +176,33 @@ describe('NoteStore', () => {
       s.subscribeChangedNoteIds(changed)
       s.applyFullPullForTest([])
       expect(changed).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('applyDelta suppresses spurious overlap re-deliveries', () => {
+    // The delta query re-fetches with a 5s watermark overlap
+    // (DeltaPullEngine.overlapBuffered), so every pull re-delivers the
+    // most-recently-updated docs byte-identical. Those must NOT fire
+    // changedNoteIds — doing so dirtied a dashboard's cold-start snapshot every
+    // session, busted directive caches, and triggered editor reloads. updatedAt
+    // is the per-write version marker. Mirrors Android NoteStoreOwnEchoIncrementalTest.
+    it('does not fire changedNoteIds when a re-delivered doc has an unchanged updatedAt', () => {
+      const s = new NoteStore()
+      s.applyDeltaForTest([branch({ id: 'x', selfLine: 'content', updatedAt: new Timestamp(1_700_000_000, 0) })])
+      const changed = vi.fn()
+      s.subscribeChangedNoteIds(changed)
+      // Overlap re-delivery: identical updatedAt.
+      s.applyDeltaForTest([branch({ id: 'x', selfLine: 'content', updatedAt: new Timestamp(1_700_000_000, 0) })])
+      expect(changed).not.toHaveBeenCalled()
+    })
+
+    it('fires changedNoteIds when a re-delivered doc has a newer updatedAt', () => {
+      const s = new NoteStore()
+      s.applyDeltaForTest([branch({ id: 'x', selfLine: 'v1', updatedAt: new Timestamp(1_700_000_000, 0) })])
+      const changed = vi.fn()
+      s.subscribeChangedNoteIds(changed)
+      s.applyDeltaForTest([branch({ id: 'x', selfLine: 'v2', updatedAt: new Timestamp(1_700_000_100, 0) })])
+      expect(changed).toHaveBeenCalledWith(new Set(['x']))
     })
   })
 

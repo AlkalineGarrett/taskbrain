@@ -4,7 +4,7 @@ import { Parser } from '../../../dsl/language/Parser'
 import { Executor } from '../../../dsl/runtime/Executor'
 import { Environment } from '../../../dsl/runtime/Environment'
 import { BuiltinRegistry } from '../../../dsl/runtime/BuiltinRegistry'
-import type { DslValue, NumberVal, StringVal, DateVal, TimeVal, DateTimeVal } from '../../../dsl/runtime/DslValue'
+import type { DslValue, NumberVal, StringVal, DateVal, TimeVal, DateTimeVal, ViewVal } from '../../../dsl/runtime/DslValue'
 import {
   toDisplayString,
   numberVal,
@@ -12,9 +12,19 @@ import {
   dateVal,
   timeVal,
   dateTimeVal,
+  viewVal,
   serializeValue,
   deserializeValue,
 } from '../../../dsl/runtime/DslValue'
+import type { Note, NoteLine } from '../../../data/Note'
+
+function embeddedNote(id: string, text: string, lines: NoteLine[] | null): Note {
+  return {
+    id, userId: 'u1', parentId: null, rootId: null, path: 'inbox/task',
+    text, lines, createdAt: null, updatedAt: null, tags: [], state: null,
+    showCompleted: true, onceCache: {}, deletionBatchId: null,
+  }
+}
 
 function execute(source: string, env?: Environment): DslValue {
   const tokens = new Lexer(source).tokenize()
@@ -129,6 +139,31 @@ describe('Executor', () => {
       const deserialized = deserializeValue(serializeValue(val))
       expect(deserialized.kind).toBe('DateTimeVal')
       expect((deserialized as DateTimeVal).value).toBe('2024-06-15T14:30:00')
+    })
+
+    it('should round-trip a ViewVal, restoring embedded note per-line branchIds', () => {
+      const lines: NoteLine[] = [
+        { content: 'Parent', branchId: 'embed_1' },
+        { content: '\tChild', branchId: 'child_1' },
+      ]
+      const val = viewVal([embeddedNote('embed_1', 'Parent\n\tChild', lines)], ['rendered'])
+      const restored = deserializeValue(serializeValue(val)) as ViewVal
+      expect(restored.kind).toBe('ViewVal')
+      const note0 = restored.notes[0]!
+      expect(note0.text).toBe('Parent\n\tChild')
+      // Per-line identity survives (tabs and all), so a cold-start inline session
+      // can be built without waiting for the hydrate.
+      expect(note0.lines).toEqual(lines)
+      expect(restored.renderedContents).toEqual(['rendered'])
+    })
+
+    it('should restore null lines for a legacy ViewVal payload without lineBranchIds', () => {
+      const serialized = serializeValue(viewVal([embeddedNote('embed_1', 'Parent', null)], null))
+      // Simulate a pre-fix payload: no lineBranchIds key on the embedded note.
+      const embedded = (serialized.value as { notes: Record<string, unknown>[] }).notes[0]!
+      delete embedded.lineBranchIds
+      const restored = deserializeValue(serialized) as ViewVal
+      expect(restored.notes[0]!.lines).toBeNull()
     })
   })
 

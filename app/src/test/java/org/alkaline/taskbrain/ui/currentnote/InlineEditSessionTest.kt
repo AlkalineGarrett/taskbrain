@@ -423,4 +423,85 @@ class InlineEditStateTest {
         inlineState.ensureSessionsForNotes(listOf(note.toNote())) { _ -> loaded }
         assertFalse(inlineState.viewSessions["n1"]!!.isDirty)
     }
+
+    // ── ensureSessionsFromStore: synchronous fast path ──
+    //
+    // Purpose: eliminate the placeholder→editor layout shift by creating the
+    // session on the FIRST composition when NoteStore already has the note's
+    // full reconstructed lines. These tests pin the synchronous contract, the
+    // partial-tree fall-through (null lines → skip, no session, no dirty), and
+    // idempotency vs an already-created session.
+
+    private fun noteWithId(id: String): org.alkaline.taskbrain.data.Note =
+        org.alkaline.taskbrain.data.NoteBranch(id = id, selfLine = "x").toNote()
+
+    @Test
+    fun `ensureSessionsFromStore creates non-dirty session synchronously when store has lines`() {
+        val inlineState = InlineEditState()
+        val lines = listOf(
+            NoteLine("Parent", "n1"),
+            NoteLine("Child 1", "c1"),
+            NoteLine("Child 2", "c2"),
+        )
+        val created = inlineState.ensureSessionsFromStore(listOf(noteWithId("n1"))) { note ->
+            if (note.id == "n1") lines else null
+        }
+
+        assertEquals(listOf("n1"), created)
+        val session = inlineState.viewSessions["n1"]!!
+        assertFalse("Freshly-created sync session must NOT be dirty", session.isDirty)
+        assertEquals("Parent\nChild 1\nChild 2", session.savedBaseline)
+        assertEquals("Parent\nChild 1\nChild 2", session.text)
+    }
+
+    @Test
+    fun `ensureSessionsFromStore skips notes whose lines are null (partial-tree fall-through)`() {
+        val inlineState = InlineEditState()
+        // n1 has lines available; n2 is unhydrated / healed (null) and must
+        // be left for the async loadNoteAwait path.
+        val created = inlineState.ensureSessionsFromStore(
+            listOf(noteWithId("n1"), noteWithId("n2"))
+        ) { note -> if (note.id == "n1") listOf(NoteLine("only", "n1")) else null }
+
+        assertEquals(listOf("n1"), created)
+        assertTrue(inlineState.viewSessions.containsKey("n1"))
+        assertFalse("null lines must NOT synthesize a session", inlineState.viewSessions.containsKey("n2"))
+    }
+
+    @Test
+    fun `ensureSessionsFromStore falls back to the note's own snapshot lines on cold start`() {
+        val inlineState = InlineEditState()
+        // Cold start: the store has no reconstruction yet, but the note carries
+        // its own lines restored from the on-disk snapshot (via ViewVal).
+        val coldNote = noteWithId("n1").copy(
+            lines = listOf(NoteLine("Parent", "n1"), NoteLine("\tChild", "c1")),
+        )
+        val created = inlineState.ensureSessionsFromStore(listOf(coldNote)) { note ->
+            // Simulate the real lambda: store empty (null), fall back to note.lines.
+            null ?: note.lines
+        }
+
+        assertEquals(listOf("n1"), created)
+        val session = inlineState.viewSessions["n1"]!!
+        assertFalse(session.isDirty)
+        assertEquals("Parent\n\tChild", session.savedBaseline)
+    }
+
+    @Test
+    fun `ensureSessionsFromStore does not recreate an existing session`() {
+        val inlineState = InlineEditState()
+        val first = inlineState.ensureSessionsFromStore(listOf(noteWithId("n1"))) { _ ->
+            listOf(NoteLine("v1", "n1"))
+        }
+        assertEquals(listOf("n1"), first)
+        val original = inlineState.viewSessions["n1"]
+
+        // A second pass (e.g. recomposition) must skip the already-created session.
+        val second = inlineState.ensureSessionsFromStore(listOf(noteWithId("n1"))) { _ ->
+            listOf(NoteLine("v2-should-be-ignored", "n1"))
+        }
+        assertTrue("Already-present session must be skipped", second.isEmpty())
+        assertEquals("Existing session must be preserved untouched", original, inlineState.viewSessions["n1"])
+        assertEquals("v1", inlineState.viewSessions["n1"]!!.savedBaseline)
+    }
 }

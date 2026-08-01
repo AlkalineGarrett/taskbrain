@@ -3,6 +3,7 @@ package org.alkaline.taskbrain.dsl.runtime.values
 import com.google.firebase.Timestamp
 import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.toNote
 
 /**
@@ -47,6 +48,17 @@ data class ViewVal(
                 "userId" to note.userId,
                 "path" to note.path,
                 "content" to note.text,
+                // Per-line branchIds so an embedded note is as identity-complete
+                // as the main note: a cold-start inline-edit session can be built
+                // synchronously (from the on-disk snapshot on Android, or this
+                // shared Firestore directive-result cache) instead of waiting for
+                // the hydrate to resolve line ids — the fix for the embedded-note
+                // placeholder swap. Only the ids are stored; each line's content
+                // is recovered by splitting `content` above (text == join of the
+                // per-line contents), so we don't triplicate the note text.
+                // Null when reconstruction had to heal (Note.lines == null); the
+                // reader then falls through to loadNoteAwait.
+                "lineBranchIds" to note.lines?.map { it.branchId },
                 "createdAt" to note.createdAt?.toDate()?.time,
                 "updatedAt" to note.updatedAt?.toDate()?.time,
             )
@@ -73,15 +85,28 @@ data class ViewVal(
             val notes = notesData.map { noteMap ->
                 val createdAtMillis = noteMap["createdAt"] as? Long
                 val updatedAtMillis = noteMap["updatedAt"] as? Long
+                val content = noteMap["content"] as? String ?: ""
+
+                // Restore per-line identity when present (new payloads). Recover
+                // each line's content by splitting `content` — the inverse of the
+                // serializer's `text == join("\n", lines[].content)`. Absent on
+                // legacy payloads, or a count mismatch (defensive), → lines stays
+                // null and the cold-start reader falls through to loadNoteAwait,
+                // i.e. the pre-fix behavior.
+                val lineBranchIds = (noteMap["lineBranchIds"] as? List<*>)?.map { it as? String ?: "" }
+                val lineContents = content.split("\n")
+                val lines = lineBranchIds
+                    ?.takeIf { it.size == lineContents.size }
+                    ?.let { ids -> lineContents.zip(ids).map { (c, id) -> NoteLine(c, id) } }
 
                 NoteBranch(
                     id = noteMap["id"] as? String ?: "",
                     userId = noteMap["userId"] as? String ?: "",
                     path = noteMap["path"] as? String ?: "",
-                    selfLine = noteMap["content"] as? String ?: "",
+                    selfLine = content,
                     createdAt = createdAtMillis?.let { Timestamp(java.util.Date(it)) },
                     updatedAt = updatedAtMillis?.let { Timestamp(java.util.Date(it)) },
-                ).toNote()
+                ).toNote().copy(lines = lines)
             }
             val renderedContents = map["renderedContents"] as? List<String>
             return ViewVal(notes, renderedContents)

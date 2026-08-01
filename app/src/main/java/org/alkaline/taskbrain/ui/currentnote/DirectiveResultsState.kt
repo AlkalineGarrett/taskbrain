@@ -4,10 +4,31 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteLine
+import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
+
+// NOTE: these batch sizes + the per-frame pacing below are interim scaffolding
+// that spreads editor composition across frames. They exist only because the
+// editor stack composes eagerly (NoteTextField is a `verticalScroll`, not a
+// `LazyColumn`), so every embedded editor builds whether or not it's on screen.
+// The real fix is viewport-lazy rendering (compose only visible embedded notes),
+// which would make these constants — and the streaming — unnecessary. Hand-tuned
+// values; recalibrate if they no longer feel smooth.
+
+/** Embedded notes whose sessions are built synchronously during composition, so
+ *  the on-screen top of a view paints as real editors on frame 1 (no placeholder
+ *  swap). Small — just enough to cover an initial viewport. */
+private const val INITIAL_VIEW_SESSION_BATCH = 6
+
+/** Embedded-note sessions created per frame after the initial batch. Keeps each
+ *  frame's editor-composition cost bounded so a dashboard embedding dozens of
+ *  notes fills in progressively instead of stalling frame 1. */
+private const val INCREMENTAL_VIEW_SESSION_BATCH = 4
 
 /**
  * Result of [rememberDirectiveResultsAndSessions]: directive output for the
@@ -80,17 +101,62 @@ fun rememberDirectiveResultsAndSessions(
 
     val inlineEditState = rememberInlineEditState()
 
-    // Eagerly create edit sessions for all embedded notes so clicking is instant.
-    // Also execute directives for each new session so they render immediately.
-    // Suspends on session creation so each session is initialized from the
-    // listener's structurally-valid lines (not synthesized null-id lines).
+    // A view can embed many notes (a "Today" dashboard embeds dozens), and each
+    // becomes a full inline editor. The editor stack composes eagerly —
+    // NoteTextField is a `verticalScroll`, not a `LazyColumn` — so building every
+    // session up front stalls the first frame on composing all of them at once.
+    //
+    // EditableViewNoteSection shows a cheap text placeholder until its session is
+    // published, and only then composes the heavy editor. So we build sessions in
+    // two stages: a small first batch synchronously (the on-screen top paints as
+    // real editors on frame 1, no placeholder swap), then the rest a few per
+    // frame (below) so their editors compose progressively instead of all in
+    // frame 1.
+    //
+    // Line source, in preference order: the authoritative in-memory
+    // reconstruction (warm, in-app navigation), then the note's own
+    // snapshot-carried lines (cold start — restored from the on-disk NoteSnapshot
+    // via ViewVal, which serializes each embedded note's per-line branchIds).
+    // Both null (unhydrated + no snapshot, or a healed reconstruction) → fall
+    // through to the async loadNoteAwait path below (partial-tree defense —
+    // never synthesize).
+    val linesOf: (Note) -> List<NoteLine>? = { note ->
+        NoteStore.getNote(note.id)?.lines ?: note.lines
+    }
+    val initialSessionIds = remember(viewNotes) {
+        inlineEditState.ensureSessionsFromStore(
+            viewNotes.take(INITIAL_VIEW_SESSION_BATCH), linesOf,
+        )
+    }
+
+    // Incremental fill + authoritative fallback + directive execution.
     LaunchedEffect(viewNotes) {
-        val newNoteIds = inlineEditState.ensureSessionsForNotes(viewNotes) { noteId ->
+        // Drop sessions for the previous note's embedded set up front (the
+        // initial batch for the new set is already created above), so a
+        // dashboard→dashboard switch doesn't hold both note's sessions during
+        // the incremental fill below.
+        inlineEditState.removeStaleSessionsExcept(viewNotes.map { it.id }.toSet())
+
+        val storeCreated = initialSessionIds.toMutableList()
+        // Remaining embedded notes: create from the disk snapshot a few per frame,
+        // yielding between batches so Compose paints each batch's editors before
+        // we build more. Turns "stall until all editors exist" into "editors
+        // stream in top-to-bottom."
+        for (chunk in viewNotes.drop(INITIAL_VIEW_SESSION_BATCH).chunked(INCREMENTAL_VIEW_SESSION_BATCH)) {
+            storeCreated += inlineEditState.ensureSessionsFromStore(chunk, linesOf)
+            withFrameNanos { }
+        }
+
+        // Authoritative fallback for any note not resolvable from store/snapshot
+        // (getNote null AND snapshot lines null): resolve via loadNoteAwait.
+        // ensureSessionsForNotes skips ids already created above.
+        val awaitedNoteIds = inlineEditState.ensureSessionsForNotes(viewNotes) { noteId ->
             directiveManager.loadNoteForSession(noteId)
         }
-        val activeNoteIds = viewNotes.map { it.id }.toSet()
-        inlineEditState.removeStaleSessionsExcept(activeNoteIds)
-        for (noteId in newNoteIds) {
+
+        // Execute directives for every freshly created session so directives
+        // inside embedded notes render collapsed instead of as raw source text.
+        for (noteId in storeCreated + awaitedNoteIds) {
             val session = inlineEditState.viewSessions[noteId] ?: continue
             directiveManager.executeDirectivesForContent(session.text) { results ->
                 session.updateDirectiveResults(results)

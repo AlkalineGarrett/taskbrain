@@ -1,4 +1,4 @@
-import type { Note } from "@/data/Note"
+import type { Note, NoteLine } from "@/data/Note"
 import { Timestamp } from 'firebase/firestore'
 import type { Expression, PatternElement, CharClassType, Quantifier } from '../language/Expression'
 
@@ -330,6 +330,14 @@ function serializeInner(val: DslValue): unknown {
         userId: note.userId,
         path: note.path,
         content: note.text,
+        // Per-line branchIds so an embedded note is as identity-complete as the
+        // main note: an inline-edit session can be built without waiting for the
+        // hydrate to resolve line ids. Only ids are stored; each line's content
+        // is recovered by splitting `content` (text == join of the per-line
+        // contents). Null when reconstruction healed (lines == null). Mirrors
+        // Android ViewVal.serializeValue — keep the two in lockstep, this is
+        // shared Firestore directive-result data.
+        lineBranchIds: note.lines?.map((l) => l.branchId) ?? null,
         createdAt: note.createdAt?.toDate().getTime() ?? null,
         updatedAt: note.updatedAt?.toDate().getTime() ?? null,
       })),
@@ -402,22 +410,36 @@ function deserializeNoteVal(map: Record<string, unknown>): NoteVal {
 function deserializeViewVal(map: Record<string, unknown>): ViewVal {
   // Timestamp imported at module level
   const notesData = (map.notes as Record<string, unknown>[]) ?? []
-  const notes: Note[] = notesData.map((noteMap) => ({
-    id: (noteMap.id as string) ?? '',
-    userId: (noteMap.userId as string) ?? '',
-    parentId: null,
-    path: (noteMap.path as string) ?? '',
-    text: (noteMap.content as string) ?? '',
-    lines: null,
-    createdAt: noteMap.createdAt != null ? Timestamp.fromMillis(noteMap.createdAt as number) : null,
-    updatedAt: noteMap.updatedAt != null ? Timestamp.fromMillis(noteMap.updatedAt as number) : null,
-    tags: [],
-    state: null,
-    rootId: null,
-    showCompleted: true,
-    onceCache: {},
-    deletionBatchId: null,
-  }))
+  const notes: Note[] = notesData.map((noteMap) => {
+    const content = (noteMap.content as string) ?? ''
+    // Restore per-line identity when present (new payloads). Recover each line's
+    // content by splitting `content` — inverse of the serializer's
+    // `text == join('\n', lines[].content)`. Absent on legacy payloads, or a
+    // count mismatch (defensive), → lines stays null and the reader falls
+    // through to loadNoteAwait. Mirrors Android ViewVal.deserialize.
+    const lineBranchIds = noteMap.lineBranchIds as string[] | undefined
+    const lineContents = content.split('\n')
+    const lines: NoteLine[] | null =
+      lineBranchIds != null && lineBranchIds.length === lineContents.length
+        ? lineContents.map((c, i) => ({ content: c, branchId: lineBranchIds[i] ?? '' }))
+        : null
+    return {
+      id: (noteMap.id as string) ?? '',
+      userId: (noteMap.userId as string) ?? '',
+      parentId: null,
+      path: (noteMap.path as string) ?? '',
+      text: content,
+      lines,
+      createdAt: noteMap.createdAt != null ? Timestamp.fromMillis(noteMap.createdAt as number) : null,
+      updatedAt: noteMap.updatedAt != null ? Timestamp.fromMillis(noteMap.updatedAt as number) : null,
+      tags: [],
+      state: null,
+      rootId: null,
+      showCompleted: true,
+      onceCache: {},
+      deletionBatchId: null,
+    }
+  })
   const renderedContents = (map.renderedContents as string[]) ?? null
   return viewVal(notes, renderedContents)
 }

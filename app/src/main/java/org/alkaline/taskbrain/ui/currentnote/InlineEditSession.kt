@@ -294,28 +294,74 @@ class InlineEditState {
         val newSessions = mutableListOf<Pair<String, InlineEditSession>>()
         for ((note, lines) in resolved) {
             if (viewSessions.containsKey(note.id)) continue
-            val editorState = EditorState()
-            editorState.initFromNoteLines(lines, preserveCursor = false)
-            // CRITICAL: savedBaseline MUST match the joined-lines form so
-            // [InlineEditSession.isDirty] returns false on a freshly-loaded
-            // session. Using `note.selfLine` here would only capture the
-            // parent doc's first line for a view-found note whose NoteBranch came
-            // from branches — making every multi-line session permanently
-            // dirty and saving 30+ no-op items on every save. See the
-            // post-mortem for commit 581c5a1.
-            val joinedContent = lines.joinToString("\n") { it.content }
-            newSessions += note.id to InlineEditSession(
-                noteId = note.id,
-                savedBaseline = joinedContent,
-                editorState = editorState,
-                controller = EditorController(editorState),
-            )
+            newSessions += note.id to buildViewSession(note.id, lines)
         }
         if (newSessions.isEmpty()) return@coroutineScope emptyList()
         Snapshot.withMutableSnapshot {
             for ((id, session) in newSessions) viewSessions[id] = session
         }
         newSessions.map { it.first }
+    }
+
+    /**
+     * Synchronous fast path for [ensureSessionsForNotes]: create sessions for
+     * any [notes] whose full line tree is already reconstructed in NoteStore, so
+     * the real inline editor renders on the FIRST composition instead of a
+     * plain-Text placeholder that then swaps in and shifts layout (the pixel
+     * nudge + open-note-icon pop-in described in
+     * `ViewDirectiveContent.EditableViewNoteSection`).
+     *
+     * [linesOf] supplies the note's structurally-valid lines. The caller prefers
+     * the authoritative in-memory reconstruction (`NoteStore.getNote(id)?.lines`,
+     * the warm case) and falls back to the note's own snapshot-carried
+     * `Note.lines` (the cold-start case, restored from the on-disk NoteSnapshot).
+     * A null result means "skip — fall through to the repository" per the
+     * partial-tree defense in `docs/main-vs-inline-editor.md`; those notes are
+     * picked up by [ensureSessionsForNotes], which resolves them via
+     * `loadNoteAwait` (Firestore one-shot fallback) and shows the placeholder in
+     * the meantime. This method NEVER synthesizes a default tree — every non-null
+     * source is a complete prior reconstruction (the snapshot is written only
+     * when `Note.lines` was non-null, and cold-start bootstrap is gated on a
+     * non-dirty snapshot), reconciled by the background hydrate.
+     *
+     * Non-suspend so it can run during composition. Returns the ids of sessions
+     * created here so the caller can execute their directives.
+     */
+    fun ensureSessionsFromStore(
+        notes: List<Note>,
+        linesOf: (Note) -> List<NoteLine>?,
+    ): List<String> {
+        val newSessions = mutableListOf<Pair<String, InlineEditSession>>()
+        for (note in notes) {
+            if (viewSessions.containsKey(note.id)) continue
+            val lines = linesOf(note) ?: continue
+            newSessions += note.id to buildViewSession(note.id, lines)
+        }
+        if (newSessions.isEmpty()) return emptyList()
+        for ((id, session) in newSessions) viewSessions[id] = session
+        return newSessions.map { it.first }
+    }
+
+    /**
+     * Build a display-mode session from pre-resolved, structurally-valid
+     * [lines].
+     *
+     * CRITICAL: savedBaseline MUST match the joined-lines form so
+     * [InlineEditSession.isDirty] returns false on a freshly-loaded session.
+     * Using the parent doc's first-line-only `NoteBranch.selfLine` here would
+     * make every multi-line session permanently dirty and save 30+ no-op items
+     * on every save. See the post-mortem for commit 581c5a1.
+     */
+    private fun buildViewSession(noteId: String, lines: List<NoteLine>): InlineEditSession {
+        val editorState = EditorState()
+        editorState.initFromNoteLines(lines, preserveCursor = false)
+        val joinedContent = lines.joinToString("\n") { it.content }
+        return InlineEditSession(
+            noteId = noteId,
+            savedBaseline = joinedContent,
+            editorState = editorState,
+            controller = EditorController(editorState),
+        )
     }
 
     /**
@@ -395,21 +441,11 @@ class InlineEditState {
      * @return The created session
      */
     fun startSession(noteId: String, lines: List<NoteLine>): InlineEditSession {
-        val editorState = EditorState()
-        editorState.initFromNoteLines(lines, preserveCursor = false)
-        val controller = EditorController(editorState)
-        val content = lines.joinToString("\n") { it.content }
-
-        val session = InlineEditSession(
-            noteId = noteId,
-            savedBaseline = content,
-            editorState = editorState,
-            controller = controller,
-        )
+        val session = buildViewSession(noteId, lines)
         activeSession = session
 
         // Execute directives for the content
-        onExecuteDirectives?.invoke(content) { results ->
+        onExecuteDirectives?.invoke(session.text) { results ->
             session.updateDirectiveResults(results)
         }
 

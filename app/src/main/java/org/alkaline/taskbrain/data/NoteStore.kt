@@ -96,16 +96,29 @@ object NoteStore {
 
         override fun applyDelta(items: List<NoteBranch>) {
             if (items.isEmpty()) return
-            val affectedRoots = mutableSetOf<String>()
+            // The delta query re-fetches with a 5s watermark overlap
+            // (DeltaPullEngine.overlapBuffered), so every pull re-delivers the
+            // most-recently-updated docs byte-identical. A branch whose updatedAt
+            // is unchanged is the same version — its reconstruction can't have
+            // changed, so there is nothing to rebuild or notify. Emitting those as
+            // "changed" spuriously invalidated cold-start snapshots (dirtying a
+            // dashboard's own snapshot every session), busted directive caches,
+            // and triggered editor reloads. updatedAt is Firestore's per-write
+            // version marker: an equal updatedAt means the same version.
+            val changedRoots = mutableSetOf<String>()
             rawNotesLock.write {
                 for (note in items) {
+                    val existing = branches[note.id]
                     branches[note.id] = note
-                    affectedRoots.add(note.rootId ?: note.id)
+                    val changed = existing == null ||
+                        note.updatedAt == null ||
+                        existing.updatedAt != note.updatedAt
+                    if (changed) changedRoots.add(note.rootId ?: note.id)
                 }
-                rebuildAffected(affectedRoots)
+                if (changedRoots.isNotEmpty()) rebuildAffected(changedRoots)
             }
-            if (affectedRoots.isNotEmpty()) {
-                _changedNoteIds.tryEmit(affectedRoots)
+            if (changedRoots.isNotEmpty()) {
+                _changedNoteIds.tryEmit(changedRoots)
             }
         }
 
