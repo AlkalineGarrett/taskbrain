@@ -5,6 +5,8 @@ import { Executor } from '../../../dsl/runtime/Executor'
 import { Environment } from '../../../dsl/runtime/Environment'
 import type { DslValue, NumberVal, StringVal } from '../../../dsl/runtime/DslValue'
 import type { NoteOperations } from '../../../dsl/runtime/NoteOperations'
+import { MutationType } from '../../../dsl/runtime/NoteMutation'
+import { executeButtonAction } from '../../../dsl/directives/DirectiveExecutor'
 import type { Note } from "../../../data/Note"
 
 function execute(source: string, env?: Environment): DslValue {
@@ -290,5 +292,45 @@ describe('NoteMutation', () => {
       expect(result.kind).toBe('StringVal')
       expect((result as StringVal).value).toBe('n1')
     })
+  })
+})
+
+/**
+ * A button directive evaluates to a ButtonVal at render time; its action lambda
+ * runs only on click, via executeButtonAction. This is the web equivalent of
+ * Android's NoteDirectiveManager.executeButton.
+ */
+describe('executeButtonAction', () => {
+  it('registers a CONTENT_APPENDED mutation for the current note WITHOUT persisting via ops (editor owns it)', async () => {
+    const current = makeNote({ id: 'n1', text: 'Hello' })
+    const ops = createMockNoteOperations([current])
+
+    const { mutations, awaitMutations } = executeButtonAction(
+      '[button("go", [.append("moar")])]', [current], current, ops,
+    )
+
+    expect(ops.appendToNote).not.toHaveBeenCalled()
+    expect(mutations).toHaveLength(1)
+    expect(mutations[0]!.mutationType).toBe(MutationType.CONTENT_APPENDED)
+    expect(mutations[0]!.appendedText).toBe('moar')
+    expect(await awaitMutations()).toEqual([])
+  })
+
+  it('persists via ops when the button appends to a NON-current note', async () => {
+    const current = makeNote({ id: 'n1', text: 'Hello' })
+    const other = makeNote({ id: 'other', text: 'Other', path: 'x' })
+    const ops = createMockNoteOperations([current, other])
+
+    const { awaitMutations } = executeButtonAction(
+      '[button("go", [note(id: "other").append("moar")])]', [current, other], current, ops,
+    )
+    await awaitMutations()
+
+    expect(ops.appendToNote).toHaveBeenCalledWith('other', 'moar')
+  })
+
+  it('yields no mutations for a non-button directive', () => {
+    const { mutations } = executeButtonAction('[1 + 1]', [], null)
+    expect(mutations).toEqual([])
   })
 })

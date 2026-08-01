@@ -30,6 +30,7 @@ import { LOADING_NOTE, DELETE_NOTE, DELETE_NOTE_CONFIRM_TITLE, DELETE_NOTE_CONFI
 import { getDb, auth } from '@/firebase/config'
 import { useFirestoreLifecycleSnapshot } from '@/firebase/useFirestoreLifecycle'
 import { findDirectives } from '@/dsl/directives/DirectiveFinder'
+import { executeButtonAction } from '@/dsl/directives/DirectiveExecutor'
 import { segmentLine, isViewSegment } from '@/dsl/directives/DirectiveSegmenter'
 import { directiveResultToValue } from '@/dsl/directives/DirectiveResult'
 import type { ViewVal } from '@/dsl/runtime/DslValue'
@@ -150,7 +151,7 @@ export function NoteEditorScreen() {
       noteOperations,
     })
 
-  useDirectiveMutations(noteId, editorState, controller, directiveMutations)
+  const applyDirectiveMutations = useDirectiveMutations(noteId, editorState, controller, directiveMutations)
 
   useTabSync(noteId, loading, editorState.lines[0]?.text ?? '')
 
@@ -323,6 +324,20 @@ export function NoteEditorScreen() {
     }
   }
 
+  // Runs a button directive's action on tap. The action lambda isn't evaluated at
+  // render time — this is what actually executes it. Content mutations to the open
+  // note are applied to the editor (which then saves) rather than persisted by the
+  // DSL, so there is a single writer (see executeButtonAction / handleAppend).
+  const handleButtonClick = (sourceText: string) => {
+    if (!noteOperations) return
+    const { mutations, awaitMutations } = executeButtonAction(sourceText, activeNotes, currentNote, noteOperations)
+    applyDirectiveMutations(mutations)
+    void awaitMutations().then((errors) => {
+      if (errors.length > 0) console.error('[button] action mutation failed:', errors[0])
+      invalidateAndRecompute()
+    })
+  }
+
   if (showLoading) {
     return <div className="loading">{LOADING_NOTE}</div>
   }
@@ -450,6 +465,7 @@ export function NoteEditorScreen() {
                       directiveResults={directiveResults}
                       onDirectiveEdit={handleDirectiveEdit}
                       onDirectiveRefresh={refreshDirective}
+                      onButtonClick={handleButtonClick}
                       onLinkClick={navigateToNote}
                       onDragStart={handleDragStart}
                       onGutterDragStart={handleGutterDragStart}

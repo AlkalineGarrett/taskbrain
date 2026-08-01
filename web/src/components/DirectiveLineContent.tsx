@@ -13,7 +13,7 @@ interface DirectiveLineContentProps {
   results: Map<string, DirectiveResult>
   onDirectiveEdit?: (oldSourceText: string, newSourceText: string) => void
   onDirectiveRefresh?: (key: string, sourceText: string) => void
-  onButtonClick?: (key: string) => void
+  onButtonClick?: (sourceText: string) => void
   onLinkClick?: (noteId: string) => void
 }
 
@@ -92,7 +92,7 @@ export function DirectiveLineContent({
               sourceText={segment.sourceText}
               result={segment.result}
               onClick={() => handleChipClick(segment.key)}
-              onButtonClick={onButtonClick ? () => onButtonClick(segment.key) : undefined}
+              onButtonClick={onButtonClick ? () => onButtonClick(segment.sourceText) : undefined}
               onLinkClick={onLinkClick}
             />
           )

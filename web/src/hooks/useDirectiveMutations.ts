@@ -19,7 +19,7 @@ export function useDirectiveMutations(
   editorState: EditorState,
   controller: EditorController,
   directiveMutations: NoteMutation[],
-): void {
+): (mutations: NoteMutation[]) => void {
   const handleMutations = useCallback((mutations: NoteMutation[]) => {
     // The directive runtime only emits a mutation when the affected note
     // actually changed — no need to diff against the store before forwarding.
@@ -66,4 +66,8 @@ export function useDirectiveMutations(
       handleMutations(directiveMutations)
     }
   }, [directiveMutations, handleMutations])
+
+  // Exposed so button clicks (which produce mutations outside the render-time
+  // directive pass) apply them through the exact same path.
+  return handleMutations
 }

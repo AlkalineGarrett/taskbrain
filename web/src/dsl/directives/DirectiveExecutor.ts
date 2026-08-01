@@ -87,6 +87,53 @@ export function executeDirectiveWithMutations(
 }
 
 /**
+ * Execute a button directive's ACTION (its action lambda's body), returning the
+ * mutations it produced. A button directive only evaluates to a `ButtonVal` at
+ * render time — the action is a lambda that is NOT run then; this is what a click
+ * invokes. Mirrors Android's `NoteDirectiveManager.executeButton`.
+ *
+ * `liveEditorForCurrentNote` is set so a content mutation (`.append`, property
+ * set) to the OPEN note is NOT persisted here — the editor applies + saves it, so
+ * there's a single writer (see `NoteMethodHandler.handleAppend`).
+ */
+export function executeButtonAction(
+  sourceText: string,
+  notes: Note[],
+  currentNote: Note | null,
+  noteOperations?: NoteOperations,
+): { mutations: NoteMutation[]; awaitMutations: () => Promise<Error[]> } {
+  const empty = { mutations: [] as NoteMutation[], awaitMutations: async () => [] as Error[] }
+  try {
+    const tokens = new Lexer(sourceText).tokenize()
+    const directive = new Parser(tokens, sourceText).parseDirective()
+    const env = Environment.create({
+      notes,
+      currentNote: currentNote ?? undefined,
+      noteOperations,
+      liveEditorForCurrentNote: true,
+    })
+    const executor = new Executor()
+    const button = executor.execute(directive, env)
+    if (button.kind !== 'ButtonVal') return empty
+    // Evaluate the action lambda's body in the same env so its mutations land in
+    // this env's mutation list (Android evaluates action.body the same way).
+    executor.evaluate(button.action.body, env)
+    return {
+      mutations: env.getMutations(),
+      awaitMutations: async () => {
+        await env.awaitMutations()
+        return env.getMutationErrors()
+      },
+    }
+  } catch (e) {
+    // Surface rather than swallow (docs/error-handling.md): a button whose action
+    // throws synchronously (parse/eval) would otherwise do nothing with no signal.
+    console.error(`[button] action failed for ${JSON.stringify(sourceText)}:`, e)
+    return empty
+  }
+}
+
+/**
  * Execute a single directive and return its result (without mutations).
  */
 export function executeDirective(
