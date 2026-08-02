@@ -14,7 +14,7 @@ import org.junit.Test
 class GutterRowsTest {
 
     private fun layouts(vararg heights: Float): List<LineLayoutInfo> =
-        heights.mapIndexed { i, h -> LineLayoutInfo(i, 0f, h, null) }
+        heights.mapIndexed { i, h -> LineLayoutInfo(0f, h, null) }
 
     private fun texts(vararg t: String): List<String> = t.toList()
 

@@ -90,7 +90,7 @@ internal fun InlineNoteEditor(
     val lineLayouts = remember { mutableStateListOf<LineLayoutInfo>() }
     if (lineLayouts.size != lineCount) {
         while (lineLayouts.size < lineCount) {
-            lineLayouts.add(LineLayoutInfo(lineLayouts.size, 0f, 0f, null))
+            lineLayouts.add(LineLayoutInfo(0f, 0f, null))
         }
         while (lineLayouts.size > lineCount) {
             lineLayouts.removeAt(lineLayouts.lastIndex)
@@ -176,7 +176,7 @@ internal fun InlineNoteEditor(
     remember(effectiveHidden) {
         for (idx in effectiveHidden) {
             if (idx < lineLayouts.size) {
-                lineLayouts[idx] = LineLayoutInfo(idx, 0f, 0f, null)
+                lineLayouts[idx] = LineLayoutInfo(0f, 0f, null)
             }
         }
         effectiveHidden
@@ -196,7 +196,7 @@ internal fun InlineNoteEditor(
                 .focusGroup()
                 .editorPointerInput(
                     state = editorState,
-                    lineLayouts = lineLayouts,
+                    layoutsProvider = { lineLayouts },
                     longPressTimeoutMillis = viewConfiguration.longPressTimeoutMillis,
                     touchSlop = viewConfiguration.touchSlop,
                     density = LocalDensity.current.density,
@@ -299,7 +299,6 @@ internal fun InlineNoteEditor(
                                         val pos = coordinates.positionInParent()
                                         val h = coordinates.size.height.toFloat()
                                         lineLayouts[index] = lineLayouts[index].copy(
-                                            lineIndex = index,
                                             yOffset = pos.y,
                                             height = h
                                         )

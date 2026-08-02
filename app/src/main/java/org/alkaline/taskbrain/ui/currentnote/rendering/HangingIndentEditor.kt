@@ -42,6 +42,8 @@ import org.alkaline.taskbrain.ui.currentnote.LineState
 import org.alkaline.taskbrain.ui.currentnote.LocalInlineEditState
 import org.alkaline.taskbrain.ui.currentnote.LocalParentShowCompleted
 import org.alkaline.taskbrain.ui.currentnote.LocalSelectionCoordinator
+import org.alkaline.taskbrain.ui.currentnote.gestures.EMPTY_LINE_LAYOUT
+import org.alkaline.taskbrain.ui.currentnote.gestures.LineLayoutCache
 import org.alkaline.taskbrain.ui.currentnote.gestures.LineLayoutInfo
 import org.alkaline.taskbrain.ui.currentnote.gestures.editorPointerInput
 import org.alkaline.taskbrain.ui.currentnote.rememberEditorState
@@ -161,7 +163,7 @@ fun HangingIndentEditor(
     // Drop entries for lines that no longer exist so the map doesn't grow
     // unboundedly across a long edit session.
     focusRequestersById.keys.retainAll(state.lines.mapTo(HashSet(state.lines.size)) { it.effectiveId })
-    val lineLayouts = rememberLineLayouts(lineCount)
+    val lineLayoutCache = rememberLineLayoutCache(state)
 
     // UI state
     val gutterSelectionState = rememberGutterSelectionState()
@@ -208,7 +210,8 @@ fun HangingIndentEditor(
         // with fresh yOffset/height before we read them.
         withFrameNanos { }
         val idx = state.focusedLineIndex
-        val layout = lineLayouts.getOrNull(idx) ?: return@LaunchedEffect
+        fun layoutAt(i: Int) = state.lines.getOrNull(i)?.let { lineLayoutCache.get(it.effectiveId) }
+        val layout = layoutAt(idx) ?: return@LaunchedEffect
         if (layout.height <= 0f) return@LaunchedEffect
         val viewport = scrollState.viewportSize
         if (viewport <= 0) return@LaunchedEffect
@@ -219,8 +222,8 @@ fun HangingIndentEditor(
         // Fall back to a font-derived constant when the adjacent line has no
         // recorded height (it might be hidden — completed lines are zeroed out
         // — or at the document edge).
-        val padAbove = (lineLayouts.getOrNull(idx - 1)?.height?.takeIf { it > 0f } ?: defaultLineContextPx).toInt()
-        val padBelow = (lineLayouts.getOrNull(idx + 1)?.height?.takeIf { it > 0f } ?: defaultLineContextPx).toInt()
+        val padAbove = (layoutAt(idx - 1)?.height?.takeIf { it > 0f } ?: defaultLineContextPx).toInt()
+        val padBelow = (layoutAt(idx + 1)?.height?.takeIf { it > 0f } ?: defaultLineContextPx).toInt()
         when {
             lineTop < viewTop + padAbove -> scrollState.animateScrollTo((lineTop - padAbove).coerceAtLeast(0))
             lineBottom > viewBottom - padBelow -> scrollState.animateScrollTo(lineBottom + padBelow - viewport)
@@ -233,7 +236,7 @@ fun HangingIndentEditor(
         EditorSelectionLayer(
             state = state,
             controller = controller,
-            lineLayouts = lineLayouts,
+            lineLayouts = lineLayoutCache.ordered(state.lines),
             gutterOffsetPx = gutterOffsetPx,
             directiveResults = directiveResults,
             modifier = modifier
@@ -243,7 +246,7 @@ fun HangingIndentEditor(
                 controller = controller,
                 textStyle = textStyle,
                 focusRequesters = focusRequesters,
-                lineLayouts = lineLayouts,
+                cache = lineLayoutCache,
                 viewConfiguration = viewConfiguration,
                 scrollState = scrollState,
                 showGutter = showGutter,
@@ -268,7 +271,7 @@ private fun EditorRow(
     controller: EditorController,
     textStyle: TextStyle,
     focusRequesters: List<FocusRequester>,
-    lineLayouts: MutableList<LineLayoutInfo>,
+    cache: LineLayoutCache,
     viewConfiguration: ViewConfiguration,
     scrollState: ScrollState?,
     showGutter: Boolean,
@@ -314,10 +317,14 @@ private fun EditorRow(
     val gutterSeparatorHeight = with(density) { EditorConfig.NoteSeparatorHeight.toPx() }
     val gutterContentTopPadding = with(density) { EditorConfig.ViewContentVerticalPadding.toPx() }
 
+    // Positional snapshot in current line order for the per-frame gutter readers
+    // (gutter selection doesn't reorder lines, so a per-composition snapshot is fine).
+    val orderedLayouts = cache.ordered(state.lines)
+
     Row(modifier = Modifier.fillMaxWidth()) {
         if (showGutter) {
             LineGutter(
-                lineLayouts = lineLayouts,
+                lineLayouts = orderedLayouts,
                 state = state,
                 hiddenIndices = effectiveHidden,
                 directiveResults = directiveResults,
@@ -326,7 +333,7 @@ private fun EditorRow(
                 onLineSelected = { lineIndex, yPosition ->
                     val coordinator = gutterCoordinator
                     if (lineIndex in inlineEditLineIndices) {
-                        val res = resolveViewLineAtY(lineIndex, yPosition, lineLayouts, inlineEditState, directiveResults, state, gutterDefaultLineHeight, gutterSeparatorHeight, gutterContentTopPadding)
+                        val res = resolveViewLineAtY(lineIndex, yPosition, orderedLayouts, inlineEditState, directiveResults, state, gutterDefaultLineHeight, gutterSeparatorHeight, gutterContentTopPadding)
                         if (res != null) {
                             coordinator?.activate(EditorId.View(res.noteId))
                             res.sessionGutter.selectLine(res.viewLineIndex, res.sessionState)
@@ -344,7 +351,7 @@ private fun EditorRow(
                 onLineDragStart = { lineIndex, yPosition ->
                     val coordinator = gutterCoordinator
                     if (lineIndex in inlineEditLineIndices) {
-                        val res = resolveViewLineAtY(lineIndex, yPosition, lineLayouts, inlineEditState, directiveResults, state, gutterDefaultLineHeight, gutterSeparatorHeight, gutterContentTopPadding)
+                        val res = resolveViewLineAtY(lineIndex, yPosition, orderedLayouts, inlineEditState, directiveResults, state, gutterDefaultLineHeight, gutterSeparatorHeight, gutterContentTopPadding)
                         if (res != null) {
                             coordinator?.activate(EditorId.View(res.noteId))
                             res.sessionGutter.startDrag(res.viewLineIndex, res.sessionState)
@@ -360,7 +367,7 @@ private fun EditorRow(
                 },
                 onLineDragUpdate = { lineIndex, yPosition ->
                     if (lineIndex in inlineEditLineIndices) {
-                        val res = resolveViewLineAtY(lineIndex, yPosition, lineLayouts, inlineEditState, directiveResults, state, gutterDefaultLineHeight, gutterSeparatorHeight, gutterContentTopPadding)
+                        val res = resolveViewLineAtY(lineIndex, yPosition, orderedLayouts, inlineEditState, directiveResults, state, gutterDefaultLineHeight, gutterSeparatorHeight, gutterContentTopPadding)
                         if (res != null) {
                             res.sessionGutter.extendSelectionToLine(res.viewLineIndex, res.sessionState)
                         }
@@ -384,7 +391,7 @@ private fun EditorRow(
             controller = controller,
             textStyle = textStyle,
             focusRequesters = focusRequesters,
-            lineLayouts = lineLayouts,
+            cache = cache,
             viewConfiguration = viewConfiguration,
             scrollState = scrollState,
             lineTexts = lineTexts,
@@ -520,9 +527,12 @@ private fun computeFallbackSelectionBounds(
     lineLayouts: List<LineLayoutInfo>
 ): SelectionBounds? {
     val (selStartLine, _) = state.getLineAndLocalOffset(state.selection.min)
-    // Search outward from selection start for a line with valid layout
-    val nearestLayout = lineLayouts.filter { it.textLayoutResult != null }
-        .minByOrNull { kotlin.math.abs(it.lineIndex - selStartLine) }
+    // Search outward from selection start for a line with valid layout. The list
+    // is positional (aligned to line order), so the index IS the line index.
+    val nearestLayout = lineLayouts.withIndex()
+        .filter { it.value.textLayoutResult != null }
+        .minByOrNull { kotlin.math.abs(it.index - selStartLine) }
+        ?.value
         ?: return null
     val y = nearestLayout.yOffset
     val h = nearestLayout.height
@@ -539,23 +549,13 @@ private fun computeFallbackSelectionBounds(
 // =============================================================================
 
 @Composable
-private fun rememberLineLayouts(lineCount: Int): MutableList<LineLayoutInfo> {
-    // Don't use lineCount as key - we want to preserve layout data across line count changes
-    val lineLayouts = remember {
-        mutableStateListOf<LineLayoutInfo>()
-    }
-
-    // Adjust size to match line count, preserving existing layout data
-    if (lineLayouts.size != lineCount) {
-        while (lineLayouts.size < lineCount) {
-            lineLayouts.add(LineLayoutInfo(lineLayouts.size, 0f, 0f, null))
-        }
-        while (lineLayouts.size > lineCount) {
-            lineLayouts.removeAt(lineLayouts.lastIndex)
-        }
-    }
-
-    return lineLayouts
+private fun rememberLineLayoutCache(state: EditorState): LineLayoutCache {
+    val cache = remember { LineLayoutCache() }
+    // Drop entries for lines that no longer exist (mirror focusRequestersById's
+    // prune) so the map doesn't grow across a long edit session, and so a
+    // sentinel→real id remap self-heals (stale sentinel key pruned).
+    cache.retainOnly(state.lines.map { it.effectiveId })
+    return cache
 }
 
 // =============================================================================
@@ -568,7 +568,7 @@ private fun EditorContent(
     controller: EditorController,
     textStyle: TextStyle,
     focusRequesters: List<FocusRequester>,
-    lineLayouts: MutableList<LineLayoutInfo>,
+    cache: LineLayoutCache,
     viewConfiguration: ViewConfiguration,
     scrollState: ScrollState?,
     lineTexts: List<String>,
@@ -592,7 +592,7 @@ private fun EditorContent(
             .focusGroup()
             .editorPointerInput(
                 state = state,
-                lineLayouts = lineLayouts,
+                layoutsProvider = { cache.ordered(state.lines) },
                 longPressTimeoutMillis = viewConfiguration.longPressTimeoutMillis,
                 touchSlop = viewConfiguration.touchSlop,
                 density = LocalDensity.current.density,
@@ -618,11 +618,9 @@ private fun EditorContent(
         // Clear stale layout data for hidden lines so gesture hit-testing can't match them.
         // Without this, hidden lines retain yOffset/height from when they were last rendered,
         // causing taps to map to hidden line indices instead of visible ones.
-        remember(effectiveHidden) {
+        remember(effectiveHidden, state.lines.map { it.effectiveId }) {
             for (idx in effectiveHidden) {
-                if (idx < lineLayouts.size) {
-                    lineLayouts[idx] = LineLayoutInfo(idx, 0f, 0f, null)
-                }
+                state.lines.getOrNull(idx)?.let { cache.update(it.effectiveId) { EMPTY_LINE_LAYOUT } }
             }
             effectiveHidden
         }
@@ -659,10 +657,10 @@ private fun EditorContent(
                         indentLevel = item.indentLevel,
                         textStyle = textStyle,
                         onHeightMeasured = { height ->
-                            if (blockStart in lineLayouts.indices &&
-                                lineLayouts[blockStart].height != height
-                            ) {
-                                lineLayouts[blockStart] = lineLayouts[blockStart].copy(height = height)
+                            state.lines.getOrNull(blockStart)?.let { line ->
+                                if (cache.get(line.effectiveId)?.height != height) {
+                                    cache.update(line.effectiveId) { it.copy(height = height) }
+                                }
                             }
                         }
                     )
@@ -679,7 +677,7 @@ private fun EditorContent(
                             controller = controller,
                             textStyle = textStyle,
                             focusRequester = focusRequesters[index],
-                            lineLayouts = lineLayouts,
+                            cache = cache,
                             onEditorFocusChanged = onEditorFocusChanged,
                             directiveResults = directiveResults,
                             directiveCallbacks = directiveCallbacks,
@@ -738,7 +736,7 @@ private fun ControlledLineViewWrapper(
     controller: EditorController,
     textStyle: TextStyle,
     focusRequester: FocusRequester,
-    lineLayouts: MutableList<LineLayoutInfo>,
+    cache: LineLayoutCache,
     onEditorFocusChanged: ((Boolean) -> Unit)?,
     directiveResults: Map<String, DirectiveResult> = emptyMap(),
     directiveCallbacks: DirectiveCallbacks = DirectiveCallbacks(),
@@ -771,14 +769,10 @@ private fun ControlledLineViewWrapper(
             }
         },
         onTextLayoutResult = { layoutResult ->
-            if (index < lineLayouts.size) {
-                lineLayouts[index] = lineLayouts[index].copy(textLayoutResult = layoutResult)
-            }
+            cache.update(lineState.effectiveId) { it.copy(textLayoutResult = layoutResult) }
         },
         onPrefixWidthMeasured = { prefixWidthPx ->
-            if (index < lineLayouts.size) {
-                lineLayouts[index] = lineLayouts[index].copy(prefixWidthPx = prefixWidthPx)
-            }
+            cache.update(lineState.effectiveId) { it.copy(prefixWidthPx = prefixWidthPx) }
         },
         directiveResults = directiveResults,
         directiveCallbacks = directiveCallbacks,
@@ -789,13 +783,9 @@ private fun ControlledLineViewWrapper(
             .fillMaxWidth()
             .alpha(alpha)
             .onGloballyPositioned { coordinates ->
-                if (index < lineLayouts.size) {
-                    val pos = coordinates.positionInParent()
-                    lineLayouts[index] = lineLayouts[index].copy(
-                        lineIndex = index,
-                        yOffset = pos.y,
-                        height = coordinates.size.height.toFloat()
-                    )
+                val pos = coordinates.positionInParent()
+                cache.update(lineState.effectiveId) {
+                    it.copy(yOffset = pos.y, height = coordinates.size.height.toFloat())
                 }
             }
     )

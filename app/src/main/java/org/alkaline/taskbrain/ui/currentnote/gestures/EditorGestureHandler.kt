@@ -18,16 +18,7 @@ import org.alkaline.taskbrain.dsl.directives.mapSourceToDisplayOffset
 import org.alkaline.taskbrain.ui.currentnote.EditorConfig
 import org.alkaline.taskbrain.ui.currentnote.EditorState
 
-/**
- * Tracks layout information for a line, used for hit testing during selection.
- */
-internal data class LineLayoutInfo(
-    val lineIndex: Int,
-    val yOffset: Float,
-    val height: Float,
-    val textLayoutResult: TextLayoutResult?,
-    val prefixWidthPx: Float = 0f
-)
+// `LineLayoutInfo` + `LineLayoutCache` live in LineLayoutCache.kt (same package).
 
 // =============================================================================
 // Position Conversion Utilities
@@ -71,9 +62,12 @@ internal fun findLineIndexAtY(
     }
 
     // Check if position is beyond all lines
-    val lastValidLayout = lineLayouts.lastOrNull { it.height > 0f }
-    if (lastValidLayout != null && y >= lastValidLayout.yOffset + lastValidLayout.height) {
-        return lastValidLayout.lineIndex.coerceIn(0, maxLineIndex)
+    val lastValidIdx = lineLayouts.indexOfLast { it.height > 0f }
+    if (lastValidIdx >= 0) {
+        val lastValidLayout = lineLayouts[lastValidIdx]
+        if (y >= lastValidLayout.yOffset + lastValidLayout.height) {
+            return lastValidIdx.coerceIn(0, maxLineIndex)
+        }
     }
 
     // Fallback: estimate based on average line height or provided default
@@ -239,9 +233,8 @@ private fun getCursorScreenPosition(
     lineLayouts: List<LineLayoutInfo>,
     directiveResults: Map<String, DirectiveResult>
 ): Offset? {
-    val lineIndex = state.focusedLineIndex
-    val lineState = state.lines.getOrNull(lineIndex) ?: return null
-    val layoutInfo = lineLayouts.getOrNull(lineIndex) ?: return null
+    val lineState = state.currentLine ?: return null
+    val layoutInfo = lineLayouts.getOrNull(state.focusedLineIndex) ?: return null
     val textLayout = layoutInfo.textLayoutResult ?: return null
 
     // Map source cursor position to display position for directive-aware lines
@@ -441,14 +434,14 @@ internal class GestureStateMachine(
 private fun createGestureTracker(
     downPosition: Offset,
     state: EditorState,
-    lineLayouts: List<LineLayoutInfo>,
+    layoutsProvider: () -> List<LineLayoutInfo>,
     touchSlop: Float,
     cursorDragRadiusPx: Float,
     directiveResults: Map<String, DirectiveResult>,
     onCursorDragged: (Int) -> Unit,
     onMoveDragUpdate: ((Int) -> Unit)?,
 ): GestureStateMachine {
-    val cursorPos = getCursorScreenPosition(state, lineLayouts, directiveResults)
+    val cursorPos = getCursorScreenPosition(state, layoutsProvider(), directiveResults)
     val downNearCursor = cursorPos != null &&
         (downPosition - cursorPos).getDistance() <= cursorDragRadiusPx
 
@@ -456,7 +449,10 @@ private fun createGestureTracker(
         downPosition = downPosition,
         downNearCursor = downNearCursor,
         touchSlop = touchSlop,
-        resolveOffset = { positionToGlobalOffset(it, state, lineLayouts, directiveResults) },
+        // Evaluate the layout provider at event time — it materializes the current
+        // line order (from a live `LineLayoutCache` on the main editor), so
+        // hit-testing follows a reordered line.
+        resolveOffset = { positionToGlobalOffset(it, state, layoutsProvider(), directiveResults) },
         resolveBoundaries = { findWordBoundaries(state.text, it) },
         setSelection = { start, end -> state.setSelection(start, end) },
         hasSelection = { state.hasSelection },
@@ -481,7 +477,7 @@ private fun createGestureTracker(
  */
 internal fun Modifier.editorPointerInput(
     state: EditorState,
-    lineLayouts: List<LineLayoutInfo>,
+    layoutsProvider: () -> List<LineLayoutInfo>,
     longPressTimeoutMillis: Long,
     touchSlop: Float,
     density: Float,
@@ -505,7 +501,7 @@ internal fun Modifier.editorPointerInput(
             awaitPointerEventScope {
                 while (true) {
                     val gsm = awaitGestureStart(
-                        state, lineLayouts, touchSlop, cursorDragRadiusPx,
+                        state, layoutsProvider, touchSlop, cursorDragRadiusPx,
                         directiveResults, inlineEditLineIndices, onCursorPositioned,
                         onMoveDragUpdate,
                     ) ?: continue
@@ -538,7 +534,7 @@ internal fun Modifier.editorPointerInput(
  */
 private suspend fun AwaitPointerEventScope.awaitGestureStart(
     state: EditorState,
-    lineLayouts: List<LineLayoutInfo>,
+    layoutsProvider: () -> List<LineLayoutInfo>,
     touchSlop: Float,
     cursorDragRadiusPx: Float,
     directiveResults: Map<String, DirectiveResult>,
@@ -554,12 +550,12 @@ private suspend fun AwaitPointerEventScope.awaitGestureStart(
     // Skip if the touch landed on a line with an inline editor — that editor
     // has its own editorPointerInput and will handle gestures independently.
     if (inlineEditLineIndices.isNotEmpty()) {
-        val touchLine = findLineIndexAtY(downChange.position.y, lineLayouts, state.lines.lastIndex)
+        val touchLine = findLineIndexAtY(downChange.position.y, layoutsProvider(), state.lines.lastIndex)
         if (touchLine in inlineEditLineIndices) return null
     }
 
     return createGestureTracker(
-        downChange.position, state, lineLayouts, touchSlop, cursorDragRadiusPx,
+        downChange.position, state, layoutsProvider, touchSlop, cursorDragRadiusPx,
         directiveResults, onCursorDragged, onMoveDragUpdate,
     )
 }

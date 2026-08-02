@@ -148,9 +148,9 @@ class EditorGestureHandlerTest {
     @Test
     fun `findLineIndexAtY finds first line`() {
         val layouts = listOf(
-            LineLayoutInfo(0, 0f, 50f, null),
-            LineLayoutInfo(1, 50f, 50f, null),
-            LineLayoutInfo(2, 100f, 50f, null)
+            LineLayoutInfo(0f, 50f, null),
+            LineLayoutInfo(50f, 50f, null),
+            LineLayoutInfo(100f, 50f, null)
         )
         assertEquals(0, findLineIndexAtY(25f, layouts, 2))
     }
@@ -158,9 +158,9 @@ class EditorGestureHandlerTest {
     @Test
     fun `findLineIndexAtY finds middle line`() {
         val layouts = listOf(
-            LineLayoutInfo(0, 0f, 50f, null),
-            LineLayoutInfo(1, 50f, 50f, null),
-            LineLayoutInfo(2, 100f, 50f, null)
+            LineLayoutInfo(0f, 50f, null),
+            LineLayoutInfo(50f, 50f, null),
+            LineLayoutInfo(100f, 50f, null)
         )
         assertEquals(1, findLineIndexAtY(75f, layouts, 2))
     }
@@ -168,9 +168,9 @@ class EditorGestureHandlerTest {
     @Test
     fun `findLineIndexAtY finds last line`() {
         val layouts = listOf(
-            LineLayoutInfo(0, 0f, 50f, null),
-            LineLayoutInfo(1, 50f, 50f, null),
-            LineLayoutInfo(2, 100f, 50f, null)
+            LineLayoutInfo(0f, 50f, null),
+            LineLayoutInfo(50f, 50f, null),
+            LineLayoutInfo(100f, 50f, null)
         )
         assertEquals(2, findLineIndexAtY(125f, layouts, 2))
     }
@@ -178,8 +178,8 @@ class EditorGestureHandlerTest {
     @Test
     fun `findLineIndexAtY at line boundary returns upper line`() {
         val layouts = listOf(
-            LineLayoutInfo(0, 0f, 50f, null),
-            LineLayoutInfo(1, 50f, 50f, null)
+            LineLayoutInfo(0f, 50f, null),
+            LineLayoutInfo(50f, 50f, null)
         )
         // At exactly 50f (start of second line)
         assertEquals(1, findLineIndexAtY(50f, layouts, 1))
@@ -187,16 +187,16 @@ class EditorGestureHandlerTest {
 
     @Test
     fun `findLineIndexAtY returns 0 for negative maxLineIndex`() {
-        val layouts = listOf(LineLayoutInfo(0, 0f, 50f, null))
+        val layouts = listOf(LineLayoutInfo(0f, 50f, null))
         assertEquals(0, findLineIndexAtY(25f, layouts, -1))
     }
 
     @Test
     fun `findLineIndexAtY clamps to maxLineIndex`() {
         val layouts = listOf(
-            LineLayoutInfo(0, 0f, 50f, null),
-            LineLayoutInfo(1, 50f, 50f, null),
-            LineLayoutInfo(2, 100f, 50f, null)
+            LineLayoutInfo(0f, 50f, null),
+            LineLayoutInfo(50f, 50f, null),
+            LineLayoutInfo(100f, 50f, null)
         )
         // Position in line 2, but maxLineIndex is 1
         assertEquals(1, findLineIndexAtY(125f, layouts, 1))
@@ -212,8 +212,8 @@ class EditorGestureHandlerTest {
     @Test
     fun `findLineIndexAtY handles layouts with zero height`() {
         val layouts = listOf(
-            LineLayoutInfo(0, 0f, 0f, null), // Zero height
-            LineLayoutInfo(1, 50f, 50f, null)
+            LineLayoutInfo(0f, 0f, null), // Zero height
+            LineLayoutInfo(50f, 50f, null)
         )
         // Should skip zero-height line and find line 1
         assertEquals(1, findLineIndexAtY(75f, layouts, 1))
@@ -222,8 +222,8 @@ class EditorGestureHandlerTest {
     @Test
     fun `findLineIndexAtY beyond all lines returns last line`() {
         val layouts = listOf(
-            LineLayoutInfo(0, 0f, 50f, null),
-            LineLayoutInfo(1, 50f, 50f, null)
+            LineLayoutInfo(0f, 50f, null),
+            LineLayoutInfo(50f, 50f, null)
         )
         // Position way beyond all lines
         assertEquals(1, findLineIndexAtY(500f, layouts, 1))
@@ -232,8 +232,8 @@ class EditorGestureHandlerTest {
     @Test
     fun `findLineIndexAtY at y zero returns first line`() {
         val layouts = listOf(
-            LineLayoutInfo(0, 0f, 50f, null),
-            LineLayoutInfo(1, 50f, 50f, null)
+            LineLayoutInfo(0f, 50f, null),
+            LineLayoutInfo(50f, 50f, null)
         )
         assertEquals(0, findLineIndexAtY(0f, layouts, 1))
     }
@@ -241,9 +241,9 @@ class EditorGestureHandlerTest {
     @Test
     fun `findLineIndexAtY with varying line heights`() {
         val layouts = listOf(
-            LineLayoutInfo(0, 0f, 30f, null),    // 0-30
-            LineLayoutInfo(1, 30f, 100f, null),  // 30-130 (tall line)
-            LineLayoutInfo(2, 130f, 30f, null)   // 130-160
+            LineLayoutInfo(0f, 30f, null),    // 0-30
+            LineLayoutInfo(30f, 100f, null),  // 30-130 (tall line)
+            LineLayoutInfo(130f, 30f, null)   // 130-160
         )
         assertEquals(0, findLineIndexAtY(15f, layouts, 2))
         assertEquals(1, findLineIndexAtY(80f, layouts, 2))

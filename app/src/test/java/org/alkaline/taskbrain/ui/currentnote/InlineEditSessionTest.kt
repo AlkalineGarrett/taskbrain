@@ -331,8 +331,8 @@ class InlineEditStateTest {
 
         // Store layouts
         val layouts = listOf(
-            org.alkaline.taskbrain.ui.currentnote.gestures.LineLayoutInfo(0, 0f, 57f, null),
-            org.alkaline.taskbrain.ui.currentnote.gestures.LineLayoutInfo(1, 57f, 57f, null)
+            org.alkaline.taskbrain.ui.currentnote.gestures.LineLayoutInfo(0f, 57f, null),
+            org.alkaline.taskbrain.ui.currentnote.gestures.LineLayoutInfo(57f, 57f, null)
         )
         inlineState.viewLineLayouts["note1"] = layouts
 
