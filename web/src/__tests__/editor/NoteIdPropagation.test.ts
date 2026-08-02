@@ -151,7 +151,7 @@ describe('splitLine preserves branchIds', () => {
     controller.state.focusedLineIndex = 0
     controller.state.lines[0]!.updateFull('Hello World', 5) // cursor after "Hello"
 
-    controller.splitLine(0)
+    controller.splitLine(controller.state.lines[0]!.effectiveId)
 
     expect(controller.state.lines[0]!.text).toBe('Hello')
     expect(controller.state.lines[1]!.text).toBe(' World')
@@ -169,7 +169,7 @@ describe('splitLine preserves branchIds', () => {
     controller.state.focusedLineIndex = 0
     controller.state.lines[0]!.updateFull('Hello', 5) // cursor at end
 
-    controller.splitLine(0)
+    controller.splitLine(controller.state.lines[0]!.effectiveId)
 
     expect(controller.state.lines[0]!.text).toBe('Hello')
     expect(controller.state.lines[0]!.branchIds).toEqual(['note1'])
@@ -187,7 +187,7 @@ describe('splitLine preserves branchIds', () => {
     controller.state.focusedLineIndex = 0
     controller.state.lines[0]!.updateFull('Hello', 0) // cursor at beginning
 
-    controller.splitLine(0)
+    controller.splitLine(controller.state.lines[0]!.effectiveId)
 
     // Enter at edge leaves the original line fresh-empty — TYPED sentinel.
     expect(controller.state.lines[0]!.text).toBe('')
@@ -207,7 +207,7 @@ describe('splitLine preserves branchIds', () => {
     controller.state.focusedLineIndex = 0
     controller.state.lines[0]!.updateFull('• Content here', 14) // cursor at end
 
-    controller.splitLine(0)
+    controller.splitLine(controller.state.lines[0]!.effectiveId)
 
     expect(controller.state.lines[0]!.branchIds).toEqual(['note1'])
     expect(hasNoRealNoteId(controller.state.lines[1]!.branchIds)).toBe(true)
@@ -222,7 +222,7 @@ describe('splitLine preserves branchIds', () => {
     controller.state.focusedLineIndex = 0
     controller.state.lines[0]!.updateFull('• Content here', 2) // cursor after prefix
 
-    controller.splitLine(0)
+    controller.splitLine(controller.state.lines[0]!.effectiveId)
 
     // Original line has just prefix (no content) — gets a SPLIT sentinel.
     expect(hasNoRealNoteId(controller.state.lines[0]!.branchIds)).toBe(true)
@@ -243,7 +243,7 @@ describe('updateLineContent newline assigns branchIds correctly', () => {
     controller.state.focusedLineIndex = 0
 
     // IME sends "Hello\n" — newline at end
-    controller.updateLineContent(0, 'Hello\n', 6)
+    controller.updateLineContent(controller.state.lines[0]!.effectiveId, 'Hello\n', 6)
 
     expect(controller.state.lines[0]!.content).toBe('Hello')
     expect(controller.state.lines[0]!.branchIds).toEqual(['note1'])
@@ -260,7 +260,7 @@ describe('updateLineContent newline assigns branchIds correctly', () => {
     controller.state.focusedLineIndex = 0
 
     // IME sends "\nHello" — newline at beginning
-    controller.updateLineContent(0, '\nHello', 0)
+    controller.updateLineContent(controller.state.lines[0]!.effectiveId, '\nHello', 0)
 
     expect(controller.state.lines[0]!.content).toBe('')
     // Empty halves get a SPLIT sentinel under the new empty-line-as-doc model.
@@ -277,7 +277,7 @@ describe('updateLineContent newline assigns branchIds correctly', () => {
     )
     controller.state.focusedLineIndex = 0
 
-    controller.updateLineContent(0, 'Hello\nWorld', 5)
+    controller.updateLineContent(controller.state.lines[0]!.effectiveId, 'Hello\nWorld', 5)
 
     // "Hello" (5 chars) = "World" (5 chars), so before half gets the real id;
     // the other side gets a SPLIT sentinel.
@@ -357,7 +357,7 @@ describe('merge then split distributes branchIds by content overlap', () => {
 
     // Split: enter at the original boundary (after "Hello")
     controller.state.lines[0]!.cursorPosition = 5
-    controller.splitLine(0)
+    controller.splitLine(controller.state.lines[0]!.effectiveId)
 
     // noteA should stay with "Hello", noteB with "World"
     expect(controller.state.lines[0]!.branchIds).toEqual(['noteA'])
@@ -379,7 +379,7 @@ describe('merge then split distributes branchIds by content overlap', () => {
     // Split at position 3 — noteA's content (2 chars) ends at offset 2,
     // so noteA has 2 chars before split (all of it), noteB has 1 before + 5 after
     controller.state.lines[0]!.cursorPosition = 3
-    controller.splitLine(0)
+    controller.splitLine(controller.state.lines[0]!.effectiveId)
 
     // noteA (2 chars, all before split) → before; noteB (6 chars, 1 before + 5 after) → after
     expect(controller.state.lines[0]!.branchIds).toEqual(['noteA'])
@@ -401,7 +401,7 @@ describe('merge then split distributes branchIds by content overlap', () => {
 
     // Split after "First": prefix is "\t• " (3 chars), so "First" ends at position 8
     controller.state.lines[0]!.cursorPosition = 8
-    controller.splitLine(0)
+    controller.splitLine(controller.state.lines[0]!.effectiveId)
 
     expect(controller.state.lines[0]!.branchIds).toEqual(['noteA'])
     expect(controller.state.lines[1]!.branchIds).toEqual(['noteB'])
@@ -793,7 +793,7 @@ describe('full lifecycle: branchIds through load → edit → save', () => {
     // Split line 0 at position 5: "Hello" (5) vs " World" (6)
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull('Hello World', 5)
-    controller.splitLine(0)
+    controller.splitLine(controller.state.lines[0]!.effectiveId)
 
     // Longer fragment (" World") keeps the noteId; shorter side gets a sentinel.
     expect(hasNoRealNoteId(state.lines[0]!.branchIds)).toBe(true)

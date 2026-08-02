@@ -56,7 +56,7 @@ export function useEditorLineKeyboard({
       if (composingRef.current) return
       const newContent = e.target.value
       const newCursor = e.target.selectionStart ?? newContent.length
-      controller.updateLineContent(lineIndex, newContent, newCursor)
+      controller.updateLineContent(line.effectiveId, newContent, newCursor)
     },
     [controller, editorState, lineIndex, content, composingRef],
   )
@@ -70,7 +70,7 @@ export function useEditorLineKeyboard({
       composingRef.current = false
       const newContent = e.currentTarget.value
       const newCursor = e.currentTarget.selectionStart ?? newContent.length
-      controller.updateLineContent(lineIndex, newContent, newCursor)
+      controller.updateLineContent(line.effectiveId, newContent, newCursor)
     },
     [controller, lineIndex, composingRef],
   )
@@ -157,7 +157,7 @@ export function useEditorLineKeyboard({
       if (hasSel && e.key === 'Enter') {
         e.preventDefault()
         controller.deleteSelectionWithUndo()
-        controller.splitLine(editorState.focusedLineIndex)
+        controller.splitLine(editorState.focusedLineId)
         return
       }
 
@@ -212,20 +212,20 @@ export function useEditorLineKeyboard({
       switch (e.key) {
         case 'Enter':
           e.preventDefault()
-          controller.splitLine(lineIndex)
+          controller.splitLine(line.effectiveId)
           break
 
         case 'Backspace':
           if (cursor === 0 && input.selectionEnd === 0) {
             e.preventDefault()
-            controller.deleteBackward(lineIndex)
+            controller.deleteBackward(line.effectiveId)
           }
           break
 
         case 'Delete':
           if (cursor === content.length) {
             e.preventDefault()
-            controller.deleteForward(lineIndex)
+            controller.deleteForward(line.effectiveId)
           }
           break
 
@@ -239,7 +239,7 @@ export function useEditorLineKeyboard({
           const target = controller.findVisibleNeighbor(lineIndex - 1, -1)
           if (cursor === 0 && target !== null) {
             e.preventDefault()
-            controller.setCursor(target, editorState.lines[target]!.text.length)
+            controller.setCursor(editorState.lines[target]!.effectiveId, editorState.lines[target]!.text.length)
           } else {
             syncCursorAfterNativeNav()
           }
@@ -251,7 +251,7 @@ export function useEditorLineKeyboard({
           if (cursor === content.length && target !== null) {
             e.preventDefault()
             const nextLine = editorState.lines[target]!
-            controller.setCursor(target, nextLine.prefix.length)
+            controller.setCursor(editorState.lines[target]!.effectiveId, nextLine.prefix.length)
           } else {
             syncCursorAfterNativeNav()
           }
@@ -266,7 +266,7 @@ export function useEditorLineKeyboard({
             e.preventDefault()
             const target = controller.findVisibleNeighbor(lineIndex - 1, -1)
             if (target !== null) {
-              controller.setCursor(target, editorState.lines[target]!.text.length)
+              controller.setCursor(editorState.lines[target]!.effectiveId, editorState.lines[target]!.text.length)
             }
           }
           break
@@ -280,7 +280,7 @@ export function useEditorLineKeyboard({
             e.preventDefault()
             const target = controller.findVisibleNeighbor(lineIndex + 1, 1)
             if (target !== null) {
-              controller.setCursor(target, 0)
+              controller.setCursor(editorState.lines[target]!.effectiveId, 0)
             }
           }
           break

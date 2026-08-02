@@ -126,18 +126,18 @@ export function EditorLine({
   const handleFocus = useCallback(() => {
     if (lineIndex !== editorState.focusedLineIndex) {
       if (!editorState.hasSelection) {
-        controller.focusLine(lineIndex)
+        controller.focusLine(line.effectiveId)
       }
     }
-  }, [controller, editorState, lineIndex])
+  }, [controller, editorState, lineIndex, line.effectiveId])
 
   const handleGutterClick = useCallback(() => {
     if (hasCheckbox(line.text)) {
-      controller.toggleCheckboxOnLine(lineIndex)
+      controller.toggleCheckboxOnLine(line.effectiveId)
     } else {
-      controller.focusLine(lineIndex)
+      controller.focusLine(line.effectiveId)
     }
-  }, [controller, line.text, lineIndex])
+  }, [controller, line.text, line.effectiveId])
 
   const isLineSelected = lineSelection != null
 

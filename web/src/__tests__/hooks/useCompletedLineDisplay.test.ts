@@ -52,7 +52,7 @@ describe('useCompletedLineDisplay', () => {
   it('snaps focus to nearest visible line when toggling completed off', () => {
     const { state, controller } = makeEditor()
     // Place focus on a completed line (index 1) while showCompleted is on.
-    controller.setCursor(1, 0)
+    controller.setCursor(controller.state.lines[1]!.effectiveId, 0)
     expect(state.focusedLineIndex).toBe(1)
 
     const { rerender } = renderHook(
@@ -85,7 +85,7 @@ describe('useCompletedLineDisplay', () => {
   it('does not snap focus when toggling completed on', () => {
     const { state, controller } = makeEditor()
     // Start with showCompleted=false and focus on an open line (index 2).
-    controller.setCursor(2, 0)
+    controller.setCursor(controller.state.lines[2]!.effectiveId, 0)
 
     const { rerender } = renderHook(
       ({ show }) => useCompletedLineDisplay(state, controller, show),

@@ -24,7 +24,7 @@ describe('deleteBackward at beginning of line', () => {
     state.focusedLineIndex = 1
     state.lines[1]!.updateFull(`\t${BULLET}Second`, 0) // cursor at 0 (before prefix)
 
-    controller.deleteBackward(1)
+    controller.deleteBackward(controller.state.lines[1]!.effectiveId)
 
     expect(state.lines.length).toBe(1)
     expect(state.lines[0]!.text).toBe('FirstSecond')
@@ -36,7 +36,7 @@ describe('deleteBackward at beginning of line', () => {
     state.focusedLineIndex = 1
     state.lines[1]!.updateFull('World', 0)
 
-    controller.deleteBackward(1)
+    controller.deleteBackward(controller.state.lines[1]!.effectiveId)
 
     expect(state.lines[0]!.text).toBe('HelloWorld')
     expect(state.lines[0]!.cursorPosition).toBe(5) // after "Hello"
@@ -47,7 +47,7 @@ describe('deleteBackward at beginning of line', () => {
     state.focusedLineIndex = 1
     state.lines[1]!.updateFull(`\t${BULLET}Content`, 0)
 
-    controller.deleteBackward(1)
+    controller.deleteBackward(controller.state.lines[1]!.effectiveId)
 
     expect(state.lines.length).toBe(1)
     expect(state.lines[0]!.text).toBe(`\t${BULLET}Content`) // keeps current with prefix
@@ -59,7 +59,7 @@ describe('deleteBackward at beginning of line', () => {
     state.focusedLineIndex = 1
     state.lines[1]!.updateFull(`\t${BULLET}Content`, 0)
 
-    controller.deleteBackward(1)
+    controller.deleteBackward(controller.state.lines[1]!.effectiveId)
 
     expect(state.lines.length).toBe(1)
     expect(state.lines[0]!.text).toBe(`\t${BULLET}Content`)
@@ -71,7 +71,7 @@ describe('deleteBackward at beginning of line', () => {
     state.focusedLineIndex = 1
     state.lines[1]!.updateFull(`\t${CHECKBOX_UNCHECKED}`, 0)
 
-    controller.deleteBackward(1)
+    controller.deleteBackward(controller.state.lines[1]!.effectiveId)
 
     expect(state.lines.length).toBe(1)
     expect(state.lines[0]!.text).toBe(`\t${BULLET}`) // keeps previous's prefix
@@ -83,7 +83,7 @@ describe('deleteBackward at beginning of line', () => {
     state.focusedLineIndex = 1
     state.lines[1]!.updateFull('', 0)
 
-    controller.deleteBackward(1)
+    controller.deleteBackward(controller.state.lines[1]!.effectiveId)
 
     expect(state.lines.length).toBe(1)
     expect(state.lines[0]!.text).toBe('')
@@ -95,7 +95,7 @@ describe('deleteBackward at beginning of line', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull(`\t${BULLET}Hello`, 0)
 
-    controller.deleteBackward(0)
+    controller.deleteBackward(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines.length).toBe(1)
     expect(state.lines[0]!.text).toBe(`\t${BULLET}Hello`)
@@ -108,7 +108,7 @@ describe('deleteBackward at beginning of line', () => {
     state.focusedLineIndex = 1
     state.lines[1]!.updateFull('Content', 0)
 
-    controller.deleteBackward(1)
+    controller.deleteBackward(controller.state.lines[1]!.effectiveId)
 
     // Current line (with content) is kept; it should have merged branchIds
     expect(state.lines[0]!.branchIds).toEqual(['noteB', 'noteA'])
@@ -121,7 +121,7 @@ describe('deleteBackward at beginning of line', () => {
     state.focusedLineIndex = 1
     state.lines[1]!.updateFull('', 0)
 
-    controller.deleteBackward(1)
+    controller.deleteBackward(controller.state.lines[1]!.effectiveId)
 
     // Previous line is kept
     expect(state.lines[0]!.branchIds).toEqual(['noteA', 'noteB'])
@@ -133,7 +133,7 @@ describe('deleteBackward at beginning of line', () => {
     state.focusedLineIndex = 2
     state.lines[2]!.updateFull('Third', 0)
 
-    controller.deleteBackward(2)
+    controller.deleteBackward(controller.state.lines[2]!.effectiveId)
 
     expect(state.lines.length).toBe(2)
     expect(state.lines[0]!.text).toBe('FirstThird')
@@ -147,7 +147,7 @@ describe('deleteBackward at beginning of line', () => {
     state.focusedLineIndex = 1
     state.lines[1]!.updateFull('Current', 0)
 
-    controller.deleteBackward(1)
+    controller.deleteBackward(controller.state.lines[1]!.effectiveId)
 
     expect(state.lines.length).toBe(2) // nothing changed
   })
@@ -157,7 +157,7 @@ describe('deleteBackward at beginning of line', () => {
     state.focusedLineIndex = 1
     state.lines[1]!.updateFull(`\t${CHECKBOX_UNCHECKED}Second`, 0)
 
-    controller.deleteBackward(1)
+    controller.deleteBackward(controller.state.lines[1]!.effectiveId)
 
     expect(state.lines.length).toBe(1)
     expect(state.lines[0]!.text).toBe(`\t${BULLET}FirstSecond`)
@@ -170,7 +170,7 @@ describe('deleteBackward at beginning of line', () => {
     state.focusedLineIndex = 1
     state.lines[1]!.updateFull('Current', 0)
 
-    controller.deleteBackward(1)
+    controller.deleteBackward(controller.state.lines[1]!.effectiveId)
 
     // mergeToPreviousLine: mergeBranchIds(previous, current)
     // previous has more content -> its branchIds first
@@ -182,7 +182,7 @@ describe('deleteBackward at beginning of line', () => {
     state.focusedLineIndex = 1
     state.lines[1]!.updateFull('Second', 0)
 
-    controller.deleteBackward(1)
+    controller.deleteBackward(controller.state.lines[1]!.effectiveId)
 
     expect(state.lines.length).toBe(2)
     expect(state.lines[0]!.text).toBe('FirstSecond')
@@ -195,7 +195,7 @@ describe('deleteBackward at beginning of line', () => {
     // cursor at beginning of prefix
     state.lines[1]!.updateFull(`\t${BULLET}Content`, 0)
 
-    controller.deleteBackward(1)
+    controller.deleteBackward(controller.state.lines[1]!.effectiveId)
 
     // The surviving line keeps its cursor position and prefix
     expect(state.lines[0]!.text).toBe(`\t${BULLET}Content`)
@@ -209,7 +209,7 @@ describe('deleteBackward mid-line', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull('Hello', 3) // cursor after "Hel"
 
-    controller.deleteBackward(0)
+    controller.deleteBackward(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines[0]!.text).toBe('Helo')
     expect(state.lines[0]!.cursorPosition).toBe(2)
@@ -222,7 +222,7 @@ describe('deleteForward (mergeNextLine)', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull('First', 5) // cursor at end
 
-    controller.deleteForward(0)
+    controller.deleteForward(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines.length).toBe(1)
     expect(state.lines[0]!.text).toBe('FirstSecond')
@@ -233,7 +233,7 @@ describe('deleteForward (mergeNextLine)', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull('First', 5)
 
-    controller.deleteForward(0)
+    controller.deleteForward(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines.length).toBe(1)
     expect(state.lines[0]!.text).toBe('First')
@@ -244,7 +244,7 @@ describe('deleteForward (mergeNextLine)', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull('First', 5)
 
-    controller.deleteForward(0)
+    controller.deleteForward(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines.length).toBe(1)
     expect(state.lines[0]!.text).toBe('First') // no prefix appended
@@ -255,7 +255,7 @@ describe('deleteForward (mergeNextLine)', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull('Hello', 5)
 
-    controller.deleteForward(0)
+    controller.deleteForward(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines[0]!.cursorPosition).toBe(5)
   })
@@ -267,7 +267,7 @@ describe('deleteForward (mergeNextLine)', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull('LongerFirst', 'LongerFirst'.length)
 
-    controller.deleteForward(0)
+    controller.deleteForward(controller.state.lines[0]!.effectiveId)
 
     // currentLine has more content, so its branchIds come first
     expect(state.lines[0]!.branchIds).toEqual(['noteA', 'noteB'])
@@ -278,7 +278,7 @@ describe('deleteForward (mergeNextLine)', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull(`\t${BULLET}First`, `\t${BULLET}First`.length)
 
-    controller.deleteForward(0)
+    controller.deleteForward(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines.length).toBe(1)
     expect(state.lines[0]!.text).toBe(`\t${BULLET}FirstSecond`)
@@ -290,7 +290,7 @@ describe('deleteForward (mergeNextLine)', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull('First', 5)
 
-    controller.deleteForward(0)
+    controller.deleteForward(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines.length).toBe(2)
     expect(state.lines[0]!.text).toBe('FirstThird')
@@ -302,7 +302,7 @@ describe('deleteForward (mergeNextLine)', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull('First', 5)
 
-    controller.deleteForward(0)
+    controller.deleteForward(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines.length).toBe(2)
     expect(state.lines[0]!.text).toBe('FirstSecond')
@@ -315,7 +315,7 @@ describe('deleteForward (mergeNextLine)', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull(`${CHECKBOX_UNCHECKED}`, `${CHECKBOX_UNCHECKED}`.length)
 
-    controller.deleteForward(0)
+    controller.deleteForward(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines.length).toBe(1)
     expect(state.lines[0]!.text).toBe(`${CHECKBOX_CHECKED}done`)
@@ -326,7 +326,7 @@ describe('deleteForward (mergeNextLine)', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull(`${BULLET}`, `${BULLET}`.length)
 
-    controller.deleteForward(0)
+    controller.deleteForward(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines.length).toBe(1)
     expect(state.lines[0]!.text).toBe(`\t${BULLET}content`)
@@ -337,7 +337,7 @@ describe('deleteForward (mergeNextLine)', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull(`${CHECKBOX_UNCHECKED}`, `${CHECKBOX_UNCHECKED}`.length)
 
-    controller.deleteForward(0)
+    controller.deleteForward(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines.length).toBe(1)
     expect(state.lines[0]!.text).toBe(`${CHECKBOX_UNCHECKED}`)
@@ -348,7 +348,7 @@ describe('deleteForward (mergeNextLine)', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull(`${CHECKBOX_UNCHECKED}task`, `${CHECKBOX_UNCHECKED}task`.length)
 
-    controller.deleteForward(0)
+    controller.deleteForward(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines.length).toBe(1)
     expect(state.lines[0]!.text).toBe(`${CHECKBOX_UNCHECKED}taskdone`)
@@ -361,7 +361,7 @@ describe('splitLine (Enter) on checked checkbox', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull(`${CHECKBOX_CHECKED}hello world`, `${CHECKBOX_CHECKED}hello`.length)
 
-    controller.splitLine(0)
+    controller.splitLine(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines.length).toBe(2)
     expect(state.lines[0]!.text).toBe(`${CHECKBOX_CHECKED}hello`)
@@ -373,7 +373,7 @@ describe('splitLine (Enter) on checked checkbox', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull(`${CHECKBOX_CHECKED}done`, `${CHECKBOX_CHECKED}done`.length)
 
-    controller.splitLine(0)
+    controller.splitLine(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines.length).toBe(2)
     expect(state.lines[0]!.text).toBe(`${CHECKBOX_CHECKED}done`)
@@ -385,7 +385,7 @@ describe('splitLine (Enter) on checked checkbox', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull(`${CHECKBOX_CHECKED}`, `${CHECKBOX_CHECKED}`.length)
 
-    controller.splitLine(0)
+    controller.splitLine(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines.length).toBe(2)
     expect(state.lines[1]!.text).toBe(`${CHECKBOX_UNCHECKED}`)
@@ -397,7 +397,7 @@ describe('splitLine (Enter) on checked checkbox', () => {
     // Cursor right after prefix — all content goes to new line
     state.lines[0]!.updateFull(`${CHECKBOX_CHECKED}all content here`, `${CHECKBOX_CHECKED}`.length)
 
-    controller.splitLine(0)
+    controller.splitLine(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines.length).toBe(2)
     // Current line is now empty → unchecked
@@ -411,7 +411,7 @@ describe('splitLine (Enter) on checked checkbox', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull(`\t${CHECKBOX_CHECKED}indented task`, `\t${CHECKBOX_CHECKED}`.length)
 
-    controller.splitLine(0)
+    controller.splitLine(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines.length).toBe(2)
     expect(state.lines[0]!.text).toBe(`\t${CHECKBOX_UNCHECKED}`)
@@ -423,7 +423,7 @@ describe('splitLine (Enter) on checked checkbox', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull(`${CHECKBOX_UNCHECKED}hello world`, `${CHECKBOX_UNCHECKED}hello`.length)
 
-    controller.splitLine(0)
+    controller.splitLine(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines.length).toBe(2)
     expect(state.lines[1]!.text).toBe(`${CHECKBOX_UNCHECKED} world`)
@@ -434,7 +434,7 @@ describe('splitLine (Enter) on checked checkbox', () => {
     state.focusedLineIndex = 0
     state.lines[0]!.updateFull(`\t${CHECKBOX_CHECKED}task item`, `\t${CHECKBOX_CHECKED}task`.length)
 
-    controller.splitLine(0)
+    controller.splitLine(controller.state.lines[0]!.effectiveId)
 
     expect(state.lines[0]!.text).toBe(`\t${CHECKBOX_CHECKED}task`)
     expect(state.lines[1]!.text).toBe(`\t${CHECKBOX_CHECKED} item`)

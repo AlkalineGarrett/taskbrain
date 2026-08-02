@@ -23,7 +23,7 @@ describe('Phase 6 split/merge structural parent', () => {
     setStructuralParentOracle(true)
     c.state.focusedLineIndex = 1
     c.state.lines[1]!.cursorPosition = 2
-    c.splitLine(1)
+    c.splitLine(c.state.lines[1]!.effectiveId)
     // 'Parent' splits into 'Pa' / 'rent'; the child C's nearest preceding
     // shallower line is now the after-half.
     expect(c.state.lines.map((l) => l.text)).toEqual(['Root', 'Pa', 'rent', '\tC'])
@@ -41,7 +41,7 @@ describe('Phase 6 split/merge structural parent', () => {
     setStructuralParentOracle(true)
     c.state.focusedLineIndex = 1
     c.state.lines[1]!.cursorPosition = 1
-    c.splitLine(1)
+    c.splitLine(c.state.lines[1]!.effectiveId)
     expect(c.state.lines.map((l) => l.text)).toEqual(['Root', 'A', 'B'])
     expect(parents(c)).toEqual([null, 'root', 'root'])
   })

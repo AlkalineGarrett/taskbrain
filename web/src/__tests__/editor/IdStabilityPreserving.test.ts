@@ -28,7 +28,7 @@ describe('id stability — identity-preserving ops', () => {
         { text: 'child B', branchIds: ['child_b_id'] },
       )
       const before = snapshotIds(c.state)
-      c.updateLineContent(1, 'child A — edited', 'child A — edited'.length)
+      c.updateLineContent(c.state.lines[1]!.effectiveId, 'child A — edited', 'child A — edited'.length)
       const after = snapshotIds(c.state)
       expectStrictlyPreserved(before, after, 'text edit')
       expect(c.state.lines[1]!.branchIds).toEqual(['child_a_id'])
@@ -40,7 +40,7 @@ describe('id stability — identity-preserving ops', () => {
         { text: 'a real line', branchIds: ['line_id'] },
       )
       const before = snapshotIds(c.state)
-      c.updateLineContent(1, '', 0)
+      c.updateLineContent(c.state.lines[1]!.effectiveId, '', 0)
       const after = snapshotIds(c.state)
       expectStrictlyPreserved(before, after, 'text edit to empty')
       expect(c.state.lines[1]!.branchIds).toEqual(['line_id'])

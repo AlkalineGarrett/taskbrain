@@ -62,7 +62,8 @@ export function useCompletedLineDisplay(
     if (prevShowCompletedRef.current && !showCompleted) {
       if (hiddenIndices.has(editorState.focusedLineIndex)) {
         const newFocus = nearestVisibleLine(lineTexts, editorState.focusedLineIndex, hiddenIndices)
-        controller.setCursor(newFocus, editorState.lines[newFocus]?.cursorPosition ?? 0)
+        const newFocusLine = editorState.lines[newFocus]
+        if (newFocusLine) controller.setCursor(newFocusLine.effectiveId, newFocusLine.cursorPosition)
       }
       if (editorState.hasSelection) {
         editorState.clearSelection()

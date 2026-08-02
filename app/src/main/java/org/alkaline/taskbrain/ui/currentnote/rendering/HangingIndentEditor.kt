@@ -655,11 +655,16 @@ private fun EditorContent(
             // the slot by position and flash the previous occupant's indent for a
             // frame. This also makes the id-keyed focusRequestersById actually take
             // effect. Safe now that lineLayouts is id-keyed (Stage 2).
+            // Key by `tempId` (NOT effectiveId): on Android the LineState instance
+            // survives both a move (Stage 2 rearranges instances) and the post-save
+            // sentinel→real remap (same instance), changing only on a full reconcile.
+            // effectiveId changes at that remap, which would recreate the row and
+            // drop focus/IME after a new line's first save.
             val itemKey: Any = when (item) {
                 is CompletedLineUtils.DisplayItem.CompletedPlaceholder ->
-                    "ph:" + (state.lines.getOrNull(item.blockStartIndex)?.effectiveId ?: item.blockStartIndex)
+                    "ph:" + (state.lines.getOrNull(item.blockStartIndex)?.tempId ?: item.blockStartIndex)
                 is CompletedLineUtils.DisplayItem.VisibleLine ->
-                    state.lines.getOrNull(item.realIndex)?.effectiveId ?: "line:${item.realIndex}"
+                    state.lines.getOrNull(item.realIndex)?.tempId ?: "line:${item.realIndex}"
             }
             key(itemKey) {
             when (item) {

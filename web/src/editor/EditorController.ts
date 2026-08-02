@@ -451,7 +451,9 @@ export class EditorController {
     })
   }
 
-  confirmDirectiveEdit(lineIndex: number, startOffset: number, endOffset: number, newText: string): void {
+  confirmDirectiveEdit(lineId: string, startOffset: number, endOffset: number, newText: string): void {
+    const lineIndex = this.indexOf(lineId)
+    if (lineIndex == null) return
     this.executeOperation(OperationType.DIRECTIVE_EDIT, () => {
       const line = this.state.lines[lineIndex]
       if (!line) return
@@ -716,7 +718,7 @@ export class EditorController {
       const parts = text.split('\n')
       parts.forEach((part, index) => {
         if (index > 0) {
-          this.splitLine(lineIndex + index - 1)
+          this.splitLineAt(lineIndex + index - 1)
         }
         if (part.length > 0) {
           this.insertTextAtCursor(lineIndex + index, part)
@@ -743,7 +745,9 @@ export class EditorController {
     this.state.notifyChange()
   }
 
-  deleteBackward(lineIndex: number): void {
+  deleteBackward(lineId: string): void {
+    const lineIndex = this.indexOf(lineId)
+    if (lineIndex == null) return
     if (this.state.hasSelection) {
       const [first, last] = this.state.getSelectedLineRange()
       this.recordRemovalForRange(first, last, DeletionSource.SELECTION_DELETE)
@@ -789,7 +793,9 @@ export class EditorController {
     this.undoManager.markContentChanged()
   }
 
-  deleteForward(lineIndex: number): void {
+  deleteForward(lineId: string): void {
+    const lineIndex = this.indexOf(lineId)
+    if (lineIndex == null) return
     if (this.state.hasSelection) {
       const [first, last] = this.state.getSelectedLineRange()
       this.recordRemovalForRange(first, last, DeletionSource.SELECTION_DELETE)
@@ -871,7 +877,12 @@ export class EditorController {
     this.state.notifyChange()
   }
 
-  splitLine(lineIndex: number): void {
+  splitLine(lineId: string): void {
+    const lineIndex = this.indexOf(lineId)
+    if (lineIndex != null) this.splitLineAt(lineIndex)
+  }
+
+  private splitLineAt(lineIndex: number): void {
     this.undoManager.prepareForStructuralChange(this.state.lines, this.state.focusedLineIndex)
     this.state.clearSelection()
     const line = this.state.lines[lineIndex]
@@ -1031,9 +1042,10 @@ export class EditorController {
 
   // --- Cursor Operations ---
 
-  setCursor(lineIndex: number, position: number): void {
-    const line = this.state.lines[lineIndex]
-    if (!line) return
+  setCursor(lineId: string, position: number): void {
+    const lineIndex = this.indexOf(lineId)
+    if (lineIndex == null) return
+    const line = this.state.lines[lineIndex]!
     if (lineIndex !== this.state.focusedLineIndex) {
       this.undoManager.commitPendingUndoState(this.state.lines, this.state.focusedLineIndex)
       this.state.focusedLineIndex = lineIndex
@@ -1066,9 +1078,10 @@ export class EditorController {
 
   // --- Content Update (for direct input) ---
 
-  updateLineContent(lineIndex: number, newContent: string, contentCursor: number): void {
-    const line = this.state.lines[lineIndex]
-    if (!line) return
+  updateLineContent(lineId: string, newContent: string, contentCursor: number): void {
+    const lineIndex = this.indexOf(lineId)
+    if (lineIndex == null) return
+    const line = this.state.lines[lineIndex]!
 
     if (newContent.includes('\n')) {
       this.splitLineOnNewline(lineIndex, line, newContent)
@@ -1129,18 +1142,18 @@ export class EditorController {
     return i >= 0 ? i : null
   }
 
-  focusLine(lineIndex: number): void {
-    if (lineIndex >= 0 && lineIndex < this.state.lines.length) {
-      if (lineIndex !== this.state.focusedLineIndex) {
-        this.undoManager.commitPendingUndoState(this.state.lines, this.state.focusedLineIndex)
-        this.state.focusedLineIndex = lineIndex
-        this.undoManager.beginEditingLine(this.state.lines, this.state.focusedLineIndex, lineIndex)
-      } else {
-        this.state.focusedLineIndex = lineIndex
-      }
-      this.state.selectionAnchor = this.state.getLineStartOffset(lineIndex)
-      this.state.requestFocusUpdate()
+  focusLine(lineId: string): void {
+    const lineIndex = this.indexOf(lineId)
+    if (lineIndex == null) return
+    if (lineIndex !== this.state.focusedLineIndex) {
+      this.undoManager.commitPendingUndoState(this.state.lines, this.state.focusedLineIndex)
+      this.state.focusedLineIndex = lineIndex
+      this.undoManager.beginEditingLine(this.state.lines, this.state.focusedLineIndex, lineIndex)
+    } else {
+      this.state.focusedLineIndex = lineIndex
     }
+    this.state.selectionAnchor = this.state.getLineStartOffset(lineIndex)
+    this.state.requestFocusUpdate()
   }
 
   // --- Selection ---
@@ -1155,9 +1168,10 @@ export class EditorController {
     }
   }
 
-  setSelectionInLine(lineIndex: number, contentStart: number, contentEnd: number): void {
-    const line = this.state.lines[lineIndex]
-    if (!line) return
+  setSelectionInLine(lineId: string, contentStart: number, contentEnd: number): void {
+    const lineIndex = this.indexOf(lineId)
+    if (lineIndex == null) return
+    const line = this.state.lines[lineIndex]!
     const lineStartOffset = this.state.getLineStartOffset(lineIndex)
     const prefixLen = line.prefix.length
     const globalStart = lineStartOffset + prefixLen + contentStart
@@ -1189,9 +1203,10 @@ export class EditorController {
 
   // --- Line Prefix Operations ---
 
-  toggleCheckboxOnLine(lineIndex: number): void {
-    const line = this.state.lines[lineIndex]
-    if (!line) return
+  toggleCheckboxOnLine(lineId: string): void {
+    const lineIndex = this.indexOf(lineId)
+    if (lineIndex == null) return
+    const line = this.state.lines[lineIndex]!
     const wasUnchecked = line.prefix.includes(LP.CHECKBOX_UNCHECKED)
     this.undoManager.recordCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
     line.toggleCheckboxState()

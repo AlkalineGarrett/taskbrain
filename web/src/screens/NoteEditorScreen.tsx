@@ -273,7 +273,7 @@ export function NoteEditorScreen() {
       setSearchParams({}, { replace: true })
       return
     }
-    controller.focusLine(idx)
+    controller.focusLine(editorState.lines[idx]!.effectiveId)
     editorState.requestScrollIntoView()
     setSearchParams({}, { replace: true })
   }, [targetLineId, loading, loadedNoteId, urlNoteId, controller, editorState, setSearchParams])
@@ -317,7 +317,7 @@ export function NoteEditorScreen() {
       const lineContent = editorState.lines[lineIndex]?.text ?? ''
       const directive = findDirectives(lineContent).find((d) => d.sourceText === oldSourceText)
       if (directive) {
-        controller.confirmDirectiveEdit(lineIndex, directive.startOffset, directive.endOffset, newSourceText)
+        controller.confirmDirectiveEdit(editorState.lines[lineIndex]!.effectiveId, directive.startOffset, directive.endOffset, newSourceText)
         invalidateAndRecompute()
         return
       }

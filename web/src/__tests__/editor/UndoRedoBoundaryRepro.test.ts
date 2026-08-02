@@ -17,7 +17,7 @@ function setup() {
 
 function typeChar(controller: EditorController, ch: string) {
   const line = controller.state.lines[0]!
-  controller.updateLineContent(0, line.text + ch, line.text.length + 1)
+  controller.updateLineContent(controller.state.lines[0]!.effectiveId, line.text + ch, line.text.length + 1)
 }
 
 describe('redo pins an undo boundary', () => {

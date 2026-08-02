@@ -38,7 +38,7 @@ describe('id stability — backspace-merge', () => {
     c.state.focusedLineIndex = 2
     c.state.lines[2]!.updateFull('second', 0)
     const before = snapshotIds(c.state)
-    c.deleteBackward(2)
+    c.deleteBackward(c.state.lines[2]!.effectiveId)
     const after = snapshotIds(c.state)
 
     // Survivor is "firstsecond" at index 1; its head is first_id.
@@ -75,7 +75,7 @@ describe('id stability — backspace-merge', () => {
     )
     c.state.focusedLineIndex = 2
     c.state.lines[2]!.updateFull('content', 0)
-    c.deleteBackward(2)
+    c.deleteBackward(c.state.lines[2]!.effectiveId)
 
     expect(c.state.lines).toHaveLength(2)
     expect(c.state.lines[1]!.text).toBe('content')
@@ -282,7 +282,7 @@ describe('id stability — Gap B fix: replaceSentinelIds matches by id, not inde
     // empty line at index 1.
     c.state.focusedLineIndex = 0
     c.state.lines[0]!.updateFull('parent', 'parent'.length)
-    c.splitLine(0)
+    c.splitLine(c.state.lines[0]!.effectiveId)
     // Now: lines = [parent, '':TYPED_x, B:@typed_sentinel_b, C:@typed_sentinel_c]
     expect(c.state.lines).toHaveLength(4)
     const insertedSentinel = c.state.lines[1]!.branchIds[0]!
@@ -353,7 +353,7 @@ describe('id stability — D1 fix regression: inline-edit session preserves iden
     )
     // User edits the line substantially — no longer resembles original.
     c.state.focusedLineIndex = 1
-    c.updateLineContent(1, 'Completely different content with no overlap', 'Completely different content with no overlap'.length)
+    c.updateLineContent(c.state.lines[1]!.effectiveId, 'Completely different content with no overlap', 'Completely different content with no overlap'.length)
 
     // Structural path: resolveBranchIds(contentLines, lineBranchIds) directly
     // assigns lineBranchIds[i][0] to result[i].noteId. No content matching.

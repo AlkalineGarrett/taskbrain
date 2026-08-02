@@ -125,7 +125,7 @@ describe('Phase 6 scaffolding inertness — parentBranchId must not affect saved
       (c) => {
         c.state.focusedLineIndex = 1
         c.state.lines[1]!.cursorPosition = 2
-        c.splitLine(1)
+        c.splitLine(c.state.lines[1]!.effectiveId)
       },
     )
   })

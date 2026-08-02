@@ -465,7 +465,7 @@ describe('EditorController deleteBackward/deleteForward with hidden lines', () =
     ctrl.hiddenIndices = new Set([1, 2])
     ctrl.state.focusedLineIndex = 3
     ctrl.state.lines[3]!.updateFull('b', 0)
-    ctrl.deleteBackward(3)
+    ctrl.deleteBackward(ctrl.state.lines[3]!.effectiveId)
     expect(ctrl.state.lines[0]!.text).toBe('ab')
   })
 
@@ -474,7 +474,7 @@ describe('EditorController deleteBackward/deleteForward with hidden lines', () =
     ctrl.hiddenIndices = new Set([1, 2])
     ctrl.state.focusedLineIndex = 0
     ctrl.state.lines[0]!.updateFull('a', 1)
-    ctrl.deleteForward(0)
+    ctrl.deleteForward(ctrl.state.lines[0]!.effectiveId)
     expect(ctrl.state.lines[0]!.text).toBe('ab')
   })
 })
@@ -589,13 +589,13 @@ describe('EditorController paste undo boundary', () => {
 
     // Simulate typing: focus a different line then come back to trigger beginEditingLine,
     // then update content which calls markContentChanged
-    ctrl.focusLine(0)
+    ctrl.focusLine(ctrl.state.lines[0]!.effectiveId)
     // After paste, editingLineIndex is null (committed). Manually begin editing to
     // simulate what happens when the input element receives focus after paste.
     ctrl.undoManager.beginEditingLine(
       ctrl.state.lines, ctrl.state.focusedLineIndex, ctrl.state.focusedLineIndex,
     )
-    ctrl.updateLineContent(0, 'hello world!', 12)
+    ctrl.updateLineContent(ctrl.state.lines[0]!.effectiveId, 'hello world!', 12)
     expect(ctrl.state.lines[0]!.text).toBe('hello world!')
 
     // First undo should undo the typing
@@ -611,7 +611,7 @@ describe('EditorController paste undo boundary', () => {
 describe('EditorController source prefix conversion', () => {
   it('"* " converts to bullet prefix', () => {
     const ctrl = controllerWithLines('')
-    ctrl.updateLineContent(0, '* ', 2)
+    ctrl.updateLineContent(ctrl.state.lines[0]!.effectiveId, '* ', 2)
     expect(ctrl.state.lines[0]!.text).toBe('• ')
     expect(ctrl.state.lines[0]!.prefix).toBe('• ')
     expect(ctrl.state.lines[0]!.content).toBe('')
@@ -619,14 +619,14 @@ describe('EditorController source prefix conversion', () => {
 
   it('"* " converts to bullet with trailing content', () => {
     const ctrl = controllerWithLines('')
-    ctrl.updateLineContent(0, '* hello', 7)
+    ctrl.updateLineContent(ctrl.state.lines[0]!.effectiveId, '* hello', 7)
     expect(ctrl.state.lines[0]!.text).toBe('• hello')
     expect(ctrl.state.lines[0]!.content).toBe('hello')
   })
 
   it('"[] " converts to unchecked checkbox prefix', () => {
     const ctrl = controllerWithLines('')
-    ctrl.updateLineContent(0, '[] ', 3)
+    ctrl.updateLineContent(ctrl.state.lines[0]!.effectiveId, '[] ', 3)
     expect(ctrl.state.lines[0]!.text).toBe('☐ ')
     expect(ctrl.state.lines[0]!.prefix).toBe('☐ ')
     expect(ctrl.state.lines[0]!.content).toBe('')
@@ -635,7 +635,7 @@ describe('EditorController source prefix conversion', () => {
 
   it('"[x] " converts to checked checkbox prefix', () => {
     const ctrl = controllerWithLines('')
-    ctrl.updateLineContent(0, '[x] ', 4)
+    ctrl.updateLineContent(ctrl.state.lines[0]!.effectiveId, '[x] ', 4)
     expect(ctrl.state.lines[0]!.text).toBe('☑ ')
     expect(ctrl.state.lines[0]!.prefix).toBe('☑ ')
     expect(ctrl.state.lines[0]!.content).toBe('')
@@ -644,31 +644,31 @@ describe('EditorController source prefix conversion', () => {
 
   it('does not convert "[]" without trailing space', () => {
     const ctrl = controllerWithLines('')
-    ctrl.updateLineContent(0, '[]', 2)
+    ctrl.updateLineContent(ctrl.state.lines[0]!.effectiveId, '[]', 2)
     expect(ctrl.state.lines[0]!.text).toBe('[]')
   })
 
   it('does not convert "[x]" without trailing space', () => {
     const ctrl = controllerWithLines('')
-    ctrl.updateLineContent(0, '[x]', 3)
+    ctrl.updateLineContent(ctrl.state.lines[0]!.effectiveId, '[x]', 3)
     expect(ctrl.state.lines[0]!.text).toBe('[x]')
   })
 
   it('does not convert when line already has bullet prefix', () => {
     const ctrl = controllerWithLines(BULLET + 'text')
-    ctrl.updateLineContent(0, '* more', 6)
+    ctrl.updateLineContent(ctrl.state.lines[0]!.effectiveId, '* more', 6)
     expect(ctrl.state.lines[0]!.text).toBe('• * more')
   })
 
   it('does not convert when line already has checkbox prefix', () => {
     const ctrl = controllerWithLines(CHECKBOX_UNCHECKED + 'text')
-    ctrl.updateLineContent(0, '* more', 6)
+    ctrl.updateLineContent(ctrl.state.lines[0]!.effectiveId, '* more', 6)
     expect(ctrl.state.lines[0]!.text).toBe('☐ * more')
   })
 
   it('converts on indented line (tabs-only prefix)', () => {
     const ctrl = controllerWithLines('\t')
-    ctrl.updateLineContent(0, '* hello', 7)
+    ctrl.updateLineContent(ctrl.state.lines[0]!.effectiveId, '* hello', 7)
     expect(ctrl.state.lines[0]!.text).toBe('\t• hello')
     expect(ctrl.state.lines[0]!.prefix).toBe('\t• ')
     expect(ctrl.state.lines[0]!.content).toBe('hello')
@@ -676,14 +676,14 @@ describe('EditorController source prefix conversion', () => {
 
   it('"[] " converts on indented line', () => {
     const ctrl = controllerWithLines('\t')
-    ctrl.updateLineContent(0, '[] ', 3)
+    ctrl.updateLineContent(ctrl.state.lines[0]!.effectiveId, '[] ', 3)
     expect(ctrl.state.lines[0]!.text).toBe('\t☐ ')
     expect(ctrl.state.lines[0]!.prefix).toBe('\t☐ ')
   })
 
   it('"[x] " converts on indented line', () => {
     const ctrl = controllerWithLines('\t')
-    ctrl.updateLineContent(0, '[x] ', 4)
+    ctrl.updateLineContent(ctrl.state.lines[0]!.effectiveId, '[x] ', 4)
     expect(ctrl.state.lines[0]!.text).toBe('\t☑ ')
     expect(ctrl.state.lines[0]!.prefix).toBe('\t☑ ')
   })

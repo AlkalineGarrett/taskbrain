@@ -96,7 +96,7 @@ describe('InlineEditSession', () => {
     expect(session.controller.hiddenIndices.size).toBe(0)
 
     // Simulate adding a line (split)
-    session.controller.splitLine(1)
+    session.controller.splitLine(session.controller.state.lines[1]!.effectiveId)
     session.updateHiddenIndices()
     // Empty lines are no longer hidden — the trailing-empty UI affordance is gone.
     expect(session.controller.hiddenIndices.size).toBe(0)

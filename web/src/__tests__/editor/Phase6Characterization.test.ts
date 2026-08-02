@@ -29,7 +29,7 @@ describe('Phase 6 characterization (editor layer)', () => {
       // Cursor at the start of line A, then backspace → merge A into Root.
       c.state.focusedLineIndex = 1
       c.state.lines[1]!.updateFull('A', 0)
-      c.deleteBackward(1)
+      c.deleteBackward(c.state.lines[1]!.effectiveId)
 
       // Two lines remain: Root absorbed A's content; the child A1 is untouched.
       expect(c.state.lines).toHaveLength(2)

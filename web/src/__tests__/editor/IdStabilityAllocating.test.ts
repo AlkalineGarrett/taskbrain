@@ -34,7 +34,7 @@ describe('id stability — identity-allocating ops', () => {
       c.state.focusedLineIndex = 1
       c.state.lines[1]!.updateFull('Hello', 'Hello'.length)
       const before = snapshotIds(c.state)
-      c.splitLine(1)
+      c.splitLine(c.state.lines[1]!.effectiveId)
       const after = snapshotIds(c.state)
 
       // No real ids removed; no real ids added.
@@ -59,7 +59,7 @@ describe('id stability — identity-allocating ops', () => {
       c.state.focusedLineIndex = 1
       c.state.lines[1]!.updateFull('Hello World', 5) // cursor after "Hello"
       const before = snapshotIds(c.state)
-      c.splitLine(1)
+      c.splitLine(c.state.lines[1]!.effectiveId)
       const after = snapshotIds(c.state)
 
       expectIdSetMatches(before, after, { opName: 'Enter mid-line' })
@@ -81,7 +81,7 @@ describe('id stability — identity-allocating ops', () => {
       )
       c.state.focusedLineIndex = 1
       c.state.lines[1]!.updateFull('AB', 1) // cursor between A and B
-      c.splitLine(1)
+      c.splitLine(c.state.lines[1]!.effectiveId)
 
       expect(c.state.lines[1]!.text).toBe('A')
       expect(c.state.lines[2]!.text).toBe('B')
@@ -148,7 +148,7 @@ describe('id stability — identity-allocating ops', () => {
       for (let i = 0; i < 5; i++) {
         c.state.focusedLineIndex = 1
         c.state.lines[1]!.updateFull(c.state.lines[1]!.text, 1)
-        c.splitLine(1)
+        c.splitLine(c.state.lines[1]!.effectiveId)
         // After split, lines[1] and lines[2] exist. Collect both heads.
         for (const l of c.state.lines.slice(1, 3)) {
           const head = l.branchIds[0]

@@ -226,7 +226,7 @@ describe('edit operations preserve identity through save cycle', () => {
     // Split "\tHello World" at position 6 (after "\tHello")
     state.focusedLineIndex = 1
     state.lines[1]!.updateFull('\tHello World', 6)
-    controller.splitLine(1)
+    controller.splitLine(controller.state.lines[1]!.effectiveId)
 
     // Longer fragment (" World" = 6 chars content > "Hello" = 5 chars) keeps noteId;
     // shorter fragment gets a SPLIT sentinel.
