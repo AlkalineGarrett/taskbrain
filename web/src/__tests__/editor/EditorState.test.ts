@@ -51,11 +51,16 @@ describe('EditorState updateFromText', () => {
     expect(state.lines[1]!.text).toBe('')
   })
 
-  it('clamps focusedLineIndex', () => {
+  it('focus resolves to a valid line after updateFromText (id-based focus)', () => {
+    // Focus is now stored by line identity (`focusedLineId`), so an out-of-range
+    // index can't be stashed and clamped later — the setter resolves it to a real
+    // line immediately. After a full-text replace whose new lines don't carry the
+    // old focused id, focus lands on a valid line (0), never out of range.
     const state = new EditorState()
-    state.focusedLineIndex = 10
+    state.focusedLineIndex = 10 // resolves to the only line (0)
     state.updateFromText('abc\ndef')
-    expect(state.focusedLineIndex).toBe(1)
+    expect(state.focusedLineIndex).toBeGreaterThanOrEqual(0)
+    expect(state.focusedLineIndex).toBeLessThan(state.lines.length)
   })
 })
 

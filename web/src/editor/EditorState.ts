@@ -31,7 +31,13 @@ const DOUBLE_SPACE_THRESHOLD_MS = 250
 
 export class EditorState {
   lines: LineState[] = [new LineState('')]
-  focusedLineIndex = 0
+  /**
+   * Stable identity of the focused line (`LineState.effectiveId`). Source of
+   * truth for focus so it survives reorders. `focusedLineIndex` below is a
+   * position shim over this — internal callers that produce an index (move,
+   * paste, surgical) set the shim, which stores the line's id.
+   */
+  focusedLineId = ''
   parentId: string = ''
   selection: EditorSelection = SELECTION_NONE
   /** Anchor point for shift+click/arrow selection. Global character offset. */
@@ -65,6 +71,20 @@ export class EditorState {
 
   get text(): string {
     return this.lines.map((l) => l.text).join('\n')
+  }
+
+  /**
+   * Position shim over `focusedLineId`. Reads resolve the id to its current
+   * index (0 if absent); writes store that line's `effectiveId`. Kept so the
+   * many internal sites that compute a focus *position* (move/paste/surgical)
+   * work unchanged while identity is the stored truth.
+   */
+  get focusedLineIndex(): number {
+    const i = this.lines.findIndex((l) => l.effectiveId === this.focusedLineId)
+    return i >= 0 ? i : 0
+  }
+  set focusedLineIndex(i: number) {
+    this.focusedLineId = this.lines[i]?.effectiveId ?? this.lines[0]?.effectiveId ?? ''
   }
 
   get currentLine(): LineState | null {
@@ -703,6 +723,10 @@ export class EditorState {
       const realId = sentinelToReal.get(line.parentBranchId)
       if (realId !== undefined) line.parentBranchId = realId
     }
+    // `focusedLineId` is long-lived; if it was a sentinel just allocated a real
+    // id, follow it so focus doesn't silently jump after the first save.
+    const realFocus = sentinelToReal.get(this.focusedLineId)
+    if (realFocus !== undefined) this.focusedLineId = realFocus
   }
 
   private removeEmptyLineAtCursor(cursorPosition: number): void {

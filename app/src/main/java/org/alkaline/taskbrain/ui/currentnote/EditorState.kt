@@ -27,8 +27,28 @@ import org.alkaline.taskbrain.ui.currentnote.util.IndentationUtils
  */
 class EditorState {
     internal val lines: SnapshotStateList<LineState> = mutableStateListOf(LineState(""))
-    var focusedLineIndex by mutableIntStateOf(0)
+
+    /**
+     * Stable identity of the focused line ([LineState.effectiveId]). Source of
+     * truth for focus so it survives reorders. [focusedLineIndex] below is a
+     * position shim over this — internal callers that produce an index (move,
+     * paste, surgical) set the shim, which stores the line's id. Observable so
+     * Compose recomposes on focus changes.
+     */
+    var focusedLineId by mutableStateOf("")
         internal set
+
+    /**
+     * Position shim over [focusedLineId]. Reads resolve the id to its current
+     * index (0 if absent); writes store that line's [LineState.effectiveId]. Kept
+     * so the many internal sites that compute a focus *position* work unchanged
+     * while identity is the stored truth.
+     */
+    var focusedLineIndex: Int
+        get() = lines.indexOfFirst { it.effectiveId == focusedLineId }.let { if (it >= 0) it else 0 }
+        internal set(i) {
+            focusedLineId = lines.getOrNull(i)?.effectiveId ?: lines.firstOrNull()?.effectiveId ?: ""
+        }
 
     var parentId: String = ""
         internal set
@@ -980,6 +1000,9 @@ class EditorState {
             val realId = sentinelToReal[parent] ?: continue
             line.parentBranchId = realId
         }
+        // `focusedLineId` is long-lived; if it was a sentinel just allocated a real
+        // id, follow it so focus doesn't silently jump after the first save.
+        sentinelToReal[focusedLineId]?.let { focusedLineId = it }
     }
 
     /**

@@ -1096,6 +1096,17 @@ export class EditorController {
 
   // --- Focus ---
 
+  /**
+   * Resolve a stable line identity (`LineState.effectiveId`) to its current
+   * index, or null if absent. First match wins (deterministic under the
+   * transient merge-then-split id collision). The bridge that lets id-based
+   * public APIs delegate to the positional array machinery.
+   */
+  indexOf(lineId: string): number | null {
+    const i = this.state.lines.findIndex((l) => l.effectiveId === lineId)
+    return i >= 0 ? i : null
+  }
+
   focusLine(lineIndex: number): void {
     if (lineIndex >= 0 && lineIndex < this.state.lines.length) {
       if (lineIndex !== this.state.focusedLineIndex) {
