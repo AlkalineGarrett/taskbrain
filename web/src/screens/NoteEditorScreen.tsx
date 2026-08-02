@@ -454,8 +454,13 @@ export function NoteEditorScreen() {
             // behave when their chip is clicked.
             const hideRow = isPureViewHost && !isEditingThisLine
             const parentBranchIdText = editorState.lines[item.realIndex]?.branchIds.join(', ') ?? ''
+            // Key by a STABLE per-line identity (effectiveId), not the array
+            // position, so a move makes React MOVE the row's DOM/state rather than
+            // reuse it by position and flash the previous occupant's indent. Keying
+            // by tempId would remount every moved line (move rebuilds LineState).
+            const rowKey = editorState.lines[item.realIndex]?.effectiveId ?? `line-${item.realIndex}`
             return (
-              <Fragment key={item.realIndex}>
+              <Fragment key={rowKey}>
                 {!hideRow && (
                   <div data-line-index={item.realIndex} className={styles.editorRow} style={fadedIndices.has(item.realIndex) ? { opacity: 0.4 } : undefined}>
                     <EditorLine
@@ -477,7 +482,7 @@ export function NoteEditorScreen() {
                 )}
                 {viewEntries.map(({ viewVal, segmentKey }, idx) => (
                   <ViewDirectiveRenderer
-                    key={`view-${item.realIndex}-${segmentKey}`}
+                    key={`view-${rowKey}-${segmentKey}`}
                     viewVal={viewVal}
                     /* The parent's noteId floats to the left of the first
                      * embedded note section, but only when the directive

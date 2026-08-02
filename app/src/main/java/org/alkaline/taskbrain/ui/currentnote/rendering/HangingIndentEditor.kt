@@ -649,6 +649,19 @@ private fun EditorContent(
         }
 
         for (item in displayItems) {
+            // Key each row by a STABLE per-line identity so a move (which reorders
+            // the list) makes Compose MOVE the row subtree — its TextField,
+            // FocusRequester, and cached layout follow the line — rather than reuse
+            // the slot by position and flash the previous occupant's indent for a
+            // frame. This also makes the id-keyed focusRequestersById actually take
+            // effect. Safe now that lineLayouts is id-keyed (Stage 2).
+            val itemKey: Any = when (item) {
+                is CompletedLineUtils.DisplayItem.CompletedPlaceholder ->
+                    "ph:" + (state.lines.getOrNull(item.blockStartIndex)?.effectiveId ?: item.blockStartIndex)
+                is CompletedLineUtils.DisplayItem.VisibleLine ->
+                    state.lines.getOrNull(item.realIndex)?.effectiveId ?: "line:${item.realIndex}"
+            }
+            key(itemKey) {
             when (item) {
                 is CompletedLineUtils.DisplayItem.CompletedPlaceholder -> {
                     val blockStart = item.blockStartIndex
@@ -720,6 +733,7 @@ private fun EditorContent(
                         }
                     }
                 }
+            }
             }
         }
     }
