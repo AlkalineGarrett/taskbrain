@@ -507,7 +507,15 @@ class EditorState {
         val top = linesToIndent.first()
         val tabParents = deriveParentBranchIds(lines)
         val topParent = tabParents[top]
-        val hasPreviousSibling = (0 until top).any { tabParents[it] == topParent }
+        // The sibling must be CONTENT-BEARING: an empty line shares the parent but
+        // can never become one (deriveParentBranchIds skips it), so indenting "under"
+        // it wouldn't reparent -- it would only add a tab, creating a gap state whose
+        // text depth outruns its structural depth. A later op reads depth from the
+        // pointer chain, mutates the text, and the two drift apart. Require a real
+        // (content) previous sibling so the indent actually nests.
+        val hasPreviousSibling = (0 until top).any { i ->
+            tabParents[i] == topParent && tabDepth(lines[i].text) < lines[i].text.length
+        }
         if (!hasPreviousSibling) return
 
         val hadSelection = hasSelection
@@ -515,9 +523,14 @@ class EditorState {
         val oldSelEnd = selection.end
 
         // Structural reparent: bump each selected line's depth and re-derive parents
-        // positionally. deriveParentsFromDepths is the same algorithm the tabs feed,
-        // so the result matches the tab derivation the oracle checks against.
-        val newDepths = tabDepthsFromStructure().toMutableList()
+        // positionally. Seed from the ACTUAL text tabs (not tabDepthsFromStructure):
+        // the dual-write mutates text below, so basing depth on the pointer chain
+        // drifts whenever the two diverge by a gap (a line's text carries more tabs
+        // than its structural depth — e.g. a child left behind when its parent
+        // unindents). Text-basis keeps the reassigned pointers matching what the
+        // oracle reads. At the flip this switches back to the pointer chain (no tabs,
+        // no gaps). deriveParentsFromDepths is the same algorithm the tabs feed.
+        val newDepths = lines.map { tabDepth(it.text) }.toMutableList()
         linesToIndent.forEach { newDepths[it] = newDepths[it] + 1 }
         reassignParentsFromDepths(newDepths, "indent")
 
@@ -556,10 +569,15 @@ class EditorState {
         // Structural reparent: drop each selected line's depth by one (lines already
         // at depth 0 are unaffected) and re-derive parents positionally, mirroring
         // the tab derivation the oracle checks against.
-        // NOTE: do NOT skip this when every selected structural depth is 0 -- the
-        // root line is pinned to structural depth 0 even when its text carries a
-        // leading tab, so `unindent()` below can still have real work to do.
-        val newDepths = tabDepthsFromStructure().toMutableList()
+        // NOTE: do NOT skip this when every selected leading-tab depth is 0 -- the
+        // root line is pinned to depth 0 even when its text carries a leading tab, so
+        // `unindent()` below can still have real work to do.
+        //
+        // Seed from the ACTUAL text tabs (not tabDepthsFromStructure): the dual-write
+        // mutates text below, so basing depth on the pointer chain drifts whenever a
+        // gap makes the two diverge (see indentInternal). Text-basis keeps pointers
+        // matching what the oracle reads; switches to the pointer chain at the flip.
+        val newDepths = lines.map { tabDepth(it.text) }.toMutableList()
         linesToUnindent.forEach { newDepths[it] = (newDepths[it] - 1).coerceAtLeast(0) }
         reassignParentsFromDepths(newDepths, "unindent")
 
@@ -747,12 +765,6 @@ class EditorState {
             selection = selectionForCalc
         ) ?: return null
 
-        // Capture each line's structural depth (keyed by instance identity) before
-        // the reorder. The instances are preserved through the move, so their tab
-        // depth is unchanged; only their positional parent shifts.
-        val depthByLine = java.util.IdentityHashMap<LineState, Int>()
-        tabDepthsFromStructure().forEachIndexed { i, d -> depthByLine[lines[i]] = d }
-
         // Rearrange the existing LineState instances rather than rebuilding the
         // list with new instances. Cheap, and avoids the noteId-bookkeeping
         // round-trip we'd otherwise need on every move.
@@ -764,9 +776,12 @@ class EditorState {
             lines.add(adjustedTarget + i, item)
         }
 
-        // Re-derive parentBranchId positionally on the new order (decision F:
-        // recompute parent from destination), using the preserved depths.
-        reassignParentsFromDepths(lines.map { depthByLine[it] ?: 0 }, coverageLabel)
+        // Re-derive parentBranchId from the destination text layout (decision F:
+        // recompute parent from destination). Each instance carried its own tabs
+        // through the reorder, so the resulting tab layout IS the new structure --
+        // seed from it rather than pre-move structural depths, which diverge from
+        // the text across a gap and drift the pointers (see indentInternal).
+        reassignParentsFromTabs(coverageLabel)
 
         focusedLineIndex = result.newFocusedLineIndex
         if (result.newSelection != null) {
@@ -1010,7 +1025,17 @@ class EditorState {
             // distinct notes actually got the stored-vs-tab check — the breadth
             // that gates the flip.
             StructuralCoverageStore.record("stored-check", parentId)
-            val mismatches = compareStoredHierarchyToTabs(lines) { branchId ->
+            // Compare the two STORED representations of this note against each other:
+            // the `children`-derived tree (reconstructLinesFromCache) vs each branch's
+            // stored `parentId`. Both come from settled raw branches. Deliberately NOT
+            // the editor's live `lines`, which can reflect an optimistic edit whose save
+            // hasn't synced yet — that produced a ~1s transient false positive (stored
+            // parentId lags the just-unindented editor). Gate on isLoaded so a mid-load
+            // partial tree doesn't reconstruct a spuriously-healed result.
+            if (!NoteStore.isLoaded()) return
+            val cached = NoteStore.reconstructLinesFromCache(parentId) ?: return
+            val cachedLines = cached.map { nl -> LineState(nl.content, nl.content.length, listOf(nl.branchId)) }
+            val mismatches = compareStoredHierarchyToTabs(cachedLines) { branchId ->
                 val branch = NoteStore.getBranch(branchId)
                 if (branch == null) StoredParent.NotLoaded else StoredParent.Known(branch.parentId)
             }

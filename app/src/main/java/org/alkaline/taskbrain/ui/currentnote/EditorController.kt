@@ -772,11 +772,10 @@ class EditorController(
         if (sorted == currentTexts) return false
         val oldBranchIds = state.lines.map { it.branchIds }
         val oldContentLengths = state.lines.map { it.branchIdContentLengths }
-        // Phase 6: the reorder moves content+ids between line objects; capture each
-        // line's structural depth first so parentBranchId can be re-derived
-        // positionally on the sorted order (content carries its own tabs, so a
-        // line's depth follows its origIndex).
-        val oldDepths = state.tabDepthsFromStructure()
+        // Phase 6: the reorder moves content+ids between line objects; each line
+        // carries its own tabs, so the sorted text layout IS the new structure --
+        // re-derive parentBranchId from it. Seeding from pre-sort structural depths
+        // instead drifts across a gap (see moveLinesInternal / indentInternal).
         executeOperation(OperationType.SORT_COMPLETED) {
             state.lines.forEachIndexed { i, line ->
                 val origIndex = permutation[i]
@@ -784,7 +783,7 @@ class EditorController(
                 line.branchIds = oldBranchIds[origIndex]
                 line.branchIdContentLengths = oldContentLengths[origIndex]
             }
-            state.reassignParentsFromDepths(permutation.map { oldDepths.getOrElse(it) { 0 } }, "sort-completed")
+            state.reassignParentsFromTabs("sort-completed")
             state.notifyChange()
         }
         return true

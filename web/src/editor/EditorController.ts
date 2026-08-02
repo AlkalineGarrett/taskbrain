@@ -553,11 +553,10 @@ export class EditorController {
     if (sorted.every((t, i) => t === currentTexts[i])) return false
     const oldBranchIds = this.state.lines.map((l) => [...l.branchIds])
     const oldContentLengths = this.state.lines.map((l) => [...l.branchIdContentLengths])
-    // Phase 6: the reorder moves content+ids between line objects; capture each
-    // line's structural depth first so parentBranchId can be re-derived
-    // positionally on the sorted order (the content carries its own tabs, so a
-    // line's depth follows its origIndex).
-    const oldDepths = this.state.tabDepthsFromStructure()
+    // Phase 6: the reorder moves content+ids between line objects; each line
+    // carries its own tabs, so the sorted text layout IS the new structure —
+    // re-derive parentBranchId from it. Seeding from pre-sort structural depths
+    // instead drifts across a gap (see moveLinesInternal / indentInternal).
     this.executeOperation(OperationType.SORT_COMPLETED, () => {
       this.state.lines.forEach((line, i) => {
         const origIndex = permutation[i]!
@@ -565,7 +564,7 @@ export class EditorController {
         line.branchIds = oldBranchIds[origIndex]!
         line.branchIdContentLengths = oldContentLengths[origIndex]!
       })
-      this.state.reassignParentsFromDepths(permutation.map((origIdx) => oldDepths[origIdx] ?? 0), 'sort-completed')
+      this.state.reassignParentsFromTabs('sort-completed')
       this.state.notifyChange()
     })
     return true

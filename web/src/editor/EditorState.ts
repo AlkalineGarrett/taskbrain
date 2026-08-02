@@ -345,7 +345,15 @@ export class EditorState {
     const top = linesToIndent[0]!
     const tabParents = deriveParentBranchIds(this.lines)
     const topParent = tabParents[top]
-    const hasPreviousSibling = tabParents.slice(0, top).some((p) => p === topParent)
+    // The sibling must be CONTENT-BEARING: an empty line shares the parent but
+    // can never become one (deriveParentBranchIds skips it), so indenting "under"
+    // it wouldn't reparent — it would only add a tab, creating a gap state whose
+    // text depth (1) outruns its structural depth (0). A later op reads depth
+    // from the pointer chain, mutates the text, and the two drift apart. Require
+    // a real (content) previous sibling so the indent actually nests.
+    const hasPreviousSibling = this.lines
+      .slice(0, top)
+      .some((l, i) => tabParents[i] === topParent && tabDepth(l.text) < l.text.length)
     if (!hasPreviousSibling) return
 
     const hadSelection = this.hasSelection
@@ -355,7 +363,7 @@ export class EditorState {
     // Structural reparent: bump each selected line's depth and re-derive parents
     // positionally. deriveParentsFromDepths is the same algorithm the tabs feed,
     // so the result matches the tab derivation the oracle checks against.
-    const newDepths = this.tabDepthsFromStructure()
+    const newDepths = this.lines.map((l) => tabDepth(l.text))
     for (const i of linesToIndent) newDepths[i] = newDepths[i]! + 1
     this.reassignParentsFromDepths(newDepths, 'indent')
 
@@ -394,7 +402,7 @@ export class EditorState {
     // NOTE: do NOT skip this when every selected structural depth is 0 — the root
     // line is pinned to structural depth 0 even when its text carries a leading
     // tab, so `unindent()` below can still have real work to do.
-    const newDepths = this.tabDepthsFromStructure()
+    const newDepths = this.lines.map((l) => tabDepth(l.text))
     for (const i of linesToUnindent) newDepths[i] = Math.max(0, newDepths[i]! - 1)
     this.reassignParentsFromDepths(newDepths, 'unindent')
 
@@ -537,15 +545,13 @@ export class EditorState {
       }
       return ids
     })
-    // Capture each line's structural depth before the rebuild drops
-    // parentBranchId, then re-derive positionally on the new order (decision F:
-    // recompute parent from destination). `newLineOrder[i]` is the old index of
-    // the line now at position i, so permuting the depths and re-running the
-    // shared derivation reproduces today's implicit save-time reparent.
-    const oldDepths = this.tabDepthsFromStructure()
+    // Re-derive parentBranchId from the destination text layout (decision F:
+    // recompute parent from destination). Each line carried its own leading tabs
+    // through the permutation, so the resulting tab layout IS the new structure —
+    // seed from it rather than the pre-move structural depths, which diverge from
+    // the text across a gap and drift the pointers (same failure as indent/move).
     this.lines = result.newLines.map((t, i) => new LineState(t, undefined, reorderedBranchIds[i]))
-    const movedDepths = result.newLineOrder.map((oldIdx) => oldDepths[oldIdx] ?? 0)
-    this.reassignParentsFromDepths(movedDepths, coverageLabel)
+    this.reassignParentsFromTabs(coverageLabel)
     this.focusedLineIndex = result.newFocusedLineIndex
     if (result.newSelection) {
       this.selection = result.newSelection
@@ -731,8 +737,18 @@ export class EditorState {
       // distinct notes actually got the stored-vs-tab check — the breadth that
       // gates the flip.
       structuralCoverageStore.record('stored-check', this.parentId)
+      // Compare the two STORED representations (children-tree vs each branch's
+      // stored parentId), both from settled raw branches — NOT the editor's live
+      // `lines`, which can reflect an optimistic edit whose save hasn't synced yet
+      // (that produced a ~1s transient false positive: stored parentId lags the
+      // just-unindented editor). Gate on isLoaded so a mid-load partial tree
+      // doesn't reconstruct a spuriously-healed result.
+      if (!noteStore.isLoaded()) return
+      const cached = noteStore.reconstructLinesFromCache(this.parentId)
+      if (cached == null) return
+      const cachedLines = cached.map((nl) => ({ text: nl.content, branchIds: [nl.branchId] }))
       const mismatches = compareStoredHierarchyToTabs(
-        this.lines,
+        cachedLines,
         (branchId) => noteStore.getBranch(branchId)?.parentId,
       )
       if (mismatches.length === 0) return
@@ -740,7 +756,7 @@ export class EditorState {
         this.parentId,
         mismatches.map((m) => ({
           index: m.index,
-          text: this.lines[m.index]?.text ?? '',
+          text: cachedLines[m.index]?.text ?? '',
           expected: m.tabParentId,
           actual: m.storedParentId,
         })),
