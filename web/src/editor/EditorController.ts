@@ -92,10 +92,32 @@ function applyPasteResultToState(state: EditorState, result: { lines: LineState[
 export class EditorController {
   readonly state: EditorState
   readonly undoManager: UndoManager
-  /** Hidden line indices (completed lines when showCompleted=false). Set by the UI layer. */
-  hiddenIndices: Set<number> = new Set()
-  /** Line indices recently toggled from unchecked to checked. Visible at reduced opacity until save. */
-  readonly recentlyCheckedIndices: Set<number> = new Set()
+  /**
+   * Hidden lines (completed lines when showCompleted=false), stored by stable
+   * line identity so the set survives reorders. `hiddenIndices` is a positional
+   * shim — the UI keeps assigning/reading indices while identity is the truth.
+   */
+  hiddenLineIds: Set<string> = new Set()
+  get hiddenIndices(): Set<number> {
+    const out = new Set<number>()
+    this.state.lines.forEach((l, i) => { if (this.hiddenLineIds.has(l.effectiveId)) out.add(i) })
+    return out
+  }
+  set hiddenIndices(indices: Set<number>) {
+    this.hiddenLineIds = new Set([...indices].map((i) => this.state.lines[i]?.effectiveId).filter((id): id is string => id != null))
+  }
+
+  /**
+   * Lines recently toggled from unchecked to checked (visible at reduced opacity
+   * until save), stored by identity so a check-then-move fades the right line.
+   * `recentlyCheckedIndices` is a read-only positional shim for render consumers.
+   */
+  readonly recentlyCheckedLineIds: Set<string> = new Set()
+  get recentlyCheckedIndices(): Set<number> {
+    const out = new Set<number>()
+    this.state.lines.forEach((l, i) => { if (this.recentlyCheckedLineIds.has(l.effectiveId)) out.add(i) })
+    return out
+  }
 
   /**
    * Per-line deletion source for the next save. Every line-removal site
@@ -156,7 +178,7 @@ export class EditorController {
     const max = this.state.lines.length
     let target = fromIndex
     while (target >= 0 && target < max) {
-      if (!this.hiddenIndices.has(target)) return target
+      if (!this.hiddenLineIds.has(this.state.lines[target]!.effectiveId)) return target
       target += direction
     }
     return null
@@ -546,7 +568,7 @@ export class EditorController {
    * @returns true if any reordering occurred
    */
   sortCompletedToBottom(): boolean {
-    ;(this.recentlyCheckedIndices as Set<number> & { clear(): void }).clear()
+    this.recentlyCheckedLineIds.clear()
     const currentTexts = this.state.lines.map((l) => l.text)
     const permutation = sortCompletedToBottomIndexed(currentTexts)
     const sorted = permutation.map((origIdx) => currentTexts[origIdx]!)
@@ -1155,12 +1177,13 @@ export class EditorController {
 
   /** Updates recentlyCheckedIndices after a checkbox toggle. */
   private trackRecentlyChecked(lineIndex: number, wasUnchecked: boolean): void {
-    const isNowChecked = this.state.lines[lineIndex]?.prefix.includes(LP.CHECKBOX_CHECKED) ?? false
-    const mutable = this.recentlyCheckedIndices as Set<number> & { add(v: number): void; delete(v: number): void }
+    const line = this.state.lines[lineIndex]
+    if (!line) return
+    const isNowChecked = line.prefix.includes(LP.CHECKBOX_CHECKED)
     if (wasUnchecked && isNowChecked) {
-      mutable.add(lineIndex)
+      this.recentlyCheckedLineIds.add(line.effectiveId)
     } else {
-      mutable.delete(lineIndex)
+      this.recentlyCheckedLineIds.delete(line.effectiveId)
     }
   }
 

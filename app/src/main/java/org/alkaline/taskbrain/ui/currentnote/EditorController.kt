@@ -70,14 +70,29 @@ class EditorController(
     internal val state: EditorState,
     val undoManager: UndoManager = UndoManager()
 ) {
-    /** Hidden line indices (completed lines when showCompleted=false). Set by the UI layer. */
-    var hiddenIndices: Set<Int> = emptySet()
+    /**
+     * Hidden lines (completed lines when showCompleted=false), stored by stable
+     * line identity so the set survives reorders. [hiddenIndices] below is a
+     * positional shim over it — the UI layer keeps assigning/reading indices while
+     * identity is the stored truth.
+     */
+    var hiddenLineIds: Set<String> = emptySet()
+
+    /** Positional shim over [hiddenLineIds]: reads derive current indices from the
+     *  stored ids; writes store each line's `effectiveId`. */
+    var hiddenIndices: Set<Int>
+        get() = state.lines.indices.filter { state.lines[it].effectiveId in hiddenLineIds }.toSet()
+        set(indices) { hiddenLineIds = indices.mapNotNull { state.lines.getOrNull(it)?.effectiveId }.toSet() }
 
     /**
-     * Line indices that were recently toggled from unchecked to checked.
-     * These stay visible (at reduced opacity) until the next save.
+     * Lines recently toggled from unchecked to checked — kept visible (reduced
+     * opacity) until the next save. Stored by identity ([recentlyCheckedLineIds])
+     * so a check-then-move fades the right line; [recentlyCheckedIndices] is a
+     * read-only positional shim for the render consumers.
      */
-    val recentlyCheckedIndices: MutableSet<Int> = mutableSetOf()
+    val recentlyCheckedLineIds: MutableSet<String> = mutableSetOf()
+    val recentlyCheckedIndices: Set<Int>
+        get() = state.lines.indices.filter { state.lines[it].effectiveId in recentlyCheckedLineIds }.toSet()
 
     companion object {
         /** Shared across all EditorController instances so cut in one embedded note
@@ -95,7 +110,7 @@ class EditorController(
         val max = state.lines.size
         var target = fromIndex
         while (target in 0 until max) {
-            if (target !in hiddenIndices) return target
+            if (state.lines[target].effectiveId !in hiddenLineIds) return target
             target += direction
         }
         return null
@@ -765,7 +780,7 @@ class EditorController(
      * @return true if any reordering occurred
      */
     fun sortCompletedToBottom(): Boolean {
-        recentlyCheckedIndices.clear()
+        recentlyCheckedLineIds.clear()
         val currentTexts = state.lines.map { it.text }
         val permutation = CompletedLineUtils.sortCompletedToBottomIndexed(currentTexts)
         val sorted = permutation.map { currentTexts[it] }
@@ -1562,12 +1577,12 @@ class EditorController(
      * If the line was unchecked and is now checked, adds it; otherwise removes it.
      */
     private fun trackRecentlyChecked(lineIndex: Int, wasUnchecked: Boolean) {
-        val isNowChecked = state.lines.getOrNull(lineIndex)?.prefix
-            ?.contains(LinePrefixes.CHECKBOX_CHECKED) == true
+        val line = state.lines.getOrNull(lineIndex) ?: return
+        val isNowChecked = line.prefix.contains(LinePrefixes.CHECKBOX_CHECKED)
         if (wasUnchecked && isNowChecked) {
-            recentlyCheckedIndices.add(lineIndex)
+            recentlyCheckedLineIds.add(line.effectiveId)
         } else {
-            recentlyCheckedIndices.remove(lineIndex)
+            recentlyCheckedLineIds.remove(line.effectiveId)
         }
     }
 
