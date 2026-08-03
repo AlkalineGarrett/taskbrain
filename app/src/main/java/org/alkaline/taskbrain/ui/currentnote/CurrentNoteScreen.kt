@@ -1190,7 +1190,13 @@ private fun DirectiveMutationEffect(
     onContentChanged: (String, TextFieldValue) -> Unit,
     onMarkUnsaved: () -> Unit,
 ) {
-    DisposableEffect(currentNoteViewModel, controller) {
+    // Key on currentNoteId too: the callback closes over currentNoteId (and the
+    // per-note editorState / onContentChanged) and gates on `noteId == currentNoteId`.
+    // Without currentNoteId in the key, navigating to a note via a path that keeps
+    // `controller` stable (link/tab, or the effect running before the id settled)
+    // leaves a STALE currentNoteId captured — the gate then fails and directive
+    // mutations (e.g. an append-button tap) silently no-op.
+    DisposableEffect(currentNoteViewModel, controller, currentNoteId) {
         currentNoteViewModel.directiveManager.onEditorContentMutated = { noteId, newContent, mutationType, alreadyPersisted, appendedText ->
             if (noteId == currentNoteId) {
                 // Apply the mutation surgically — only the affected lines are touched, so
