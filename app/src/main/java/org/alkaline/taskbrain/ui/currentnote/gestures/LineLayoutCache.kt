@@ -1,7 +1,10 @@
 package org.alkaline.taskbrain.ui.currentnote.gestures
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.text.TextLayoutResult
+import org.alkaline.taskbrain.ui.currentnote.EditorState
 import org.alkaline.taskbrain.ui.currentnote.LineState
 
 /**
@@ -56,4 +59,19 @@ internal class LineLayoutCache {
      */
     fun ordered(lines: List<LineState>): List<LineLayoutInfo> =
         lines.map { byId[it.effectiveId] ?: EMPTY_LINE_LAYOUT }
+}
+
+/**
+ * Remembers a [LineLayoutCache] and prunes entries for lines that no longer
+ * exist each composition (mirrors the `focusRequestersById` prune) so the map
+ * doesn't grow across a long edit session and a sentinel→real id remap
+ * self-heals (the stale sentinel key is dropped; the line re-measures under its
+ * real id). Shared by the main editor (`HangingIndentEditor`) and the inline
+ * editor (`InlineNoteEditor`).
+ */
+@Composable
+internal fun rememberLineLayoutCache(state: EditorState): LineLayoutCache {
+    val cache = remember { LineLayoutCache() }
+    cache.retainOnly(state.lines.map { it.effectiveId })
+    return cache
 }

@@ -40,11 +40,11 @@ When you add or remove an entry, also update the link from any nested doc that p
 - **Inline**: `InlineNoteEditor.kt` does not pass `onSymbolTap` to `ControlledLineView`. Tapping an alarm chip inside a view directive does nothing.
 - **Status**: Open. Threading `onSymbolTap` down via `LocalSymbolOverlaysProvider` (or a sibling CompositionLocal) gets parity without changing call signatures all the way down. Need to confirm the dialog state is owned at a level both editors can reach.
 
-### Focus-requester stability across reorders
+### Focus-requester stability + line-layout cache across reorders — RESOLVED
 
-- **Main** (`HangingIndentEditor.kt:162-168`): `focusRequestersById` keyed by `LineState.effectiveId`. A line that moves drags its `FocusRequester` along with it, so focus survives reorder.
-- **Inline** (`InlineNoteEditor.kt:76-79`): positional `lineFocusRequesters` list — the FocusRequester at index *i* is whatever line happens to be at *i*. After a move/sort, focus snaps to a different line.
-- **Status**: Open. Port the keyed-by-effectiveId pattern from the main editor.
+- **Main** (`HangingIndentEditor.kt`): `focusRequestersById` keyed by `LineState.effectiveId`, row-keyed by `tempId`, and an id-keyed `LineLayoutCache`. A line that moves drags its `FocusRequester` and measured layout along with it, so focus and selection handles survive reorder.
+- **Inline** (`InlineNoteEditor.kt`): now mirrors the main editor exactly — `focusRequestersById` (id map + positional view), `key(tempId)` per row, and the same shared `rememberLineLayoutCache` (`gestures/LineLayoutCache.kt`). The positional `orderedLayouts` view is published to `viewLineLayouts` for the cross-editor gutter via `SideEffect` (the derived list re-publishes on each measurement change, replacing the old live `mutableStateList`).
+- **Status**: Resolved (editor id-addressing refactor, Stage 7). Both surfaces share `rememberLineLayoutCache`; the row-key uses `tempId` (survives move + sentinel→real save; `effectiveId` would recreate the row at the save remap and drop focus/IME).
 
 ### Scroll-into-view
 

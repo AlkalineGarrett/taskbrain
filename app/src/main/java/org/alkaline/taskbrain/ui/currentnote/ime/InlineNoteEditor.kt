@@ -7,8 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -25,8 +25,9 @@ import org.alkaline.taskbrain.ui.currentnote.InlineEditSession
 import org.alkaline.taskbrain.ui.currentnote.LocalInlineEditState
 import org.alkaline.taskbrain.ui.currentnote.LocalParentShowCompleted
 import org.alkaline.taskbrain.ui.currentnote.LocalSelectionCoordinator
-import org.alkaline.taskbrain.ui.currentnote.gestures.LineLayoutInfo
+import org.alkaline.taskbrain.ui.currentnote.gestures.EMPTY_LINE_LAYOUT
 import org.alkaline.taskbrain.ui.currentnote.gestures.editorPointerInput
+import org.alkaline.taskbrain.ui.currentnote.gestures.rememberLineLayoutCache
 import org.alkaline.taskbrain.ui.currentnote.rendering.CompletedPlaceholderRow
 import org.alkaline.taskbrain.ui.currentnote.rendering.ControlledLineView
 import org.alkaline.taskbrain.ui.currentnote.rendering.DirectiveCallbacks
@@ -69,13 +70,18 @@ internal fun InlineNoteEditor(
     @Suppress("UNUSED_VARIABLE")
     val stateTrigger = editorState.stateVersion
 
-    // Per-line focus requesters — incrementally grown/shrunk to avoid recreating all
-    // requesters on line count change (which would detach focused elements and cause
-    // transient focus loss that triggers unwanted save).
+    // Per-line focus requesters keyed by line identity (effectiveId), not
+    // position — combined with key(tempId) on each row, the focused textfield
+    // physically moves with its line across a reorder. `focusRequesters` is a
+    // positional view over the id map so index-based render sites are unchanged.
+    // getOrPut preserves existing requesters (no detach → no transient focus loss
+    // → no unwanted save); retainAll prunes ids for lines that no longer exist.
     val lineCount = editorState.lines.size
-    val lineFocusRequesters = remember { mutableListOf<FocusRequester>() }
-    while (lineFocusRequesters.size < lineCount) lineFocusRequesters.add(FocusRequester())
-    while (lineFocusRequesters.size > lineCount) lineFocusRequesters.removeAt(lineFocusRequesters.lastIndex)
+    val focusRequestersById = remember { mutableMapOf<String, FocusRequester>() }
+    val focusRequesters = editorState.lines.map { line ->
+        focusRequestersById.getOrPut(line.effectiveId) { FocusRequester() }
+    }
+    focusRequestersById.keys.retainAll(editorState.lines.mapTo(HashSet(editorState.lines.size)) { it.effectiveId })
 
     var isEditorFocused by remember { mutableStateOf(false) }
     // Track line count at last focus gain — if it changed when focus is lost,
@@ -86,16 +92,12 @@ internal fun InlineNoteEditor(
     val selectionCoordinator = LocalSelectionCoordinator.current
     var guardVersionAtFocusGain by remember { mutableIntStateOf(selectionCoordinator?.focusGuardVersion ?: 0) }
 
-    // Track line layouts for gutter hit testing (must be observable state for LineGutter recomposition)
-    val lineLayouts = remember { mutableStateListOf<LineLayoutInfo>() }
-    if (lineLayouts.size != lineCount) {
-        while (lineLayouts.size < lineCount) {
-            lineLayouts.add(LineLayoutInfo(0f, 0f, null))
-        }
-        while (lineLayouts.size > lineCount) {
-            lineLayouts.removeAt(lineLayouts.lastIndex)
-        }
-    }
+    // Line layouts for gutter hit-testing / selection handles, keyed by line
+    // identity so a measured layout follows its line across a reorder (mirrors
+    // the main editor — Stage 2/7). `orderedLayouts` is the positional view the
+    // gutter and gesture consumers still read by index.
+    val lineLayoutCache = rememberLineLayoutCache(editorState)
+    val orderedLayouts = lineLayoutCache.ordered(editorState.lines)
     val gutterSelectionState = rememberGutterSelectionState()
 
     // Track which line is expecting focus from a tap (to prevent false focus loss)
@@ -106,25 +108,21 @@ internal fun InlineNoteEditor(
     // mountVersion lets us distinguish real focus intents (focusVersion >
     // mount) from the initial composition (already > 0 from prior use).
     val mountVersion = remember(session) { editorState.focusVersion }
-    LaunchedEffect(editorState.focusedLineIndex, editorState.focusVersion) {
+    LaunchedEffect(editorState.focusedLineId, editorState.focusVersion) {
         val isUserTap = editorState.focusVersion > mountVersion
-        val shouldFocus = isUserTap && editorState.focusedLineIndex in lineFocusRequesters.indices
-        if (shouldFocus) {
+        if (isUserTap) {
             try {
-                lineFocusRequesters[editorState.focusedLineIndex].requestFocus()
+                focusRequestersById[editorState.focusedLineId]?.requestFocus()
             } catch (_: Exception) {}
         }
     }
 
     LaunchedEffect(expandedDirectiveKey) {
         if (expandedDirectiveKey == null && session.isCollapsingDirective) {
-            val focusedIndex = editorState.focusedLineIndex
-            if (focusedIndex in lineFocusRequesters.indices) {
-                try {
-                    lineFocusRequesters[focusedIndex].requestFocus()
-                } catch (_: Exception) {
-                    session.clearCollapsingFlag()
-                }
+            try {
+                focusRequestersById[editorState.focusedLineId]?.requestFocus()
+            } catch (_: Exception) {
+                session.clearCollapsingFlag()
             }
         }
     }
@@ -132,17 +130,23 @@ internal fun InlineNoteEditor(
     LaunchedEffect(autoFocus) {
         if (!autoFocus) return@LaunchedEffect
         try {
-            if (editorState.focusedLineIndex in lineFocusRequesters.indices) {
-                lineFocusRequesters[editorState.focusedLineIndex].requestFocus()
-            }
+            focusRequestersById[editorState.focusedLineId]?.requestFocus()
         } catch (_: Exception) {}
     }
 
-    // Layouts and gutter state are keyed by noteId so they survive session
-    // transitions; remove on dispose to prevent leaks across long-lived inline
-    // edit state when notes drop out of view.
+    // Publish the current ordered layouts for the cross-editor gutter (LineGutter
+    // reads viewLineLayouts[noteId] positionally). `orderedLayouts` is a fresh
+    // derived list rather than the old live mutableStateList, so it must be
+    // re-published on change. Keying the effect on the list dedupes to *structural*
+    // changes (List + LineLayoutInfo have value equality) — so the gutter only
+    // recomposes when a measurement actually changed, not on every keystroke.
+    LaunchedEffect(orderedLayouts) {
+        inlineEditState?.viewLineLayouts?.set(session.noteId, orderedLayouts)
+    }
+    // Gutter state is keyed by noteId so it survives session transitions; remove
+    // both on dispose to prevent leaks across long-lived inline edit state when
+    // notes drop out of view.
     DisposableEffect(inlineEditState, session.noteId) {
-        inlineEditState?.viewLineLayouts?.set(session.noteId, lineLayouts)
         inlineEditState?.viewGutterStates?.set(session.noteId, gutterSelectionState)
         onDispose {
             inlineEditState?.viewLineLayouts?.remove(session.noteId)
@@ -175,9 +179,7 @@ internal fun InlineNoteEditor(
     // Clear stale layout data for hidden lines so gesture hit-testing can't match them.
     remember(effectiveHidden) {
         for (idx in effectiveHidden) {
-            if (idx < lineLayouts.size) {
-                lineLayouts[idx] = LineLayoutInfo(0f, 0f, null)
-            }
+            editorState.lines.getOrNull(idx)?.let { lineLayoutCache.update(it.effectiveId) { EMPTY_LINE_LAYOUT } }
         }
         effectiveHidden
     }
@@ -187,7 +189,7 @@ internal fun InlineNoteEditor(
     EditorSelectionLayer(
         state = editorState,
         controller = controller,
-        lineLayouts = lineLayouts,
+        lineLayouts = orderedLayouts,
         directiveResults = directiveResults
     ) { selectionConfig ->
 
@@ -196,7 +198,7 @@ internal fun InlineNoteEditor(
                 .focusGroup()
                 .editorPointerInput(
                     state = editorState,
-                    layoutsProvider = { lineLayouts },
+                    layoutsProvider = { lineLayoutCache.ordered(editorState.lines) },
                     longPressTimeoutMillis = viewConfiguration.longPressTimeoutMillis,
                     touchSlop = viewConfiguration.touchSlop,
                     density = LocalDensity.current.density,
@@ -231,6 +233,19 @@ internal fun InlineNoteEditor(
             // "(N completed)" placeholder when the parent's showCompleted is false —
             // mirroring HangingIndentEditor's main-editor behavior.
             for (item in displayItems) {
+                // Key each row by a STABLE per-line identity (tempId) so a move
+                // makes Compose MOVE the row subtree — its TextField, FocusRequester,
+                // and cached layout follow the line — rather than reuse the slot by
+                // position (mirrors HangingIndentEditor Stage 3). tempId survives a
+                // move AND the sentinel→real save on the same LineState instance,
+                // where effectiveId would change and drop focus/IME.
+                val itemKey: Any = when (item) {
+                    is CompletedLineUtils.DisplayItem.CompletedPlaceholder ->
+                        "ph:" + (editorState.lines.getOrNull(item.blockStartIndex)?.tempId ?: item.blockStartIndex)
+                    is CompletedLineUtils.DisplayItem.VisibleLine ->
+                        editorState.lines.getOrNull(item.realIndex)?.tempId ?: "line:${item.realIndex}"
+                }
+                key(itemKey) {
                 when (item) {
                     is CompletedLineUtils.DisplayItem.CompletedPlaceholder -> {
                         val blockStart = item.blockStartIndex
@@ -239,18 +254,17 @@ internal fun InlineNoteEditor(
                             indentLevel = item.indentLevel,
                             textStyle = textStyle,
                             onHeightMeasured = { height ->
-                                if (blockStart in lineLayouts.indices &&
-                                    lineLayouts[blockStart].height != height
-                                ) {
-                                    lineLayouts[blockStart] = lineLayouts[blockStart].copy(height = height)
+                                editorState.lines.getOrNull(blockStart)?.let { line ->
+                                    if (lineLayoutCache.get(line.effectiveId)?.height != height) {
+                                        lineLayoutCache.update(line.effectiveId) { it.copy(height = height) }
+                                    }
                                 }
                             }
                         )
                     }
                     is CompletedLineUtils.DisplayItem.VisibleLine -> {
                         val index = item.realIndex
-                        val lineState = editorState.lines.getOrNull(index) ?: continue
-                        if (index >= lineFocusRequesters.size) continue
+                        val lineState = editorState.lines.getOrNull(index) ?: return@key
                         val lineSelection = editorState.getLineSelection(index)
                         val lineEndOffset = editorState.getLineStartOffset(index) + lineState.text.length
                         val selectionIncludesNewline = editorState.hasSelection &&
@@ -263,7 +277,7 @@ internal fun InlineNoteEditor(
                             lineState = lineState,
                             controller = controller,
                             textStyle = textStyle,
-                            focusRequester = lineFocusRequesters[index],
+                            focusRequester = focusRequestersById.getOrPut(lineState.effectiveId) { FocusRequester() },
                             selectionRange = lineSelection,
                             selectionIncludesNewline = selectionIncludesNewline,
                             onFocusChanged = { isFocused ->
@@ -273,14 +287,10 @@ internal fun InlineNoteEditor(
                                 }
                             },
                             onTextLayoutResult = { layoutResult ->
-                                if (index < lineLayouts.size) {
-                                    lineLayouts[index] = lineLayouts[index].copy(textLayoutResult = layoutResult)
-                                }
+                                lineLayoutCache.update(lineState.effectiveId) { it.copy(textLayoutResult = layoutResult) }
                             },
                             onPrefixWidthMeasured = { prefixWidthPx ->
-                                if (index < lineLayouts.size) {
-                                    lineLayouts[index] = lineLayouts[index].copy(prefixWidthPx = prefixWidthPx)
-                                }
+                                lineLayoutCache.update(lineState.effectiveId) { it.copy(prefixWidthPx = prefixWidthPx) }
                             },
                             symbolOverlays = symbolOverlaysLookup(lineState.content),
                             directiveResults = directiveResults,
@@ -295,13 +305,10 @@ internal fun InlineNoteEditor(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onGloballyPositioned { coordinates ->
-                                    if (index < lineLayouts.size) {
-                                        val pos = coordinates.positionInParent()
-                                        val h = coordinates.size.height.toFloat()
-                                        lineLayouts[index] = lineLayouts[index].copy(
-                                            yOffset = pos.y,
-                                            height = h
-                                        )
+                                    val pos = coordinates.positionInParent()
+                                    val h = coordinates.size.height.toFloat()
+                                    lineLayoutCache.update(lineState.effectiveId) {
+                                        it.copy(yOffset = pos.y, height = h)
                                     }
                                 }
                         )
@@ -328,6 +335,7 @@ internal fun InlineNoteEditor(
                             )
                         }
                     }
+                }
                 }
             }
         }

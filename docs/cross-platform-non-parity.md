@@ -33,6 +33,18 @@ A round of cold-start / view-directive load tuning landed on both platforms wher
 - **Incremental inline-session publishing + in-flight dedup** (`InlineSessionManager.ensureSessions`). Android's `InlineEditState.ensureSessionsForNotes` deliberately publishes all sessions in one `Snapshot.withMutableSnapshot` (one recomposition), and its `LaunchedEffect(viewNotes)` cancels-and-restarts rather than overlapping — so neither the per-session incremental publish nor the concurrent-load dedup applies. The shared in-memory-heal fix already removes the slow-note (orphan-fallback) gate that motivated incremental publishing on web.
 - **How to apply:** Don't port these to Android or treat them as parity gaps.
 
+### Editor line-layout cache (`LineLayoutCache`) — Android only
+
+- **Where it lives:** `app/.../ui/currentnote/gestures/LineLayoutCache.kt` (+ `rememberLineLayoutCache`), consumed by `HangingIndentEditor.kt` and `InlineNoteEditor.kt`.
+- **Why:** It caches per-line *measured* layout (y-offset, height, `TextLayoutResult`, prefix width) for gesture hit-testing and selection-handle placement — data Compose doesn't expose declaratively. Web has no analog because the browser measures the DOM directly (`getBoundingClientRect` / textarea metrics), so there's nothing to cache. Keyed by `LineState.effectiveId` so an entry follows its line across a reorder.
+- **How to apply:** Don't look for a web `LineLayoutCache`; web's selection/gesture code reads live DOM geometry.
+
+### Editor IME-facing op inners (`setSelectionInLineAt` / `setContentCursorAt`) — Android only, index-based
+
+- **Where it lives:** `app/.../ui/currentnote/EditorController.kt`.
+- **Why:** As of the editor id-addressing refactor (Stage 5), the public op APIs take a `lineId` (`effectiveId`) on both platforms. Two Android ops — `setSelectionInLineAt`, `setContentCursorAt` — stay `internal` and index-based because their *only* callers are the Android IME (`LineImeState`, `DirectiveAwareLineInput`), which is tempId/index-based by design (it resolves `indexOfTempId` and drives these directly). Adding a public id overload would be dead code. Web exposes an id-based `setSelectionInLine` because its callers differ.
+- **How to apply:** Don't add a public id-based `setSelectionInLine`/`setContentCursor` to the Android controller for parity's sake — there's no id-holding caller for them.
+
 ### DSL cache hash algorithm — different by platform
 
 - **Web:** `web/src/dsl/cache/ContentHasher.ts` / `MetadataHasher.ts` use a fast DJB2-style string hash, 8-char hex output.

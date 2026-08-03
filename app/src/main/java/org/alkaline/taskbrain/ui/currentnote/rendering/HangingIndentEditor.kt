@@ -44,6 +44,7 @@ import org.alkaline.taskbrain.ui.currentnote.LocalParentShowCompleted
 import org.alkaline.taskbrain.ui.currentnote.LocalSelectionCoordinator
 import org.alkaline.taskbrain.ui.currentnote.gestures.EMPTY_LINE_LAYOUT
 import org.alkaline.taskbrain.ui.currentnote.gestures.LineLayoutCache
+import org.alkaline.taskbrain.ui.currentnote.gestures.rememberLineLayoutCache
 import org.alkaline.taskbrain.ui.currentnote.gestures.LineLayoutInfo
 import org.alkaline.taskbrain.ui.currentnote.gestures.editorPointerInput
 import org.alkaline.taskbrain.ui.currentnote.rememberEditorState
@@ -547,16 +548,6 @@ private fun computeFallbackSelectionBounds(
 // =============================================================================
 // Line Layouts
 // =============================================================================
-
-@Composable
-private fun rememberLineLayoutCache(state: EditorState): LineLayoutCache {
-    val cache = remember { LineLayoutCache() }
-    // Drop entries for lines that no longer exist (mirror focusRequestersById's
-    // prune) so the map doesn't grow across a long edit session, and so a
-    // sentinel→real id remap self-heals (stale sentinel key pruned).
-    cache.retainOnly(state.lines.map { it.effectiveId })
-    return cache
-}
 
 // =============================================================================
 // Editor Content
