@@ -227,6 +227,15 @@ internal fun InlineNoteEditor(
             // "(N completed)" placeholder when the parent's showCompleted is false —
             // mirroring HangingIndentEditor's main-editor behavior.
             for (item in displayItems) {
+                // Defensive: skip a visible line whose backing LineState is gone.
+                // Done via the (non-inline) for-loop `continue`, NOT a return@key
+                // out of the inline key{} lambda below — D8 cannot represent a
+                // non-local return from a @Composable inline lambda in dex format.
+                // realIndex comes from the current lines list, so this ~never fires.
+                if (item is CompletedLineUtils.DisplayItem.VisibleLine &&
+                    item.realIndex !in editorState.lines.indices
+                ) continue
+
                 // Key each row by a STABLE per-line identity (tempId) so a move
                 // makes Compose MOVE the row subtree — its TextField, FocusRequester,
                 // and cached layout follow the line — rather than reuse the slot by
@@ -258,7 +267,8 @@ internal fun InlineNoteEditor(
                     }
                     is CompletedLineUtils.DisplayItem.VisibleLine -> {
                         val index = item.realIndex
-                        val lineState = editorState.lines.getOrNull(index) ?: return@key
+                        // In-bounds guaranteed by the continue guard at the loop top.
+                        val lineState = editorState.lines[index]
                         val lineSelection = editorState.getLineSelection(index)
                         val lineEndOffset = editorState.getLineStartOffset(index) + lineState.text.length
                         val selectionIncludesNewline = editorState.hasSelection &&
