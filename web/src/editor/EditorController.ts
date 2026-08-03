@@ -487,27 +487,14 @@ export class EditorController {
   }
 
   moveUp(): boolean {
-    const s = this.state
-    let rangeFirst: number, rangeLast: number
-    if (s.hasSelection) {
-      ;[rangeFirst, rangeLast] = s.getSelectedLineRange()
-    } else {
-      ;[rangeFirst, rangeLast] = s.getLogicalBlock(s.focusedLineIndex)
-    }
-    const target = s.getMoveTarget(true, this.hiddenIndices)
-    if (target == null) return false
-
-    this.undoManager.recordMoveCommand(s.lines, s.focusedLineIndex, [rangeFirst, rangeLast])
-    const newRange = s.moveLinesInternal(rangeFirst, rangeLast, target)
-    if (newRange) {
-      this.undoManager.updateMoveRange(newRange)
-      this.undoManager.markContentChanged()
-      s.requestScrollIntoView()
-    }
-    return newRange != null
+    return this.performMove(true)
   }
 
   moveDown(): boolean {
+    return this.performMove(false)
+  }
+
+  private performMove(moveUp: boolean): boolean {
     const s = this.state
     let rangeFirst: number, rangeLast: number
     if (s.hasSelection) {
@@ -515,7 +502,7 @@ export class EditorController {
     } else {
       ;[rangeFirst, rangeLast] = s.getLogicalBlock(s.focusedLineIndex)
     }
-    const target = s.getMoveTarget(false, this.hiddenIndices)
+    const target = s.getMoveTarget(moveUp, this.hiddenIndices)
     if (target == null) return false
 
     this.undoManager.recordMoveCommand(s.lines, s.focusedLineIndex, [rangeFirst, rangeLast])

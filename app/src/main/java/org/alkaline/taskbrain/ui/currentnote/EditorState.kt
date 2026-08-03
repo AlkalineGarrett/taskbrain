@@ -47,7 +47,12 @@ class EditorState {
     var focusedLineIndex: Int
         get() = lines.indexOfFirst { it.effectiveId == focusedLineId }.let { if (it >= 0) it else 0 }
         internal set(i) {
-            focusedLineId = lines.getOrNull(i)?.effectiveId ?: lines.firstOrNull()?.effectiveId ?: ""
+            // Clamp out-of-range writes to the last line rather than silently
+            // landing on line 0 (a focus jump to the top). Internal callers that
+            // compute a focus position from a mutating `lines` can momentarily
+            // overshoot the end.
+            val clamped = i.coerceIn(0, (lines.size - 1).coerceAtLeast(0))
+            focusedLineId = lines.getOrNull(clamped)?.effectiveId ?: ""
         }
 
     var parentId: String = ""

@@ -307,8 +307,12 @@ internal fun InlineNoteEditor(
                                 }
                         )
 
-                        // Expanded directive editor below this line
-                        val expandedOnThisLine = expandedDirectiveKey?.startsWith("$index:") == true
+                        // Expanded directive editor below this line. Directive keys
+                        // are "lineId:startOffset" (DirectiveFinder.directiveKey) —
+                        // match by this line's id, NOT its index (the old "$index:"
+                        // check never matched an id-based key, so this row never
+                        // rendered).
+                        val expandedOnThisLine = expandedDirectiveKey?.startsWith("${lineState.effectiveId}:") == true
                         if (expandedOnThisLine && expandedDirectiveSourceText != null) {
                             val result = directiveResults[expandedDirectiveKey]
                             DirectiveEditRow(

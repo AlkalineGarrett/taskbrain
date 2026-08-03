@@ -84,7 +84,11 @@ export class EditorState {
     return i >= 0 ? i : 0
   }
   set focusedLineIndex(i: number) {
-    this.focusedLineId = this.lines[i]?.effectiveId ?? this.lines[0]?.effectiveId ?? ''
+    // Clamp out-of-range writes to the last line rather than silently landing
+    // on line 0 (a focus jump to the top). Internal callers that compute a
+    // focus position from a mutating `lines` can momentarily overshoot the end.
+    const clamped = Math.max(0, Math.min(i, this.lines.length - 1))
+    this.focusedLineId = this.lines[clamped]?.effectiveId ?? ''
   }
 
   get currentLine(): LineState | null {

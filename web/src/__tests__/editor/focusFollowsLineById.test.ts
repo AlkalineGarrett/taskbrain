@@ -41,4 +41,19 @@ describe('focus follows its line by id across a move', () => {
     c.state.focusedLineId = 'nope'
     expect(c.state.focusedLineIndex).toBe(0)
   })
+
+  it('clamps an out-of-range focusedLineIndex to the last line, not line 0', () => {
+    const c = controllerWith(
+      { text: 'root', branchIds: ['root'] },
+      { text: 'A', branchIds: ['a'] },
+      { text: 'B', branchIds: ['b'] },
+    )
+    // Overshoot the end (e.g. focus set past a just-shrunk line list).
+    c.state.focusedLineIndex = 99
+    expect(c.state.focusedLineIndex).toBe(2) // clamped to last, not 0
+    expect(c.state.currentLine!.effectiveId).toBe('b')
+    // Negative also clamps to 0.
+    c.state.focusedLineIndex = -5
+    expect(c.state.focusedLineIndex).toBe(0)
+  })
 })

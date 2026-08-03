@@ -47,4 +47,18 @@ class FocusFollowsLineByIdTest {
         c.state.focusedLineId = "nope" // absent id resolves to 0, never out of range
         assertEquals(0, c.state.focusedLineIndex)
     }
+
+    @Test
+    fun `clamps an out-of-range focusedLineIndex to the last line, not line 0`() {
+        val c = controllerWith(
+            "root" to listOf("root"),
+            "A" to listOf("a"),
+            "B" to listOf("b"),
+        )
+        c.state.focusedLineIndex = 99 // overshoot the end
+        assertEquals(2, c.state.focusedLineIndex) // clamped to last, not 0
+        assertEquals("b", c.state.currentLine!!.effectiveId)
+        c.state.focusedLineIndex = -5
+        assertEquals(0, c.state.focusedLineIndex)
+    }
 }
