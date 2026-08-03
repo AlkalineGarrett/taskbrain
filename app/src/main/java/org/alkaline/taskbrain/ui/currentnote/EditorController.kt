@@ -683,6 +683,16 @@ class EditorController(
     // =========================================================================
 
     /**
+     * Command-bar enablement for the indent / unindent buttons — grayed out when
+     * the action can't change indentation.
+     */
+    fun getIndentState(): MoveButtonState =
+        MoveButtonState(isEnabled = state.canIndent(hiddenIndices), isWarning = false)
+
+    fun getUnindentState(): MoveButtonState =
+        MoveButtonState(isEnabled = state.canUnindent(hiddenIndices), isWarning = false)
+
+    /**
      * Gets the current state of the move up button.
      */
     fun getMoveUpState(): MoveButtonState {

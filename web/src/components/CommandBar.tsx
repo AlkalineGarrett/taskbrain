@@ -79,6 +79,8 @@ export function CommandBar({
     }
   }
 
+  const indentState = controller.getIndentState()
+  const unindentState = controller.getUnindentState()
   const moveUp = controller.getMoveUpState()
   const moveDown = controller.getMoveDownState()
   const recycle = controller.getRecycleState()
@@ -127,6 +129,7 @@ export function CommandBar({
           className={styles.button}
           onClick={() => controller.unindent()}
           title={COMMAND_UNINDENT}
+          disabled={!unindentState.isEnabled}
         >
           <MdIcon path={IC_UNINDENT} />
         </button>
@@ -134,6 +137,7 @@ export function CommandBar({
           className={styles.button}
           onClick={() => controller.indent()}
           title={COMMAND_INDENT}
+          disabled={!indentState.isEnabled}
         >
           <MdIcon path={IC_INDENT} />
         </button>

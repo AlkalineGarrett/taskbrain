@@ -749,6 +749,8 @@ fun CurrentNoteScreen(
             onToggleCheckbox = { guarded { activeController.toggleCheckbox() } },
             onIndent = { guarded { activeController.indent() } },
             onUnindent = { guarded { activeController.unindent() } },
+            indentState = activeController.getIndentState(),
+            unindentState = activeController.getUnindentState(),
             onMoveUp = {
                 guarded {
                     if (activeController.moveUp()) {

@@ -513,39 +513,15 @@ class EditorState {
 
     internal fun indentInternal(hiddenIndices: Set<Int> = emptySet()) {
         val linesToIndent = getSelectedLineIndices(hiddenIndices)
-        if (linesToIndent.isEmpty()) return
-
-        // Decision #1 (Phase 6): a line indents only under an existing previous
-        // sibling. If the block's first line has none, the whole op is a no-op --
-        // no tab, no reparent -- dropping today's structurally-meaningless tab.
-        // Sibling test is by PARENT (not depth), so the note root -- which shares
-        // tab-depth 0 with top-level lines -- is never mistaken for a sibling.
-        //
-        // SAFETY (dual-write): this is the ONE place where a structural parent
-        // decides something user-visible and savable (whether a tab is written),
-        // so it reads the AUTHORITATIVE representation -- the tab derivation --
-        // not the stored `parentBranchId`. That keeps the scaffolding inert: a
-        // drifted pointer cannot silently drop a real indent or fabricate a
-        // spurious one. Identical to the pointer form whenever the oracle is
-        // green; pinned by StructuralScaffoldingInertnessTest. Switch to the
-        // pointer chain at the flip, together with every other reader.
-        val top = linesToIndent.first()
-        val tabParents = deriveParentBranchIds(lines)
-        val topParent = tabParents[top]
-        // The sibling must be CONTENT-BEARING: an empty line shares the parent but
-        // can never become one (deriveParentBranchIds skips it), so indenting "under"
-        // it wouldn't reparent -- it would only add a tab, creating a gap state whose
-        // text depth outruns its structural depth. A later op reads depth from the
-        // pointer chain, mutates the text, and the two drift apart. Require a real
-        // (content) previous sibling so the indent actually nests.
-        val hasPreviousSibling = (0 until top).any { i ->
-            tabParents[i] == topParent && tabDepth(lines[i].text) < lines[i].text.length
-        }
-        if (!hasPreviousSibling) return
+        if (!canIndentLines(linesToIndent)) return
 
         val hadSelection = hasSelection
         val oldSelStart = selection.start
         val oldSelEnd = selection.end
+        // Capture endpoint line/column on the ORIGINAL text (before the tabs are
+        // added below) so the post-mutation selection adjustment maps correctly.
+        val (startLine, startLocal) = getLineAndLocalOffset(oldSelStart)
+        val (endLine, endLocal) = getLineAndLocalOffset(oldSelEnd)
 
         // Structural reparent: bump each selected line's depth and re-derive parents
         // positionally. Seed from the ACTUAL text tabs (not tabDepthsFromStructure):
@@ -564,14 +540,15 @@ class EditorState {
             lines.getOrNull(lineIndex)?.indent()
         }
 
-        // Adjust selection to account for added tabs
+        // Adjust selection to account for added tabs. A tab added at a line's
+        // start shifts an endpoint right only if it lands STRICTLY before it —
+        // i.e. the line is before the endpoint's line, or it's the same line and
+        // the endpoint is past column 0. A column-0 endpoint (a whole-line
+        // selection boundary) keeps its position, so the selection neither leaks
+        // onto the previous line nor drops the new tab.
         if (hadSelection) {
-            val (startLine, _) = getLineAndLocalOffset(oldSelStart)
-            val (endLine, _) = getLineAndLocalOffset(oldSelEnd)
-
-            // Count tabs added before/at each selection endpoint
-            val tabsBeforeStart = linesToIndent.count { it <= startLine }
-            val tabsBeforeEnd = linesToIndent.count { it <= endLine }
+            val tabsBeforeStart = linesToIndent.count { it < startLine || (it == startLine && startLocal > 0) }
+            val tabsBeforeEnd = linesToIndent.count { it < endLine || (it == endLine && endLocal > 0) }
 
             selection = EditorSelection(
                 oldSelStart + tabsBeforeStart,
@@ -588,8 +565,8 @@ class EditorState {
         val hadSelection = hasSelection
         val oldSelStart = selection.start
         val oldSelEnd = selection.end
-        val (startLine, _) = if (hadSelection) getLineAndLocalOffset(oldSelStart) else (0 to 0)
-        val (endLine, _) = if (hadSelection) getLineAndLocalOffset(oldSelEnd) else (0 to 0)
+        val (startLine, startLocal) = if (hadSelection) getLineAndLocalOffset(oldSelStart) else (0 to 0)
+        val (endLine, endLocal) = if (hadSelection) getLineAndLocalOffset(oldSelEnd) else (0 to 0)
 
         // Structural reparent: drop each selected line's depth by one (lines already
         // at depth 0 are unaffected) and re-derive parents positionally, mirroring
@@ -615,10 +592,15 @@ class EditorState {
         }
 
         if (unindentedLines.isNotEmpty()) {
-            // Adjust selection to account for removed tabs
+            // Adjust selection to account for removed tabs. A tab removed at a
+            // line's start shifts an endpoint left only if it was STRICTLY before
+            // it — the line is before the endpoint's line, or the same line with
+            // the endpoint past column 0. A column-0 endpoint (a whole-line
+            // selection boundary) keeps its position, so the selection doesn't
+            // creep back over the previous line's newline.
             if (hadSelection) {
-                val tabsRemovedBeforeStart = unindentedLines.count { it <= startLine }
-                val tabsRemovedBeforeEnd = unindentedLines.count { it <= endLine }
+                val tabsRemovedBeforeStart = unindentedLines.count { it < startLine || (it == startLine && startLocal > 0) }
+                val tabsRemovedBeforeEnd = unindentedLines.count { it < endLine || (it == endLine && endLocal > 0) }
 
                 selection = EditorSelection(
                     (oldSelStart - tabsRemovedBeforeStart).coerceAtLeast(0),
@@ -632,6 +614,36 @@ class EditorState {
     }
 
     /**
+     * Whether [indentInternal] would change anything for [linesToIndent].
+     *
+     * Decision #1 (Phase 6): a line indents only under an existing CONTENT-BEARING
+     * previous sibling with the same parent. If the block's first line has none,
+     * indent is a no-op (no tab, no reparent).
+     *
+     * SAFETY (dual-write): reads the AUTHORITATIVE tab derivation (not the stored
+     * `parentBranchId`) so a drifted pointer can't silently drop a real indent or
+     * fabricate a spurious one — pinned by StructuralScaffoldingInertnessTest.
+     * Shared by [indentInternal] and the command-bar enablement so they can't drift.
+     */
+    private fun canIndentLines(linesToIndent: List<Int>): Boolean {
+        if (linesToIndent.isEmpty()) return false
+        val top = linesToIndent.first()
+        val tabParents = deriveParentBranchIds(lines)
+        val topParent = tabParents[top]
+        return (0 until top).any { i ->
+            tabParents[i] == topParent && tabDepth(lines[i].text) < lines[i].text.length
+        }
+    }
+
+    /** Whether the indent command would change indentation (for command-bar enablement). */
+    internal fun canIndent(hiddenIndices: Set<Int> = emptySet()): Boolean =
+        canIndentLines(getSelectedLineIndices(hiddenIndices))
+
+    /** Whether the unindent command would remove a tab from any selected line. */
+    internal fun canUnindent(hiddenIndices: Set<Int> = emptySet()): Boolean =
+        getSelectedLineIndices(hiddenIndices).any { lines.getOrNull(it)?.text?.startsWith("\t") == true }
+
+    /**
      * Gets the indices of all lines that are part of the current selection.
      * If no selection, returns just the focused line index.
      */
@@ -639,10 +651,12 @@ class EditorState {
         if (!hasSelection) {
             return listOf(focusedLineIndex)
         }
-
-        val startLine = getLineAndLocalOffset(selection.min).first
-        val endLine = getLineAndLocalOffset(selection.max).first
-        return (startLine..endLine).filter { it !in hiddenIndices }
+        // Delegate to getSelectedLineRange so the trailing-newline boundary is
+        // handled consistently: a whole-line selection spans [lineStart,
+        // nextLineStart], so selection.max sits at the next line's offset 0 —
+        // that line is NOT part of the selection and must be excluded (else
+        // indent/unindent leaks onto the following line).
+        return getSelectedLineRange().filter { it !in hiddenIndices }
     }
 
     internal fun toggleBulletInternal() {

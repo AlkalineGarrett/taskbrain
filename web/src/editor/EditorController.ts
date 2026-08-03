@@ -472,6 +472,15 @@ export class EditorController {
 
   // --- Move Lines ---
 
+  /** Command-bar enablement for the indent / unindent buttons. */
+  getIndentState(): MoveButtonState {
+    return { isEnabled: this.state.canIndent(this.hiddenIndices), isWarning: false }
+  }
+
+  getUnindentState(): MoveButtonState {
+    return { isEnabled: this.state.canUnindent(this.hiddenIndices), isWarning: false }
+  }
+
   getMoveUpState(): MoveButtonState {
     return {
       isEnabled: this.state.getMoveTarget(true, this.hiddenIndices) != null,

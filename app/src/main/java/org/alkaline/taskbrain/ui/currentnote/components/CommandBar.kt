@@ -47,6 +47,8 @@ fun CommandBar(
     onToggleCheckbox: () -> Unit,
     onIndent: () -> Unit,
     onUnindent: () -> Unit,
+    indentState: MoveButtonState,
+    unindentState: MoveButtonState,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     moveUpState: MoveButtonState,
@@ -102,12 +104,13 @@ fun CommandBar(
         // Unindent button
         IconButton(
             onClick = onUnindent,
+            enabled = unindentState.isEnabled,
             modifier = Modifier.size(40.dp)
         ) {
             Icon(
                 painter = painterResource(id = R.drawable.ic_format_indent_decrease),
                 contentDescription = stringResource(R.string.command_unindent),
-                tint = EnabledTint,
+                tint = if (unindentState.isEnabled) EnabledTint else DisabledTint,
                 modifier = Modifier.size(24.dp)
             )
         }
@@ -115,12 +118,13 @@ fun CommandBar(
         // Indent button
         IconButton(
             onClick = onIndent,
+            enabled = indentState.isEnabled,
             modifier = Modifier.size(40.dp)
         ) {
             Icon(
                 painter = painterResource(id = R.drawable.ic_format_indent_increase),
                 contentDescription = stringResource(R.string.command_indent),
-                tint = EnabledTint,
+                tint = if (indentState.isEnabled) EnabledTint else DisabledTint,
                 modifier = Modifier.size(24.dp)
             )
         }

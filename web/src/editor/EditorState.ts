@@ -4,7 +4,6 @@ import {
   SELECTION_NONE,
   hasSelection as hasSel,
   selMin,
-  selMax,
 } from './EditorSelection'
 import * as SC from './SelectionCoordinates'
 import * as IU from './IndentationUtils'
@@ -366,23 +365,15 @@ export class EditorState {
     // Identical to the pointer form whenever the oracle is green; pinned by
     // `structuralScaffoldingInertness.test.ts`. Switch to the pointer chain at
     // the flip, together with every other reader.
-    const top = linesToIndent[0]!
-    const tabParents = deriveParentBranchIds(this.lines)
-    const topParent = tabParents[top]
-    // The sibling must be CONTENT-BEARING: an empty line shares the parent but
-    // can never become one (deriveParentBranchIds skips it), so indenting "under"
-    // it wouldn't reparent — it would only add a tab, creating a gap state whose
-    // text depth (1) outruns its structural depth (0). A later op reads depth
-    // from the pointer chain, mutates the text, and the two drift apart. Require
-    // a real (content) previous sibling so the indent actually nests.
-    const hasPreviousSibling = this.lines
-      .slice(0, top)
-      .some((l, i) => tabParents[i] === topParent && tabDepth(l.text) < l.text.length)
-    if (!hasPreviousSibling) return
+    if (!this.canIndentLines(linesToIndent)) return
 
     const hadSelection = this.hasSelection
     const oldSelStart = this.selection.start
     const oldSelEnd = this.selection.end
+    // Capture endpoint line/column on the ORIGINAL text (before the tabs are added
+    // below) so the post-mutation selection adjustment maps correctly.
+    const [startLine, startLocal] = this.getLineAndLocalOffset(oldSelStart)
+    const [endLine, endLocal] = this.getLineAndLocalOffset(oldSelEnd)
 
     // Structural reparent: bump each selected line's depth and re-derive parents
     // positionally. deriveParentsFromDepths is the same algorithm the tabs feed,
@@ -396,11 +387,14 @@ export class EditorState {
       this.lines[lineIndex]?.indent()
     }
 
+    // Adjust selection to account for added tabs. A tab added at a line's start
+    // shifts an endpoint right only if it lands STRICTLY before it — the line is
+    // before the endpoint's line, or the same line with the endpoint past column
+    // 0. A column-0 endpoint (a whole-line selection boundary) keeps its position,
+    // so the selection neither leaks onto the previous line nor drops the new tab.
     if (hadSelection) {
-      const [startLine] = this.getLineAndLocalOffset(oldSelStart)
-      const [endLine] = this.getLineAndLocalOffset(oldSelEnd)
-      const tabsBeforeStart = linesToIndent.filter((i) => i <= startLine).length
-      const tabsBeforeEnd = linesToIndent.filter((i) => i <= endLine).length
+      const tabsBeforeStart = linesToIndent.filter((i) => i < startLine || (i === startLine && startLocal > 0)).length
+      const tabsBeforeEnd = linesToIndent.filter((i) => i < endLine || (i === endLine && endLocal > 0)).length
       this.selection = {
         start: oldSelStart + tabsBeforeStart,
         end: oldSelEnd + tabsBeforeEnd,
@@ -416,8 +410,8 @@ export class EditorState {
     const hadSelection = this.hasSelection
     const oldSelStart = this.selection.start
     const oldSelEnd = this.selection.end
-    const [startLine] = hadSelection ? this.getLineAndLocalOffset(oldSelStart) : [0]
-    const [endLine] = hadSelection ? this.getLineAndLocalOffset(oldSelEnd) : [0]
+    const [startLine, startLocal] = hadSelection ? this.getLineAndLocalOffset(oldSelStart) : [0, 0]
+    const [endLine, endLocal] = hadSelection ? this.getLineAndLocalOffset(oldSelEnd) : [0, 0]
 
     // Structural reparent: drop each selected line's depth by one (lines already
     // at depth 0 are unaffected) and re-derive parents positionally, mirroring
@@ -438,9 +432,15 @@ export class EditorState {
     }
 
     if (unindentedLines.length > 0) {
+      // Adjust selection to account for removed tabs. A tab removed at a line's
+      // start shifts an endpoint left only if it was STRICTLY before it — the line
+      // is before the endpoint's line, or the same line with the endpoint past
+      // column 0. A column-0 endpoint (a whole-line selection boundary) keeps its
+      // position, so the selection doesn't creep back over the previous line's
+      // newline.
       if (hadSelection) {
-        const tabsRemovedBeforeStart = unindentedLines.filter((i) => i <= startLine).length
-        const tabsRemovedBeforeEnd = unindentedLines.filter((i) => i <= endLine).length
+        const tabsRemovedBeforeStart = unindentedLines.filter((i) => i < startLine || (i === startLine && startLocal > 0)).length
+        const tabsRemovedBeforeEnd = unindentedLines.filter((i) => i < endLine || (i === endLine && endLocal > 0)).length
         this.selection = {
           start: Math.max(0, oldSelStart - tabsRemovedBeforeStart),
           end: Math.max(0, oldSelEnd - tabsRemovedBeforeEnd),
@@ -452,10 +452,40 @@ export class EditorState {
     }
   }
 
+  /**
+   * Whether `indentInternal` would change anything for [linesToIndent]: the
+   * block's first line must have a content-bearing previous sibling under the
+   * same parent (Decision #1 — otherwise indent is a no-op). Shared by
+   * `indentInternal` and the command-bar enablement so they can't drift.
+   */
+  private canIndentLines(linesToIndent: number[]): boolean {
+    if (linesToIndent.length === 0) return false
+    const top = linesToIndent[0]!
+    const tabParents = deriveParentBranchIds(this.lines)
+    const topParent = tabParents[top]
+    return this.lines
+      .slice(0, top)
+      .some((l, i) => tabParents[i] === topParent && tabDepth(l.text) < l.text.length)
+  }
+
+  /** Whether the indent command would change indentation (for command-bar enablement). */
+  canIndent(hiddenIndices: Set<number> = new Set()): boolean {
+    return this.canIndentLines(this.getSelectedLineIndices(hiddenIndices))
+  }
+
+  /** Whether the unindent command would remove a tab from any selected line. */
+  canUnindent(hiddenIndices: Set<number> = new Set()): boolean {
+    return this.getSelectedLineIndices(hiddenIndices).some((i) => this.lines[i]?.text.startsWith('\t') ?? false)
+  }
+
   private getSelectedLineIndices(hiddenIndices: Set<number> = new Set()): number[] {
     if (!this.hasSelection) return [this.focusedLineIndex]
-    const startLine = this.getLineAndLocalOffset(selMin(this.selection))[0]
-    const endLine = this.getLineAndLocalOffset(selMax(this.selection))[0]
+    // Delegate to getSelectedLineRange so the trailing-newline boundary is handled
+    // consistently: a whole-line selection spans [lineStart, nextLineStart], so
+    // selection.max sits at the next line's offset 0 — that line is NOT part of the
+    // selection and must be excluded (else indent/unindent leaks onto the following
+    // line).
+    const [startLine, endLine] = this.getSelectedLineRange()
     const result: number[] = []
     for (let i = startLine; i <= endLine; i++) {
       if (!hiddenIndices.has(i)) result.push(i)
