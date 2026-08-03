@@ -13,7 +13,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -27,6 +26,7 @@ import org.alkaline.taskbrain.ui.currentnote.LocalParentShowCompleted
 import org.alkaline.taskbrain.ui.currentnote.LocalSelectionCoordinator
 import org.alkaline.taskbrain.ui.currentnote.gestures.EMPTY_LINE_LAYOUT
 import org.alkaline.taskbrain.ui.currentnote.gestures.editorPointerInput
+import org.alkaline.taskbrain.ui.currentnote.gestures.rememberFocusRequestersById
 import org.alkaline.taskbrain.ui.currentnote.gestures.rememberLineLayoutCache
 import org.alkaline.taskbrain.ui.currentnote.rendering.CompletedPlaceholderRow
 import org.alkaline.taskbrain.ui.currentnote.rendering.ControlledLineView
@@ -72,16 +72,10 @@ internal fun InlineNoteEditor(
 
     // Per-line focus requesters keyed by line identity (effectiveId), not
     // position — combined with key(tempId) on each row, the focused textfield
-    // physically moves with its line across a reorder. `focusRequesters` is a
-    // positional view over the id map so index-based render sites are unchanged.
-    // getOrPut preserves existing requesters (no detach → no transient focus loss
-    // → no unwanted save); retainAll prunes ids for lines that no longer exist.
+    // physically moves with its line across a reorder. Shared with the main
+    // editor (see rememberFocusRequestersById); read by id below.
     val lineCount = editorState.lines.size
-    val focusRequestersById = remember { mutableMapOf<String, FocusRequester>() }
-    val focusRequesters = editorState.lines.map { line ->
-        focusRequestersById.getOrPut(line.effectiveId) { FocusRequester() }
-    }
-    focusRequestersById.keys.retainAll(editorState.lines.mapTo(HashSet(editorState.lines.size)) { it.effectiveId })
+    val focusRequestersById = rememberFocusRequestersById(editorState.lines)
 
     var isEditorFocused by remember { mutableStateOf(false) }
     // Track line count at last focus gain — if it changed when focus is lost,
@@ -277,7 +271,7 @@ internal fun InlineNoteEditor(
                             lineState = lineState,
                             controller = controller,
                             textStyle = textStyle,
-                            focusRequester = focusRequestersById.getOrPut(lineState.effectiveId) { FocusRequester() },
+                            focusRequester = focusRequestersById.getValue(lineState.effectiveId),
                             selectionRange = lineSelection,
                             selectionIncludesNewline = selectionIncludesNewline,
                             onFocusChanged = { isFocused ->

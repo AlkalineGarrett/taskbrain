@@ -39,6 +39,12 @@ A round of cold-start / view-directive load tuning landed on both platforms wher
 - **Why:** It caches per-line *measured* layout (y-offset, height, `TextLayoutResult`, prefix width) for gesture hit-testing and selection-handle placement — data Compose doesn't expose declaratively. Web has no analog because the browser measures the DOM directly (`getBoundingClientRect` / textarea metrics), so there's nothing to cache. Keyed by `LineState.effectiveId` so an entry follows its line across a reorder.
 - **How to apply:** Don't look for a web `LineLayoutCache`; web's selection/gesture code reads live DOM geometry.
 
+### Editor render row key — Android `tempId`, web `effectiveId`
+
+- **Where it lives:** Android `HangingIndentEditor.kt` / `InlineNoteEditor.kt` (`key("...tempId")`); web `NoteEditorScreen.tsx` (`key={effectiveId}`).
+- **Why:** Both platforms key each rendered row by a stable per-line identity so a reorder *moves* the row subtree (its TextField/FocusRequester/cached layout) instead of reusing the slot by position. The **right** identity differs because the two `moveLinesInternal` implementations differ: Android rearranges the existing `LineState` instances in place, so `tempId` is stable across a move but `effectiveId` changes at the sentinel→real save (keying by `effectiveId` would recreate the row on a new line's first save and drop focus/IME). Web's `moveLinesInternal` builds `new LineState(...)`, minting fresh `tempId`s on every move, so `tempId` is useless as a key there and `effectiveId` is the stable choice. Each side's comment warns that the other platform's key would break it.
+- **How to apply:** Don't "fix" the inconsistency by making the keys match — it's forced by the per-platform move semantics. If you change how either platform's move rebuilds/rearranges `LineState`, re-check the key.
+
 ### Editor IME-facing op inners (`setSelectionInLineAt` / `setContentCursorAt`) — Android only, index-based
 
 - **Where it lives:** `app/.../ui/currentnote/EditorController.kt`.

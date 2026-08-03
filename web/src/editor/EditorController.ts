@@ -240,10 +240,8 @@ export class EditorController {
     // Prefer the stable focused-line id; fall back to the clamped snapshot
     // position when the id doesn't resolve (a tempId-only line gets a fresh
     // tempId on rebuild above, so its captured id won't be found).
-    const byId = this.state.lines.findIndex((l) => l.effectiveId === snapshot.focusedLineId)
-    this.state.focusedLineIndex = byId >= 0
-      ? byId
-      : Math.max(0, Math.min(snapshot.focusedLineIndex, this.state.lines.length - 1))
+    this.state.focusedLineIndex = this.indexOf(snapshot.focusedLineId)
+      ?? Math.max(0, Math.min(snapshot.focusedLineIndex, this.state.lines.length - 1))
     const line = this.state.lines[this.state.focusedLineIndex]
     if (line) {
       line.updateFull(line.text, Math.max(0, Math.min(snapshot.cursorPosition, line.text.length)))

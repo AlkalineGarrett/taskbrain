@@ -74,6 +74,10 @@ Master list of code-quality issues identified in the codebase audit (2026-04-26)
   - **Triggered by**: 581c5a1 content-drop post-mortem
   - **Status**: All landings done. Landings 3 (docs) and 1a (mechanical renames) done 2026-05-25; Landing 1b (architectural — new user-facing `Note` type) done 2026-05-26; Landing 2 (auxiliaries: `InlineEditSession.savedBaseline`, `saveNote`, `SaveResult.createdBranchIds`, etc.) done 2026-05-26. **The 581c5a1 conflation is now structurally impossible** — `NoteBranch` (raw, first-line-only) and `Note` (reconstructed, joined-text + lines) are distinct types; mixing them is a compile error rather than a silent semantic bug. Unit + compile tests green on both platforms after Landing 2 (1920 web unit + 2955 Android unit). Instrumentation + e2e to be run pre-merge.
 
+## Lower severity (added 2026-08-02)
+
+- [ ] **17. Directive-edit row still keys its mutation by raw line index.** Surfaced by the `/simplify` altitude pass on the editor index→line-ID refactor. The refactor id-ified focus, layout, hidden sets, render row keys, op APIs, and undo — but the directive-edit path is the one editor mutation still on index identity: `InlineNoteEditor.kt` matches `expandedDirectiveKey?.startsWith("$index:")` and `InlineEditSession.confirmDirective(lineIndex, …)` resolves the target line via `getOrNull(lineIndex)` (web has the analogue). If a line moves (or a completed-line collapse shifts indices) while its directive editor is open, the confirm writes to whatever line now sits at that index. Not covered by the id refactor despite looking adjacent to it. Fix: carry the directive-edit target as a `lineId` (effectiveId) through the expand/confirm/refresh path, resolving to an index only at the mutation boundary — mirror the op-API pattern. Both platforms.
+
 ---
 
 ## Notes

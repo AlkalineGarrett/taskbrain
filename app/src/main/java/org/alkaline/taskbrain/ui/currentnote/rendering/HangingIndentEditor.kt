@@ -44,6 +44,7 @@ import org.alkaline.taskbrain.ui.currentnote.LocalParentShowCompleted
 import org.alkaline.taskbrain.ui.currentnote.LocalSelectionCoordinator
 import org.alkaline.taskbrain.ui.currentnote.gestures.EMPTY_LINE_LAYOUT
 import org.alkaline.taskbrain.ui.currentnote.gestures.LineLayoutCache
+import org.alkaline.taskbrain.ui.currentnote.gestures.rememberFocusRequestersById
 import org.alkaline.taskbrain.ui.currentnote.gestures.rememberLineLayoutCache
 import org.alkaline.taskbrain.ui.currentnote.gestures.LineLayoutInfo
 import org.alkaline.taskbrain.ui.currentnote.gestures.editorPointerInput
@@ -157,13 +158,9 @@ fun HangingIndentEditor(
     // composable, this lets Compose preserve focus across reorders — the
     // focused textfield physically moves with its line, so cursor visually
     // follows a move-line operation without an explicit refocus.
-    val focusRequestersById = remember { mutableMapOf<String, FocusRequester>() }
-    val focusRequesters = state.lines.map { line ->
-        focusRequestersById.getOrPut(line.effectiveId) { FocusRequester() }
-    }
-    // Drop entries for lines that no longer exist so the map doesn't grow
-    // unboundedly across a long edit session.
-    focusRequestersById.keys.retainAll(state.lines.mapTo(HashSet(state.lines.size)) { it.effectiveId })
+    val focusRequestersById = rememberFocusRequestersById(state.lines)
+    // Positional view for the index-based render sites below.
+    val focusRequesters = state.lines.map { focusRequestersById.getValue(it.effectiveId) }
     val lineLayoutCache = rememberLineLayoutCache(state)
 
     // UI state

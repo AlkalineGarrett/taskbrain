@@ -206,9 +206,8 @@ class EditorController(
         // Prefer the stable focused-line id; fall back to the clamped snapshot
         // position when the id doesn't resolve (a tempId-only line gets a fresh
         // tempId on rebuild above, so its captured id won't be found).
-        val restoredFocusIndex = state.lines.indexOfFirst { it.effectiveId == snapshot.focusedLineId }
-            .let { if (it >= 0) it else snapshot.focusedLineIndex.coerceIn(0, state.lines.lastIndex.coerceAtLeast(0)) }
-        state.focusedLineIndex = restoredFocusIndex
+        state.focusedLineIndex = indexOf(snapshot.focusedLineId)
+            ?: snapshot.focusedLineIndex.coerceIn(0, state.lines.lastIndex.coerceAtLeast(0))
         state.lines.getOrNull(state.focusedLineIndex)?.let { line ->
             line.updateFull(line.text, snapshot.cursorPosition.coerceIn(0, line.text.length))
         }
