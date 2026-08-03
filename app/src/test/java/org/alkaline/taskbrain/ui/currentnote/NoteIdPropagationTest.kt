@@ -603,7 +603,7 @@ class NoteIdPropagationTest {
             "Line B" to listOf("noteB")
         ))
         controller.undoManager.setBaseline(state)
-        controller.undoManager.beginEditingLine(state, 0)
+        controller.undoManager.beginEditingLine(state, state.lines[0].effectiveId)
 
         // Make a change
         state.lines[0].updateFull("Modified A", 10)
@@ -626,7 +626,7 @@ class NoteIdPropagationTest {
             "Line B" to listOf("noteB")
         ))
         controller.undoManager.setBaseline(state)
-        controller.undoManager.beginEditingLine(state, 0)
+        controller.undoManager.beginEditingLine(state, state.lines[0].effectiveId)
 
         // Make a change
         state.lines[0].updateFull("Modified A", 10)

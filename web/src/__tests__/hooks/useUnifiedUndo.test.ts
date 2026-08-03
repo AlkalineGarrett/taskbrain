@@ -24,7 +24,7 @@ function commitEdit(controller: EditorController, newText: string) {
   controller.undoManager.beginEditingLine(
     controller.state.lines,
     controller.state.focusedLineIndex,
-    controller.state.focusedLineIndex,
+    controller.state.focusedLineId,
   )
   controller.state.updateFromText(newText)
   controller.undoManager.markContentChanged()

@@ -593,7 +593,7 @@ describe('EditorController paste undo boundary', () => {
     // After paste, editingLineIndex is null (committed). Manually begin editing to
     // simulate what happens when the input element receives focus after paste.
     ctrl.undoManager.beginEditingLine(
-      ctrl.state.lines, ctrl.state.focusedLineIndex, ctrl.state.focusedLineIndex,
+      ctrl.state.lines, ctrl.state.focusedLineIndex, ctrl.state.focusedLineId,
     )
     ctrl.updateLineContent(ctrl.state.lines[0]!.effectiveId, 'hello world!', 12)
     expect(ctrl.state.lines[0]!.text).toBe('hello world!')

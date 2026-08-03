@@ -29,9 +29,13 @@ class UndoManager(private val maxHistorySize: Int = 50) {
     // Reset when new edits are made.
     private var isAtBaseline: Boolean = false
 
-    // Pending state captured when editing starts on a line
+    // Pending state captured when editing starts on a line. The grouping key
+    // is the line's stable id (effectiveId), not its index — so continued
+    // editing of the *same* line stays one undo group even if a reorder shifts
+    // its position, and edits to a *different* line that lands at the old index
+    // don't get wrongly folded in.
     private var pendingSnapshot: UndoSnapshot? = null
-    private var editingLineIndex: Int? = null
+    private var editingLineId: String? = null
 
     // Last command type for grouping indent/unindent
     private var lastCommandType: CommandType? = null
@@ -92,6 +96,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
         val focusedLine = state.lines.getOrNull(state.focusedLineIndex)
         return UndoSnapshot(
             lineContents = state.lines.map { it.text },
+            focusedLineId = focusedLine?.effectiveId ?: "",
             focusedLineIndex = state.focusedLineIndex,
             cursorPosition = focusedLine?.cursorPosition ?: 0,
             lineBranchIds = state.lines.map { it.branchIds }
@@ -117,10 +122,10 @@ class UndoManager(private val maxHistorySize: Int = 50) {
      * Called when user starts editing a line (or focus changes to it).
      * Captures the state before editing begins.
      */
-    fun beginEditingLine(state: EditorState, lineIndex: Int) {
-        if (editingLineIndex != lineIndex) {
+    fun beginEditingLine(state: EditorState, lineId: String) {
+        if (editingLineId != lineId) {
             pendingSnapshot = captureSnapshot(state)
-            editingLineIndex = lineIndex
+            editingLineId = lineId
         }
         // Reset command type and move tracking when starting to edit a new line
         lastCommandType = null
@@ -143,7 +148,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
 
         // Clear pending state
         pendingSnapshot = null
-        editingLineIndex = null
+        editingLineId = null
         lastCommandType = null
         lastMoveLineRange = null
         hasUncommittedChanges = false
@@ -172,7 +177,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
         // Set current state as the new pending snapshot
         // This becomes the undo point for the structural change + subsequent typing
         pendingSnapshot = currentSnapshot
-        editingLineIndex = currentState.focusedLineIndex
+        editingLineId = currentState.focusedLineId
         lastCommandType = null
         hasUncommittedChanges = false  // New pending snapshot, no uncommitted changes yet
     }
@@ -182,10 +187,10 @@ class UndoManager(private val maxHistorySize: Int = 50) {
      * This keeps the pre-change snapshot as pending so the change + subsequent
      * typing are grouped together.
      */
-    fun continueAfterStructuralChange(newLineIndex: Int) {
+    fun continueAfterStructuralChange(newLineId: String) {
         // Keep the pending snapshot (captured before the change)
-        // Just update the editing line index to the new line
-        editingLineIndex = newLineIndex
+        // Just update the editing line id to the new line
+        editingLineId = newLineId
     }
 
     /**
@@ -230,7 +235,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
         if (shouldCommit) {
             commitPendingUndoState(state)
             pendingSnapshot = captureSnapshot(state)
-            editingLineIndex = state.focusedLineIndex
+            editingLineId = state.focusedLineId
         }
 
         lastCommandType = type
@@ -248,7 +253,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
                 pushUndo(pending)
                 clearRedoStack()
                 pendingSnapshot = null
-                editingLineIndex = null
+                editingLineId = null
             }
         }
     }
@@ -265,7 +270,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
         if (!isSameGroup) {
             commitPendingUndoState(state)
             pendingSnapshot = captureSnapshot(state)
-            editingLineIndex = state.focusedLineIndex
+            editingLineId = state.focusedLineId
         }
 
         lastMoveLineRange = newRange
@@ -294,7 +299,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
             pushUndo(pendingSnapshot!!)
             clearRedoStack()
             pendingSnapshot = null
-            editingLineIndex = null
+            editingLineId = null
         }
 
         if (undoStack.isNotEmpty()) {
@@ -418,7 +423,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
         baselineSnapshot = null
         isAtBaseline = false
         pendingSnapshot = null
-        editingLineIndex = null
+        editingLineId = null
         lastCommandType = null
         lastMoveLineRange = null
         hasUncommittedChanges = false
@@ -435,7 +440,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
             baselineSnapshot = baselineSnapshot,
             isAtBaseline = isAtBaseline,
             pendingSnapshot = pendingSnapshot,
-            editingLineIndex = editingLineIndex,
+            editingLineId = editingLineId,
             lastCommandType = lastCommandType,
             lastMoveLineRange = lastMoveLineRange,
             hasUncommittedChanges = hasUncommittedChanges
@@ -453,7 +458,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
         baselineSnapshot = state.baselineSnapshot
         isAtBaseline = state.isAtBaseline
         pendingSnapshot = state.pendingSnapshot
-        editingLineIndex = state.editingLineIndex
+        editingLineId = state.editingLineId
         lastCommandType = state.lastCommandType
         lastMoveLineRange = state.lastMoveLineRange
         hasUncommittedChanges = state.hasUncommittedChanges

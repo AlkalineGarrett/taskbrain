@@ -355,7 +355,7 @@ describe('multi-save cycles maintain stable identity', () => {
 
     // Make a change
     controller.state.focusedLineIndex = 1
-    controller.undoManager.beginEditingLine(state.lines, state.focusedLineIndex, 1)
+    controller.undoManager.beginEditingLine(state.lines, state.focusedLineIndex, 'l1')
     state.lines[1]!.updateFull('\tTask A changed', '\tTask A changed'.length)
     controller.commitUndoState()
 

@@ -9,6 +9,14 @@ import org.alkaline.taskbrain.data.AlarmStage
  */
 data class UndoSnapshot(
     val lineContents: List<String>,
+    /**
+     * Stable id ([LineState.effectiveId]) of the focused line. Primary on
+     * restore. [focusedLineIndex] is the positional fallback: a line with no
+     * branchId yet carries a `tempId` effectiveId, and restore mints fresh
+     * tempIds, so such an id won't resolve in the rebuilt list — then the
+     * clamped index is used.
+     */
+    val focusedLineId: String,
     val focusedLineIndex: Int,
     val cursorPosition: Int,
     val createdAlarm: AlarmSnapshot? = null,

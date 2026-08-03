@@ -19,7 +19,7 @@ function simulateEdit(controller: EditorController, newText: string): void {
   controller.undoManager.beginEditingLine(
     controller.state.lines,
     controller.state.focusedLineIndex,
-    controller.state.focusedLineIndex,
+    controller.state.focusedLineId,
   )
   // Apply the text change
   controller.state.updateFromText(newText)
@@ -82,7 +82,7 @@ describe('UnifiedUndoManager canUndo', () => {
     controller.undoManager.beginEditingLine(
       controller.state.lines,
       controller.state.focusedLineIndex,
-      controller.state.focusedLineIndex,
+      controller.state.focusedLineId,
     )
     controller.state.updateFromText('some text')
     controller.undoManager.markContentChanged()

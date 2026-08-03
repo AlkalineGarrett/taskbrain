@@ -193,7 +193,7 @@ export class EditorController {
     this.undoManager.commitPendingUndoState(this.state.lines, this.state.focusedLineIndex)
     if (continueEditing) {
       this.undoManager.beginEditingLine(
-        this.state.lines, this.state.focusedLineIndex, this.state.focusedLineIndex,
+        this.state.lines, this.state.focusedLineIndex, this.state.focusedLineId,
       )
     }
   }
@@ -203,7 +203,7 @@ export class EditorController {
     if (!snapshot) return null
     this.restoreFromSnapshot(snapshot)
     this.undoManager.beginEditingLine(
-      this.state.lines, this.state.focusedLineIndex, this.state.focusedLineIndex,
+      this.state.lines, this.state.focusedLineIndex, this.state.focusedLineId,
     )
     return snapshot
   }
@@ -213,7 +213,7 @@ export class EditorController {
     if (!snapshot) return null
     this.restoreFromSnapshot(snapshot)
     this.undoManager.beginEditingLine(
-      this.state.lines, this.state.focusedLineIndex, this.state.focusedLineIndex,
+      this.state.lines, this.state.focusedLineIndex, this.state.focusedLineId,
     )
     return snapshot
   }
@@ -237,7 +237,13 @@ export class EditorController {
     // snapshot at the flip); re-derive from the restored tab layout so the
     // oracle stays green. The restored tabs are exactly the pre-undo structure.
     this.state.reassignParentsFromTabs('undo-restore')
-    this.state.focusedLineIndex = Math.max(0, Math.min(snapshot.focusedLineIndex, this.state.lines.length - 1))
+    // Prefer the stable focused-line id; fall back to the clamped snapshot
+    // position when the id doesn't resolve (a tempId-only line gets a fresh
+    // tempId on rebuild above, so its captured id won't be found).
+    const byId = this.state.lines.findIndex((l) => l.effectiveId === snapshot.focusedLineId)
+    this.state.focusedLineIndex = byId >= 0
+      ? byId
+      : Math.max(0, Math.min(snapshot.focusedLineIndex, this.state.lines.length - 1))
     const line = this.state.lines[this.state.focusedLineIndex]
     if (line) {
       line.updateFull(line.text, Math.max(0, Math.min(snapshot.cursorPosition, line.text.length)))
@@ -304,7 +310,7 @@ export class EditorController {
       case OperationType.DELETE_SELECTION:
       case OperationType.DIRECTIVE_EDIT:
       case OperationType.SORT_COMPLETED:
-        um.beginEditingLine(s.lines, s.focusedLineIndex, s.focusedLineIndex)
+        um.beginEditingLine(s.lines, s.focusedLineIndex, s.focusedLineId)
         break
       case OperationType.PASTE:
         // Don't begin editing — paste should be its own undo boundary
@@ -316,7 +322,7 @@ export class EditorController {
       case OperationType.MOVE_LINES:
         break
       case OperationType.RECYCLE:
-        um.beginEditingLine(s.lines, s.focusedLineIndex, s.focusedLineIndex)
+        um.beginEditingLine(s.lines, s.focusedLineIndex, s.focusedLineId)
         break
     }
   }
@@ -650,7 +656,7 @@ export class EditorController {
       movedLines,
     )
     applyPasteResultToState(this.state, result)
-    this.undoManager.beginEditingLine(this.state.lines, this.state.focusedLineIndex, this.state.focusedLineIndex)
+    this.undoManager.beginEditingLine(this.state.lines, this.state.focusedLineIndex, this.state.focusedLineId)
   }
 
   /**
@@ -695,7 +701,7 @@ export class EditorController {
     )
     reclaimRecoveredCutIds(movedLines, result.lines)
     applyPasteResultToState(target.state, result)
-    target.undoManager.beginEditingLine(target.state.lines, target.state.focusedLineIndex, target.state.focusedLineIndex)
+    target.undoManager.beginEditingLine(target.state.lines, target.state.focusedLineIndex, target.state.focusedLineId)
   }
 
   copySelection(): void {
@@ -927,7 +933,7 @@ export class EditorController {
       }
     }
 
-    this.undoManager.continueAfterStructuralChange(this.state.focusedLineIndex)
+    this.undoManager.continueAfterStructuralChange(this.state.focusedLineId)
   }
 
   /**
@@ -985,7 +991,7 @@ export class EditorController {
     this.state.requestFocusUpdate()
     this.state.notifyChange()
     this.undoManager.beginEditingLine(
-      this.state.lines, this.state.focusedLineIndex, this.state.focusedLineIndex,
+      this.state.lines, this.state.focusedLineIndex, this.state.focusedLineId,
     )
   }
 
@@ -1011,7 +1017,7 @@ export class EditorController {
     this.state.notifyChange()
 
     this.undoManager.beginEditingLine(
-      this.state.lines, this.state.focusedLineIndex, this.state.focusedLineIndex,
+      this.state.lines, this.state.focusedLineIndex, this.state.focusedLineId,
     )
   }
 
@@ -1036,7 +1042,7 @@ export class EditorController {
     this.state.notifyChange()
 
     this.undoManager.beginEditingLine(
-      this.state.lines, this.state.focusedLineIndex, this.state.focusedLineIndex,
+      this.state.lines, this.state.focusedLineIndex, this.state.focusedLineId,
     )
   }
 
@@ -1049,7 +1055,7 @@ export class EditorController {
     if (lineIndex !== this.state.focusedLineIndex) {
       this.undoManager.commitPendingUndoState(this.state.lines, this.state.focusedLineIndex)
       this.state.focusedLineIndex = lineIndex
-      this.undoManager.beginEditingLine(this.state.lines, this.state.focusedLineIndex, lineIndex)
+      this.undoManager.beginEditingLine(this.state.lines, this.state.focusedLineIndex, this.state.lines[lineIndex]?.effectiveId ?? "")
     } else {
       this.state.focusedLineIndex = lineIndex
     }
@@ -1066,7 +1072,7 @@ export class EditorController {
     if (lineIndex !== this.state.focusedLineIndex) {
       this.undoManager.commitPendingUndoState(this.state.lines, this.state.focusedLineIndex)
       this.state.focusedLineIndex = lineIndex
-      this.undoManager.beginEditingLine(this.state.lines, this.state.focusedLineIndex, lineIndex)
+      this.undoManager.beginEditingLine(this.state.lines, this.state.focusedLineIndex, this.state.lines[lineIndex]?.effectiveId ?? "")
     } else {
       this.state.focusedLineIndex = lineIndex
     }
@@ -1112,7 +1118,7 @@ export class EditorController {
     this.splitLineByContent(lineIndex, line, beforeNewline, afterNewline, afterNewline.length > 0)
 
     // Continue pending state on new line so Enter + subsequent typing group as one undo.
-    this.undoManager.continueAfterStructuralChange(this.state.focusedLineIndex)
+    this.undoManager.continueAfterStructuralChange(this.state.focusedLineId)
   }
 
   private applyContent(line: LineState, newContent: string, contentCursor: number): void {
@@ -1148,7 +1154,7 @@ export class EditorController {
     if (lineIndex !== this.state.focusedLineIndex) {
       this.undoManager.commitPendingUndoState(this.state.lines, this.state.focusedLineIndex)
       this.state.focusedLineIndex = lineIndex
-      this.undoManager.beginEditingLine(this.state.lines, this.state.focusedLineIndex, lineIndex)
+      this.undoManager.beginEditingLine(this.state.lines, this.state.focusedLineIndex, this.state.lines[lineIndex]?.effectiveId ?? "")
     } else {
       this.state.focusedLineIndex = lineIndex
     }

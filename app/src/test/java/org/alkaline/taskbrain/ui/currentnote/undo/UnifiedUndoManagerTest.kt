@@ -35,7 +35,7 @@ class UnifiedUndoManagerTest {
 
     /** Simulates an edit: update text, mark changed, commit. */
     private fun edit(state: EditorState, controller: EditorController, newText: String) {
-        controller.undoManager.beginEditingLine(state, 0)
+        controller.undoManager.beginEditingLine(state, state.lines[0].effectiveId)
         state.initFromText(newText)
         controller.undoManager.markContentChanged()
         controller.commitUndoState()
@@ -238,7 +238,7 @@ class UnifiedUndoManagerTest {
         val (state, controller) = createEditor("main", "v0")
 
         // Start editing but don't commit
-        controller.undoManager.beginEditingLine(state, 0)
+        controller.undoManager.beginEditingLine(state, state.lines[0].effectiveId)
         state.initFromText("v1")
         controller.undoManager.markContentChanged()
 

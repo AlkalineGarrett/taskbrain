@@ -10,6 +10,13 @@ export enum CommandType {
 export interface UndoSnapshot {
   lineContents: string[]
   lineBranchIds: string[][]
+  /**
+   * Stable id (`LineState.effectiveId`) of the focused line. Primary on restore.
+   * `focusedLineIndex` is the positional fallback: a line with no branchId yet
+   * carries a `tempId` effectiveId, and restore mints fresh tempIds, so such an
+   * id won't resolve in the rebuilt list — then the clamped index is used.
+   */
+  focusedLineId: string
   focusedLineIndex: number
   cursorPosition: number
 }
@@ -26,7 +33,10 @@ export class UndoManager {
   private isAtBaseline = false
 
   private pendingSnapshot: UndoSnapshot | null = null
-  private editingLineIndex: number | null = null
+  // Grouping key is the line's stable id (effectiveId), not its index — so
+  // continued editing of the same line stays one undo group across a reorder,
+  // and edits to a different line that lands at the old index aren't folded in.
+  private editingLineId: string | null = null
   private lastCommandType: CommandType | null = null
   private lastMoveLineRange: [number, number] | null = null
   private hasUncommittedChanges = false
@@ -77,13 +87,21 @@ export class UndoManager {
   }
 
   private captureSnapshot(lines: { text: string; branchIds?: string[] }[], focusedLineIndex: number): UndoSnapshot {
-    const focusedLine = lines[focusedLineIndex] as { text: string; cursorPosition: number; branchIds?: string[] } | undefined
+    const focusedLine = lines[focusedLineIndex] as
+      { text: string; cursorPosition: number; branchIds?: string[]; effectiveId?: string } | undefined
     return {
       lineContents: lines.map((l) => l.text),
       lineBranchIds: lines.map((l) => l.branchIds ?? []),
+      focusedLineId: focusedLine?.effectiveId ?? focusedLine?.branchIds?.[0] ?? '',
       focusedLineIndex,
       cursorPosition: focusedLine?.cursorPosition ?? 0,
     }
+  }
+
+  /** The focused line's stable id, used as the editing-line grouping key. */
+  private focusedIdOf(lines: { text: string; branchIds?: string[] }[], focusedLineIndex: number): string {
+    const line = lines[focusedLineIndex] as { branchIds?: string[]; effectiveId?: string } | undefined
+    return line?.effectiveId ?? line?.branchIds?.[0] ?? ''
   }
 
   setBaseline(lines: { text: string; cursorPosition: number }[], focusedLineIndex: number): void {
@@ -95,11 +113,11 @@ export class UndoManager {
   beginEditingLine(
     lines: { text: string; cursorPosition: number }[],
     focusedLineIndex: number,
-    lineIndex: number,
+    lineId: string,
   ): void {
-    if (this.editingLineIndex !== lineIndex) {
+    if (this.editingLineId !== lineId) {
       this.pendingSnapshot = this.captureSnapshot(lines, focusedLineIndex)
-      this.editingLineIndex = lineIndex
+      this.editingLineId = lineId
     }
     this.lastCommandType = null
     this.lastMoveLineRange = null
@@ -119,7 +137,7 @@ export class UndoManager {
     }
 
     this.pendingSnapshot = null
-    this.editingLineIndex = null
+    this.editingLineId = null
     this.lastCommandType = null
     this.lastMoveLineRange = null
     this.hasUncommittedChanges = false
@@ -138,13 +156,13 @@ export class UndoManager {
     }
 
     this.pendingSnapshot = currentSnapshot
-    this.editingLineIndex = focusedLineIndex
+    this.editingLineId = this.focusedIdOf(lines, focusedLineIndex)
     this.lastCommandType = null
     this.hasUncommittedChanges = false
   }
 
-  continueAfterStructuralChange(newLineIndex: number): void {
-    this.editingLineIndex = newLineIndex
+  continueAfterStructuralChange(newLineId: string): void {
+    this.editingLineId = newLineId
   }
 
   captureStateBeforeChange(
@@ -180,7 +198,7 @@ export class UndoManager {
     if (shouldCommit) {
       this.commitPendingUndoState(lines, focusedLineIndex)
       this.pendingSnapshot = this.captureSnapshot(lines, focusedLineIndex)
-      this.editingLineIndex = focusedLineIndex
+      this.editingLineId = this.focusedIdOf(lines, focusedLineIndex)
     }
 
     this.lastCommandType = type
@@ -198,7 +216,7 @@ export class UndoManager {
         this.pushUndo(pending)
         this.clearRedoStack()
         this.pendingSnapshot = null
-        this.editingLineIndex = null
+        this.editingLineId = null
       }
     }
     void lines
@@ -219,7 +237,7 @@ export class UndoManager {
     if (!isSameGroup) {
       this.commitPendingUndoState(lines, focusedLineIndex)
       this.pendingSnapshot = this.captureSnapshot(lines, focusedLineIndex)
-      this.editingLineIndex = focusedLineIndex
+      this.editingLineId = this.focusedIdOf(lines, focusedLineIndex)
     }
 
     this.lastMoveLineRange = newRange
@@ -315,7 +333,7 @@ export class UndoManager {
     this.baselineSnapshot = null
     this.isAtBaseline = false
     this.pendingSnapshot = null
-    this.editingLineIndex = null
+    this.editingLineId = null
     this.lastCommandType = null
     this.lastMoveLineRange = null
     this.hasUncommittedChanges = false
@@ -341,7 +359,7 @@ export class UndoManager {
     this.isAtBaseline = state.isAtBaseline
     this.hasUncommittedChanges = state.hasUncommittedChanges
     this.pendingSnapshot = null
-    this.editingLineIndex = null
+    this.editingLineId = null
     this.lastCommandType = null
     this.lastMoveLineRange = null
     this.notifyStateChanged()

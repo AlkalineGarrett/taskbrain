@@ -138,7 +138,7 @@ class EditorController(
     fun commitUndoState(continueEditing: Boolean = false) {
         undoManager.commitPendingUndoState(state)
         if (continueEditing) {
-            undoManager.beginEditingLine(state, state.focusedLineIndex)
+            undoManager.beginEditingLine(state, state.focusedLineId)
         }
     }
 
@@ -158,7 +158,7 @@ class EditorController(
         val snapshot = undoManager.undo(state) ?: return null
         restoreFromSnapshot(snapshot)
         // Set up pending state for subsequent typing on the restored line
-        undoManager.beginEditingLine(state, state.focusedLineIndex)
+        undoManager.beginEditingLine(state, state.focusedLineId)
         return snapshot
     }
 
@@ -170,7 +170,7 @@ class EditorController(
         val snapshot = undoManager.redo(state) ?: return null
         restoreFromSnapshot(snapshot)
         // Set up pending state for subsequent typing on the restored line
-        undoManager.beginEditingLine(state, state.focusedLineIndex)
+        undoManager.beginEditingLine(state, state.focusedLineId)
         return snapshot
     }
 
@@ -203,7 +203,12 @@ class EditorController(
         // snapshot at the flip); re-derive from the restored tab layout so the
         // oracle stays green. The restored tabs are exactly the pre-undo structure.
         state.reassignParentsFromTabs("undo-restore")
-        state.focusedLineIndex = snapshot.focusedLineIndex.coerceIn(0, state.lines.lastIndex.coerceAtLeast(0))
+        // Prefer the stable focused-line id; fall back to the clamped snapshot
+        // position when the id doesn't resolve (a tempId-only line gets a fresh
+        // tempId on rebuild above, so its captured id won't be found).
+        val restoredFocusIndex = state.lines.indexOfFirst { it.effectiveId == snapshot.focusedLineId }
+            .let { if (it >= 0) it else snapshot.focusedLineIndex.coerceIn(0, state.lines.lastIndex.coerceAtLeast(0)) }
+        state.focusedLineIndex = restoredFocusIndex
         state.lines.getOrNull(state.focusedLineIndex)?.let { line ->
             line.updateFull(line.text, snapshot.cursorPosition.coerceIn(0, line.text.length))
         }
@@ -274,7 +279,7 @@ class EditorController(
                 undoManager.commitPendingUndoState(state)
             }
             OperationType.CUT, OperationType.DELETE_SELECTION -> {
-                undoManager.beginEditingLine(state, state.focusedLineIndex)
+                undoManager.beginEditingLine(state, state.focusedLineId)
             }
             OperationType.COMMAND_INDENT, OperationType.ALARM_SYMBOL -> {
                 // Nothing - stays pending for grouping or alarm recording happens separately
@@ -283,10 +288,10 @@ class EditorController(
                 // Move lines has its own undo handling via recordMoveCommand/updateMoveRange
             }
             OperationType.RECYCLE -> {
-                undoManager.beginEditingLine(state, state.focusedLineIndex)
+                undoManager.beginEditingLine(state, state.focusedLineId)
             }
             OperationType.DIRECTIVE_EDIT, OperationType.SORT_COMPLETED -> {
-                undoManager.beginEditingLine(state, state.focusedLineIndex)
+                undoManager.beginEditingLine(state, state.focusedLineId)
             }
         }
     }
@@ -1164,7 +1169,7 @@ class EditorController(
         }
 
         // Continue pending state on new line (groups Enter + subsequent typing)
-        undoManager.continueAfterStructuralChange(state.focusedLineIndex)
+        undoManager.continueAfterStructuralChange(state.focusedLineId)
     }
 
     /**
@@ -1221,7 +1226,7 @@ class EditorController(
         state.focusedLineIndex = focusIndex
         state.requestFocusUpdate()
         state.notifyChange()
-        undoManager.beginEditingLine(state, state.focusedLineIndex)
+        undoManager.beginEditingLine(state, state.focusedLineId)
     }
 
     /**
@@ -1252,7 +1257,7 @@ class EditorController(
         state.notifyChange()
 
         // Begin editing the merged line
-        undoManager.beginEditingLine(state, state.focusedLineIndex)
+        undoManager.beginEditingLine(state, state.focusedLineId)
     }
 
     /**
@@ -1282,7 +1287,7 @@ class EditorController(
         state.notifyChange()
 
         // Begin editing the merged line
-        undoManager.beginEditingLine(state, state.focusedLineIndex)
+        undoManager.beginEditingLine(state, state.focusedLineId)
     }
 
     // =========================================================================
@@ -1305,7 +1310,7 @@ class EditorController(
         if (lineIndex != state.focusedLineIndex) {
             undoManager.commitPendingUndoState(state)
             state.focusedLineIndex = lineIndex
-            undoManager.beginEditingLine(state, lineIndex)
+            undoManager.beginEditingLine(state, state.focusedLineId)
         } else {
             state.focusedLineIndex = lineIndex
         }
@@ -1346,7 +1351,7 @@ class EditorController(
         if (lineIndex != state.focusedLineIndex) {
             undoManager.commitPendingUndoState(state)
             state.focusedLineIndex = lineIndex
-            undoManager.beginEditingLine(state, lineIndex)
+            undoManager.beginEditingLine(state, state.focusedLineId)
         } else {
             state.focusedLineIndex = lineIndex
         }
@@ -1407,7 +1412,7 @@ class EditorController(
         splitLineByContent(lineIndex, line, beforeNewline, afterNewline, preserveCheckedAfter = afterNewline.isNotEmpty())
 
         // Continue pending state on new line so Enter + subsequent typing group as one undo.
-        undoManager.continueAfterStructuralChange(state.focusedLineIndex)
+        undoManager.continueAfterStructuralChange(state.focusedLineId)
     }
 
     private fun applyContent(line: LineState, newContent: String, contentCursor: Int) {
@@ -1486,7 +1491,7 @@ class EditorController(
         if (lineIndex != state.focusedLineIndex) {
             undoManager.commitPendingUndoState(state)
             state.focusedLineIndex = lineIndex
-            undoManager.beginEditingLine(state, lineIndex)
+            undoManager.beginEditingLine(state, state.focusedLineId)
         }
     }
 
@@ -1587,7 +1592,7 @@ class EditorController(
         if (!state.hasSelection) return
         undoManager.captureStateBeforeChange(state)
         state.replaceSelectionInternal(text)
-        undoManager.beginEditingLine(state, state.focusedLineIndex)
+        undoManager.beginEditingLine(state, state.focusedLineId)
     }
 
     /**

@@ -9,7 +9,7 @@ function setup() {
   const undoManager = new UndoManager()
   const controller = new EditorController(state, undoManager)
   undoManager.setBaseline(state.lines, 0)
-  undoManager.beginEditingLine(state.lines, 0, 0)
+  undoManager.beginEditingLine(state.lines, 0, 'l0')
   const unified = new UnifiedUndoManager()
   unified.registerEditor('main', controller)
   return { state, controller, unified }

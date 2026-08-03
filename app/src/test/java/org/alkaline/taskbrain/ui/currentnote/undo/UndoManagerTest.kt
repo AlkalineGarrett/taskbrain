@@ -41,7 +41,7 @@ class UndoManagerTest {
     @Test
     fun `canUndo is true after committing changed state`() {
         editorState.initFromText("initial")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         editorState.initFromText("modified")
         undoManager.commitPendingUndoState(editorState)
@@ -52,7 +52,7 @@ class UndoManagerTest {
     @Test
     fun `canUndo is false if no content change`() {
         editorState.initFromText("initial")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // No change to content
         undoManager.commitPendingUndoState(editorState)
@@ -65,7 +65,7 @@ class UndoManagerTest {
     @Test
     fun `undo returns snapshot to restore`() {
         editorState.initFromText("initial")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         editorState.initFromText("modified")
         undoManager.commitPendingUndoState(editorState)
@@ -85,7 +85,7 @@ class UndoManagerTest {
     @Test
     fun `after undo canRedo is true`() {
         editorState.initFromText("initial")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         editorState.initFromText("modified")
         undoManager.commitPendingUndoState(editorState)
@@ -98,12 +98,12 @@ class UndoManagerTest {
     fun `multiple undos walk back through history`() {
         // State 1
         editorState.initFromText("state1")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // State 2
         editorState.initFromText("state2")
         undoManager.commitPendingUndoState(editorState)
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // State 3
         editorState.initFromText("state3")
@@ -126,7 +126,7 @@ class UndoManagerTest {
     @Test
     fun `redo returns snapshot to restore`() {
         editorState.initFromText("initial")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         editorState.initFromText("modified")
         undoManager.commitPendingUndoState(editorState)
@@ -149,7 +149,7 @@ class UndoManagerTest {
     @Test
     fun `clearRedoStack clears redo history`() {
         editorState.initFromText("initial")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         editorState.initFromText("modified")
         undoManager.commitPendingUndoState(editorState)
@@ -166,12 +166,12 @@ class UndoManagerTest {
     @Test
     fun `beginEditingLine captures pending snapshot`() {
         editorState.initFromText("line1\nline2")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Modify and focus different line
         editorState.initFromText("modified\nline2")
         undoManager.commitPendingUndoState(editorState)
-        undoManager.beginEditingLine(editorState, 1)
+        undoManager.beginEditingLine(editorState, editorState.lines[1].effectiveId)
 
         assertTrue(undoManager.canUndo)
     }
@@ -179,8 +179,8 @@ class UndoManagerTest {
     @Test
     fun `beginEditingLine on same line does not create new snapshot`() {
         editorState.initFromText("content")
-        undoManager.beginEditingLine(editorState, 0)
-        undoManager.beginEditingLine(editorState, 0) // Same line
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId) // Same line
 
         // No content change
         undoManager.commitPendingUndoState(editorState)
@@ -316,7 +316,7 @@ class UndoManagerTest {
     @Test
     fun `recordAlarmCreation attaches alarm to last undo entry`() {
         editorState.initFromText("initial")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         editorState.initFromText("task with alarm")
         undoManager.commitPendingUndoState(editorState)
@@ -338,7 +338,7 @@ class UndoManagerTest {
     @Test
     fun `updateLastUndoAlarmId updates alarm ID`() {
         editorState.initFromText("initial")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         editorState.initFromText("task")
         undoManager.commitPendingUndoState(editorState)
@@ -365,7 +365,7 @@ class UndoManagerTest {
 
         editorState.initFromText("task line")
         // Begin editing but don't commit - pending snapshot exists but undo stack is empty
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Verify undo stack is empty
         assertFalse(undoManager.canUndo)
@@ -392,7 +392,7 @@ class UndoManagerTest {
     @Test
     fun `reset clears all history`() {
         editorState.initFromText("initial")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         editorState.initFromText("modified")
         undoManager.commitPendingUndoState(editorState)
@@ -416,7 +416,7 @@ class UndoManagerTest {
         // Create 5 undo entries
         for (i in 1..5) {
             editorState.initFromText("state$i")
-            smallManager.beginEditingLine(editorState, 0)
+            smallManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
             editorState.initFromText("state${i + 1}")
             smallManager.commitPendingUndoState(editorState)
         }
@@ -435,7 +435,7 @@ class UndoManagerTest {
     @Test
     fun `snapshot captures all lines`() {
         editorState.initFromText("line1\nline2\nline3")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         editorState.initFromText("modified1\nmodified2")
         undoManager.commitPendingUndoState(editorState)
@@ -450,7 +450,7 @@ class UndoManagerTest {
         editorState.focusedLineIndex = 0
         editorState.lines[0].updateFull("hello", 3) // Cursor at position 3
 
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         editorState.initFromText("modified")
         undoManager.commitPendingUndoState(editorState)
@@ -464,7 +464,7 @@ class UndoManagerTest {
         editorState.initFromText("line1\nline2\nline3")
         editorState.focusedLineIndex = 1
 
-        undoManager.beginEditingLine(editorState, 1)
+        undoManager.beginEditingLine(editorState, editorState.lines[1].effectiveId)
 
         editorState.initFromText("line1\nmodified\nline3")
         undoManager.commitPendingUndoState(editorState)
@@ -478,7 +478,7 @@ class UndoManagerTest {
     @Test
     fun `exportState captures complete state`() {
         editorState.initFromText("initial")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         editorState.initFromText("modified")
         undoManager.commitPendingUndoState(editorState)
@@ -500,7 +500,7 @@ class UndoManagerTest {
     fun `importState restores complete state`() {
         // Create some history
         editorState.initFromText("initial")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.initFromText("modified")
         undoManager.commitPendingUndoState(editorState)
 
@@ -532,7 +532,7 @@ class UndoManagerTest {
         editorState.lines[0].updateFull("\t• ", 3) // Cursor at end
 
         // User focuses the line (simulates tap)
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // User types "item"
         editorState.lines[0].updateFull("\t• item", 7)
@@ -546,7 +546,7 @@ class UndoManagerTest {
         editorState.focusedLineIndex = 1
 
         // Continue pending state on new line (groups Enter with any subsequent typing)
-        undoManager.continueAfterStructuralChange(1)
+        undoManager.continueAfterStructuralChange(editorState.focusedLineId)
 
         // First undo: should restore to just before Enter (with typed text)
         val snapshot1 = undoManager.undo(editorState)
@@ -587,7 +587,7 @@ class UndoManagerTest {
         editorState.lines[0].updateFull("\t• item", 7) // Cursor at end
 
         // User focuses the line
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // User immediately hits Enter - no prior typing to commit
         undoManager.prepareForStructuralChange(editorState)
@@ -598,7 +598,7 @@ class UndoManagerTest {
         editorState.focusedLineIndex = 1
 
         // Continue pending state on new line
-        undoManager.continueAfterStructuralChange(1)
+        undoManager.continueAfterStructuralChange(editorState.focusedLineId)
 
         // User clicks undo - the undo button handler commits first
         // (pending state is "\t• item", current is "\t• item\n\t• ", they differ)
@@ -625,7 +625,7 @@ class UndoManagerTest {
 
         // Start with empty line
         editorState.initFromText("")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // User types "hello"
         editorState.initFromText("hello")
@@ -634,7 +634,7 @@ class UndoManagerTest {
         undoManager.prepareForStructuralChange(editorState)
         editorState.initFromText("hello\n")
         editorState.focusedLineIndex = 1
-        undoManager.continueAfterStructuralChange(1)
+        undoManager.continueAfterStructuralChange(editorState.focusedLineId)
 
         // Should have one committed undo step (typing), plus pending (Enter state)
         assertTrue(undoManager.canUndo)
@@ -658,7 +658,7 @@ class UndoManagerTest {
     @Test
     fun `importState restores alarm snapshots`() {
         editorState.initFromText("initial")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.initFromText("modified")
         undoManager.commitPendingUndoState(editorState)
 
@@ -691,7 +691,7 @@ class UndoManagerTest {
 
         // Initial state
         editorState.initFromText("")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // User types "hello" on line 1
         editorState.initFromText("hello")
@@ -704,7 +704,7 @@ class UndoManagerTest {
         editorState.focusedLineIndex = 1
 
         // Continue pending state on new line (groups Enter + subsequent typing)
-        undoManager.continueAfterStructuralChange(1)
+        undoManager.continueAfterStructuralChange(editorState.focusedLineId)
 
         // User types "world" on line 2
         editorState.initFromText("hello\nworld")
@@ -732,7 +732,7 @@ class UndoManagerTest {
         // Expected: first undo restores to before Enter (with typed text)
 
         editorState.initFromText("")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // User types "hello"
         editorState.initFromText("hello")
@@ -741,7 +741,7 @@ class UndoManagerTest {
         undoManager.prepareForStructuralChange(editorState)
         editorState.initFromText("hello\n")
         editorState.focusedLineIndex = 1
-        undoManager.continueAfterStructuralChange(1)
+        undoManager.continueAfterStructuralChange(editorState.focusedLineId)
 
         // Immediately undo (no typing after Enter)
         val snapshot1 = undoManager.undo(editorState)
@@ -763,7 +763,7 @@ class UndoManagerTest {
         // Should have 3 undo points: a, a+b, a+b+c
 
         editorState.initFromText("")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Type "a"
         editorState.initFromText("a")
@@ -772,7 +772,7 @@ class UndoManagerTest {
         undoManager.prepareForStructuralChange(editorState)
         editorState.initFromText("a\n")
         editorState.focusedLineIndex = 1
-        undoManager.continueAfterStructuralChange(1)
+        undoManager.continueAfterStructuralChange(editorState.focusedLineId)
 
         // Type "b"
         editorState.initFromText("a\nb")
@@ -781,7 +781,7 @@ class UndoManagerTest {
         undoManager.prepareForStructuralChange(editorState)
         editorState.initFromText("a\nb\n")
         editorState.focusedLineIndex = 2
-        undoManager.continueAfterStructuralChange(2)
+        undoManager.continueAfterStructuralChange(editorState.focusedLineId)
 
         // Type "c"
         editorState.initFromText("a\nb\nc")
@@ -814,7 +814,7 @@ class UndoManagerTest {
 
         editorState.initFromText("line1\nline2")
         editorState.focusedLineIndex = 1
-        undoManager.beginEditingLine(editorState, 1)
+        undoManager.beginEditingLine(editorState, editorState.lines[1].effectiveId)
 
         // User types on line 2
         editorState.initFromText("line1\nline2 modified")
@@ -827,7 +827,7 @@ class UndoManagerTest {
         editorState.focusedLineIndex = 0
 
         // Begin editing merged line
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // First undo: restores to before merge
         val snapshot1 = undoManager.undo(editorState)
@@ -849,13 +849,13 @@ class UndoManagerTest {
 
         editorState.initFromText("line1\nline2")
         editorState.focusedLineIndex = 1
-        undoManager.beginEditingLine(editorState, 1)
+        undoManager.beginEditingLine(editorState, editorState.lines[1].effectiveId)
 
         // Merge immediately (no prior typing on line 2)
         undoManager.captureStateBeforeChange(editorState)
         editorState.initFromText("line1line2")
         editorState.focusedLineIndex = 0
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // User types after merge
         editorState.initFromText("line1line2 extra")
@@ -911,7 +911,7 @@ class UndoManagerTest {
         undoManager.setBaseline(editorState)
 
         // Make an edit (must go through beginEditingLine/commit flow)
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.initFromText("modified content")
         undoManager.commitPendingUndoState(editorState)
 
@@ -931,10 +931,10 @@ class UndoManagerTest {
         undoManager.setBaseline(editorState)
 
         // Create some history
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.initFromText("edit1")
         undoManager.commitPendingUndoState(editorState)
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.initFromText("edit2")
         undoManager.commitPendingUndoState(editorState)
 
@@ -961,7 +961,7 @@ class UndoManagerTest {
         // Simulate note loading with content
         editorState.initFromText("Important user data\nLine 2\nLine 3")
         undoManager.setBaseline(editorState)
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // User makes edits
         editorState.initFromText("Modified data")
@@ -1041,7 +1041,7 @@ class UndoManagerTest {
         // Step 1: NoteBranch loads with content, baseline set
         editorState.initFromText("Original note content")
         undoManager.setBaseline(editorState)
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Step 2: User pastes immediately (simulating the bug scenario)
         // With the old bug, commitUndoState wouldn't create an undo point
@@ -1052,7 +1052,7 @@ class UndoManagerTest {
 
         // Paste happens
         editorState.initFromText("PASTED CONTENT")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Step 3: User undoes
         val snapshot = undoManager.undo(editorState)
@@ -1070,14 +1070,14 @@ class UndoManagerTest {
         // NoteBranch loads with content, baseline set
         editorState.initFromText("Original content")
         undoManager.setBaseline(editorState)
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Correct paste handling: captureStateBeforeChange creates undo point
         undoManager.captureStateBeforeChange(editorState)
 
         // Paste happens
         editorState.initFromText("Pasted stuff")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Undo should restore original content
         val snapshot = undoManager.undo(editorState)
@@ -1095,7 +1095,7 @@ class UndoManagerTest {
         undoManager.setBaseline(editorState)
 
         // Make a proper edit through the undo system
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.initFromText("modified")
         undoManager.commitPendingUndoState(editorState)
 
@@ -1113,7 +1113,7 @@ class UndoManagerTest {
         undoManager.setBaseline(editorState)
 
         // Make a proper edit through the undo system
-        undoManager.beginEditingLine(editorState, 1)
+        undoManager.beginEditingLine(editorState, editorState.lines[1].effectiveId)
         editorState.initFromText("single line")
         undoManager.commitPendingUndoState(editorState)
 
@@ -1134,7 +1134,7 @@ class UndoManagerTest {
         undoManager.setBaseline(editorState)
 
         // Make a proper edit through the undo system
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.initFromText("modified")
         undoManager.commitPendingUndoState(editorState)
 
@@ -1155,7 +1155,7 @@ class UndoManagerTest {
         undoManager.setBaseline(editorState)
 
         // Make a proper edit through the undo system
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.initFromText("modified")
         undoManager.commitPendingUndoState(editorState)
 
@@ -1165,7 +1165,7 @@ class UndoManagerTest {
         assertTrue(undoManager.canRedo)
 
         // Make new edit - should clear redo
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.initFromText("new edit")
         undoManager.commitPendingUndoState(editorState)
 
@@ -1179,7 +1179,7 @@ class UndoManagerTest {
         undoManager.setBaseline(editorState)
 
         // Make an edit
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.initFromText("edited")
         undoManager.commitPendingUndoState(editorState)
 
@@ -1200,7 +1200,7 @@ class UndoManagerTest {
         undoManager.setBaseline(editorState)
 
         // Make an edit
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.initFromText("edited")
         undoManager.commitPendingUndoState(editorState)
 
@@ -1222,7 +1222,7 @@ class UndoManagerTest {
         undoManager.setBaseline(editorState)
 
         // Make an edit
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.initFromText("edited")
         undoManager.commitPendingUndoState(editorState)
 
@@ -1250,7 +1250,7 @@ class UndoManagerTest {
         undoManager.setBaseline(editorState)
 
         // Make an edit
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.initFromText("edit1")
         undoManager.commitPendingUndoState(editorState)
 
@@ -1260,7 +1260,7 @@ class UndoManagerTest {
         assertFalse("At baseline, canUndo should be false", undoManager.canUndo)
 
         // Make a new edit - this should reset the isAtBaseline flag
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.initFromText("edit2")
         undoManager.commitPendingUndoState(editorState)
 
@@ -1282,7 +1282,7 @@ class UndoManagerTest {
         assertTrue("isAtBaseline should be true right after setBaseline", exported.isAtBaseline)
 
         // Make edit - isAtBaseline becomes false
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.initFromText("edited")
         undoManager.commitPendingUndoState(editorState)
 
@@ -1303,7 +1303,7 @@ class UndoManagerTest {
         undoManager.setBaseline(editorState)
 
         // Make edit and undo to baseline
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.initFromText("edited")
         undoManager.commitPendingUndoState(editorState)
         undoManager.undo(editorState)
@@ -1389,7 +1389,7 @@ class UndoManagerTest {
         // Step 1: Simulate note loading (from CurrentNoteScreen)
         editorState.initFromText("baseline content")
         undoManager.setBaseline(editorState)
-        undoManager.beginEditingLine(editorState, editorState.focusedLineIndex)
+        undoManager.beginEditingLine(editorState, editorState.focusedLineId)
         // requestFocusUpdate() would be called here, but it doesn't affect undo manager
 
         // Verify initial state - canUndo should be false
@@ -1417,7 +1417,7 @@ class UndoManagerTest {
         // Step 1: Load
         editorState.initFromText("line1\nline2")
         undoManager.setBaseline(editorState)
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         assertFalse("canUndo should be false right after load", undoManager.canUndo)
 
@@ -1428,7 +1428,7 @@ class UndoManagerTest {
         // EditorController.focusLine commits pending state and begins editing new line
         undoManager.commitPendingUndoState(editorState)
         editorState.focusedLineIndex = 1
-        undoManager.beginEditingLine(editorState, 1)
+        undoManager.beginEditingLine(editorState, editorState.lines[1].effectiveId)
 
         // After focus change, undo should be available
         assertTrue("canUndo should be true after typing and focus change", undoManager.canUndo)
@@ -1443,7 +1443,7 @@ class UndoManagerTest {
         editorState.initFromText("baseline content")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
-        controller.undoManager.beginEditingLine(editorState, editorState.focusedLineIndex)
+        controller.undoManager.beginEditingLine(editorState, editorState.focusedLineId)
 
         assertFalse("canUndo should be false right after load", controller.undoManager.canUndo)
 
@@ -1476,7 +1476,7 @@ class UndoManagerTest {
         editorState.focusedLineIndex = 0
         editorState.lines[0].updateFull("hello", 3) // Cursor at position 3
 
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // User types "abc" at cursor position
         editorState.lines[0].updateFull("helabc llo", 6) // Cursor moved to 6
@@ -1498,7 +1498,7 @@ class UndoManagerTest {
         editorState.focusedLineIndex = 0
         editorState.lines[0].updateFull("hello", 5) // Cursor at end
 
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // User presses Enter - prepareForStructuralChange captures state
         undoManager.prepareForStructuralChange(editorState)
@@ -1508,7 +1508,7 @@ class UndoManagerTest {
         editorState.lines.add(1, LineState("", 0))
         editorState.focusedLineIndex = 1
 
-        undoManager.continueAfterStructuralChange(1)
+        undoManager.continueAfterStructuralChange(editorState.focusedLineId)
 
         // Undo
         val snapshot = undoManager.undo(editorState)
@@ -1532,7 +1532,7 @@ class UndoManagerTest {
         editorState.lines[0].updateFull("hello", 0) // Cursor at 0 (default after load)
 
         // beginEditingLine is called at load time - captures cursor=0
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Step 2: User taps to reposition cursor to end (position 5)
         // NOTE: In real app, this does NOT call beginEditingLine again (same line)
@@ -1547,7 +1547,7 @@ class UndoManagerTest {
         editorState.lines.add(LineState("", 0))
         editorState.focusedLineIndex = 1
 
-        undoManager.continueAfterStructuralChange(1)
+        undoManager.continueAfterStructuralChange(editorState.focusedLineId)
 
         // Step 4: User hits Undo
         val snapshot = undoManager.undo(editorState)
@@ -1573,7 +1573,7 @@ class UndoManagerTest {
         editorState.focusedLineIndex = 0
         editorState.lines[0].updateFull("hello world", 5) // Cursor after "hello"
 
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         undoManager.prepareForStructuralChange(editorState)
 
         // Perform split at cursor
@@ -1582,7 +1582,7 @@ class UndoManagerTest {
         editorState.lines.add(LineState(" world", 0))
         editorState.focusedLineIndex = 1
 
-        undoManager.continueAfterStructuralChange(1)
+        undoManager.continueAfterStructuralChange(editorState.focusedLineId)
 
         val snapshot = undoManager.undo(editorState)
 
@@ -1640,7 +1640,7 @@ class UndoManagerTest {
         editorState.focusedLineIndex = 1
         editorState.lines[1].updateFull("line2", 0) // Cursor at start of line 2
 
-        undoManager.beginEditingLine(editorState, 1)
+        undoManager.beginEditingLine(editorState, editorState.lines[1].effectiveId)
         undoManager.captureStateBeforeChange(editorState)
 
         // Perform merge
@@ -1648,7 +1648,7 @@ class UndoManagerTest {
         editorState.lines.add(LineState("line1line2", 5)) // Cursor at merge point
         editorState.focusedLineIndex = 0
 
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         val snapshot = undoManager.undo(editorState)
 
@@ -1672,7 +1672,7 @@ class UndoManagerTest {
 
         // Perform paste
         editorState.lines[0].updateFull("heXYZllo", 5) // Cursor after pasted text
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         val snapshot = undoManager.undo(editorState)
 
@@ -1688,7 +1688,7 @@ class UndoManagerTest {
         editorState.focusedLineIndex = 0
         editorState.lines[0].updateFull("hello", 2)
 
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Type "XY" at position 2
         editorState.lines[0].updateFull("heXYllo", 4) // Cursor now at 4
@@ -1714,7 +1714,7 @@ class UndoManagerTest {
         editorState.focusedLineIndex = 2
         editorState.lines[2].updateFull("line2", 3) // Cursor at position 3 on line 2
 
-        undoManager.beginEditingLine(editorState, 2)
+        undoManager.beginEditingLine(editorState, editorState.lines[2].effectiveId)
 
         // Edit line 2
         editorState.lines[2].updateFull("line2 modified", 14)
@@ -1735,7 +1735,7 @@ class UndoManagerTest {
         editorState.focusedLineIndex = 0
         editorState.lines[0].updateFull("short", 5)
 
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Make line longer
         editorState.lines[0].updateFull("very long line", 14)
@@ -1761,7 +1761,7 @@ class UndoManagerTest {
         editorState.initFromText("some text [42] more text")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
-        controller.undoManager.beginEditingLine(editorState, 0)
+        controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Edit the directive from "[42]" to "[99]"
         // "[42]" starts at position 10, ends at position 14
@@ -1790,7 +1790,7 @@ class UndoManagerTest {
         editorState.initFromText("result: [100]")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
-        controller.undoManager.beginEditingLine(editorState, 0)
+        controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Edit "[100]" to "[999]" (starts at 8, ends at 13)
         controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 8, 13, "[999]")
@@ -1812,7 +1812,7 @@ class UndoManagerTest {
         editorState.initFromText("values: [1] and [2]")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
-        controller.undoManager.beginEditingLine(editorState, 0)
+        controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Edit first directive "[1]" -> "[10]" (starts at 8, ends at 11)
         controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 8, 11, "[10]")
@@ -1840,7 +1840,7 @@ class UndoManagerTest {
         editorState.initFromText("short")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
-        controller.undoManager.beginEditingLine(editorState, 0)
+        controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Try to edit with invalid range (beyond content length)
         controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 10, 15, "invalid")
@@ -1860,7 +1860,7 @@ class UndoManagerTest {
         editorState.initFromText("[42]")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
-        controller.undoManager.beginEditingLine(editorState, 0)
+        controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Try with negative start
         controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, -1, 4, "[99]")
@@ -1874,7 +1874,7 @@ class UndoManagerTest {
         editorState.initFromText("[42]")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
-        controller.undoManager.beginEditingLine(editorState, 0)
+        controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Try with start > end
         controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 3, 1, "[99]")
@@ -1888,7 +1888,7 @@ class UndoManagerTest {
         editorState.initFromText("only one line")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
-        controller.undoManager.beginEditingLine(editorState, 0)
+        controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Try to edit line that doesn't exist
         controller.confirmDirectiveEdit("no-such-line-id", 0, 4, "[99]")
@@ -1902,7 +1902,7 @@ class UndoManagerTest {
         editorState.initFromText("test [42] here")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
-        controller.undoManager.beginEditingLine(editorState, 0)
+        controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Edit "[42]" -> "[99]"
         controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 5, 9, "[99]")
@@ -1926,7 +1926,7 @@ class UndoManagerTest {
         editorState.initFromText("[42]")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
-        controller.undoManager.beginEditingLine(editorState, 0)
+        controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Type some text before the directive
         controller.updateLineContent(controller.state.lines[0].effectiveId, "prefix [42]", 7)
@@ -1952,7 +1952,7 @@ class UndoManagerTest {
         editorState.initFromText("start")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
-        controller.undoManager.beginEditingLine(editorState, 0)
+        controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // User types, adding " [42]"
         controller.updateLineContent(controller.state.lines[0].effectiveId, "start [42]", 10)
@@ -1980,7 +1980,7 @@ class UndoManagerTest {
         editorState.initFromText("• item [42] text")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
-        controller.undoManager.beginEditingLine(editorState, 0)
+        controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Edit "[42]" in content - note that the line has prefix "• "
         // Full text is "• item [42] text", content is "item [42] text"
@@ -2008,7 +2008,7 @@ class UndoManagerTest {
         editorState.initFromText("original")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
-        controller.undoManager.beginEditingLine(editorState, 0)
+        controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Type some changes
         controller.updateLineContent(controller.state.lines[0].effectiveId, "original [42]", 13)
@@ -2057,12 +2057,12 @@ class UndoManagerTest {
         undoManager.setBaseline(editorState)
 
         // Edit 1: add "c", cursor at 3
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.lines[0].updateFull("abc", 3)
         undoManager.commitPendingUndoState(editorState)
 
         // Edit 2: add "d", cursor at 4
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.lines[0].updateFull("abcd", 4)
         undoManager.commitPendingUndoState(editorState)
 

@@ -482,7 +482,7 @@ describe('undo/redo preserves branchIds', () => {
       { text: 'Line B', branchIds: ['noteB'] },
     ])
     undoManager.setBaseline(state.lines, state.focusedLineIndex)
-    undoManager.beginEditingLine(state.lines, state.focusedLineIndex, 0)
+    undoManager.beginEditingLine(state.lines, state.focusedLineIndex, 'l0')
 
     // Make a change
     state.lines[0]!.updateFull('Modified A', 10)
@@ -506,7 +506,7 @@ describe('undo/redo preserves branchIds', () => {
       { text: 'Line B', branchIds: ['noteB'] },
     ])
     undoManager.setBaseline(state.lines, state.focusedLineIndex)
-    undoManager.beginEditingLine(state.lines, state.focusedLineIndex, 0)
+    undoManager.beginEditingLine(state.lines, state.focusedLineIndex, 'l0')
 
     // Make a change
     state.lines[0]!.updateFull('Modified A', 10)

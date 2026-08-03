@@ -20,7 +20,7 @@ class UndoStatePersistenceTest {
             redoStack = emptyList(),
             baselineSnapshot = null,
             pendingSnapshot = null,
-            editingLineIndex = null,
+            editingLineId = null,
             lastCommandType = null
         )
 
@@ -30,7 +30,7 @@ class UndoStatePersistenceTest {
         assertEquals(0, restored.undoStack.size)
         assertEquals(0, restored.redoStack.size)
         assertNull(restored.pendingSnapshot)
-        assertNull(restored.editingLineIndex)
+        assertNull(restored.editingLineId)
         assertNull(restored.lastCommandType)
     }
 
@@ -38,6 +38,7 @@ class UndoStatePersistenceTest {
     fun `serialize and deserialize state with undo stack`() {
         val snapshot = UndoSnapshot(
             lineContents = listOf("line1", "line2"),
+            focusedLineId = "f0",
             focusedLineIndex = 0,
             cursorPosition = 5,
             createdAlarm = null
@@ -47,7 +48,7 @@ class UndoStatePersistenceTest {
             redoStack = emptyList(),
             baselineSnapshot = null,
             pendingSnapshot = null,
-            editingLineIndex = null,
+            editingLineId = null,
             lastCommandType = null
         )
 
@@ -64,6 +65,7 @@ class UndoStatePersistenceTest {
     fun `serialize and deserialize state with redo stack`() {
         val snapshot = UndoSnapshot(
             lineContents = listOf("content"),
+            focusedLineId = "f0",
             focusedLineIndex = 0,
             cursorPosition = 3,
             createdAlarm = null
@@ -73,7 +75,7 @@ class UndoStatePersistenceTest {
             redoStack = listOf(snapshot),
             baselineSnapshot = null,
             pendingSnapshot = null,
-            editingLineIndex = null,
+            editingLineId = null,
             lastCommandType = null
         )
 
@@ -88,6 +90,7 @@ class UndoStatePersistenceTest {
     fun `serialize and deserialize state with pending snapshot`() {
         val pending = UndoSnapshot(
             lineContents = listOf("pending content"),
+            focusedLineId = "f2",
             focusedLineIndex = 2,
             cursorPosition = 7,
             createdAlarm = null
@@ -97,7 +100,7 @@ class UndoStatePersistenceTest {
             redoStack = emptyList(),
             baselineSnapshot = null,
             pendingSnapshot = pending,
-            editingLineIndex = 2,
+            editingLineId = "f2",
             lastCommandType = CommandType.INDENT
         )
 
@@ -106,7 +109,7 @@ class UndoStatePersistenceTest {
 
         assertNotNull(restored.pendingSnapshot)
         assertEquals(listOf("pending content"), restored.pendingSnapshot!!.lineContents)
-        assertEquals(2, restored.editingLineIndex)
+        assertEquals("f2", restored.editingLineId)
         assertEquals(CommandType.INDENT, restored.lastCommandType)
     }
 
@@ -120,7 +123,7 @@ class UndoStatePersistenceTest {
                 redoStack = emptyList(),
                 baselineSnapshot = null,
                 pendingSnapshot = null,
-                editingLineIndex = null,
+                editingLineId = null,
                 lastCommandType = commandType
             )
 
@@ -144,6 +147,7 @@ class UndoStatePersistenceTest {
         )
         val snapshot = UndoSnapshot(
             lineContents = listOf("Task with alarm"),
+            focusedLineId = "f0",
             focusedLineIndex = 0,
             cursorPosition = 0,
             createdAlarm = alarm
@@ -153,7 +157,7 @@ class UndoStatePersistenceTest {
             redoStack = emptyList(),
             baselineSnapshot = null,
             pendingSnapshot = null,
-            editingLineIndex = null,
+            editingLineId = null,
             lastCommandType = null
         )
 
@@ -180,6 +184,7 @@ class UndoStatePersistenceTest {
         )
         val snapshot = UndoSnapshot(
             lineContents = listOf("Content"),
+            focusedLineId = "f0",
             focusedLineIndex = 0,
             cursorPosition = 0,
             createdAlarm = alarm
@@ -189,7 +194,7 @@ class UndoStatePersistenceTest {
             redoStack = emptyList(),
             baselineSnapshot = null,
             pendingSnapshot = null,
-            editingLineIndex = null,
+            editingLineId = null,
             lastCommandType = null
         )
 
@@ -213,6 +218,7 @@ class UndoStatePersistenceTest {
                 "Plain text",
                 "☑ Checked item"
             ),
+            focusedLineId = "f3",
             focusedLineIndex = 3,
             cursorPosition = 10,
             createdAlarm = null
@@ -222,7 +228,7 @@ class UndoStatePersistenceTest {
             redoStack = emptyList(),
             baselineSnapshot = null,
             pendingSnapshot = null,
-            editingLineIndex = null,
+            editingLineId = null,
             lastCommandType = null
         )
 
@@ -242,16 +248,16 @@ class UndoStatePersistenceTest {
     @Test
     fun `serialize and deserialize multiple undo snapshots`() {
         val snapshots = listOf(
-            UndoSnapshot(listOf("state1"), 0, 0, null),
-            UndoSnapshot(listOf("state2"), 0, 1, null),
-            UndoSnapshot(listOf("state3"), 0, 2, null)
+            UndoSnapshot(listOf("state1"), focusedLineId = "f0", focusedLineIndex = 0, cursorPosition = 0, createdAlarm = null),
+            UndoSnapshot(listOf("state2"), focusedLineId = "f0", focusedLineIndex = 0, cursorPosition = 1, createdAlarm = null),
+            UndoSnapshot(listOf("state3"), focusedLineId = "f0", focusedLineIndex = 0, cursorPosition = 2, createdAlarm = null)
         )
         val state = UndoManagerState(
             undoStack = snapshots,
             redoStack = emptyList(),
             baselineSnapshot = null,
             pendingSnapshot = null,
-            editingLineIndex = null,
+            editingLineId = null,
             lastCommandType = null
         )
 
@@ -268,15 +274,15 @@ class UndoStatePersistenceTest {
     fun `serialize and deserialize both undo and redo stacks`() {
         val state = UndoManagerState(
             undoStack = listOf(
-                UndoSnapshot(listOf("undo1"), 0, 0, null),
-                UndoSnapshot(listOf("undo2"), 0, 0, null)
+                UndoSnapshot(listOf("undo1"), focusedLineId = "f0", focusedLineIndex = 0, cursorPosition = 0, createdAlarm = null),
+                UndoSnapshot(listOf("undo2"), focusedLineId = "f0", focusedLineIndex = 0, cursorPosition = 0, createdAlarm = null)
             ),
             redoStack = listOf(
-                UndoSnapshot(listOf("redo1"), 0, 0, null)
+                UndoSnapshot(listOf("redo1"), focusedLineId = "f0", focusedLineIndex = 0, cursorPosition = 0, createdAlarm = null)
             ),
             baselineSnapshot = null,
             pendingSnapshot = null,
-            editingLineIndex = null,
+            editingLineId = null,
             lastCommandType = null
         )
 
@@ -294,11 +300,11 @@ class UndoStatePersistenceTest {
     @Test
     fun `serialized JSON has expected structure`() {
         val state = UndoManagerState(
-            undoStack = listOf(UndoSnapshot(listOf("content"), 0, 5, null)),
+            undoStack = listOf(UndoSnapshot(listOf("content"), focusedLineId = "f0", focusedLineIndex = 0, cursorPosition = 5, createdAlarm = null)),
             redoStack = emptyList(),
             baselineSnapshot = null,
             pendingSnapshot = null,
-            editingLineIndex = 0,
+            editingLineId = "f0",
             lastCommandType = CommandType.BULLET
         )
 
@@ -309,7 +315,7 @@ class UndoStatePersistenceTest {
         assertEquals(1, restored.undoStack.size)
         assertEquals(0, restored.redoStack.size)
         assertNull(restored.pendingSnapshot)
-        assertEquals(0, restored.editingLineIndex)
+        assertEquals("f0", restored.editingLineId)
         assertEquals(CommandType.BULLET, restored.lastCommandType)
     }
 
@@ -317,6 +323,7 @@ class UndoStatePersistenceTest {
     fun `snapshot JSON has expected structure`() {
         val snapshot = UndoSnapshot(
             lineContents = listOf("line1", "line2"),
+            focusedLineId = "f1",
             focusedLineIndex = 1,
             cursorPosition = 3,
             createdAlarm = null
@@ -326,7 +333,7 @@ class UndoStatePersistenceTest {
             redoStack = emptyList(),
             baselineSnapshot = null,
             pendingSnapshot = null,
-            editingLineIndex = null,
+            editingLineId = null,
             lastCommandType = null
         )
 
@@ -337,6 +344,7 @@ class UndoStatePersistenceTest {
         assertEquals(2, restoredSnapshot.lineContents.size)
         assertEquals("line1", restoredSnapshot.lineContents[0])
         assertEquals("line2", restoredSnapshot.lineContents[1])
+        assertEquals("f1", restoredSnapshot.focusedLineId)
         assertEquals(1, restoredSnapshot.focusedLineIndex)
         assertEquals(3, restoredSnapshot.cursorPosition)
         assertNull(restoredSnapshot.createdAlarm)
@@ -354,6 +362,7 @@ class UndoStatePersistenceTest {
                 "Line with emoji 🎉",
                 "Line with unicode: café"
             ),
+            focusedLineId = "f0",
             focusedLineIndex = 0,
             cursorPosition = 0,
             createdAlarm = null
@@ -363,7 +372,7 @@ class UndoStatePersistenceTest {
             redoStack = emptyList(),
             baselineSnapshot = null,
             pendingSnapshot = null,
-            editingLineIndex = null,
+            editingLineId = null,
             lastCommandType = null
         )
 
@@ -377,6 +386,38 @@ class UndoStatePersistenceTest {
         assertEquals("Line with unicode: café", restored.undoStack[0].lineContents[4])
     }
 
+    // ==================== Schema version (stale-format discard) ====================
+
+    @Test(expected = IllegalStateException::class)
+    fun `deserialize rejects a missing schema version (old positional format)`() {
+        // A v1 file has no schemaVersion and positional focusedLineIndex; reading
+        // it must throw so restoreState discards it rather than mis-mapping ids.
+        val legacy = org.json.JSONObject(
+            """{"undoStack":[],"redoStack":[],"isAtBaseline":false,
+               "editingLineIndex":0,"lastCommandType":null}""",
+        )
+        UndoStatePersistence.deserializeState(legacy)
+    }
+
+    @Test
+    fun `current-format state round-trips (schema version accepted)`() {
+        val state = UndoManagerState(
+            undoStack = listOf(
+                UndoSnapshot(listOf("x"), focusedLineId = "fx", focusedLineIndex = 0, cursorPosition = 0, createdAlarm = null),
+            ),
+            redoStack = emptyList(),
+            baselineSnapshot = null,
+            pendingSnapshot = null,
+            editingLineId = "fx",
+            lastCommandType = null,
+        )
+        val restored = UndoStatePersistence.deserializeState(
+            UndoStatePersistence.serializeState(state),
+        )
+        assertEquals("fx", restored.editingLineId)
+        assertEquals("fx", restored.undoStack[0].focusedLineId)
+    }
+
     // ==================== Integration with UndoManager ====================
 
     @Test
@@ -386,7 +427,7 @@ class UndoStatePersistenceTest {
 
         // Create some history
         editorState.initFromText("initial")
-        undoManager.beginEditingLine(editorState, 0)
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
         editorState.initFromText("modified")
         undoManager.commitPendingUndoState(editorState)
 

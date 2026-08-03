@@ -111,7 +111,7 @@ class EditorControllerTest {
         val controller = EditorController(state, undoManager)
         state.initFromText("hello")
         // Set up initial undo baseline
-        undoManager.beginEditingLine(state, 0)
+        undoManager.beginEditingLine(state, state.lines[0].effectiveId)
 
         // Paste some text
         controller.paste("world")

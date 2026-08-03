@@ -24,6 +24,11 @@ object UndoStatePersistence {
     private const val TAG = "UndoStatePersistence"
     private const val UNDO_STATE_DIR = "undo_state"
 
+    // Bumped to 2 when undo line references became id-based (focusedLineId /
+    // editingLineId). Old-shape files (v1, positional) are discarded on read —
+    // undo history is local, ephemeral, and cheap to lose across an update.
+    private const val SCHEMA_VERSION = 2
+
     /**
      * Clears all persisted undo state. Call on app cold start.
      */
@@ -123,12 +128,13 @@ object UndoStatePersistence {
 
     internal fun serializeState(state: UndoManagerState): JSONObject {
         return JSONObject().apply {
+            put("schemaVersion", SCHEMA_VERSION)
             put("undoStack", serializeSnapshotList(state.undoStack))
             put("redoStack", serializeSnapshotList(state.redoStack))
             put("baselineSnapshot", state.baselineSnapshot?.let { serializeSnapshot(it) })
             put("isAtBaseline", state.isAtBaseline)
             put("pendingSnapshot", state.pendingSnapshot?.let { serializeSnapshot(it) })
-            put("editingLineIndex", state.editingLineIndex ?: JSONObject.NULL)
+            put("editingLineId", state.editingLineId ?: JSONObject.NULL)
             put("lastCommandType", state.lastCommandType?.name ?: JSONObject.NULL)
             put("lastMoveLineRange", state.lastMoveLineRange?.let {
                 JSONObject().apply {
@@ -140,6 +146,12 @@ object UndoStatePersistence {
     }
 
     internal fun deserializeState(json: JSONObject): UndoManagerState {
+        // Discard stale positional-format state (see SCHEMA_VERSION). The caller
+        // (restoreState) catches this and treats the note as having no history.
+        val version = json.optInt("schemaVersion", 1)
+        check(version == SCHEMA_VERSION) {
+            "Undo state schema v$version != current v$SCHEMA_VERSION — discarding stale history."
+        }
         return UndoManagerState(
             undoStack = deserializeSnapshotList(json.getJSONArray("undoStack")),
             redoStack = deserializeSnapshotList(json.getJSONArray("redoStack")),
@@ -148,8 +160,8 @@ object UndoStatePersistence {
             isAtBaseline = json.optBoolean("isAtBaseline", false),
             pendingSnapshot = if (json.isNull("pendingSnapshot")) null
                 else deserializeSnapshot(json.getJSONObject("pendingSnapshot")),
-            editingLineIndex = if (json.isNull("editingLineIndex")) null
-                else json.getInt("editingLineIndex"),
+            editingLineId = if (json.isNull("editingLineId")) null
+                else json.getString("editingLineId"),
             lastCommandType = if (json.isNull("lastCommandType")) null
                 else CommandType.valueOf(json.getString("lastCommandType")),
             lastMoveLineRange = if (!json.has("lastMoveLineRange") || json.isNull("lastMoveLineRange")) null
@@ -174,6 +186,7 @@ object UndoStatePersistence {
     private fun serializeSnapshot(snapshot: UndoSnapshot): JSONObject {
         return JSONObject().apply {
             put("lineContents", JSONArray(snapshot.lineContents))
+            put("focusedLineId", snapshot.focusedLineId)
             put("focusedLineIndex", snapshot.focusedLineIndex)
             put("cursorPosition", snapshot.cursorPosition)
             put("createdAlarm", snapshot.createdAlarm?.let { serializeAlarmSnapshot(it) })
@@ -187,6 +200,7 @@ object UndoStatePersistence {
         }
         return UndoSnapshot(
             lineContents = lineContents,
+            focusedLineId = json.getString("focusedLineId"),
             focusedLineIndex = json.getInt("focusedLineIndex"),
             cursorPosition = json.getInt("cursorPosition"),
             createdAlarm = if (json.isNull("createdAlarm")) null
@@ -259,7 +273,7 @@ data class UndoManagerState(
     val baselineSnapshot: UndoSnapshot?,
     val isAtBaseline: Boolean = false,
     val pendingSnapshot: UndoSnapshot?,
-    val editingLineIndex: Int?,
+    val editingLineId: String?,
     val lastCommandType: CommandType?,
     val lastMoveLineRange: IntRange? = null,
     val hasUncommittedChanges: Boolean = false

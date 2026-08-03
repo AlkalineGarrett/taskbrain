@@ -30,7 +30,7 @@ describe('UndoManager basic undo/redo', () => {
   it('canUndo is true after commit with changes', () => {
     const um = new UndoManager()
     const lines1 = makeLines('hello')
-    um.beginEditingLine(lines1, 0, 0)
+    um.beginEditingLine(lines1, 0, 'l0')
 
     const lines2 = makeLines('hello world')
     um.commitPendingUndoState(lines2, 0)
@@ -40,7 +40,7 @@ describe('UndoManager basic undo/redo', () => {
   it('undo restores previous state', () => {
     const um = new UndoManager()
     const lines1 = makeLines('hello')
-    um.beginEditingLine(lines1, 0, 0)
+    um.beginEditingLine(lines1, 0, 'l0')
     um.markContentChanged()
 
     const lines2 = makeLines('hello world')
@@ -52,7 +52,7 @@ describe('UndoManager basic undo/redo', () => {
   it('redo restores undone state', () => {
     const um = new UndoManager()
     const lines1 = makeLines('hello')
-    um.beginEditingLine(lines1, 0, 0)
+    um.beginEditingLine(lines1, 0, 'l0')
     um.markContentChanged()
 
     const lines2 = makeLines('hello world')
@@ -75,13 +75,13 @@ describe('UndoManager focus change boundaries', () => {
   it('changing focus line creates undo boundary', () => {
     const um = new UndoManager()
     const lines = makeLines('line1', 'line2')
-    um.beginEditingLine(lines, 0, 0)
+    um.beginEditingLine(lines, 0, 'l0')
     um.markContentChanged()
 
     // Change focus to line 1
     const lines2 = makeLines('line1 edited', 'line2')
     um.commitPendingUndoState(lines2, 0)
-    um.beginEditingLine(lines2, 1, 1)
+    um.beginEditingLine(lines2, 1, 'l1')
 
     expect(um.canUndo).toBe(true)
   })
@@ -162,7 +162,7 @@ describe('UndoManager reset', () => {
   it('reset clears all history', () => {
     const um = new UndoManager()
     const lines = makeLines('hello')
-    um.beginEditingLine(lines, 0, 0)
+    um.beginEditingLine(lines, 0, 'l0')
     um.markContentChanged()
     um.commitPendingUndoState(makeLines('hello world'), 0)
 
@@ -198,7 +198,7 @@ describe('UndoManager multi-line snapshots', () => {
   it('captures and restores multi-line state', () => {
     const um = new UndoManager()
     const lines1 = makeLines('line1', 'line2', 'line3')
-    um.beginEditingLine(lines1, 0, 0)
+    um.beginEditingLine(lines1, 0, 'l0')
     um.markContentChanged()
 
     const lines2 = makeLines('line1 edited', 'line2', 'line3')
@@ -212,13 +212,13 @@ describe('UndoManager enter key scenarios', () => {
   it('structural change creates undo boundary', () => {
     const um = new UndoManager()
     const lines1 = makeLines('hello world')
-    um.beginEditingLine(lines1, 0, 0)
+    um.beginEditingLine(lines1, 0, 'l0')
     um.markContentChanged()
 
     // Simulate Enter key via prepareForStructuralChange
     const lines2 = makeLines('hello world')
     um.prepareForStructuralChange(lines2, 0)
-    um.continueAfterStructuralChange(1)
+    um.continueAfterStructuralChange('l1')
 
     const lines3 = makeLines('hello', ' world')
     um.markContentChanged()
@@ -242,7 +242,7 @@ describe('UndoManager baseline/floor state', () => {
     const um = new UndoManager()
     const lines1 = makeLines('baseline')
     um.setBaseline(lines1, 0)
-    um.beginEditingLine(lines1, 0, 0)
+    um.beginEditingLine(lines1, 0, 'l0')
     um.markContentChanged()
 
     const lines2 = makeLines('edited')
@@ -258,7 +258,7 @@ describe('UndoManager baseline/floor state', () => {
     const um = new UndoManager()
     const lines1 = makeLines('baseline')
     um.setBaseline(lines1, 0)
-    um.beginEditingLine(lines1, 0, 0)
+    um.beginEditingLine(lines1, 0, 'l0')
     um.markContentChanged()
 
     const lines2 = makeLines('edited')
@@ -278,7 +278,7 @@ describe('UndoManager baseline/floor state', () => {
     const um = new UndoManager()
     const lines = linesAt(['baseline text'], 0, 5)
     um.setBaseline(lines, 0)
-    um.beginEditingLine(lines, 0, 0)
+    um.beginEditingLine(lines, 0, 'l0')
     um.markContentChanged()
 
     const lines2 = makeLines('edited')
@@ -291,7 +291,7 @@ describe('UndoManager baseline/floor state', () => {
     const um = new UndoManager()
     const lines = makeLines('line1', 'line2')
     um.setBaseline(lines, 1)
-    um.beginEditingLine(lines, 1, 1)
+    um.beginEditingLine(lines, 1, 'l1')
     um.markContentChanged()
 
     const lines2 = makeLines('line1', 'edited')
@@ -305,7 +305,7 @@ describe('UndoManager baseline/floor state', () => {
     const um = new UndoManager()
     const lines1 = makeLines('baseline')
     um.setBaseline(lines1, 0)
-    um.beginEditingLine(lines1, 0, 0)
+    um.beginEditingLine(lines1, 0, 'l0')
     um.markContentChanged()
 
     const lines2 = makeLines('edited')
@@ -322,7 +322,7 @@ describe('UndoManager baseline/floor state', () => {
   it('new edits clear redo stack', () => {
     const um = new UndoManager()
     const lines1 = makeLines('state1')
-    um.beginEditingLine(lines1, 0, 0)
+    um.beginEditingLine(lines1, 0, 'l0')
     um.markContentChanged()
 
     const lines2 = makeLines('state2')
@@ -333,7 +333,7 @@ describe('UndoManager baseline/floor state', () => {
 
     // New edit should clear redo
     const lines3 = makeLines('state1')
-    um.beginEditingLine(lines3, 0, 0)
+    um.beginEditingLine(lines3, 0, 'l0')
     um.markContentChanged()
     // markContentChanged clears redo when there are uncommitted changes
     expect(um.canRedo).toBe(false)
@@ -344,7 +344,7 @@ describe('UndoManager cursor position restoration', () => {
   it('restores cursor position after typing', () => {
     const um = new UndoManager()
     const lines1 = linesAt(['hello'], 0, 5)
-    um.beginEditingLine(lines1, 0, 0)
+    um.beginEditingLine(lines1, 0, 'l0')
     um.markContentChanged()
 
     const lines2 = linesAt(['hello world'], 0, 11)
@@ -356,11 +356,11 @@ describe('UndoManager cursor position restoration', () => {
   it('restores focused line index after Enter', () => {
     const um = new UndoManager()
     const lines1 = linesAt(['hello world'], 0, 5)
-    um.beginEditingLine(lines1, 0, 0)
+    um.beginEditingLine(lines1, 0, 'l0')
 
     // Simulate structural change (Enter key)
     um.prepareForStructuralChange(lines1, 0)
-    um.continueAfterStructuralChange(1)
+    um.continueAfterStructuralChange('l1')
 
     const lines2 = makeLines('hello', ' world')
     um.markContentChanged()
@@ -375,10 +375,10 @@ describe('UndoManager cursor position restoration', () => {
   it('restores cursor for mid-line Enter', () => {
     const um = new UndoManager()
     const lines1 = linesAt(['abcdef'], 0, 3)
-    um.beginEditingLine(lines1, 0, 0)
+    um.beginEditingLine(lines1, 0, 'l0')
 
     um.prepareForStructuralChange(lines1, 0)
-    um.continueAfterStructuralChange(1)
+    um.continueAfterStructuralChange('l1')
 
     const lines2 = makeLines('abc', 'def')
     um.markContentChanged()
@@ -420,7 +420,7 @@ describe('UndoManager cursor position restoration', () => {
     um.captureStateBeforeChange(lines1, 1)
 
     const lines2 = linesAt(['helloworld'], 0, 5)
-    um.beginEditingLine(lines2, 0, 0)
+    um.beginEditingLine(lines2, 0, 'l0')
 
     const snapshot = um.undo(lines2, 0)
     expect(snapshot).not.toBeNull()
@@ -433,7 +433,7 @@ describe('UndoManager cursor position restoration', () => {
     um.captureStateBeforeChange(lines1, 0)
 
     const lines2 = linesAt(['hello pasted text'], 0, 17)
-    um.beginEditingLine(lines2, 0, 0)
+    um.beginEditingLine(lines2, 0, 'l0')
 
     const snapshot = um.undo(lines2, 0)
     expect(snapshot).not.toBeNull()
@@ -444,7 +444,7 @@ describe('UndoManager cursor position restoration', () => {
   it('redo restores cursor position', () => {
     const um = new UndoManager()
     const lines1 = linesAt(['hello'], 0, 5)
-    um.beginEditingLine(lines1, 0, 0)
+    um.beginEditingLine(lines1, 0, 'l0')
     um.markContentChanged()
 
     const lines2 = linesAt(['hello world'], 0, 11)
@@ -463,7 +463,7 @@ describe('UndoManager cursor position restoration', () => {
   it('restores multiline cursor position', () => {
     const um = new UndoManager()
     const lines1 = linesAt(['line1', 'line2', 'line3'], 1, 3)
-    um.beginEditingLine(lines1, 1, 1)
+    um.beginEditingLine(lines1, 1, 'l1')
     um.markContentChanged()
 
     const lines2 = makeLines('line1', 'line2 edited', 'line3')
@@ -477,7 +477,7 @@ describe('UndoManager cursor position restoration', () => {
     const um = new UndoManager()
     // Simulate a state where cursor might be beyond text length
     const lines1 = linesAt(['long text here'], 0, 14)
-    um.beginEditingLine(lines1, 0, 0)
+    um.beginEditingLine(lines1, 0, 'l0')
     um.markContentChanged()
 
     const lines2 = linesAt(['short'], 0, 5)

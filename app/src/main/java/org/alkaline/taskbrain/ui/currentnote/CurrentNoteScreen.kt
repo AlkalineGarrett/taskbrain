@@ -1074,7 +1074,7 @@ private fun DataLoadingEffects(
             if (!controller.undoManager.hasBaseline) {
                 controller.undoManager.setBaseline(editorState)
             }
-            controller.undoManager.beginEditingLine(editorState, editorState.focusedLineIndex)
+            controller.undoManager.beginEditingLine(editorState, editorState.focusedLineId)
             editorState.requestFocusUpdate()
         }
     }
