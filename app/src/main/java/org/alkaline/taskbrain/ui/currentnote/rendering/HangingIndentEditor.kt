@@ -641,7 +641,8 @@ private fun EditorContent(
 
             if (state.focusedLineIndex in newlyHidden) {
                 val newFocus = CompletedLineUtils.nearestVisibleLine(lineTexts, state.focusedLineIndex, effectiveHidden)
-                controller.setCursor(newFocus, state.lines.getOrNull(newFocus)?.cursorPosition ?: 0)
+                val newFocusLine = state.lines.getOrNull(newFocus)
+                if (newFocusLine != null) controller.setCursor(newFocusLine.effectiveId, newFocusLine.cursorPosition)
             }
             if (state.hasSelection) {
                 state.clearSelection()
@@ -783,7 +784,7 @@ private fun ControlledLineViewWrapper(
         onFocusChanged = { isFocused ->
             if (isFocused) {
                 wrapperCoordinator?.activate(EditorId.Parent)
-                controller.markLineFocused(index)
+                controller.markLineFocused(lineState.effectiveId)
                 onEditorFocusChanged?.invoke(true)
             }
         },

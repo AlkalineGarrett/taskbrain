@@ -30,7 +30,7 @@ class IdStabilityPreservingTest {
             "child B" to listOf("child_b_id"),
         )
         val before = snapshotIds(c.state)
-        c.updateLineContent(1, "child A — edited", "child A — edited".length)
+        c.updateLineContent(c.state.lines[1].effectiveId, "child A — edited", "child A — edited".length)
         val after = snapshotIds(c.state)
         expectStrictlyPreserved(before, after, "text edit")
         assertEquals(listOf("child_a_id"), c.state.lines[1].branchIds)
@@ -43,7 +43,7 @@ class IdStabilityPreservingTest {
             "a real line" to listOf("line_id"),
         )
         val before = snapshotIds(c.state)
-        c.updateLineContent(1, "", 0)
+        c.updateLineContent(c.state.lines[1].effectiveId, "", 0)
         val after = snapshotIds(c.state)
         expectStrictlyPreserved(before, after, "text edit to empty")
         assertEquals(listOf("line_id"), c.state.lines[1].branchIds)

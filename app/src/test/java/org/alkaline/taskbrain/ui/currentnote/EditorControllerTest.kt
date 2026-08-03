@@ -80,7 +80,7 @@ class EditorControllerTest {
         state.focusedLineIndex = 3
         state.lines[3].updateFull("b", 0)
 
-        controller.deleteBackward(3)
+        controller.deleteBackward(controller.state.lines[3].effectiveId)
 
         assertEquals("ab", state.lines[0].text)
     }
@@ -97,7 +97,7 @@ class EditorControllerTest {
         state.focusedLineIndex = 0
         state.lines[0].updateFull("a", 1)
 
-        controller.deleteForward(0)
+        controller.deleteForward(controller.state.lines[0].effectiveId)
 
         assertEquals("ab", state.lines[0].text)
     }
@@ -234,7 +234,7 @@ class EditorControllerTest {
         val controller = EditorController(state)
         state.initFromText("")
 
-        controller.updateLineContent(0, "* ", 2)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "* ", 2)
 
         assertEquals("${LinePrefixes.BULLET}", state.lines[0].text)
         assertEquals(LinePrefixes.BULLET, state.lines[0].prefix)
@@ -247,7 +247,7 @@ class EditorControllerTest {
         val controller = EditorController(state)
         state.initFromText("")
 
-        controller.updateLineContent(0, "* hello", 7)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "* hello", 7)
 
         assertEquals("${LinePrefixes.BULLET}hello", state.lines[0].text)
         assertEquals("hello", state.lines[0].content)
@@ -259,7 +259,7 @@ class EditorControllerTest {
         val controller = EditorController(state)
         state.initFromText("")
 
-        controller.updateLineContent(0, "[] ", 3)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "[] ", 3)
 
         assertEquals("${LinePrefixes.CHECKBOX_UNCHECKED}", state.lines[0].text)
         assertEquals(LinePrefixes.CHECKBOX_UNCHECKED, state.lines[0].prefix)
@@ -274,7 +274,7 @@ class EditorControllerTest {
         val controller = EditorController(state)
         state.initFromText("")
 
-        controller.updateLineContent(0, "[x] ", 4)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "[x] ", 4)
 
         assertEquals("${LinePrefixes.CHECKBOX_CHECKED}", state.lines[0].text)
         assertEquals(LinePrefixes.CHECKBOX_CHECKED, state.lines[0].prefix)
@@ -289,7 +289,7 @@ class EditorControllerTest {
         val controller = EditorController(state)
         state.initFromText("")
 
-        controller.updateLineContent(0, "[]", 2)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "[]", 2)
 
         assertEquals("[]", state.lines[0].text)
     }
@@ -300,7 +300,7 @@ class EditorControllerTest {
         val controller = EditorController(state)
         state.initFromText("")
 
-        controller.updateLineContent(0, "[x]", 3)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "[x]", 3)
 
         assertEquals("[x]", state.lines[0].text)
     }
@@ -311,7 +311,7 @@ class EditorControllerTest {
         val controller = EditorController(state)
         state.initFromText("${LinePrefixes.BULLET}text")
 
-        controller.updateLineContent(0, "* more", 6)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "* more", 6)
 
         assertEquals("${LinePrefixes.BULLET}* more", state.lines[0].text)
     }
@@ -322,7 +322,7 @@ class EditorControllerTest {
         val controller = EditorController(state)
         state.initFromText("${LinePrefixes.CHECKBOX_UNCHECKED}text")
 
-        controller.updateLineContent(0, "* more", 6)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "* more", 6)
 
         assertEquals("${LinePrefixes.CHECKBOX_UNCHECKED}* more", state.lines[0].text)
     }
@@ -333,7 +333,7 @@ class EditorControllerTest {
         val controller = EditorController(state)
         state.initFromText("\t")
 
-        controller.updateLineContent(0, "* hello", 7)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "* hello", 7)
 
         assertEquals("\t${LinePrefixes.BULLET}hello", state.lines[0].text)
         assertEquals("\t${LinePrefixes.BULLET}", state.lines[0].prefix)
@@ -346,7 +346,7 @@ class EditorControllerTest {
         val controller = EditorController(state)
         state.initFromText("\t")
 
-        controller.updateLineContent(0, "[] ", 3)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "[] ", 3)
 
         assertEquals("\t${LinePrefixes.CHECKBOX_UNCHECKED}", state.lines[0].text)
         assertEquals("\t${LinePrefixes.CHECKBOX_UNCHECKED}", state.lines[0].prefix)
@@ -358,7 +358,7 @@ class EditorControllerTest {
         val controller = EditorController(state)
         state.initFromText("\t")
 
-        controller.updateLineContent(0, "[x] ", 4)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "[x] ", 4)
 
         assertEquals("\t${LinePrefixes.CHECKBOX_CHECKED}", state.lines[0].text)
         assertEquals("\t${LinePrefixes.CHECKBOX_CHECKED}", state.lines[0].prefix)

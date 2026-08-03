@@ -160,7 +160,7 @@ internal fun ControlledLineView(
                                 interactionSource = interactionSource,
                                 indication = null // No ripple effect
                             ) {
-                                controller.toggleCheckboxOnLine(lineIndex)
+                                controller.toggleCheckboxOnLine(lineState.effectiveId)
                             }
                         } else {
                             Modifier

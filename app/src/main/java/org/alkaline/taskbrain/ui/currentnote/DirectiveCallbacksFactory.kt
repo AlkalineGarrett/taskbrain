@@ -103,19 +103,21 @@ private fun handleDirectiveConfirm(
     onContentChanged: (String) -> Unit,
     onMarkUnsaved: () -> Unit,
 ) {
-    val lineContent = editorState.lines.getOrNull(lineIndex)?.content ?: ""
+    val editedLine = editorState.lines.getOrNull(lineIndex)
+    val lineContent = editedLine?.content ?: ""
+    val lineId = editedLine?.effectiveId
     val startOffset = lineContent.indexOf(sourceText)
 
-    if (sourceText != newText && startOffset >= 0) {
+    if (sourceText != newText && startOffset >= 0 && lineId != null) {
         val endOffset = startOffset + sourceText.length
-        controller.confirmDirectiveEdit(lineIndex, startOffset, endOffset, newText)
+        controller.confirmDirectiveEdit(lineId, startOffset, endOffset, newText)
         onContentChanged(editorState.text)
         onMarkUnsaved()
         viewModel.directiveManager.bumpDirectiveCacheGeneration()
 
         val cursorPos = startOffset + newText.length
-        val prefixLength = editorState.lines.getOrNull(lineIndex)?.prefix?.length ?: 0
-        controller.setCursor(lineIndex, prefixLength + cursorPos)
+        val prefixLength = editedLine.prefix.length
+        controller.setCursor(lineId, prefixLength + cursorPos)
 
         viewModel.directiveManager.confirmDirective(newText)
     } else if (startOffset >= 0) {
@@ -134,12 +136,14 @@ private fun handleDirectiveRefresh(
     onContentChanged: (String) -> Unit,
     onMarkUnsaved: () -> Unit,
 ) {
-    val lineContent = editorState.lines.getOrNull(lineIndex)?.content ?: ""
+    val editedLine = editorState.lines.getOrNull(lineIndex)
+    val lineContent = editedLine?.content ?: ""
+    val lineId = editedLine?.effectiveId
     val startOffset = lineContent.indexOf(sourceText)
 
-    if (sourceText != newText && startOffset >= 0) {
+    if (sourceText != newText && startOffset >= 0 && lineId != null) {
         val endOffset = startOffset + sourceText.length
-        controller.confirmDirectiveEdit(lineIndex, startOffset, endOffset, newText)
+        controller.confirmDirectiveEdit(lineId, startOffset, endOffset, newText)
         onContentChanged(editorState.text)
         onMarkUnsaved()
         viewModel.directiveManager.bumpDirectiveCacheGeneration()
@@ -155,11 +159,12 @@ private fun moveCursorToEndOfDirective(
     lineIndex: Int,
     sourceText: String
 ) {
-    val lineContent = editorState.lines.getOrNull(lineIndex)?.content ?: ""
+    val editedLine = editorState.lines.getOrNull(lineIndex)
+    val lineContent = editedLine?.content ?: ""
     val startOffset = lineContent.indexOf(sourceText)
-    if (startOffset >= 0) {
+    if (startOffset >= 0 && editedLine != null) {
         val cursorPos = startOffset + sourceText.length
-        val prefixLength = editorState.lines.getOrNull(lineIndex)?.prefix?.length ?: 0
-        controller.setCursor(lineIndex, prefixLength + cursorPos)
+        val prefixLength = editedLine.prefix.length
+        controller.setCursor(editedLine.effectiveId, prefixLength + cursorPos)
     }
 }

@@ -153,7 +153,7 @@ fun NoteTextField(
                         val lastLineIndex = editorState.lines.lastIndex
                         if (lastLineIndex >= 0) {
                             val lastLine = editorState.lines[lastLineIndex]
-                            controller.setCursor(lastLineIndex, lastLine.text.length)
+                            controller.setCursor(lastLine.effectiveId, lastLine.text.length)
                         }
                     }
                 )

@@ -649,13 +649,14 @@ class EditorController(
      * Confirms a directive edit from the edit row.
      * Creates an undo point so the change can be undone.
      *
-     * @param lineIndex The line containing the directive
+     * @param lineId The stable id of the line containing the directive
      * @param startOffset Start position within line content (inclusive)
      * @param endOffset End position within line content (exclusive)
      * @param newText New directive source text (e.g., "[99]" replacing "[42]")
      */
-    fun confirmDirectiveEdit(lineIndex: Int, startOffset: Int, endOffset: Int, newText: String) =
+    fun confirmDirectiveEdit(lineId: String, startOffset: Int, endOffset: Int, newText: String) =
         executeOperation(OperationType.DIRECTIVE_EDIT) {
+            val lineIndex = indexOf(lineId) ?: return@executeOperation
             val line = state.lines.getOrNull(lineIndex) ?: return@executeOperation
             val content = line.content
 
@@ -861,7 +862,7 @@ class EditorController(
             val parts = text.split('\n')
             parts.forEachIndexed { index, part ->
                 if (index > 0) {
-                    splitLine(lineIndex + index - 1)
+                    splitLineAt(lineIndex + index - 1)
                 }
                 if (part.isNotEmpty()) {
                     insertTextAtCursor(lineIndex + index, part)
@@ -892,9 +893,15 @@ class EditorController(
     }
 
     /**
-     * Delete backward (backspace) from the current cursor position.
+     * Delete backward (backspace) from the current cursor position on the
+     * line identified by [lineId]. No-op if the line is gone.
      */
-    fun deleteBackward(lineIndex: Int) {
+    fun deleteBackward(lineId: String) {
+        val lineIndex = indexOf(lineId) ?: return
+        deleteBackwardAt(lineIndex)
+    }
+
+    private fun deleteBackwardAt(lineIndex: Int) {
         // If there's a selection, delete it
         if (state.hasSelection) {
             recordRemovalForRange(state.getSelectedLineRange(), DeletionSource.SELECTION_DELETE)
@@ -948,9 +955,15 @@ class EditorController(
     }
 
     /**
-     * Delete forward from the current cursor position.
+     * Delete forward from the current cursor position on the line
+     * identified by [lineId]. No-op if the line is gone.
      */
-    fun deleteForward(lineIndex: Int) {
+    fun deleteForward(lineId: String) {
+        val lineIndex = indexOf(lineId) ?: return
+        deleteForwardAt(lineIndex)
+    }
+
+    private fun deleteForwardAt(lineIndex: Int) {
         if (state.hasSelection) {
             recordRemovalForRange(state.getSelectedLineRange(), DeletionSource.SELECTION_DELETE)
             state.deleteSelectionInternal()
@@ -1100,7 +1113,12 @@ class EditorController(
      * Undo behavior: Enter + any subsequent typing on the new line are grouped
      * as one undo step. Typing before Enter is a separate undo step.
      */
-    fun splitLine(lineIndex: Int) {
+    fun splitLine(lineId: String) {
+        val lineIndex = indexOf(lineId) ?: return
+        splitLineAt(lineIndex)
+    }
+
+    private fun splitLineAt(lineIndex: Int) {
         // Prepare for structural change - commits prior typing, captures pre-split state
         undoManager.prepareForStructuralChange(state)
         state.clearSelection()
@@ -1275,7 +1293,13 @@ class EditorController(
      * Set cursor position within a line.
      * Properly handles undo state when focus changes.
      */
-    fun setCursor(lineIndex: Int, position: Int) {
+    fun setCursor(lineId: String, position: Int) {
+        val lineIndex = indexOf(lineId) ?: return
+        setCursorAt(lineIndex, position)
+    }
+
+    /** IME/internal entry point: set cursor by resolved line index. */
+    internal fun setCursorAt(lineIndex: Int, position: Int) {
         val line = state.lines.getOrNull(lineIndex) ?: return
         // Handle undo state when changing lines
         if (lineIndex != state.focusedLineIndex) {
@@ -1294,10 +1318,10 @@ class EditorController(
      * Set cursor position within a line's content (excluding prefix).
      * Use this when the position comes from content-space (e.g., tap on rendered text).
      */
-    fun setContentCursor(lineIndex: Int, contentPosition: Int) {
+    internal fun setContentCursorAt(lineIndex: Int, contentPosition: Int) {
         val line = state.lines.getOrNull(lineIndex) ?: return
         val fullPosition = line.prefix.length + contentPosition
-        setCursor(lineIndex, fullPosition)
+        setCursorAt(lineIndex, fullPosition)
     }
 
     /**
@@ -1343,7 +1367,12 @@ class EditorController(
      * cleared first by the caller if needed. We don't try to be clever about
      * selection replacement here - that led to bugs.
      */
-    fun updateLineContent(lineIndex: Int, newContent: String, contentCursor: Int) {
+    fun updateLineContent(lineId: String, newContent: String, contentCursor: Int) {
+        val lineIndex = indexOf(lineId) ?: return
+        updateLineContentAt(lineIndex, newContent, contentCursor)
+    }
+
+    private fun updateLineContentAt(lineIndex: Int, newContent: String, contentCursor: Int) {
         val line = state.lines.getOrNull(lineIndex) ?: return
 
         if (newContent.contains('\n')) {
@@ -1447,7 +1476,12 @@ class EditorController(
      * pump that drove the activity to ON_STOP. Use [focusLine] (below)
      * when *intentionally* moving focus to a different line.
      */
-    fun markLineFocused(lineIndex: Int) {
+    fun markLineFocused(lineId: String) {
+        val lineIndex = indexOf(lineId) ?: return
+        markLineFocusedAt(lineIndex)
+    }
+
+    private fun markLineFocusedAt(lineIndex: Int) {
         if (lineIndex !in state.lines.indices) return
         if (lineIndex != state.focusedLineIndex) {
             undoManager.commitPendingUndoState(state)
@@ -1457,13 +1491,13 @@ class EditorController(
     }
 
     /**
-     * Programmatically move focus to [lineIndex]. Bumps focusVersion so
-     * the editor's focus LaunchedEffect picks up the change and calls
-     * requestFocus() on the line's FocusRequester.
+     * Programmatically move focus to the line identified by [lineId]. Bumps
+     * focusVersion so the editor's focus LaunchedEffect picks up the change
+     * and calls requestFocus() on the line's FocusRequester.
      */
-    fun focusLine(lineIndex: Int) {
-        if (lineIndex !in state.lines.indices) return
-        markLineFocused(lineIndex)
+    fun focusLine(lineId: String) {
+        val lineIndex = indexOf(lineId) ?: return
+        markLineFocusedAt(lineIndex)
         state.requestFocusUpdate()
     }
 
@@ -1492,11 +1526,15 @@ class EditorController(
      * Set selection within a line using local content positions.
      * Converts local positions to global offsets and sets selection.
      *
+     * IME/internal entry point (resolved line index). The only caller is the
+     * IME's selection sync, which is tempId-based by design, so this stays
+     * index-addressed rather than gaining a public id overload.
+     *
      * @param lineIndex The line containing the selection
      * @param contentStart Start position within content (0 = first char after prefix)
      * @param contentEnd End position within content
      */
-    fun setSelectionInLine(lineIndex: Int, contentStart: Int, contentEnd: Int) {
+    internal fun setSelectionInLineAt(lineIndex: Int, contentStart: Int, contentEnd: Int) {
         val line = state.lines.getOrNull(lineIndex) ?: return
         val lineStart = state.getLineStartOffset(lineIndex)
         val prefixLength = line.prefix.length
@@ -1586,7 +1624,8 @@ class EditorController(
         }
     }
 
-    fun toggleCheckboxOnLine(lineIndex: Int) {
+    fun toggleCheckboxOnLine(lineId: String) {
+        val lineIndex = indexOf(lineId) ?: return
         val line = state.lines.getOrNull(lineIndex) ?: return
         val wasUnchecked = line.prefix.contains(LinePrefixes.CHECKBOX_UNCHECKED)
         // Use same undo pattern as command bar checkbox toggle
@@ -1637,8 +1676,23 @@ class EditorController(
      * instance). Returns null when the line has been removed; callers
      * should treat this as a no-op rather than an error.
      */
-    fun indexOf(lineId: String): Int? {
+    fun indexOfTempId(lineId: String): Int? {
         val idx = state.lines.indexOfFirst { it.tempId == lineId }
+        return if (idx >= 0) idx else null
+    }
+
+    /**
+     * Resolve a line's stable [LineState.effectiveId] to its current
+     * lineIndex, or null if no line carries that id. This is the id space
+     * the public op APIs address (parity with web's `EditorController.indexOf`).
+     *
+     * Distinct from [indexOfTempId], which the IME uses: the IME binds to a
+     * line's `tempId` (stable across sentinel→real save on the same instance),
+     * while op-API callers hold a [LineState] and pass its `effectiveId`
+     * (= `branchIds[0]` once known, which is what survives a reorder).
+     */
+    fun indexOf(lineId: String): Int? {
+        val idx = state.lines.indexOfFirst { it.effectiveId == lineId }
         return if (idx >= 0) idx else null
     }
 
@@ -1683,7 +1737,7 @@ class EditorController(
      * Returns [CursorPos] for the cursor's home; null if [lineId] is gone.
      */
     fun replaceRange(lineId: String, range: IntRange, text: String): CursorPos? {
-        val lineIndex = indexOf(lineId) ?: return null
+        val lineIndex = indexOfTempId(lineId) ?: return null
         val line = state.lines.getOrNull(lineIndex) ?: return null
         val content = line.content
         val start = range.first.coerceIn(0, content.length)
@@ -1691,7 +1745,7 @@ class EditorController(
         if (!text.contains('\n')) {
             val newContent = content.substring(0, start) + text + content.substring(end)
             val cursorOffsetInNewContent = start + text.length
-            updateLineContent(lineIndex, newContent, cursorOffsetInNewContent)
+            updateLineContentAt(lineIndex, newContent, cursorOffsetInNewContent)
             return CursorPos(lineId, cursorOffsetInNewContent)
         }
         // Multi-line replacement: split the line at [start..end], then
@@ -1706,7 +1760,7 @@ class EditorController(
         // newlines fold into the (now-focused) new line iteratively.
         val firstChunkContent = prefixHalf + replacementLines.first()
         val tailContent = replacementLines.drop(1).joinToString("\n") + suffixHalf
-        updateLineContent(lineIndex, firstChunkContent + "\n" + tailContent, firstChunkContent.length + 1)
+        updateLineContentAt(lineIndex, firstChunkContent + "\n" + tailContent, firstChunkContent.length + 1)
         // After the first split, the focused line holds tailContent.
         // If tailContent still contains `\n`, recurse on the focused line
         // until no newlines remain.
@@ -1715,7 +1769,7 @@ class EditorController(
             val l = state.lines.getOrNull(currentIdx) ?: break
             if (!l.content.contains('\n')) break
             val nl = l.content.indexOf('\n')
-            updateLineContent(currentIdx, l.content, nl + 1)
+            updateLineContentAt(currentIdx, l.content, nl + 1)
             currentIdx = state.focusedLineIndex
         }
         val focusedLine = state.lines.getOrNull(state.focusedLineIndex) ?: return null
@@ -1734,19 +1788,19 @@ class EditorController(
      * is gone.
      */
     fun deleteAroundCursor(lineId: String, before: Int, after: Int): CursorPos? {
-        val lineIndex = indexOf(lineId) ?: return null
+        val lineIndex = indexOfTempId(lineId) ?: return null
         val line = state.lines.getOrNull(lineIndex) ?: return null
         val cursor = line.contentCursorPosition
 
         if (before > 0 && cursor == 0) {
             // Cross-boundary backspace: merge with previous line.
-            deleteBackward(lineIndex)
+            deleteBackwardAt(lineIndex)
             val newIdx = state.focusedLineIndex
             val newLine = state.lines.getOrNull(newIdx) ?: return null
             return CursorPos(newLine.tempId, newLine.contentCursorPosition)
         }
         if (after > 0 && cursor >= line.content.length) {
-            deleteForward(lineIndex)
+            deleteForwardAt(lineIndex)
             val newIdx = state.focusedLineIndex
             val newLine = state.lines.getOrNull(newIdx) ?: return null
             return CursorPos(newLine.tempId, newLine.contentCursorPosition)
@@ -1759,7 +1813,7 @@ class EditorController(
         }
         val newContent = line.content.substring(0, deleteStart) +
             line.content.substring(deleteEnd)
-        updateLineContent(lineIndex, newContent, deleteStart)
+        updateLineContentAt(lineIndex, newContent, deleteStart)
         return CursorPos(lineId, deleteStart)
     }
 
@@ -1769,8 +1823,8 @@ class EditorController(
      * No-op if the line is gone.
      */
     fun setCursorByLineId(lineId: String, contentOffset: Int): CursorPos? {
-        val lineIndex = indexOf(lineId) ?: return null
-        setContentCursor(lineIndex, contentOffset)
+        val lineIndex = indexOfTempId(lineId) ?: return null
+        setContentCursorAt(lineIndex, contentOffset)
         return CursorPos(lineId, contentOffset)
     }
 
@@ -1786,14 +1840,14 @@ class EditorController(
      * structural changes).
      */
     fun setComposingRange(lineId: String, range: IntRange?) {
-        val lineIndex = indexOf(lineId) ?: return
+        val lineIndex = indexOfTempId(lineId) ?: return
         val line = state.lines.getOrNull(lineIndex) ?: return
         line.composingRange = range
     }
 
     /** Read the current composing range on a line, or null if none. */
     fun getComposingRange(lineId: String): IntRange? {
-        val lineIndex = indexOf(lineId) ?: return null
+        val lineIndex = indexOfTempId(lineId) ?: return null
         return state.lines.getOrNull(lineIndex)?.composingRange
     }
 

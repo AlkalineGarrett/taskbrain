@@ -269,7 +269,7 @@ internal fun InlineNoteEditor(
                             onFocusChanged = { isFocused ->
                                 if (isFocused) {
                                     pendingFocusLineIndex = -1
-                                    controller.markLineFocused(index)
+                                    controller.markLineFocused(lineState.effectiveId)
                                 }
                             },
                             onTextLayoutResult = { layoutResult ->

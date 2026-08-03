@@ -81,7 +81,7 @@ class NoteIdPropagationTest {
         state.focusedLineIndex = 0
         state.lines[0].updateFull("Hello World", 5) // cursor after "Hello"
 
-        controller.splitLine(0)
+        controller.splitLine(controller.state.lines[0].effectiveId)
 
         assertEquals("Hello", state.lines[0].text)
         assertEquals(" World", state.lines[1].text)
@@ -103,7 +103,7 @@ class NoteIdPropagationTest {
         state.focusedLineIndex = 0
         state.lines[0].updateFull("Hello", 5) // cursor at end
 
-        controller.splitLine(0)
+        controller.splitLine(controller.state.lines[0].effectiveId)
 
         assertEquals("Hello", state.lines[0].text)
         assertEquals(listOf("note1"), state.lines[0].branchIds)
@@ -126,7 +126,7 @@ class NoteIdPropagationTest {
         state.focusedLineIndex = 0
         state.lines[0].updateFull("Hello", 0) // cursor at beginning
 
-        controller.splitLine(0)
+        controller.splitLine(controller.state.lines[0].effectiveId)
 
         // Original line is now empty — gets a TYPED sentinel (Enter at edge is
         // fresh-typing, not a true split) so save allocates a fresh doc for it.
@@ -150,7 +150,7 @@ class NoteIdPropagationTest {
         state.focusedLineIndex = 0
         state.lines[0].updateFull("• Content", 9) // cursor at end
 
-        controller.splitLine(0)
+        controller.splitLine(controller.state.lines[0].effectiveId)
 
         assertEquals(listOf("note1"), state.lines[0].branchIds)
         assertTrue(state.lines[1].hasNoRealNoteId())
@@ -168,7 +168,7 @@ class NoteIdPropagationTest {
         state.focusedLineIndex = 0
         state.lines[0].updateFull("• Content", 2) // cursor after prefix
 
-        controller.splitLine(0)
+        controller.splitLine(controller.state.lines[0].effectiveId)
 
         // Original line has just prefix (no content) — gets a SPLIT sentinel
         // so save allocates a fresh doc for the empty content half.
@@ -190,7 +190,7 @@ class NoteIdPropagationTest {
         ))
         state.focusedLineIndex = 0
 
-        controller.updateLineContent(0, "Hello\n", 6)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "Hello\n", 6)
 
         assertEquals("Hello", state.lines[0].content)
         assertEquals(listOf("note1"), state.lines[0].branchIds)
@@ -209,7 +209,7 @@ class NoteIdPropagationTest {
         ))
         state.focusedLineIndex = 0
 
-        controller.updateLineContent(0, "\nHello", 0)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "\nHello", 0)
 
         assertEquals("", state.lines[0].content)
         // Empty halves get a SPLIT sentinel under the new empty-line-as-doc model.
@@ -229,7 +229,7 @@ class NoteIdPropagationTest {
         ))
         state.focusedLineIndex = 0
 
-        controller.updateLineContent(0, "Hello\nWorld", 5)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "Hello\nWorld", 5)
 
         // "Hello" (5 chars) = "World" (5 chars), so before half gets the real
         // id; the other side gets a SPLIT sentinel.
@@ -249,7 +249,7 @@ class NoteIdPropagationTest {
         ))
         state.focusedLineIndex = 1
 
-        controller.updateLineContent(1, "T", 1)
+        controller.updateLineContent(controller.state.lines[1].effectiveId, "T", 1)
 
         assertEquals(1, state.lines[1].branchIds.size)
         assertEquals("typed", BranchIdSentinel.originOf(state.lines[1].branchIds[0]))
@@ -266,7 +266,7 @@ class NoteIdPropagationTest {
         ))
         state.focusedLineIndex = 1
 
-        controller.updateLineContent(1, "Hello!", 6)
+        controller.updateLineContent(controller.state.lines[1].effectiveId, "Hello!", 6)
 
         assertEquals(listOf("childId"), state.lines[1].branchIds)
     }
@@ -279,7 +279,7 @@ class NoteIdPropagationTest {
         state.initFromNoteLines(listOf("" to emptyList()))
         state.focusedLineIndex = 0
 
-        controller.updateLineContent(0, "First content", 13)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "First content", 13)
 
         // Line 0 stays id-less so the save path can allocate a fresh root doc
         // (or so toNoteLines can stamp the eventual parentId).
@@ -297,7 +297,7 @@ class NoteIdPropagationTest {
         state.focusedLineIndex = 1
 
         // Some IME paths fire updateLineContent with the unchanged empty content.
-        controller.updateLineContent(1, "", 0)
+        controller.updateLineContent(controller.state.lines[1].effectiveId, "", 0)
 
         assertTrue(state.lines[1].branchIds.isEmpty())
     }
@@ -382,7 +382,7 @@ class NoteIdPropagationTest {
         val savedLengths = state.lines[0].branchIdContentLengths
         state.lines[0].updateFull("HelloWorld", 5)
         state.lines[0].branchIdContentLengths = savedLengths
-        controller.splitLine(0)
+        controller.splitLine(controller.state.lines[0].effectiveId)
 
         assertEquals(listOf("noteA"), state.lines[0].branchIds)
         assertEquals(listOf("noteB"), state.lines[1].branchIds)
@@ -407,7 +407,7 @@ class NoteIdPropagationTest {
         val savedLengths2 = state.lines[0].branchIdContentLengths
         state.lines[0].updateFull("ABCDEFGH", 3)
         state.lines[0].branchIdContentLengths = savedLengths2
-        controller.splitLine(0)
+        controller.splitLine(controller.state.lines[0].effectiveId)
 
         assertEquals(listOf("noteA"), state.lines[0].branchIds)
         assertEquals(listOf("noteB"), state.lines[1].branchIds)
@@ -433,7 +433,7 @@ class NoteIdPropagationTest {
         val savedLengths3 = state.lines[0].branchIdContentLengths
         state.lines[0].updateFull("\t\u2022 FirstSecond", 8)
         state.lines[0].branchIdContentLengths = savedLengths3
-        controller.splitLine(0)
+        controller.splitLine(controller.state.lines[0].effectiveId)
 
         assertEquals(listOf("noteA"), state.lines[0].branchIds)
         assertEquals(listOf("noteB"), state.lines[1].branchIds)
@@ -704,7 +704,7 @@ class NoteIdPropagationTest {
         // Split line 0 at position 5: "Hello" (5) vs " World" (6)
         state.focusedLineIndex = 0
         state.lines[0].updateFull("Hello World", 5)
-        controller.splitLine(0)
+        controller.splitLine(controller.state.lines[0].effectiveId)
 
         // Longer fragment (" World") keeps the noteId; shorter side gets a sentinel.
         assertTrue(state.lines[0].hasNoRealNoteId())

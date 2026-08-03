@@ -66,7 +66,7 @@ class IdStabilityMutatingTest {
         c.state.focusedLineIndex = 2
         c.state.lines[2].updateFull("second", 0)
         val before = snapshotIds(c.state)
-        c.deleteBackward(2)
+        c.deleteBackward(c.state.lines[2].effectiveId)
         val after = snapshotIds(c.state)
 
         // Survivor is "firstsecond" at index 1; its head is first_id.
@@ -104,7 +104,7 @@ class IdStabilityMutatingTest {
         )
         c.state.focusedLineIndex = 2
         c.state.lines[2].updateFull("content", 0)
-        c.deleteBackward(2)
+        c.deleteBackward(c.state.lines[2].effectiveId)
 
         assertEquals(2, c.state.lines.size)
         assertEquals("content", c.state.lines[1].text)

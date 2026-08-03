@@ -676,7 +676,8 @@ fun CurrentNoteScreen(
                 return@LaunchedEffect
             }
             delay(50)
-            controller.focusLine(idx)
+            val focusLineId = editorState.lines.getOrNull(idx)?.effectiveId ?: return@LaunchedEffect
+            controller.focusLine(focusLineId)
             editorState.requestScrollIntoView()
             pendingScrollTargetLineId = null
         }

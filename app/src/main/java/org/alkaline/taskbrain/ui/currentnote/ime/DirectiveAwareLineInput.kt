@@ -209,7 +209,7 @@ internal fun DirectiveAwareLineInput(
                                 return@detectTapGestures
                             }
                             onTapStarting?.invoke()
-                            controller.setContentCursor(lineIndex, position)
+                            controller.setContentCursorAt(lineIndex, position)
                         }
                     }
                     .drawCursor(
@@ -306,7 +306,7 @@ internal fun DirectiveAwareLineInput(
                         onTapInsideSelection(tapOffset)
                     } else {
                         onTapStarting?.invoke()
-                        controller.setContentCursor(lineIndex, sourcePosition)
+                        controller.setContentCursorAt(lineIndex, sourcePosition)
                     }
                 },
                 onSymbolTap = onSymbolTap,

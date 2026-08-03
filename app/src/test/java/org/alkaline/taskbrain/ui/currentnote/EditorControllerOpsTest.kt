@@ -155,7 +155,7 @@ class EditorControllerOpsTest {
         )
         val controller = EditorController(state)
         val trackedId = state.lines[2].tempId
-        assertEquals(2, controller.indexOf(trackedId))
+        assertEquals(2, controller.indexOfTempId(trackedId))
 
         // Insert a new line above by splitting line 0 at end.
         val rootId = state.lines[0].tempId
@@ -163,7 +163,7 @@ class EditorControllerOpsTest {
         // Now state.lines = ["root", "", "first", "tracked"]
         assertEquals(4, state.lines.size)
         // The trackedId is now at index 3.
-        assertEquals(3, controller.indexOf(trackedId))
+        assertEquals(3, controller.indexOfTempId(trackedId))
         // Operations on it still hit the right line.
         controller.replaceRange(trackedId, 7..6, "!")
         assertEquals("tracked!", state.lines[3].text)

@@ -29,7 +29,7 @@ class SplitMergeStructuralParentTest {
         setStructuralParentOracle(true)
         c.state.focusedLineIndex = 1
         c.state.lines[1].moveCursor(2)
-        c.splitLine(1)
+        c.splitLine(c.state.lines[1].effectiveId)
         // 'Parent' splits into 'Pa' / 'rent'; the child C's nearest preceding
         // shallower line is now the after-half.
         assertEquals(listOf("Root", "Pa", "rent", "\tC"), c.state.lines.map { it.text })
@@ -48,7 +48,7 @@ class SplitMergeStructuralParentTest {
         setStructuralParentOracle(true)
         c.state.focusedLineIndex = 1
         c.state.lines[1].moveCursor(1)
-        c.splitLine(1)
+        c.splitLine(c.state.lines[1].effectiveId)
         assertEquals(listOf("Root", "A", "B"), c.state.lines.map { it.text })
         assertEquals(listOf(null, "root", "root"), parents(c))
     }

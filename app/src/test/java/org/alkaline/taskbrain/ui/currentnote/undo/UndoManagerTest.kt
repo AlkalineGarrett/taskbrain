@@ -1449,7 +1449,7 @@ class UndoManagerTest {
 
         // Step 2: User types "hello" - this is a separate IME call that modifies content
         // In real app: commitText("hello") -> updateLineContent("baseline contenthello", ...)
-        controller.updateLineContent(0, "baseline contenthello", "baseline contenthello".length)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "baseline contenthello", "baseline contenthello".length)
 
         // canUndo should now be true because there are uncommitted changes
         // (the undo button activates as soon as the user starts typing, even before focus changes)
@@ -1457,7 +1457,7 @@ class UndoManagerTest {
 
         // Step 3: User presses Enter - this is another IME call with newline
         // In real app: commitText("\n") -> updateLineContent adds newline to current content
-        controller.updateLineContent(0, "baseline contenthello\n", "baseline contenthello\n".length)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "baseline contenthello\n", "baseline contenthello\n".length)
 
         // After Enter, undo should be available
         assertTrue("canUndo should be true after IME Enter key", controller.undoManager.canUndo)
@@ -1766,7 +1766,7 @@ class UndoManagerTest {
         // Edit the directive from "[42]" to "[99]"
         // "[42]" starts at position 10, ends at position 14
         controller.confirmDirectiveEdit(
-            lineIndex = 0,
+            lineId = controller.state.lines[0].effectiveId,
             startOffset = 10,
             endOffset = 14,
             newText = "[99]"
@@ -1793,7 +1793,7 @@ class UndoManagerTest {
         controller.undoManager.beginEditingLine(editorState, 0)
 
         // Edit "[100]" to "[999]" (starts at 8, ends at 13)
-        controller.confirmDirectiveEdit(0, 8, 13, "[999]")
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 8, 13, "[999]")
         assertEquals("result: [999]", editorState.lines[0].text)
 
         // Undo
@@ -1815,11 +1815,11 @@ class UndoManagerTest {
         controller.undoManager.beginEditingLine(editorState, 0)
 
         // Edit first directive "[1]" -> "[10]" (starts at 8, ends at 11)
-        controller.confirmDirectiveEdit(0, 8, 11, "[10]")
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 8, 11, "[10]")
         assertEquals("values: [10] and [2]", editorState.lines[0].text)
 
         // Edit second directive "[2]" -> "[20]" (now starts at 17, ends at 20)
-        controller.confirmDirectiveEdit(0, 17, 20, "[20]")
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 17, 20, "[20]")
         assertEquals("values: [10] and [20]", editorState.lines[0].text)
 
         // First undo: should restore "[2]"
@@ -1843,7 +1843,7 @@ class UndoManagerTest {
         controller.undoManager.beginEditingLine(editorState, 0)
 
         // Try to edit with invalid range (beyond content length)
-        controller.confirmDirectiveEdit(0, 10, 15, "invalid")
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 10, 15, "invalid")
 
         // Content should not change
         assertEquals("short", editorState.lines[0].text)
@@ -1863,7 +1863,7 @@ class UndoManagerTest {
         controller.undoManager.beginEditingLine(editorState, 0)
 
         // Try with negative start
-        controller.confirmDirectiveEdit(0, -1, 4, "[99]")
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, -1, 4, "[99]")
 
         // Content should not change
         assertEquals("[42]", editorState.lines[0].text)
@@ -1877,7 +1877,7 @@ class UndoManagerTest {
         controller.undoManager.beginEditingLine(editorState, 0)
 
         // Try with start > end
-        controller.confirmDirectiveEdit(0, 3, 1, "[99]")
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 3, 1, "[99]")
 
         // Content should not change
         assertEquals("[42]", editorState.lines[0].text)
@@ -1891,7 +1891,7 @@ class UndoManagerTest {
         controller.undoManager.beginEditingLine(editorState, 0)
 
         // Try to edit line that doesn't exist
-        controller.confirmDirectiveEdit(5, 0, 4, "[99]")
+        controller.confirmDirectiveEdit("no-such-line-id", 0, 4, "[99]")
 
         // Content should not change
         assertEquals("only one line", editorState.lines[0].text)
@@ -1905,7 +1905,7 @@ class UndoManagerTest {
         controller.undoManager.beginEditingLine(editorState, 0)
 
         // Edit "[42]" -> "[99]"
-        controller.confirmDirectiveEdit(0, 5, 9, "[99]")
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 5, 9, "[99]")
         assertEquals("test [99] here", editorState.lines[0].text)
 
         // Undo
@@ -1929,10 +1929,10 @@ class UndoManagerTest {
         controller.undoManager.beginEditingLine(editorState, 0)
 
         // Type some text before the directive
-        controller.updateLineContent(0, "prefix [42]", 7)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "prefix [42]", 7)
 
         // Now edit the directive
-        controller.confirmDirectiveEdit(0, 7, 11, "[99]")
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 7, 11, "[99]")
         assertEquals("prefix [99]", editorState.lines[0].text)
 
         // First undo: restores directive to [42]
@@ -1955,10 +1955,10 @@ class UndoManagerTest {
         controller.undoManager.beginEditingLine(editorState, 0)
 
         // User types, adding " [42]"
-        controller.updateLineContent(0, "start [42]", 10)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "start [42]", 10)
 
         // User edits the directive
-        controller.confirmDirectiveEdit(0, 6, 10, "[100]")
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 6, 10, "[100]")
         assertEquals("start [100]", editorState.lines[0].text)
 
         // First undo: restores [42] (the directive edit)
@@ -1986,7 +1986,7 @@ class UndoManagerTest {
         // Full text is "• item [42] text", content is "item [42] text"
         // "[42]" is at content position 5-9
         val contentOffset = editorState.lines[0].content.indexOf("[42]")
-        controller.confirmDirectiveEdit(0, contentOffset, contentOffset + 4, "[99]")
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, contentOffset, contentOffset + 4, "[99]")
 
         // Check that prefix is preserved
         assertEquals("• item [99] text", editorState.lines[0].text)
@@ -2011,11 +2011,11 @@ class UndoManagerTest {
         controller.undoManager.beginEditingLine(editorState, 0)
 
         // Type some changes
-        controller.updateLineContent(0, "original [42]", 13)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "original [42]", 13)
 
         // "Edit" directive to same value (user didn't change it)
         // This still captures state before the no-op, creating an undo point
-        controller.confirmDirectiveEdit(0, 9, 13, "[42]")
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 9, 13, "[42]")
         assertEquals("original [42]", editorState.lines[0].text)
 
         // First undo: restores to before the directive edit attempt

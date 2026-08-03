@@ -49,7 +49,7 @@ class LineImeState(
     private val controller: EditorController
 ) {
     /** Resolve [lineId] to its current line index, or -1 if removed. */
-    private val lineIndex: Int get() = controller.indexOf(lineId) ?: -1
+    private val lineIndex: Int get() = controller.indexOfTempId(lineId) ?: -1
 
     /** Current line content (controller is the source). */
     val text: String get() = controller.getLineContent(lineIndex)
@@ -296,12 +296,12 @@ class LineImeState(
         // a real selection — clear it.
         if (start == end) {
             val prefix = controller.getLineText(lineIndex).let { LineState.extractPrefix(it) }
-            controller.setCursor(lineIndex, prefix.length + start.coerceIn(0, length))
+            controller.setCursorAt(lineIndex, prefix.length + start.coerceIn(0, length))
         } else if (start >= 0 && end >= 0) {
             controller.setComposingRange(lineId, null)
             val s = start.coerceIn(0, length)
             val e = end.coerceIn(0, length)
-            controller.setSelectionInLine(lineIndex, minOf(s, e), maxOf(s, e))
+            controller.setSelectionInLineAt(lineIndex, minOf(s, e), maxOf(s, e))
         }
         sendImeNotification()
     }

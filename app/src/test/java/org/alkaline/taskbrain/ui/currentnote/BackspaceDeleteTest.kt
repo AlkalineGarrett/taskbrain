@@ -28,7 +28,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 1
         state.lines[1].updateFull("\t${BULLET}Second", 0)
 
-        ctrl.deleteBackward(1)
+        ctrl.deleteBackward(ctrl.state.lines[1].effectiveId)
 
         assertEquals(1, state.lines.size)
         assertEquals("FirstSecond", state.lines[0].text)
@@ -41,7 +41,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 1
         state.lines[1].updateFull("World", 0)
 
-        ctrl.deleteBackward(1)
+        ctrl.deleteBackward(ctrl.state.lines[1].effectiveId)
 
         assertEquals("HelloWorld", state.lines[0].text)
         assertEquals(5, state.lines[0].cursorPosition) // after "Hello"
@@ -53,7 +53,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 1
         state.lines[1].updateFull("\t${BULLET}Content", 0)
 
-        ctrl.deleteBackward(1)
+        ctrl.deleteBackward(ctrl.state.lines[1].effectiveId)
 
         assertEquals(1, state.lines.size)
         assertEquals("\t${BULLET}Content", state.lines[0].text) // keeps current with prefix
@@ -66,7 +66,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 1
         state.lines[1].updateFull("\t${BULLET}Content", 0)
 
-        ctrl.deleteBackward(1)
+        ctrl.deleteBackward(ctrl.state.lines[1].effectiveId)
 
         assertEquals(1, state.lines.size)
         assertEquals("\t${BULLET}Content", state.lines[0].text)
@@ -79,7 +79,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 1
         state.lines[1].updateFull("\t${CHECKBOX}", 0)
 
-        ctrl.deleteBackward(1)
+        ctrl.deleteBackward(ctrl.state.lines[1].effectiveId)
 
         assertEquals(1, state.lines.size)
         assertEquals("\t${BULLET}", state.lines[0].text) // keeps previous's prefix
@@ -92,7 +92,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 1
         state.lines[1].updateFull("", 0)
 
-        ctrl.deleteBackward(1)
+        ctrl.deleteBackward(ctrl.state.lines[1].effectiveId)
 
         assertEquals(1, state.lines.size)
         assertEquals("", state.lines[0].text)
@@ -105,7 +105,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 0
         state.lines[0].updateFull("\t${BULLET}Hello", 0)
 
-        ctrl.deleteBackward(0)
+        ctrl.deleteBackward(ctrl.state.lines[0].effectiveId)
 
         assertEquals(1, state.lines.size)
         assertEquals("\t${BULLET}Hello", state.lines[0].text)
@@ -119,7 +119,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 1
         state.lines[1].updateFull("Content", 0)
 
-        ctrl.deleteBackward(1)
+        ctrl.deleteBackward(ctrl.state.lines[1].effectiveId)
 
         // Current line (with content) kept; branchIds merged with current first
         assertEquals(listOf("noteB", "noteA"), state.lines[0].branchIds)
@@ -133,7 +133,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 1
         state.lines[1].updateFull("", 0)
 
-        ctrl.deleteBackward(1)
+        ctrl.deleteBackward(ctrl.state.lines[1].effectiveId)
 
         // Previous line kept
         assertEquals(listOf("noteA", "noteB"), state.lines[0].branchIds)
@@ -146,7 +146,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 2
         state.lines[2].updateFull("Third", 0)
 
-        ctrl.deleteBackward(2)
+        ctrl.deleteBackward(ctrl.state.lines[2].effectiveId)
 
         assertEquals(2, state.lines.size)
         assertEquals("FirstThird", state.lines[0].text)
@@ -161,7 +161,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 1
         state.lines[1].updateFull("Current", 0)
 
-        ctrl.deleteBackward(1)
+        ctrl.deleteBackward(ctrl.state.lines[1].effectiveId)
 
         assertEquals(2, state.lines.size) // nothing changed
     }
@@ -172,7 +172,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 1
         state.lines[1].updateFull("\t${CHECKBOX}Second", 0)
 
-        ctrl.deleteBackward(1)
+        ctrl.deleteBackward(ctrl.state.lines[1].effectiveId)
 
         assertEquals(1, state.lines.size)
         assertEquals("\t${BULLET}FirstSecond", state.lines[0].text)
@@ -186,7 +186,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 1
         state.lines[1].updateFull("Current", 0)
 
-        ctrl.deleteBackward(1)
+        ctrl.deleteBackward(ctrl.state.lines[1].effectiveId)
 
         // mergeToPreviousLine: mergeBranchIds(previous, current)
         assertEquals(listOf("noteA", "noteB"), state.lines[0].branchIds)
@@ -198,7 +198,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 1
         state.lines[1].updateFull("Second", 0)
 
-        ctrl.deleteBackward(1)
+        ctrl.deleteBackward(ctrl.state.lines[1].effectiveId)
 
         assertEquals(2, state.lines.size)
         assertEquals("FirstSecond", state.lines[0].text)
@@ -211,7 +211,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 1
         state.lines[1].updateFull("\t${BULLET}Content", 0)
 
-        ctrl.deleteBackward(1)
+        ctrl.deleteBackward(ctrl.state.lines[1].effectiveId)
 
         assertEquals("\t${BULLET}Content", state.lines[0].text)
         assertEquals(0, state.lines[0].cursorPosition)
@@ -225,7 +225,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 0
         state.lines[0].updateFull("Hello", 3) // after "Hel"
 
-        ctrl.deleteBackward(0)
+        ctrl.deleteBackward(ctrl.state.lines[0].effectiveId)
 
         assertEquals("Helo", state.lines[0].text)
         assertEquals(2, state.lines[0].cursorPosition)
@@ -239,7 +239,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 0
         state.lines[0].updateFull("First", 5) // cursor at end
 
-        ctrl.deleteForward(0)
+        ctrl.deleteForward(ctrl.state.lines[0].effectiveId)
 
         assertEquals(1, state.lines.size)
         assertEquals("FirstSecond", state.lines[0].text)
@@ -251,7 +251,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 0
         state.lines[0].updateFull("First", 5)
 
-        ctrl.deleteForward(0)
+        ctrl.deleteForward(ctrl.state.lines[0].effectiveId)
 
         assertEquals(1, state.lines.size)
         assertEquals("First", state.lines[0].text)
@@ -263,7 +263,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 0
         state.lines[0].updateFull("First", 5)
 
-        ctrl.deleteForward(0)
+        ctrl.deleteForward(ctrl.state.lines[0].effectiveId)
 
         assertEquals(1, state.lines.size)
         assertEquals("First", state.lines[0].text)
@@ -275,7 +275,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 0
         state.lines[0].updateFull("Hello", 5)
 
-        ctrl.deleteForward(0)
+        ctrl.deleteForward(ctrl.state.lines[0].effectiveId)
 
         assertEquals(5, state.lines[0].cursorPosition)
     }
@@ -288,7 +288,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 0
         state.lines[0].updateFull("LongerFirst", "LongerFirst".length)
 
-        ctrl.deleteForward(0)
+        ctrl.deleteForward(ctrl.state.lines[0].effectiveId)
 
         // currentLine has more content, so its branchIds come first
         assertEquals(listOf("noteA", "noteB"), state.lines[0].branchIds)
@@ -300,7 +300,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 0
         state.lines[0].updateFull("\t${BULLET}First", "\t${BULLET}First".length)
 
-        ctrl.deleteForward(0)
+        ctrl.deleteForward(ctrl.state.lines[0].effectiveId)
 
         assertEquals(1, state.lines.size)
         assertEquals("\t${BULLET}FirstSecond", state.lines[0].text)
@@ -313,7 +313,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 0
         state.lines[0].updateFull("First", 5)
 
-        ctrl.deleteForward(0)
+        ctrl.deleteForward(ctrl.state.lines[0].effectiveId)
 
         assertEquals(2, state.lines.size)
         assertEquals("FirstThird", state.lines[0].text)
@@ -326,7 +326,7 @@ class BackspaceDeleteTest {
         state.focusedLineIndex = 0
         state.lines[0].updateFull("First", 5)
 
-        ctrl.deleteForward(0)
+        ctrl.deleteForward(ctrl.state.lines[0].effectiveId)
 
         assertEquals(2, state.lines.size)
         assertEquals("FirstSecond", state.lines[0].text)

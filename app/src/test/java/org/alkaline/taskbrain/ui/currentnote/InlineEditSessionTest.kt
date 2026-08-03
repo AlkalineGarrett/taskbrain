@@ -34,17 +34,17 @@ class InlineEditSessionTest {
     @Test
     fun `session is dirty after modifying editor content`() {
         val session = createSession(content = "Original")
-        session.controller.updateLineContent(0, "Modified", 8)
+        session.controller.updateLineContent(session.controller.state.lines[0].effectiveId, "Modified", 8)
         assertTrue(session.isDirty)
     }
 
     @Test
     fun `session is not dirty when editor content matches original`() {
         val session = createSession(content = "Hello")
-        session.controller.updateLineContent(0, "Changed", 7)
+        session.controller.updateLineContent(session.controller.state.lines[0].effectiveId, "Changed", 7)
         assertTrue(session.isDirty)
         // Restore original
-        session.controller.updateLineContent(0, "Hello", 5)
+        session.controller.updateLineContent(session.controller.state.lines[0].effectiveId, "Hello", 5)
         assertFalse(session.isDirty)
     }
 
@@ -53,7 +53,7 @@ class InlineEditSessionTest {
     @Test
     fun `markSaved resets dirty state`() {
         val session = createSession(content = "Original")
-        session.controller.updateLineContent(0, "Edited", 6)
+        session.controller.updateLineContent(session.controller.state.lines[0].effectiveId, "Edited", 6)
         assertTrue(session.isDirty)
 
         session.markSaved()
@@ -63,7 +63,7 @@ class InlineEditSessionTest {
     @Test
     fun `markSaved updates savedBaseline to current text`() {
         val session = createSession(content = "Before")
-        session.controller.updateLineContent(0, "After", 5)
+        session.controller.updateLineContent(session.controller.state.lines[0].effectiveId, "After", 5)
         session.markSaved()
 
         assertEquals("After", session.savedBaseline)
@@ -72,11 +72,11 @@ class InlineEditSessionTest {
     @Test
     fun `editing after markSaved makes session dirty again`() {
         val session = createSession(content = "V1")
-        session.controller.updateLineContent(0, "V2", 2)
+        session.controller.updateLineContent(session.controller.state.lines[0].effectiveId, "V2", 2)
         session.markSaved()
         assertFalse(session.isDirty)
 
-        session.controller.updateLineContent(0, "V3", 2)
+        session.controller.updateLineContent(session.controller.state.lines[0].effectiveId, "V3", 2)
         assertTrue(session.isDirty)
     }
 
@@ -91,7 +91,7 @@ class InlineEditSessionTest {
     @Test
     fun `text updates after edit`() {
         val session = createSession(content = "Hello")
-        session.controller.updateLineContent(0, "World", 5)
+        session.controller.updateLineContent(session.controller.state.lines[0].effectiveId, "World", 5)
         assertEquals("World", session.text)
     }
 
@@ -315,7 +315,7 @@ class InlineEditStateTest {
         )
 
         // Modify state before activation
-        controller.updateLineContent(0, "Modified", 8)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "Modified", 8)
 
         inlineState.activateExistingSession(session)
 

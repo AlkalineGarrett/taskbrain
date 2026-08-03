@@ -136,7 +136,7 @@ class StructuralScaffoldingInertnessTest {
         { c ->
             c.state.focusedLineIndex = 1
             c.state.lines[1].moveCursor(2)
-            c.splitLine(1)
+            c.splitLine(c.state.lines[1].effectiveId)
         },
     )
 

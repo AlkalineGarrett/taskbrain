@@ -515,7 +515,7 @@ class InlineEditState {
                 )
                 // Update line content with cursor at end of new directive
                 val newCursor = startOffset + newSourceText.length
-                controller.updateLineContent(lineIndex, newContent, newCursor)
+                controller.updateLineContent(line.effectiveId, newContent, newCursor)
             }
 
             // Re-execute to get the new result
