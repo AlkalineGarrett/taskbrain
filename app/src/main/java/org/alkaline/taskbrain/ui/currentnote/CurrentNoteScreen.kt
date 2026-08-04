@@ -1331,6 +1331,14 @@ private fun NoteStatusBar(
             onCopyReferenceClick = onCopyReference,
             onDeleteClick = onDeleteNote,
             onUndeleteClick = { currentNoteViewModel.undeleteCurrentNote(onSuccess = {}) },
+            // Phase 6 flip (F1): debug-only note-level canary toggle.
+            onToggleCanary = if (BuildConfig.DEBUG) {
+                currentNoteViewModel.getCurrentNoteId().takeIf { it.isNotEmpty() }?.let { id ->
+                    { org.alkaline.taskbrain.data.StructuralWriteWhitelist.toggle(id) }
+                }
+            } else null,
+            isCanary = currentNoteViewModel.getCurrentNoteId().takeIf { it.isNotEmpty() }
+                ?.let { org.alkaline.taskbrain.data.StructuralWriteWhitelist.has(it) } ?: false,
         ),
         showOfflineIcon = showOfflineIcon
     )

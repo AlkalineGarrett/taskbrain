@@ -278,7 +278,15 @@ class ViewModelPureLogicTest {
 
     @Test
     fun `selectCurrentInstance picks first today's instance in list order`() {
-        val now = Date()
+        // Pin "now" to noon so the ±hour offsets below stay within the same
+        // calendar day — with a real `Date()` this test failed when run within
+        // an hour of midnight (now+1h rolled into tomorrow, dropping todayLater).
+        val now = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 12)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.time
         val cal = java.util.Calendar.getInstance().apply { time = now }
         // Today, 2 hours ago (done)
         cal.add(java.util.Calendar.HOUR_OF_DAY, -2)

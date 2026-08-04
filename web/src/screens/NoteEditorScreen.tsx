@@ -4,6 +4,7 @@ import type { EditorState } from '@/editor/EditorState'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
 import { noteStore } from '@/data/NoteStore'
 import { isLive, NoteState } from '@/data/NoteState'
+import { structuralWriteWhitelist } from '@/data/StructuralWriteWhitelist'
 import { NoteRepository } from '@/data/NoteRepository'
 import { isSentinelBranchId } from '@/data/BranchIdSentinel'
 import { useAllNotes, useNoteStoreError } from '@/hooks/useNoteStore'
@@ -113,6 +114,8 @@ export function NoteEditorScreen() {
   const syncError = useNoteStoreError()
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [directiveEditingKey, setDirectiveEditingKey] = useState<string | null>(null)
+  // Phase 6 flip (F1): dev-only canary toggle for the current note (re-render tick).
+  const [, bumpCanary] = useState(0)
   const directiveEditingCtx = useMemo(
     () => ({ editingKey: directiveEditingKey, setEditingKey: setDirectiveEditingKey }),
     [directiveEditingKey],
@@ -383,6 +386,13 @@ export function NoteEditorScreen() {
           onRestore: () => void handleRestoreNote(),
         }}
         onCopyReferenceLine={handleCopyReferenceLine}
+        onToggleCanary={import.meta.env.DEV && noteId ? () => {
+          structuralWriteWhitelist.has(noteId)
+            ? structuralWriteWhitelist.remove(noteId)
+            : structuralWriteWhitelist.add(noteId)
+          bumpCanary((n) => n + 1)
+        } : undefined}
+        isCanary={noteId ? structuralWriteWhitelist.has(noteId) : false}
       />
 
       <ConfirmDialog

@@ -1162,7 +1162,10 @@ class EditorState {
     fun toNoteLines(): List<NoteLine> {
         val contentLines = lines.map { it.text }
         val lineBranchIds = lines.map { it.branchIds }
-        val tracked = resolveBranchIds(contentLines, lineBranchIds).toMutableList()
+        // Phase 6 flip plumbing: thread the structural parent (positional index)
+        // from the live pointer chain so planSave can cross-check it against the
+        // tab derivation and (for whitelisted notes) write from it.
+        val tracked = resolveBranchIds(contentLines, lineBranchIds, structuralParentIndices(lines)).toMutableList()
 
         if (parentId.isNotEmpty() && tracked.isNotEmpty() && tracked[0].branchId != parentId) {
             tracked[0] = tracked[0].copy(branchId = parentId)

@@ -34,6 +34,45 @@ Companion to `docs/hierarchical-storage.md`. Captures the audit findings, the op
 - Audits run: storage layer (already tree-aware), tab-readers, tab-writers, undo-system, save-flow. Findings below.
 - Production code changes to date: the inert scaffold + oracle described in the Status bullets above. The readers (`planSave`, render, `createMultiLineNote`) are unchanged and still derive depth from tabs. Open decisions revisited.
 
+## Re-verification after the index→line-ID refactor (2026-08-03)
+
+The editor's index→line-ID addressing refactor (Stages 1–7 + follow-ups, commits `4554129`..`0621bdc`) landed **after** this audit was last refreshed (`f2f2aa0`). A holistic re-verification found the audit's cited reader/writer sites all still exist (line numbers shifted — see "Line numbers" at the end of this section) and, more importantly, that the refactor **pre-built much of the flip's identity work** while introducing a few new must-switch sites the tables below don't list. This section supersedes the specific stale claims it names.
+
+**Already done by the refactor (was a flip TODO, now closed — do NOT re-plan):**
+- **`parentBranchId` is remapped at sentinel→real on both platforms** (`EditorState.replaceSentinelIds`, the "Phase 6: a child's parentBranchId references its parent's head" block; covers main + inline save paths, since `sentinelToReal` is built from every `createdBranchIds`). The "child points at parent's stale id after a save remap" hazard is closed.
+- `focusedLineId` is the focus source of truth (`focusedLineIndex` is a get/set shim over it); the undo grouping key is `editingLineId` (a stable `effectiveId`), not an index.
+- The structural-parent **depth math stayed positional** (`this.lines`-indexed). The refactor layered id-addressing (focus / render row keys / `LineLayoutCache` / per-line op entry points) as a *shell* over the unchanged positional core, so **the flip does not have to move depth logic into id-space.**
+
+**New must-flip reader NOT in Audit-1 — treat as a fifth "site that matters most":**
+- **`canIndentLines` / `canIndent` / `canUnindent`** (`EditorState` — web `~:461-479`, Android `~:628-644`), added with the indent/unindent gray-out. `canIndentLines` reads `deriveParentBranchIds` (tabs) + `tabDepth(text) < text.length`; `canUnindent` reads `text.startsWith('\t')`. `canIndentLines` also gates `indentInternal`'s Decision-#1 no-op — a **savable** decision (drops or fabricates an indent) — so at the flip it must switch to the pointer chain with the same care as `planSave`.
+
+**Undo (supersedes Audit-3 "just add a field" and entry-point step 11):** `restoreFromSnapshot` currently rebuilds lines from `lineContents` (tabs intact) and calls `reassignParentsFromTabs('undo-restore')`. Once tabs leave `lineContents` that call reads nothing, so the flip must:
+- capture `lines.map(l => l.parentBranchId)` in `captureSnapshot`;
+- restore it directly in `restoreFromSnapshot` and **delete the `reassignParentsFromTabs('undo-restore')` call**;
+- extend the corruption guard (`lineContents.length !== lineBranchIds.length`) to `lineParentBranchIds.length`;
+- add an "unresolvable restored pointer (a stale sentinel after a post-snapshot save-remap) → re-derive positionally" fallback — pin with a `snapshot → save(remap) → undo` test.
+`UndoSnapshot` already gained `focusedLineId` in Stage 6 (both platforms); the flip adds `lineParentBranchIds` alongside it. The Audit-3 snapshot snippets below are pre-Stage-6 (see "shape corrections").
+
+**Plan/reality mismatch — `indentLine(branchId)` does not exist and should not:** Stage 5 ("op APIs take lineId") id-ified only the **per-line IME/text ops** (split / delete-merge / checkbox-on-line / cursor / content-update / directive-edit). The **command-bar structural ops** (`indent` / `unindent` / `move*` / `toggleBullet`) stayed **selection/focus-based on both platforms.** Entry-point step 5 and `hierarchical-storage.md` step 5 should read "`indentInternal` reparents the selected block," not a per-line `indentLine(branchId)` signature.
+
+**Move section is stale:** `moveLinesInternal` already implements recompute-from-destination via `reassignParentsFromTabs(coverageLabel)`. The "Move up/down semantics — re-evaluated" section still frames it as an open three-way decision; rewrite it around the current shape. Flip replacement: permute the pre-move structural depths onto the new order (no tabs to read).
+
+**P1 — tests / notes:**
+- **Copy-reference has no oracle coverage.** `handleCopyReferenceLine` (web `NoteEditorScreen.tsx`) does a **single-entry** `replaceSentinelIds` on the focused line *outside a save* — the one sentinel-remap path `notifyChange`'s oracle never sees. Add a "copy-reference a parent line → save → children's `parentId` resolves" test.
+- **Seed-guard scope:** `initFromNoteLines` already seeds `parentBranchId` `parentId`-derived (via the reconstructed tabs), so the flip's "seed from stored `parentId`" (step 2) is mostly *dropping the tab round-trip*. The settle-guard the 2026-08-02 status bullet flags is specifically for the reconcile-in-optimistic-window (`preserveCursor` reload) path; reuse `verifyStoredHierarchyAgainstTabs`'s stored-vs-stored model.
+- **Identity discipline for the flip:** pointer references use the mutable head id and MUST be remapped at save (done for `parentBranchId`); anything needing save-stable identity uses `tempId` (see the inline-editor row-key rule in `docs/main-vs-inline-editor.md` — Stage 7 keys inline rows by `tempId`, not `effectiveId`, precisely because `effectiveId` changes at the save remap).
+
+**Corrections to citations elsewhere in this doc:**
+- `NoteRepositoryOperations` is at `web/src/dsl/runtime/` (not `web/src/data/` as cited at line ~71).
+- Android `MoveTargetFinder.kt` is at `ui/currentnote/move/` (relocated in an earlier commit, **not** this refactor; web stays `web/src/editor/MoveTargetFinder.ts`).
+- The Audit-2 tab-writer rows for `BulletTextTransformer.kt:324` (space-to-tab) and `CurrentNoteScreen.kt:621-622` (space-key indent) are **GONE** — `handleSpaceToTabIndent` was removed per Decision E2 (2026-05-31); those two writer rows were never reconciled with that decision.
+
+**Shape corrections (the Audit-3 / Audit-4 code snippets are pre-refactor):**
+- `UndoSnapshot` now carries `focusedLineId` (web: 5 fields; Android: 6) — see the Audit-3 snippet.
+- `LineState` already carries the scaffold `parentBranchId` (Android `mutableStateOf` at `~:38`; web equivalent) — the Audit-4 `LineState` snippet predates it, and `branchIdContentLengths` moved (Android `:34`→`:47`).
+
+**Line numbers:** the Audit-1/2/4 tables and the "four sites that matter most" refs are stale by tens of lines — e.g. web `NoteRepository` planSave block `:698`→`~:724+`, per-descendant write `:866-873`→`~:890-912`, `createMultiLineNote` `:1181`→`:1211`, `newNoteData` `:310`→`:336`; Android `planSave` `:643-661`→`~:638-652`, `newNoteData` `:116`→`:111`; `LineState` toggles/`indent`/`extractPrefix` +10–16 on both platforms; `EditorController` cut/copy strips web still `:52`/`:68`, Android `:364`/`:519`/`:592`→`:387`/`:545`/`:618`, web `getSelectedTextWithPrefix` `:562`→`:598`, prefix-guard `:1180`→`:1277`. **Re-derive line numbers at each subsystem's switchover** rather than trusting the refs — nothing was deleted, everything moved.
+
 ## What the rename changed (load-bearing)
 
 The original audit's framing — "today, a note's children are stored as a flat ordered list (`containedNotes`); hierarchy is purely visual, derived from tab-prefix counts" — was wrong even before the rename, and the rename made the gap obvious.
@@ -74,6 +113,8 @@ Firestore on-disk field names (preserved via `@PropertyName`): `parentNoteId`, `
 The schema permits a non-null root `parentId` (note-level "folder" hierarchy), and reconstruction's `branch.parentId == null` check (`NoteReconstruction.ts:39`) is the load-bearing "is-a-root" predicate. But no active code populates that sense. Phase 6 doesn't have to worry about preserving folder-hierarchy semantics that aren't being used.
 
 ## Audit 1 — Tab-readers (current code, hierarchy-relevant)
+
+> ⚠ **Line numbers stale + one reader missing** (see "Re-verification 2026-08-03"): everything below still exists but has shifted by tens of lines; add `canIndentLines`/`canIndent`/`canUnindent` (`EditorState`) as a new must-flip reader not in this table.
 
 Every place that currently parses tabs to derive depth or strips them to access pure content. **Excluded** from this count: DSL lexer whitespace handling, DSL `tab` character constant, DSL AST normalizer's `\t → \\t` escaping for cache keys, and alarm-marker extraction — these are orthogonal to outline hierarchy.
 
@@ -118,9 +159,11 @@ Every place that currently parses tabs to derive depth or strips them to access 
 - **`CompletedLineUtils` parity confirmed.** Both platforms have it now (`web/src/editor/CompletedLineUtils.ts` + `app/.../ui/currentnote/util/CompletedLineUtils.kt`). The pre-rename audit said "Android-only" — that was either always wrong or web caught up since. Either way, no parity gap to chase.
 - **No DSL code reads tabs from line text.** Directives consume reconstructed notes (or the per-line `selfLine`, which is already tab-free); depth never surfaces to the DSL evaluator. The DSL Lexer's `\t` handling is for *DSL source* whitespace, unrelated.
 - **The Firestore listener / `NoteStore` doesn't parse tabs** — it stores raw `NoteBranch` records as-is, then reconstruction synthesizes depth from `parentId`.
-- **All editor-side hierarchy is computed from tabs in `LineState.text`.** No precomputed parent / depth cache exists on `LineState`. The four sites that matter most are: render (`EditorLine.tsx:65`), save (`planSave` web :698, Android :650), indent/unindent (`LineState` indent/unindent), and toggle operations.
+- **All editor-side hierarchy is computed from tabs in `LineState.text`.** No precomputed parent / depth cache exists on `LineState`. The sites that matter most are: render (`EditorLine.tsx:65`), save (`planSave`), indent/unindent (`LineState` indent/unindent), toggle operations, **and — added 2026-08-03 — the gray-out/guard reader `canIndentLines`/`canIndent`/`canUnindent` in `EditorState`** (its no-op decision is savable; see "Re-verification"). Line numbers here are stale — re-derive at switchover.
 
 ## Audit 2 — Tab-writers (current code, hierarchy-relevant)
+
+> ⚠ **Two rows now GONE** (see "Re-verification 2026-08-03"): `BulletTextTransformer.kt:324` (space-to-tab) and `CurrentNoteScreen.kt:621-622` (space-key indent) were removed with `handleSpaceToTabIndent` per Decision E2 — these writer rows were never reconciled with that decision. Remaining line numbers are stale.
 
 Every place that emits tabs to line text or to clipboard/export output. **Excluded:** DSL `tab` character constant, DSL AST normalizer escaping, alarm markers.
 
@@ -158,6 +201,8 @@ Every tab-write site falls into one of three categories:
 No user-typed-tab-as-content cases exist. Migration boundary is clean.
 
 ## Audit 3 — Undo system
+
+> ⚠ **Snapshot shape changed since this was written** (Stage 6, 2026): `UndoSnapshot` now carries `focusedLineId` (both platforms) and the grouping key is `editingLineId`. See "Re-verification (2026-08-03)" for the full flip-time undo changes — the "just add a field" framing below understates the work (`restoreFromSnapshot` re-derives parents from tabs today and breaks at the flip).
 
 Both platforms use **snapshot-based undo** (not intent-typed deltas).
 
@@ -286,6 +331,8 @@ Adding `parentBranchId: string | null` (or `depth: number`) to both `LineState` 
 
 ### Move up/down semantics — re-evaluated
 
+> ⚠ **Stale as of 2026-08-03** (see "Re-verification"): this three-way "must choose" framing is out of date. `moveLinesInternal` **already** implements recompute-from-destination via `reassignParentsFromTabs(coverageLabel)` (Decision F, locked 2026-07-24). The flip's only remaining work here is replacing the tab read with permuting the pre-move structural depths onto the new order. The options below are historical context.
+
 Today's move (`MoveExecutor.calculateMove` + `EditorState.moveLinesInternal`):
 1. Operates on `lines[].text` strings and index permutation only.
 2. Rebuilds `LineState`s fresh (re-confirm the exact constructor call before relying on it). Any field not passed (`branchIdContentLengths`, `composingRange`, future `parentBranchId`) is reset. Note: the `MoveExecutor` coordinate-math path (`MoveExecutor.ts:95`, `MoveExecutor.kt:141`) instantiates text-only temp `LineState`s for offset calculation and discards them — the persisted rebuild is in `EditorState.moveLinesInternal`, which is the one that must carry `parentBranchId` post-Phase-6.
@@ -407,13 +454,13 @@ Identified/verified 2026-05-31. Each can land before — or independently of —
 2. **Editor init** — `EditorState.initFromNoteLines` populates `parentBranchId` from the reconstructed tree (walk `branch.parentId` for each line's branch). Stop joining tabs into `text` at this step.
 3. **`planSave` switch** — read `parentOfLine[i]` from `LineState.parentBranchId` (resolved to `lineIndex` via reverse map) instead of from tab parsing. Same `parentNoteId` write, different source. Land with the `LineState` field migration in one PR.
 4. **Render path** — `EditorLine.tsx` / Android composable reads depth from `LineState` (walks parent chain or via memoized helper). Drop the regex.
-5. **Structural `indent` / `unindent`** — `EditorController.indentLine(branchId)` re-parents the line to its previous sibling; `unindentLine` promotes to a sibling of its parent. Both update `LineState.parentBranchId` directly. Edge cases (first sub-bullet, depth 0 unindent) become no-ops at the structural layer.
+5. **Structural `indent` / `unindent`** — ⚠ **corrected 2026-08-03** (see "Re-verification"): the command-bar ops are selection/focus-based on both platforms, so this is `indentInternal`/`unindentInternal` reparenting the **selected block**, NOT a per-line `indentLine(branchId)` signature. They already re-derive `parentBranchId` (today from tabs); the flip switches the depth source to the pointer chain. Also convert the new `canIndentLines`/`canIndent`/`canUnindent` guard/enablement reader here. Edge cases (first sub-bullet = no-op per Decision #1, depth-0 unindent) are already handled.
 6. **Selection-level indent / unindent** (`LineSelectionUtils`) — mirror the structural ops for multi-line selections.
 7. **Toggle ops** (`toggleBullet`/`toggleCheckbox`) — stop reading tabs from `text`; read depth from structural state if depth is needed.
 8. **Paste algorithm** — depth-aware import per the plan (see `hierarchical-storage.md` Step 5). Parses tabs from clipboard text (intentional — clipboard is an external format), produces structural `parentBranchId` on the resulting `LineState`s.
 9. **Reconstruction** — make tab-prefixing optional. Add a `reconstructNoteLinesStructured` that returns `(NoteLine + parentBranchId)[]` without tab prefixes. Keep the tab-prefixing helper for legacy callers / clipboard export.
 10. **Clipboard export** (`buildLineText` / `toLineText`) — read depth from structural state via parent-chain walk; continue emitting tabs in the export output.
-11. **Undo snapshot** — add `lineParentBranchIds` field. (The `lineNoteIds` → `lineBranchIds` rename already landed; nothing to bundle.)
+11. **Undo snapshot** — add `lineParentBranchIds` field, ⚠ **expanded 2026-08-03** (see "Re-verification"): also capture `parentBranchId` in `captureSnapshot`, restore it directly in `restoreFromSnapshot`, **delete the `reassignParentsFromTabs('undo-restore')` call** (it reads nothing once tabs leave `lineContents`), extend the length-corruption guard, and add the stale-restored-pointer fallback + a `snapshot→save→undo` test. `focusedLineId` already landed (Stage 6); `lineParentBranchIds` sits alongside it.
 12. **Tests** — every editor op test that asserts on `text` content with tabs gets two versions or shifts to asserting on structural state. Migration verification for any legacy tab-prefixed `selfLine`s (if risk #7 is taken seriously).
 
 ## Sources

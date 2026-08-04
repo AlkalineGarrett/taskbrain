@@ -24,6 +24,9 @@ import { isLive, NoteState } from './NoteState'
 import { DeletionSource, newDeletionBatchId } from './DeletionSource'
 import { UserDocSignal } from './UserDocSignal'
 import { performSimilarityMatching } from '@/editor/ContentSimilarity'
+import { structuralMismatchStore } from './StructuralMismatchStore'
+import { structuralWriteWhitelist } from './StructuralWriteWhitelist'
+import { isStructuralParentOracleEnabled, type ParentBranchIdViolation } from '@/editor/deriveParentBranchIds'
 
 export interface NoteLoadResult {
   lines: NoteLine[]
@@ -275,6 +278,24 @@ function findConcurrentSubtree(
     }
   }
   return result
+}
+
+/**
+ * Phase 6 flip (F1): read the structural parent (positional index) threaded onto
+ * each NoteLine. Returns null unless EVERY line carries one — a single missing
+ * `parentIndex` means a non-editor caller (RecoverScreen / legacy) produced the
+ * lines, so the pointer path is skipped entirely and the save writes from tabs.
+ */
+function pointerParentIndices(linesToSave: NoteLine[]): number[] | null {
+  const out = new Array<number>(linesToSave.length).fill(0)
+  for (let i = 0; i < linesToSave.length; i++) {
+    const p = linesToSave[i]!.parentIndex
+    if (p === undefined) return null
+    // `structuralParentIndices` already clamps unresolvable/forward refs to 0, so
+    // p is a valid preceding index; guard defensively against a hand-built line.
+    out[i] = p >= 0 && p < i ? p : 0
+  }
+  return out
 }
 
 /**
@@ -698,6 +719,42 @@ export class NoteRepository {
   }
 
   /**
+   * Phase 6 flip (F1) save-boundary shadow check. Compares the pointer-derived
+   * parent (threaded from the editor's `parentBranchId` chain) against the tab
+   * derivation `planSave` reads today, on a real save, AFTER `resolveBranchIds`.
+   * Throws when the throwing oracle is enabled (tests — fail fast); otherwise
+   * records to the mismatch store (real-data soak; never crashes a live save).
+   * Removed with the tab derivation at the reader flip (F2).
+   */
+  private crossCheckSaveBoundaryParents(
+    noteId: string,
+    linesToSave: NoteLine[],
+    tabParentOfLine: number[],
+    pointerParentOfLine: number[],
+  ): void {
+    const violations: ParentBranchIdViolation[] = []
+    for (let i = 1; i < linesToSave.length; i++) {
+      if (tabParentOfLine[i] !== pointerParentOfLine[i]) {
+        violations.push({
+          index: i,
+          text: linesToSave[i]!.content,
+          expected: `line ${tabParentOfLine[i]}`,
+          actual: `line ${pointerParentOfLine[i]}`,
+        })
+      }
+    }
+    if (violations.length === 0) return
+    if (isStructuralParentOracleEnabled()) {
+      const v = violations[0]!
+      throw new Error(
+        `[save-boundary] note ${noteId} line ${v.index} (${JSON.stringify(v.text)}): ` +
+          `pointer parent ${v.actual} disagrees with tab derivation ${v.expected}`,
+      )
+    }
+    structuralMismatchStore.record(noteId, violations, 'save-boundary')
+  }
+
+  /**
    * Builds the writes for a single-note save without committing them. Shared
    * by [saveNote] (single note) and [saveNotes] (combined
    * batch). Assertions throw inline so a bad item in a multi-note save aborts
@@ -741,9 +798,7 @@ export class NoteRepository {
 
     // Empty lines don't push the indent stack — indented children below
     // them attach to the last content-bearing ancestor.
-    const parentOfLine = new Array<number>(linesToSave.length).fill(0)
-    const childrenOfLine = linesToSave.map(() => [] as string[])
-
+    const tabParentOfLine = new Array<number>(linesToSave.length).fill(0)
     const stack: { depth: number; lineIndex: number }[] = [{ depth: 0, lineIndex: 0 }]
 
     for (let i = 1; i < linesToSave.length; i++) {
@@ -754,11 +809,32 @@ export class NoteRepository {
       while (stack.length > 1 && stack[stack.length - 1]!.depth >= depth) {
         stack.pop()
       }
-      parentOfLine[i] = stack[stack.length - 1]!.lineIndex
-      childrenOfLine[parentOfLine[i]!]!.push(effectiveId(i))
+      tabParentOfLine[i] = stack[stack.length - 1]!.lineIndex
       if (content !== '') {
         stack.push({ depth, lineIndex: i })
       }
+    }
+
+    // Phase 6 flip (F1). The editor threads each line's structural parent as a
+    // positional index (`NoteLine.parentIndex`) from its `parentBranchId` chain.
+    // When present on every line, cross-check it against the tab derivation on
+    // THIS real save — the one surface the per-mutation `notifyChange` oracle
+    // can't see (it runs pre-`resolveBranchIds`, on `LineState` not `NoteLine`).
+    // For whitelisted canary notes, WRITE parents from the pointer; every other
+    // note keeps writing from tabs (byte-identical). `childrenOfLine` is built
+    // from whichever source we write, so the two stay internally consistent.
+    const pointerParentOfLine = pointerParentIndices(linesToSave)
+    if (pointerParentOfLine) {
+      this.crossCheckSaveBoundaryParents(noteId, linesToSave, tabParentOfLine, pointerParentOfLine)
+    }
+    const parentOfLine =
+      pointerParentOfLine && structuralWriteWhitelist.has(noteId)
+        ? pointerParentOfLine
+        : tabParentOfLine
+
+    const childrenOfLine = linesToSave.map(() => [] as string[])
+    for (let i = 1; i < linesToSave.length; i++) {
+      childrenOfLine[parentOfLine[i]!]!.push(effectiveId(i))
     }
 
     // Pull existing descendants from in-memory NoteStore — the listener

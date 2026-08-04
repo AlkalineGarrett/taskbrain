@@ -29,6 +29,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.alkaline.taskbrain.ui.currentnote.setStructuralParentOracle
 
 class NoteRepositoryTest {
 
@@ -77,6 +78,11 @@ class NoteRepositoryTest {
         // leak into NoteStoreTest (which uses the real singleton) and
         // clearPendingCut/etc. silently no-op.
         unmockkObject(NoteStore)
+        // Phase 6 flip (F1) global scaffolding — reset so it can't leak across tests.
+        unmockkObject(StructuralMismatchStore)
+        StructuralWriteWhitelist.clear()
+        StructuralWriteWhitelist.setEnabled(false)
+        setStructuralParentOracle(false)
     }
 
     private fun signOut() {
@@ -1772,6 +1778,118 @@ class NoteRepositoryTest {
             "Expected stack to mention NoteRepository, got: $stack",
             stack.contains("NoteRepository"),
         )
+    }
+
+    // endregion
+
+    // region Phase 6 flip (F1) — save-boundary structural-parent cross-check
+    //
+    // planSave cross-checks the pointer-derived parent (threaded onto NoteLine as
+    // a positional parentIndex) against the tab derivation on every threaded save,
+    // and — for whitelisted canary notes — WRITES parents from the pointer instead
+    // of tabs. The shadow always runs; the whitelist only picks the write source.
+    // Mirror of web NoteRepository.test.ts "Phase 6 flip (F1) save-boundary".
+
+    /** Root, A (top-level), B indented under A. tabs and pointers AGREE (B→A=1). */
+    private fun consistentLines() = listOf(
+        NoteLine("Root", "note_1", parentIndex = 0),
+        NoteLine("A", "a1", parentIndex = 0),
+        NoteLine("\tB", "b1", parentIndex = 1),
+    )
+
+    /** Same text ('\tB' → tab parent A/index 1) but the pointer says root (0). */
+    private fun divergentLines() = listOf(
+        NoteLine("Root", "note_1", parentIndex = 0),
+        NoteLine("A", "a1", parentIndex = 0),
+        NoteLine("\tB", "b1", parentIndex = 0),
+    )
+
+    private fun captureSaveData(): MutableList<Map<String, Any?>> {
+        val batch = mockBatch()
+        val captured = mutableListOf<Map<String, Any?>>()
+        every { batch.set(any(), capture(captured), any<SetOptions>()) } returns batch
+        every { batch.set(any(), capture(captured)) } returns batch
+        return captured
+    }
+
+    private fun parentIdWrittenFor(captured: List<Map<String, Any?>>, content: String): Any? =
+        captured.firstOrNull { it["content"] == content }?.get("parentNoteId")
+
+    @Test
+    fun `F1 non-whitelisted consistent pointers writes tab parent and records nothing`() = runTest {
+        mockkObject(StructuralMismatchStore)
+        every { StructuralMismatchStore.record(any(), any(), any()) } just Runs
+        val captured = captureSaveData()
+
+        repository.saveNote("note_1", consistentLines(), extraOpsBuilder = null, childrenBases = null).getOrThrow()
+
+        assertEquals("a1", parentIdWrittenFor(captured, "B"))
+        verify(exactly = 0) { StructuralMismatchStore.record(any(), any(), any()) }
+    }
+
+    @Test
+    fun `F1 whitelisted consistent pointers writes identical parent`() = runTest {
+        StructuralWriteWhitelist.setEnabled(true)
+        StructuralWriteWhitelist.add("note_1")
+        val captured = captureSaveData()
+
+        repository.saveNote("note_1", consistentLines(), extraOpsBuilder = null, childrenBases = null).getOrThrow()
+
+        assertEquals("a1", parentIdWrittenFor(captured, "B"))
+    }
+
+    @Test
+    fun `F1 whitelisted divergent WRITES from the pointer not the tab parent`() = runTest {
+        StructuralWriteWhitelist.setEnabled(true)
+        StructuralWriteWhitelist.add("note_1")
+        mockkObject(StructuralMismatchStore)
+        every { StructuralMismatchStore.record(any(), any(), any()) } just Runs
+        val captured = captureSaveData()
+
+        repository.saveNote("note_1", divergentLines(), extraOpsBuilder = null, childrenBases = null).getOrThrow()
+
+        assertEquals("note_1", parentIdWrittenFor(captured, "B")) // pointer, not 'a1'
+        verify { StructuralMismatchStore.record("note_1", any(), MismatchSource.SAVE_BOUNDARY) }
+    }
+
+    @Test
+    fun `F1 non-whitelisted divergent still RECORDS but writes the tab parent`() = runTest {
+        mockkObject(StructuralMismatchStore)
+        every { StructuralMismatchStore.record(any(), any(), any()) } just Runs
+        val captured = captureSaveData()
+
+        repository.saveNote("note_1", divergentLines(), extraOpsBuilder = null, childrenBases = null).getOrThrow()
+
+        assertEquals("a1", parentIdWrittenFor(captured, "B")) // tabs — not whitelisted
+        verify { StructuralMismatchStore.record("note_1", any(), MismatchSource.SAVE_BOUNDARY) }
+    }
+
+    @Test
+    fun `F1 throwing oracle enabled a divergence aborts the save`() = runTest {
+        setStructuralParentOracle(true)
+        mockBatch()
+
+        val result = repository.saveNote("note_1", divergentLines(), extraOpsBuilder = null, childrenBases = null)
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("save-boundary") == true)
+    }
+
+    @Test
+    fun `F1 non-editor lines with no parentIndex skip the pointer path entirely`() = runTest {
+        mockkObject(StructuralMismatchStore)
+        every { StructuralMismatchStore.record(any(), any(), any()) } just Runs
+        val captured = captureSaveData()
+
+        repository.saveNote(
+            "note_1",
+            listOf(NoteLine("Root", "note_1"), NoteLine("A", "a1"), NoteLine("\tB", "b1")),
+            extraOpsBuilder = null,
+            childrenBases = null,
+        ).getOrThrow()
+
+        assertEquals("a1", parentIdWrittenFor(captured, "B"))
+        verify(exactly = 0) { StructuralMismatchStore.record(any(), any(), any()) }
     }
 
     // endregion

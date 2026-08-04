@@ -103,7 +103,10 @@ class InlineEditSession(
         val lines = editorState.lines
         val contentLines = lines.map { it.text }
         val lineBranchIds = lines.map { it.branchIds }
-        val tracked = resolveBranchIds(contentLines, lineBranchIds).toMutableList()
+        // Phase 6 flip plumbing -- mirror the main editor: thread the structural
+        // parent (positional index) so inline saves get the same save-boundary
+        // cross-check and pointer write on whitelisted notes.
+        val tracked = resolveBranchIds(contentLines, lineBranchIds, structuralParentIndices(lines)).toMutableList()
 
         // Ensure first line always maps to the parent noteId
         if (tracked.isNotEmpty() && tracked[0].branchId != noteId) {

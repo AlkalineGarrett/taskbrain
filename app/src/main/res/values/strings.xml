@@ -75,6 +75,13 @@
     <string name="structural_mismatches_clear">Clear</string>
     <string name="action_structural_coverage">Coverage (%1$d/%2$d)</string>
     <string name="structural_coverage_title">Structural Path Coverage</string>
+    <string name="action_structural_canaries">Canaries (%1$d)</string>
+    <string name="structural_canaries_title">Structural Write Canaries</string>
+    <string name="structural_canaries_hint">Whitelisted notes persist parents from the structural pointer (cross-checked against tabs). Paste a note id (root branchId) to add, or use the editor\'s more-actions menu.</string>
+    <string name="structural_canaries_add">Add</string>
+    <string name="structural_canaries_empty">No canary notes.</string>
+    <string name="action_canary_off">Mark as structural canary</string>
+    <string name="action_canary_on">Structural canary ✓ (tap to remove)</string>
     <string name="action_content_guard_failures">Guard failures (%1$d)</string>
     <string name="content_guard_failures_title">Content Guard Failures</string>
     <string name="firestore_usage_reset">Reset counters</string>

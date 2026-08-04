@@ -37,6 +37,7 @@ import org.alkaline.taskbrain.data.ContentGuardFailureStore
 import org.alkaline.taskbrain.data.FirestoreUsage
 import org.alkaline.taskbrain.data.StructuralCoverageStore
 import org.alkaline.taskbrain.data.StructuralMismatchStore
+import org.alkaline.taskbrain.data.StructuralWriteWhitelist
 import org.alkaline.taskbrain.dsl.directives.ScheduleManager
 import org.alkaline.taskbrain.ui.components.ActionButton
 
@@ -48,7 +49,12 @@ fun AdminScreen() {
     var mismatchReport by remember { mutableStateOf<String?>(null) }
     var coverageReport by remember { mutableStateOf<String?>(null) }
     var guardReport by remember { mutableStateOf<String?>(null) }
+    var canariesOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    if (canariesOpen) {
+        CanaryWhitelistDialog(onClose = { canariesOpen = false })
+    }
 
     mismatchReport?.let { report ->
         DiagnosticReportDialog(
@@ -155,6 +161,12 @@ fun AdminScreen() {
             modifier = Modifier.fillMaxWidth(),
         )
         ActionButton(
+            text = stringResource(R.string.action_structural_canaries, StructuralWriteWhitelist.count),
+            icon = Icons.Filled.BugReport,
+            onClick = { canariesOpen = true },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ActionButton(
             text = stringResource(
                 R.string.action_content_guard_failures,
                 ContentGuardFailureStore.count,
@@ -164,6 +176,65 @@ fun AdminScreen() {
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+/**
+ * Phase 6 flip (F1) canary manager. Whitelisted notes persist their parents from
+ * the structural pointer instead of tabs (cross-checked on every save). Add a
+ * note id (its root branchId), soak, confirm the note reconstructs correctly.
+ * Deleted with the flip.
+ */
+@Composable
+private fun CanaryWhitelistDialog(onClose: () -> Unit) {
+    var input by remember { mutableStateOf("") }
+    val ids = StructuralWriteWhitelist.list()
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.structural_canaries_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.structural_canaries_hint), fontSize = 12.sp)
+                androidx.compose.material3.OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    singleLine = true,
+                    label = { Text("note id") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (ids.isEmpty()) {
+                    Text(stringResource(R.string.structural_canaries_empty), fontSize = 12.sp)
+                } else {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        ids.forEach { id ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(id, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                                TextButton(onClick = { StructuralWriteWhitelist.remove(id) }) { Text("✕") }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                StructuralWriteWhitelist.add(input.trim())
+                input = ""
+            }) { Text(stringResource(R.string.structural_canaries_add)) }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { StructuralWriteWhitelist.clear() }) {
+                    Text(stringResource(R.string.structural_mismatches_clear))
+                }
+                TextButton(onClick = onClose) {
+                    Text(stringResource(R.string.firestore_usage_close))
+                }
+            }
+        },
+    )
 }
 
 /**

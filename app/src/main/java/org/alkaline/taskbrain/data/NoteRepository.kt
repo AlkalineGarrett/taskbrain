@@ -2,6 +2,7 @@ package org.alkaline.taskbrain.data
 
 import android.util.Log
 import org.alkaline.taskbrain.BuildConfig
+import org.alkaline.taskbrain.ui.currentnote.isStructuralParentOracleEnabled
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
@@ -573,6 +574,61 @@ class NoteRepository(
     }
 
     /**
+     * Phase 6 flip (F1): read the structural parent (positional index) threaded
+     * onto each NoteLine. Returns null unless EVERY line carries one -- a single
+     * missing parentIndex means a non-editor caller (recovery / legacy) produced
+     * the lines, so the pointer path is skipped and the save writes from tabs.
+     */
+    private fun pointerParentIndices(linesToSave: List<NoteLine>): IntArray? {
+        val out = IntArray(linesToSave.size)
+        for (i in linesToSave.indices) {
+            val p = linesToSave[i].parentIndex ?: return null
+            // structuralParentIndices already clamps unresolvable/forward refs to
+            // 0, so p is a valid preceding index; guard against a hand-built line.
+            out[i] = if (p in 0 until i) p else 0
+        }
+        return out
+    }
+
+    /**
+     * Phase 6 flip (F1) save-boundary shadow check. Compares the pointer-derived
+     * parent (threaded from the editor's parentBranchId chain) against the tab
+     * derivation planSave reads today, on a real save, AFTER resolveBranchIds.
+     * Throws when the throwing oracle is enabled (tests -- fail fast); otherwise
+     * records to the mismatch store (real-data soak; never crashes a live save).
+     * Removed with the tab derivation at the reader flip (F2).
+     */
+    private fun crossCheckSaveBoundaryParents(
+        noteId: String,
+        linesToSave: List<NoteLine>,
+        tabParentOfLine: IntArray,
+        pointerParentOfLine: IntArray,
+    ) {
+        val violations = mutableListOf<StructuralViolation>()
+        for (i in 1 until linesToSave.size) {
+            if (tabParentOfLine[i] != pointerParentOfLine[i]) {
+                violations.add(
+                    StructuralViolation(
+                        index = i,
+                        text = linesToSave[i].content,
+                        expected = "line ${tabParentOfLine[i]}",
+                        actual = "line ${pointerParentOfLine[i]}",
+                    ),
+                )
+            }
+        }
+        if (violations.isEmpty()) return
+        if (isStructuralParentOracleEnabled()) {
+            val v = violations.first()
+            throw IllegalStateException(
+                "[save-boundary] note $noteId line ${v.index} (\"${v.text}\"): " +
+                    "pointer parent ${v.actual} disagrees with tab derivation ${v.expected}",
+            )
+        }
+        StructuralMismatchStore.record(noteId, violations, MismatchSource.SAVE_BOUNDARY)
+    }
+
+    /**
      * Builds the writes for a single-note save without committing them. Pure
      * planning step shared by [saveNote] (single note) and
      * [saveNotes] (combined batch). Runs the same assertions and
@@ -635,8 +691,7 @@ class NoteRepository(
 
         // Empty lines don't push the indent stack — indented children
         // below them attach to the last content-bearing ancestor.
-        val parentOfLine = IntArray(linesToSave.size)
-        val childrenOfLine = Array(linesToSave.size) { mutableListOf<String>() }
+        val tabParentOfLine = IntArray(linesToSave.size)
 
         data class StackEntry(val depth: Int, val lineIndex: Int)
         val stack = mutableListOf(StackEntry(0, 0))
@@ -648,11 +703,31 @@ class NoteRepository(
             while (stack.size > 1 && stack.last().depth >= depth) {
                 stack.removeLast()
             }
-            parentOfLine[i] = stack.last().lineIndex
-            childrenOfLine[parentOfLine[i]].add(effectiveId(i))
+            tabParentOfLine[i] = stack.last().lineIndex
             if (content.isNotEmpty()) {
                 stack.add(StackEntry(depth, i))
             }
+        }
+
+        // Phase 6 flip (F1). The editor threads each line's structural parent as a
+        // positional index (NoteLine.parentIndex) from its parentBranchId chain.
+        // When present on every line, cross-check it against the tab derivation on
+        // THIS real save -- the one surface the per-mutation notifyChange oracle
+        // can't see (it runs pre-resolveBranchIds, on LineState not NoteLine). For
+        // whitelisted canary notes, WRITE parents from the pointer; every other
+        // note keeps writing from tabs (byte-identical). childrenOfLine is built
+        // from whichever source we write, so the two stay internally consistent.
+        val pointerParentOfLine = pointerParentIndices(linesToSave)
+        if (pointerParentOfLine != null) {
+            crossCheckSaveBoundaryParents(noteId, linesToSave, tabParentOfLine, pointerParentOfLine)
+        }
+        val parentOfLine =
+            if (pointerParentOfLine != null && StructuralWriteWhitelist.has(noteId)) pointerParentOfLine
+            else tabParentOfLine
+
+        val childrenOfLine = Array(linesToSave.size) { mutableListOf<String>() }
+        for (i in 1 until linesToSave.size) {
+            childrenOfLine[parentOfLine[i]].add(effectiveId(i))
         }
 
         // Get existing descendants from in-memory NoteStore (works offline,

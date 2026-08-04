@@ -25,8 +25,11 @@ data class StructuralViolation(
  * - [STORED]:  Firestore's `NoteBranch.parentId` disagrees with the tab layout.
  *   This is the only independent check at the six sites where the pointer is
  *   *derived from* tabs and so can never disagree with them.
+ * - [SAVE_BOUNDARY]: at save time, the pointer-derived parent (threaded onto
+ *   NoteLine as a positional index) disagrees with the tab derivation planSave
+ *   reads today. The one surface the per-mutation notifyChange oracle can't see.
  */
-enum class MismatchSource { POINTER, STORED }
+enum class MismatchSource { POINTER, STORED, SAVE_BOUNDARY }
 
 data class StructuralMismatchRecord(
     val key: String,
@@ -136,7 +139,11 @@ object StructuralMismatchStore {
     }
 
     private fun formatViolation(v: StructuralViolation, source: MismatchSource): String {
-        val lhs = if (source == MismatchSource.STORED) "Firestore parentId" else "parentBranchId"
+        val lhs = when (source) {
+            MismatchSource.STORED -> "Firestore parentId"
+            MismatchSource.SAVE_BOUNDARY -> "save-time parentIndex parent"
+            MismatchSource.POINTER -> "parentBranchId"
+        }
         return "  line ${v.index} \"${v.text}\": $lhs=${v.actual} but tab layout implies ${v.expected}"
     }
 

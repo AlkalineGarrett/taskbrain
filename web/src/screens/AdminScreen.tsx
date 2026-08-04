@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { firestoreUsage } from '@/data/FirestoreUsage'
 import { structuralMismatchStore } from '@/data/StructuralMismatchStore'
 import { structuralCoverageStore, KNOWN_PATHS } from '@/data/StructuralCoverageStore'
+import { structuralWriteWhitelist } from '@/data/StructuralWriteWhitelist'
 import { contentGuardFailureStore } from '@/data/ContentGuardFailureStore'
 import { ActionButton } from '@/components/ActionButton'
 import {
@@ -9,6 +10,8 @@ import {
   STRUCTURAL_MISMATCHES, STRUCTURAL_MISMATCHES_TITLE, STRUCTURAL_MISMATCHES_COPY,
   STRUCTURAL_MISMATCHES_COPIED, STRUCTURAL_MISMATCHES_CLEAR,
   STRUCTURAL_COVERAGE, STRUCTURAL_COVERAGE_TITLE,
+  STRUCTURAL_CANARIES, STRUCTURAL_CANARIES_TITLE, STRUCTURAL_CANARIES_HINT,
+  STRUCTURAL_CANARIES_ADD, STRUCTURAL_CANARIES_EMPTY,
   CONTENT_GUARD_FAILURES, CONTENT_GUARD_FAILURES_TITLE,
 } from '@/strings'
 import styles from './AdminScreen.module.css'
@@ -22,6 +25,7 @@ export function AdminScreen() {
   const [mismatchReport, setMismatchReport] = useState<string | null>(null)
   const [coverageReport, setCoverageReport] = useState<string | null>(null)
   const [guardReport, setGuardReport] = useState<string | null>(null)
+  const [canariesOpen, setCanariesOpen] = useState(false)
 
   const openUsageReport = () => {
     const report = firestoreUsage.getReport()
@@ -42,6 +46,11 @@ export function AdminScreen() {
           icon={IC_ASSESSMENT}
           label={`${STRUCTURAL_COVERAGE} (${structuralCoverageStore.exercisedCount}/${KNOWN_PATHS.length})`}
           onClick={() => setCoverageReport(structuralCoverageStore.formatForClipboard())}
+        />
+        <ActionButton
+          icon={IC_BUG}
+          label={`${STRUCTURAL_CANARIES} (${structuralWriteWhitelist.list().length})`}
+          onClick={() => setCanariesOpen(true)}
         />
         <ActionButton
           icon={IC_WARNING}
@@ -96,6 +105,68 @@ export function AdminScreen() {
           }}
         />
       )}
+
+      {canariesOpen && <CanaryWhitelistDialog onClose={() => setCanariesOpen(false)} />}
+    </div>
+  )
+}
+
+/**
+ * Phase 6 flip (F1) canary manager. Whitelisted notes persist their parents from
+ * the structural pointer instead of tabs (cross-checked on every save). Add a
+ * note id (its root branchId — grab it from the URL or a copy-reference), soak,
+ * confirm the note reconstructs correctly. Deleted with the flip.
+ */
+function CanaryWhitelistDialog({ onClose }: { onClose: () => void }) {
+  const [ids, setIds] = useState<string[]>(() => structuralWriteWhitelist.list())
+  const [input, setInput] = useState('')
+  const add = () => {
+    const id = input.trim()
+    if (!id) return
+    structuralWriteWhitelist.add(id)
+    setIds(structuralWriteWhitelist.list())
+    setInput('')
+  }
+  const remove = (id: string) => {
+    structuralWriteWhitelist.remove(id)
+    setIds(structuralWriteWhitelist.list())
+  }
+  return (
+    <div className={styles.usageOverlay} role="dialog" aria-label={STRUCTURAL_CANARIES_TITLE}>
+      <div className={styles.usageDialog}>
+        <h3 className={styles.usageTitle}>{STRUCTURAL_CANARIES_TITLE}</h3>
+        <p className={styles.usagePre}>{STRUCTURAL_CANARIES_HINT}</p>
+        <div className={styles.usageActions}>
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') add() }}
+            placeholder="note id"
+            style={{ flex: 1, minWidth: 0 }}
+          />
+          <button className={styles.dialogButton} onClick={add}>{STRUCTURAL_CANARIES_ADD}</button>
+        </div>
+        <pre className={styles.usagePre}>
+          {ids.length === 0
+            ? STRUCTURAL_CANARIES_EMPTY
+            : ids.map((id) => `• ${id}`).join('\n')}
+        </pre>
+        <div className={styles.usageActions}>
+          {ids.map((id) => (
+            <button key={id} className={styles.dialogButton} onClick={() => remove(id)}>
+              ✕ {id.slice(0, 8)}
+            </button>
+          ))}
+        </div>
+        <div className={styles.usageActions}>
+          <button className={styles.dialogButton} onClick={() => { structuralWriteWhitelist.clear(); setIds([]) }}>
+            {STRUCTURAL_MISMATCHES_CLEAR}
+          </button>
+          <button className={styles.dialogButton} onClick={onClose}>
+            {FIRESTORE_USAGE_CLOSE}
+          </button>
+        </div>
+      </div>
     </div>
   )
 }

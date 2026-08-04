@@ -59,10 +59,15 @@ interface CommandBarProps {
    *  the clipboard never holds a sentinel. Distinct from the root-note
    *  `menu.onCopyReference` (which copies the viewed note's id). */
   onCopyReferenceLine: () => void
+  /** Phase 6 flip (F1): dev-only "mark this note as a structural canary" —
+   *  undefined (hidden) in production. Removed at the flip. */
+  onToggleCanary?: () => void
+  isCanary?: boolean
 }
 
 export function CommandBar({
   controller, onSave, onUndo, onRedo, canUndo, canRedo, anyDirty, saveStatus, needsFix, menu: menuActions, onCopyReferenceLine,
+  onToggleCanary, isCanary,
 }: CommandBarProps) {
   const { isDeleted, showCompleted, onToggleShowCompleted, onCopyReference, onDelete, onRestore } = menuActions
   const menu = useDropdown()
@@ -242,6 +247,14 @@ export function CommandBar({
                 icon={'\u{1F517}'}
                 label={COPY_REFERENCE}
                 onClick={() => { menu.close(); onCopyReference() }}
+              />
+            )}
+            {/* Phase 6 flip (F1): dev-only note-level canary toggle. */}
+            {onToggleCanary && (
+              <MenuItem
+                icon={'⚠'}
+                label={isCanary ? 'Structural canary ✓' : 'Mark structural canary'}
+                onClick={() => { menu.close(); onToggleCanary() }}
               />
             )}
             {isDeleted

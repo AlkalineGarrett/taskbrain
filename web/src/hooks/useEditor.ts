@@ -8,6 +8,7 @@ import { DeletionSource } from '@/data/DeletionSource'
 import { noteStatsRepo } from '@/data/NoteStatsRepository'
 import { noteStore } from '@/data/NoteStore'
 import { resolveBranchIds } from '@/editor/resolveBranchIds'
+import { structuralParentIndices } from '@/editor/deriveParentBranchIds'
 import { isSentinelBranchId } from '@/data/BranchIdSentinel'
 import { getDb, getDbAsync, auth } from '@/firebase/config'
 import { ERROR_LOAD, ERROR_SAVE, SAVE_ERROR_BANNER } from '@/strings'
@@ -331,7 +332,11 @@ export function useEditor(noteId: string | undefined) {
 
     const currentLines = editorState.lines.map((l) => l.text)
     const currentBranchIds = editorState.lines.map((l) => l.branchIds)
-    let newTracked = resolveBranchIds(currentLines, currentBranchIds)
+    // Phase 6 flip plumbing: thread the structural parent (as positional index)
+    // from the live pointer chain onto each NoteLine so planSave can cross-check
+    // it against the tab derivation and (for whitelisted notes) write from it.
+    const parentIndices = structuralParentIndices(editorState.lines)
+    let newTracked = resolveBranchIds(currentLines, currentBranchIds, parentIndices)
     if (newTracked.length > 0 && newTracked[0]!.branchId !== targetNoteId) {
       newTracked = [{ ...newTracked[0]!, branchId: targetNoteId }, ...newTracked.slice(1)]
     }

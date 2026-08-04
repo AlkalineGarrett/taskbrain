@@ -188,7 +188,8 @@ internal fun computeSymbolOverlays(
  */
 internal fun resolveBranchIds(
     contentLines: List<String>,
-    lineBranchIds: List<List<String>>
+    lineBranchIds: List<List<String>>,
+    parentIndices: List<Int>? = null,
 ): List<NoteLine> {
     data class LineCandidate(val index: Int, val branchId: String, val contentLength: Int)
 
@@ -217,6 +218,8 @@ internal fun resolveBranchIds(
             // contract (see NoteRepository.planSave).
             BranchIdSentinel.new(BranchIdSentinel.Origin.SPLIT)
         }
-        NoteLine(text, resolvedId)
+        // Phase 6: carry the positional structural parent through unchanged --
+        // this map preserves array order/length, so the index stays aligned.
+        NoteLine(text, resolvedId, parentIndex = parentIndices?.getOrNull(index))
     }
 }

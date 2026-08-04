@@ -89,6 +89,37 @@ fun structuralDepths(lines: List<LineState>): List<Int> {
 }
 
 /**
+ * Phase 6 flip plumbing: each line's structural parent expressed as an INDEX into
+ * the same line array (not a head-id string), using `planSave`'s `parentOfLine`
+ * convention -- index 0 is the note root, so a top-level line (whose
+ * `parentBranchId` is the root line's head) resolves to 0, and the root line
+ * itself (parentBranchId null) also maps to 0.
+ *
+ * Positional-by-construction so it survives `resolveBranchIds` (which preserves
+ * array order/length but reassigns collision-loser ids) -- a head-id pointer would
+ * dangle across that remap, an index does not. This is the value `planSave` reads
+ * from `NoteLine.parentIndex` for the save-boundary cross-check (F1) and, at the
+ * flip (F2), for the parent write itself.
+ *
+ * An unresolvable or forward (`>= i`, i.e. cyclic) parent maps to 0; the
+ * save-boundary shadow then diverges from the tab derivation and logs the anomaly.
+ *
+ * Cross-platform mirror: web/src/editor/deriveParentBranchIds.ts.
+ */
+fun structuralParentIndices(lines: List<LineState>): List<Int> {
+    val indexByHead = HashMap<String, Int>()
+    lines.forEachIndexed { i, l ->
+        val h = l.branchIds.firstOrNull()
+        if (h != null && !indexByHead.containsKey(h)) indexByHead[h] = i
+    }
+    return lines.mapIndexed { i, l ->
+        val p = l.parentBranchId ?: return@mapIndexed 0
+        val pi = indexByHead[p]
+        if (pi != null && pi < i) pi else 0
+    }
+}
+
+/**
  * Phase 6 scaffold: derive each line's structural `parentBranchId` from the
  * leading tabs in its text, mirroring `NoteRepository.planSave`'s parent-stack
  * derivation EXACTLY so the two agree during the cutover.

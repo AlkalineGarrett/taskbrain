@@ -40,7 +40,7 @@ interface Violation {
  *   This is the only independent check at the six sites where the pointer is
  *   *derived from* tabs and so can never disagree with them.
  */
-export type MismatchSource = 'pointer' | 'stored'
+export type MismatchSource = 'pointer' | 'stored' | 'save-boundary'
 
 const STORAGE_KEY = 'structuralParentMismatches'
 // Bound the store so a pathological, always-drifting build can't grow it without
@@ -48,7 +48,12 @@ const STORAGE_KEY = 'structuralParentMismatches'
 const MAX_RECORDS = 500
 
 function formatViolation(v: Violation, source: MismatchSource): string {
-  const lhs = source === 'stored' ? 'Firestore parentId' : 'parentBranchId'
+  const lhs =
+    source === 'stored'
+      ? 'Firestore parentId'
+      : source === 'save-boundary'
+        ? 'save-time parentIndex parent'
+        : 'parentBranchId'
   return (
     `  line ${v.index} ${JSON.stringify(v.text)}: ` +
     `${lhs}=${JSON.stringify(v.actual)} but tab layout implies ${JSON.stringify(v.expected)}`

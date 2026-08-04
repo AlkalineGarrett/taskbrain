@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -47,6 +48,10 @@ data class NoteMenuActions(
     val onCopyReferenceClick: (() -> Unit)? = null,
     val onDeleteClick: () -> Unit = {},
     val onUndeleteClick: () -> Unit = {},
+    // Phase 6 flip (F1): debug-only "mark this note as a structural canary" —
+    // null (hidden) in release. Note-level, so it lives in this overflow menu.
+    val onToggleCanary: (() -> Unit)? = null,
+    val isCanary: Boolean = false,
 )
 
 /**
@@ -70,6 +75,8 @@ fun StatusBar(
     val showCompleted = menu.showCompleted
     val onShowCompletedToggle = menu.onShowCompletedToggle
     val onCopyReferenceClick = menu.onCopyReferenceClick
+    val onToggleCanary = menu.onToggleCanary
+    val isCanary = menu.isCanary
     val isSaveEnabled = saveStatus is UnifiedSaveStatus.Dirty ||
         (noteNeedsFix && saveStatus !is UnifiedSaveStatus.Saving)
     val saveButtonText = when {
@@ -240,6 +247,30 @@ fun StatusBar(
                         onClick = {
                             showMenu = false
                             onCopyReferenceClick()
+                        }
+                    )
+                }
+                // Phase 6 flip (F1) canary toggle — debug builds only.
+                if (onToggleCanary != null) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(
+                                    if (isCanary) R.string.action_canary_on else R.string.action_canary_off
+                                )
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_warning),
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = if (isCanary) Color(0xFFFF9800) else colorResource(R.color.icon_default),
+                            )
+                        },
+                        onClick = {
+                            showMenu = false
+                            onToggleCanary()
                         }
                     )
                 }

@@ -100,6 +100,38 @@ export function structuralDepths(
 }
 
 /**
+ * Phase 6 flip plumbing: each line's structural parent expressed as an INDEX into
+ * the same line array (not a head-id string), using `planSave`'s `parentOfLine`
+ * convention — index 0 is the note root, so a top-level line (whose
+ * `parentBranchId` is the root line's head) resolves to 0, and the root line
+ * itself (parentBranchId null) also maps to 0.
+ *
+ * Positional-by-construction so it survives `resolveBranchIds` (which preserves
+ * array order/length but reassigns collision-loser ids) — a head-id pointer would
+ * dangle across that remap, an index does not. This is the value `planSave` reads
+ * from `NoteLine.parentIndex` for the save-boundary cross-check (F1) and, at the
+ * flip (F2), for the parent write itself.
+ *
+ * An unresolvable or forward (`>= i`, i.e. cyclic) parent maps to 0; the
+ * save-boundary shadow then diverges from the tab derivation and logs the anomaly.
+ */
+export function structuralParentIndices(
+  lines: Array<{ branchIds: string[]; parentBranchId: string | null }>,
+): number[] {
+  const indexByHead = new Map<string, number>()
+  lines.forEach((l, i) => {
+    const h = l.branchIds[0]
+    if (h != null && !indexByHead.has(h)) indexByHead.set(h, i)
+  })
+  return lines.map((l, i) => {
+    const p = l.parentBranchId
+    if (p == null) return 0
+    const pi = indexByHead.get(p)
+    return pi != null && pi < i ? pi : 0
+  })
+}
+
+/**
  * Tab-based positional parent derivation — mirrors `planSave`'s stack exactly.
  * Kept as the seed (at load) and the oracle reference (during dual-write); it,
  * and the whole tab representation, are deleted at the reader flip.

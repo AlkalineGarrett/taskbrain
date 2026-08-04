@@ -36,6 +36,13 @@ class TaskBrainApplication : Application() {
             // visible before the reader flip. Same enablement as the oracle below.
             org.alkaline.taskbrain.data.StructuralCoverageStore.attach(this)
             org.alkaline.taskbrain.ui.currentnote.setStructuralParentOracleLogging(true)
+            // Phase 6 flip (F1) canary: whitelisted notes persist parents from the
+            // structural pointer (cross-checked against tabs on every save).
+            // Non-whitelisted notes are untouched. Managed from Admin > Canaries or
+            // the editor's more-actions menu. Matters most here — Android debug
+            // soaks against real device data, unlike web dev (emulator).
+            org.alkaline.taskbrain.data.StructuralWriteWhitelist.attach(this)
+            org.alkaline.taskbrain.data.StructuralWriteWhitelist.setEnabled(true)
             // Persist content-drop guard aborts so they survive app restarts and
             // can be read from Admin > Guard failures after logcat has rotated
             // out (the failure typically happens away from a computer).

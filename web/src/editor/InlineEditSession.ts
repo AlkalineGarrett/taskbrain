@@ -5,6 +5,7 @@ import { EditorState } from './EditorState'
 import { EditorController } from './EditorController'
 import { UndoManager } from './UndoManager'
 import { resolveBranchIds } from './resolveBranchIds'
+import { structuralParentIndices } from './deriveParentBranchIds'
 import { computeHiddenIndices } from './CompletedLineUtils'
 
 /**
@@ -132,7 +133,10 @@ export class InlineEditSession {
     const lines = this.editorState.lines
     const contentLines = lines.map(l => l.text)
     const lineBranchIds = lines.map(l => l.branchIds)
-    const tracked = resolveBranchIds(contentLines, lineBranchIds)
+    // Phase 6 flip plumbing — mirror the main editor: thread the structural
+    // parent (positional index) so inline saves get the same save-boundary
+    // cross-check and pointer write on whitelisted notes.
+    const tracked = resolveBranchIds(contentLines, lineBranchIds, structuralParentIndices(lines))
 
     // Ensure first line always maps to the parent noteId
     if (tracked.length > 0 && tracked[0]!.branchId !== this.noteId) {

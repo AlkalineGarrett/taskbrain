@@ -49,6 +49,15 @@ export interface Note {
 export interface NoteLine {
   content: string
   branchId: string
+  /**
+   * Phase 6 flip plumbing: the line's structural parent as an index into the
+   * same line array (planSave's `parentOfLine` convention — 0 = note root).
+   * Populated by `resolveBranchIds` from the editor's `parentBranchId` chain
+   * when the caller supplies it; `undefined` for non-editor callers (RecoverScreen,
+   * legacy paths) so `planSave` skips the pointer cross-check for them. Positional
+   * so it survives `resolveBranchIds`'s id remap. See `structuralParentIndices`.
+   */
+  parentIndex?: number
 }
 
 /** Shape consumed by `EditorState.initFromNoteLines`. */
