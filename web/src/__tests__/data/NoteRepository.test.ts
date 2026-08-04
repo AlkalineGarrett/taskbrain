@@ -4,12 +4,14 @@ import { noteStore } from '../../data/NoteStore'
 import { newSentinelBranchId } from '../../data/BranchIdSentinel'
 import { structuralWriteWhitelist, setStructuralWriteWhitelistEnabled } from '../../data/StructuralWriteWhitelist'
 import { structuralMismatchStore } from '../../data/StructuralMismatchStore'
+import { structuralCoverageStore } from '../../data/StructuralCoverageStore'
 import { setStructuralParentOracle } from '../../editor/deriveParentBranchIds'
 import type { Firestore, DocumentReference } from 'firebase/firestore'
 import type { Auth } from 'firebase/auth'
 import type { NoteLine } from '../../data/Note'
 import type { NoteBranch } from '../../data/NoteBranch'
 import { branch } from "../factories"
+import { NoteState } from '../../data/NoteState'
 
 // Mock firebase/firestore
 vi.mock('firebase/firestore', () => {
@@ -769,7 +771,8 @@ describe('NoteRepository', () => {
   describe('saveNote — 3-way merge of children', () => {
     it('integrates a concurrent root-level addition into the saved children', async () => {
       // Editor loaded with [c1] as children (localBase). Another client
-      // added c2 since. The user adds c3 locally. Save should land [c1, c3, c2].
+      // added c2 since. The user adds c3 locally. Both were added after c1, so
+      // they land adjacent; c2 anchors after c1 (its remote neighbor) → [c1, c2, c3].
       const root = branch({ id: 'note_1', children: ['c1', 'c2'] })
       const c1 = branch({ id: 'c1', selfLine: 'first', parentId: 'note_1', rootId: 'note_1' })
       const c2 = branch({ id: 'c2', selfLine: 'concurrent', parentId: 'note_1', rootId: 'note_1' })
@@ -799,8 +802,8 @@ describe('NoteRepository', () => {
 
       const rootWrite = setSpy.mock.calls.find((c: any[]) => (c[0] as { id: string }).id === 'note_1')
       expect(rootWrite).toBeDefined()
-      // local [c1, c3] + remote-only [c2] (in remote relative order) = [c1, c3, c2]
-      expect(rootWrite![1].containedNotes).toEqual(['c1', 'c3', 'c2'])
+      // c2 (remote add) anchors after c1; c3 (local add) stays after it → [c1, c2, c3].
+      expect(rootWrite![1].containedNotes).toEqual(['c1', 'c2', 'c3'])
       // childrenBase records what we merged from.
       expect(rootWrite![1].containedNotesBase).toEqual(['c1'])
     })
@@ -882,8 +885,9 @@ describe('NoteRepository', () => {
     it('merges concurrent additions to a deeply-nested descendant', async () => {
       // Tree at session start: note_1 → c1 → [g1]. Other client added g2 under
       // c1 (remote c1.children = [g1, g2]). User adds g3 locally.
-      // childrenBases anchors c1 at [g1], so c1's write should merge to
-      // [g1, g3, g2] — not just overwrite to [g1, g3] as the legacy path did.
+      // childrenBases anchors c1 at [g1], so c1's write should merge in g2 — not
+      // just overwrite to [g1, g3] as the legacy path did. g2 (remote add) anchors
+      // after g1, g3 (local add) stays after it → [g1, g2, g3].
       const root = branch({ id: 'note_1', children: ['c1'] })
       const c1 = branch({
         id: 'c1', selfLine: 'mid', parentId: 'note_1', rootId: 'note_1',
@@ -918,8 +922,8 @@ describe('NoteRepository', () => {
 
       const c1Write = setSpy.mock.calls.find((c: any[]) => (c[0] as { id: string }).id === 'c1')
       expect(c1Write).toBeDefined()
-      // local [g1, g3] + remote-only [g2] = [g1, g3, g2]
-      expect(c1Write![1].containedNotes).toEqual(['g1', 'g3', 'g2'])
+      // g2 (remote add) anchors after g1; g3 (local add) stays after it → [g1, g2, g3]
+      expect(c1Write![1].containedNotes).toEqual(['g1', 'g2', 'g3'])
       // c1's base is stamped on its merge write.
       expect(c1Write![1].containedNotesBase).toEqual(['g1'])
     })
@@ -2030,6 +2034,33 @@ describe('saveNote - Phase 6 flip (F1) save-boundary', () => {
     await expect(repository.saveNote('note_1', divergentLines(), null)).rejects.toThrow('save-boundary')
   })
 
+  it('records F1 coverage shapes on a canary write (canary-save, nested, new-parent-alloc)', async () => {
+    setStructuralWriteWhitelistEnabled(true)
+    structuralWriteWhitelist.add('note_1')
+    const cov = vi.spyOn(structuralCoverageStore, 'record').mockImplementation(() => {})
+    setupSaveBatch()
+    // Root, A (new/sentinel top line), B under A, C under B — C is a grandchild
+    // (nested), and B's parent A is a freshly-allocated doc (new-parent-alloc).
+    // Only A is a sentinel so the mock allocates a single fresh id (no collision).
+    await repository.saveNote('note_1', [
+      { content: 'Root', branchId: 'note_1', parentIndex: 0 },
+      { content: 'A', branchId: newSentinelBranchId('typed'), parentIndex: 0 },
+      { content: '\tB', branchId: 'b1', parentIndex: 1 },
+      { content: '\t\tC', branchId: 'c1', parentIndex: 2 },
+    ], null)
+    const labels = cov.mock.calls.map((c) => c[0])
+    expect(labels).toContain('f1-canary-save')
+    expect(labels).toContain('f1-nested')
+    expect(labels).toContain('f1-new-parent-alloc')
+  })
+
+  it('does not record F1 coverage for a non-whitelisted note', async () => {
+    const cov = vi.spyOn(structuralCoverageStore, 'record').mockImplementation(() => {})
+    setupSaveBatch()
+    await repository.saveNote('note_1', consistentLines(), null)
+    expect(cov).not.toHaveBeenCalled()
+  })
+
   it('non-editor lines (no parentIndex) skip the pointer path entirely', async () => {
     const recordSpy = vi.spyOn(structuralMismatchStore, 'record').mockImplementation(() => {})
     const { setSpy } = setupSaveBatch()
@@ -2040,6 +2071,140 @@ describe('saveNote - Phase 6 flip (F1) save-boundary', () => {
     ], null)
     expect(parentIdWrittenFor(setSpy, 'b1')).toBe('a1') // tab derivation
     expect(recordSpy).not.toHaveBeenCalled()
+  })
+})
+
+// endregion
+
+// region Concurrent stray survival + self-heal (was a data-loss bug — pre-existing, not F1)
+//
+// Two clients add a line under the same parent. Client B's save saw a STALE
+// remote (missing client A's line X), so its 3-way `children` merge clobbered X
+// out of the parent's `children` list — leaving X a "stray" (its `parentId`
+// still points into the tree, but the parent's `children` no longer lists it).
+// Reconstruction is parentId-authoritative, so it KEEPS X (appended as a stray)
+// and flags the note "needs fix". Previously planSave's survival was `children`-
+// list-based, so the next "Fix" save (whose local lines don't include X) both
+// soft-deleted X (data loss) AND left the tree needing another fix.
+//
+// The fix makes survival parentId-authoritative (matching reconstruction) so the
+// stray isn't deleted, and re-links it into its parent's written children so the
+// note self-heals in that one save.
+describe('saveNote - concurrent stray survival + self-heal', () => {
+  // Root note_1 with children [a1, b1, y1] — X (x1) has been clobbered out of the
+  // parent's children by a stale-remote merge, but x1.parentId still === note_1.
+  function seedClobberedTree() {
+    const root = branch({ id: 'note_1', selfLine: 'Root', children: ['a1', 'b1', 'y1'] })
+    const a1 = branch({ id: 'a1', selfLine: 'A', parentId: 'note_1', rootId: 'note_1' })
+    const b1 = branch({ id: 'b1', selfLine: 'B', parentId: 'note_1', rootId: 'note_1' })
+    const y1 = branch({ id: 'y1', selfLine: 'Y', parentId: 'note_1', rootId: 'note_1' }) // client B's add
+    const x1 = branch({ id: 'x1', selfLine: 'X', parentId: 'note_1', rootId: 'note_1' }) // client A's add — now a stray
+    const byId: Record<string, NoteBranch> = { note_1: root, a1, b1, y1, x1 }
+    vi.spyOn(noteStore, 'getDescendantBranchIds').mockReturnValue(new Set(['a1', 'b1', 'y1', 'x1']))
+    vi.spyOn(noteStore, 'getBranch').mockImplementation((id) => byId[id])
+    vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] }) as any)
+  }
+
+  const softDeleteWriteFor = (setSpy: ReturnType<typeof vi.fn>, id: string) =>
+    setSpy.mock.calls.find((c: any[]) => c[0]?.id === id && c[1]?.state === NoteState.DELETED)
+
+  const writeTo = (setSpy: ReturnType<typeof vi.fn>, id: string) =>
+    setSpy.mock.calls.find((c: any[]) => c[0]?.id === id)
+
+  // The "Fix" save from client B: local lines [Root, A, B, Y], base predates both
+  // concurrent adds ([a1, b1]).
+  const fixSave = () =>
+    repository.saveNote('note_1', [
+      { content: 'Root', branchId: 'note_1' },
+      { content: 'A', branchId: 'a1' },
+      { content: 'B', branchId: 'b1' },
+      { content: 'Y', branchId: 'y1' },
+    ], new Map([['note_1', ['a1', 'b1']]]))
+
+  it('does not soft-delete the concurrent stray (X survives)', async () => {
+    seedClobberedTree()
+    const { setSpy } = setupSaveBatch()
+    await fixSave()
+    expect(softDeleteWriteFor(setSpy, 'x1')).toBeUndefined()
+    expect(softDeleteWriteFor(setSpy, 'y1')).toBeUndefined()
+  })
+
+  it('a non-originator save does NOT re-link the stray (leaves it for the originator)', async () => {
+    // This save's tracked lines don't include X — it's the "winner" that clobbered
+    // X out. Per the protocol it leaves X orphaned (still alive) rather than
+    // appending it in the wrong place; the originator re-links it in position.
+    seedClobberedTree()
+    const { setSpy } = setupSaveBatch()
+    await fixSave()
+    // No write re-links X anywhere — its parent's children come out unchanged
+    // ([a1,b1,y1] = stored) so that write is even skipped. X stays a live orphan.
+    const relinked = setSpy.mock.calls.some(
+      (c: any[]) => Array.isArray(c[1]?.containedNotes) && c[1].containedNotes.includes('x1'),
+    )
+    expect(relinked).toBe(false)
+  })
+
+  it('the ORIGINATOR save re-links the stray in its editor position (via the merge)', async () => {
+    // The originating client still holds X in its editor between A and B. Its
+    // save's tracked lines include X, so the normal 3-way merge places X in
+    // position and anchors the peer's Y — no self-heal, correct order.
+    seedClobberedTree()
+    const { setSpy } = setupSaveBatch()
+    await repository.saveNote('note_1', [
+      { content: 'Root', branchId: 'note_1' },
+      { content: 'A', branchId: 'a1' },
+      { content: 'X', branchId: 'x1' }, // X in its intended spot, between A and B
+      { content: 'B', branchId: 'b1' },
+    ], new Map([['note_1', ['a1', 'b1']]]))
+    expect(writeTo(setSpy, 'note_1')?.[1]?.containedNotes).toEqual(['a1', 'x1', 'b1', 'y1'])
+    expect(softDeleteWriteFor(setSpy, 'x1')).toBeUndefined()
+  })
+
+  it('ORIGINATOR re-links its own line even when its base already had it (no-op-save bug)', async () => {
+    // The originator had already SAVED X, so its session base includes X. A peer's
+    // stale write then clobbered X out of the note's children. The 3-way merge
+    // would read "base has X, remote doesn't ⇒ remote deleted X" and drop it —
+    // making the heal save a no-op. X's doc is a live stray (parentId=note_1), so
+    // it must be kept and re-linked instead.
+    const root = branch({ id: 'note_1', selfLine: 'Root', children: ['a1', 'y1'] }) // X clobbered out; y1 = peer's line
+    const a1 = branch({ id: 'a1', selfLine: 'A', parentId: 'note_1', rootId: 'note_1' })
+    const y1 = branch({ id: 'y1', selfLine: 'Y', parentId: 'note_1', rootId: 'note_1' })
+    const x1 = branch({ id: 'x1', selfLine: 'X', parentId: 'note_1', rootId: 'note_1' }) // live stray
+    const byId: Record<string, NoteBranch> = { note_1: root, a1, y1, x1 }
+    vi.spyOn(noteStore, 'getDescendantBranchIds').mockReturnValue(new Set(['a1', 'y1', 'x1']))
+    vi.spyOn(noteStore, 'getBranch').mockImplementation((id) => byId[id])
+    vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] }) as any)
+    const { setSpy } = setupSaveBatch()
+
+    // Originator still holds X in its editor; its base includes X.
+    await repository.saveNote('note_1', [
+      { content: 'Root', branchId: 'note_1' },
+      { content: 'A', branchId: 'a1' },
+      { content: 'X', branchId: 'x1' },
+    ], new Map([['note_1', ['a1', 'x1']]])) // base HAS x1
+
+    // X is re-linked (not dropped as a phantom deletion); y1 is merged in.
+    expect(writeTo(setSpy, 'note_1')?.[1]?.containedNotes).toEqual(['a1', 'y1', 'x1'])
+  })
+
+  it('still soft-deletes a genuine user deletion (line was in base)', async () => {
+    // D was present at session start (in base + children); the user removed it.
+    const root = branch({ id: 'note_1', selfLine: 'Root', children: ['a1', 'd1'] })
+    const a1 = branch({ id: 'a1', selfLine: 'A', parentId: 'note_1', rootId: 'note_1' })
+    const d1 = branch({ id: 'd1', selfLine: 'D', parentId: 'note_1', rootId: 'note_1' })
+    const byId: Record<string, NoteBranch> = { note_1: root, a1, d1 }
+    vi.spyOn(noteStore, 'getDescendantBranchIds').mockReturnValue(new Set(['a1', 'd1']))
+    vi.spyOn(noteStore, 'getBranch').mockImplementation((id) => byId[id])
+    vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] }) as any)
+    const { setSpy } = setupSaveBatch()
+
+    // User removed D; base included D, so it's a real deletion, not a stray.
+    await repository.saveNote('note_1', [
+      { content: 'Root', branchId: 'note_1' },
+      { content: 'A', branchId: 'a1' },
+    ], new Map([['note_1', ['a1', 'd1']]]))
+
+    expect(softDeleteWriteFor(setSpy, 'd1')).toBeDefined()
   })
 })
 

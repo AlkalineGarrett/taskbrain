@@ -3,6 +3,7 @@ import { Fragment, useEffect, useState, useMemo } from 'react'
 import type { EditorState } from '@/editor/EditorState'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
 import { noteStore } from '@/data/NoteStore'
+import { editorOwnsOrphan } from '@/data/OrphanHeal'
 import { isLive, NoteState } from '@/data/NoteState'
 import { structuralWriteWhitelist } from '@/data/StructuralWriteWhitelist'
 import { NoteRepository } from '@/data/NoteRepository'
@@ -189,6 +190,20 @@ export function NoteEditorScreen() {
     invalidateAndRecompute,
     pendingOnceCacheEntries,
   })
+
+  // Concurrent-edit auto-heal: if a peer's save clobbered one of OUR lines out of
+  // its parent's `children` (leaving it a stray → needsFix), we're the originator
+  // and still hold it in position (the needsFix reload is skipped, so the editor
+  // keeps our order). Re-save to re-link it where it belongs. Only the owning
+  // client matches editorOwnsOrphan, so peers leave it alone and this can't
+  // ping-pong. Gated on clean + not-saving so it never fights a live edit or itself.
+  useEffect(() => {
+    if (!needsFix || dirty || saving || !noteId) return
+    const branchIds = editorState.lines.map((l) => l.branchIds[0] ?? '')
+    if (!editorOwnsOrphan(branchIds, (id) => noteStore.getBranch(id))) return
+    void saveAll()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsFix, dirty, saving, noteId, saveAll])
 
   useGlobalKeyboardShortcuts({
     saveAll,

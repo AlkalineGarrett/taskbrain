@@ -11,10 +11,29 @@ describe('mergeContainedNotes (Phase 4 3-way merge)', () => {
     expect(mergeContainedNotes(['a', 'b', 'c'], ['a', 'b', 'c'], ['a', 'b', 'c'])).toEqual(['a', 'b', 'c'])
   })
 
-  it('appends concurrent additions from remote in their relative order', () => {
-    // base = [a, b], local = [a, b, x] (we added x), remote = [a, b, y, z] (others added y, z).
-    // Result should keep our additions and pick up theirs at the end.
-    expect(mergeContainedNotes(['a', 'b', 'x'], ['a', 'b'], ['a', 'b', 'y', 'z'])).toEqual(['a', 'b', 'x', 'y', 'z'])
+  it('inserts concurrent additions anchored to their remote neighbor (adjacent to local add)', () => {
+    // base = [a, b], local = [a, b, x] (we added x after b), remote = [a, b, y, z]
+    // (others added y, z after b). y/z anchor after b (their remote predecessor),
+    // clustering with x rather than being dumped after it.
+    expect(mergeContainedNotes(['a', 'b', 'x'], ['a', 'b'], ['a', 'b', 'y', 'z'])).toEqual(['a', 'b', 'y', 'z', 'x'])
+  })
+
+  it('positions a remote add in the MIDDLE where the remote put it', () => {
+    // remote inserted y between a and b — it must land between a and b, not at the end.
+    expect(mergeContainedNotes(['a', 'b'], ['a', 'b'], ['a', 'y', 'b'])).toEqual(['a', 'y', 'b'])
+  })
+
+  it('positions a remote add at the FRONT when the remote put it there', () => {
+    expect(mergeContainedNotes(['a', 'b'], ['a', 'b'], ['y', 'a', 'b'])).toEqual(['y', 'a', 'b'])
+  })
+
+  it('converges: non-conflicting concurrent inserts reach the same order from either side', () => {
+    // Web added X after A; Android added Y after B. Both clients must land on the
+    // same order with each line in its own place — regardless of who merges.
+    const fromWeb = mergeContainedNotes(['a', 'x', 'b'], ['a', 'b'], ['a', 'b', 'y'])
+    const fromAndroid = mergeContainedNotes(['a', 'b', 'y'], ['a', 'b'], ['a', 'x', 'b', 'y'])
+    expect(fromWeb).toEqual(['a', 'x', 'b', 'y'])
+    expect(fromAndroid).toEqual(['a', 'x', 'b', 'y'])
   })
 
   it('respects remote removals even when local kept the item', () => {

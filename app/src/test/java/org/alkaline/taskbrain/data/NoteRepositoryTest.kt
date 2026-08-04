@@ -80,6 +80,7 @@ class NoteRepositoryTest {
         unmockkObject(NoteStore)
         // Phase 6 flip (F1) global scaffolding — reset so it can't leak across tests.
         unmockkObject(StructuralMismatchStore)
+        unmockkObject(StructuralCoverageStore)
         StructuralWriteWhitelist.clear()
         StructuralWriteWhitelist.setEnabled(false)
         setStructuralParentOracle(false)
@@ -793,7 +794,8 @@ class NoteRepositoryTest {
         ).getOrThrow()
 
         val rootWrite = captured.first { it["content"] == "parent" }
-        assertEquals(listOf("c1", "c3", "c2"), rootWrite["containedNotes"])
+        // c2 (remote add) anchors after c1; c3 (local add) stays after it → [c1, c2, c3].
+        assertEquals(listOf("c1", "c2", "c3"), rootWrite["containedNotes"])
         assertEquals(listOf("c1"), rootWrite["containedNotesBase"])
     }
 
@@ -920,8 +922,8 @@ class NoteRepositoryTest {
 
         val c1WriteIdx = capturedData.indexOfFirst { it["content"] == "mid" }
         assertTrue("expected c1 write", c1WriteIdx >= 0)
-        // local [g1, g3] + remote-only [g2] = [g1, g3, g2]
-        assertEquals(listOf("g1", "g3", "g2"), capturedData[c1WriteIdx]["containedNotes"])
+        // g2 (remote add) anchors after g1; g3 (local add) stays after it → [g1, g2, g3]
+        assertEquals(listOf("g1", "g2", "g3"), capturedData[c1WriteIdx]["containedNotes"])
         // c1's base is stamped on its merge write.
         assertEquals(listOf("g1"), capturedData[c1WriteIdx]["containedNotesBase"])
     }
@@ -1876,6 +1878,38 @@ class NoteRepositoryTest {
     }
 
     @Test
+    fun `F1 records coverage shapes on a canary write`() = runTest {
+        StructuralWriteWhitelist.setEnabled(true)
+        StructuralWriteWhitelist.add("note_1")
+        mockkObject(StructuralCoverageStore)
+        val labels = mutableListOf<String>()
+        every { StructuralCoverageStore.record(capture(labels), any()) } just Runs
+        captureSaveData()
+
+        // Root, A (top), B under A, C under B — C is a grandchild (nested).
+        repository.saveNote("note_1", listOf(
+            NoteLine("Root", "note_1", parentIndex = 0),
+            NoteLine("A", "a1", parentIndex = 0),
+            NoteLine("\tB", "b1", parentIndex = 1),
+            NoteLine("\t\tC", "c1", parentIndex = 2),
+        ), extraOpsBuilder = null, childrenBases = null).getOrThrow()
+
+        assertTrue(labels.contains("f1-canary-save"))
+        assertTrue(labels.contains("f1-nested"))
+    }
+
+    @Test
+    fun `F1 does not record coverage for a non-whitelisted note`() = runTest {
+        mockkObject(StructuralCoverageStore)
+        every { StructuralCoverageStore.record(any(), any()) } just Runs
+        captureSaveData()
+
+        repository.saveNote("note_1", consistentLines(), extraOpsBuilder = null, childrenBases = null).getOrThrow()
+
+        verify(exactly = 0) { StructuralCoverageStore.record(any(), any()) }
+    }
+
+    @Test
     fun `F1 non-editor lines with no parentIndex skip the pointer path entirely`() = runTest {
         mockkObject(StructuralMismatchStore)
         every { StructuralMismatchStore.record(any(), any(), any()) } just Runs
@@ -1890,6 +1924,150 @@ class NoteRepositoryTest {
 
         assertEquals("a1", parentIdWrittenFor(captured, "B"))
         verify(exactly = 0) { StructuralMismatchStore.record(any(), any(), any()) }
+    }
+
+    // endregion
+
+    // region Concurrent stray survival + self-heal (was a data-loss bug — pre-existing, not F1)
+    //
+    // A stale-remote merge clobbered client A's line X out of its parent's
+    // `children` list, leaving X a stray (parentId still points into the tree).
+    // Reconstruction keeps X (parentId-authoritative) and flags "needs fix"; the
+    // next "Fix" save used to soft-delete X (children-list survival) AND leave the
+    // note still needing a fix. The fix makes survival parentId-authoritative and
+    // re-links the stray so the note self-heals. Mirror of web NoteRepository.test.
+
+    private fun wireBranch(b: NoteBranch): DocumentReference {
+        val ref = mockk<DocumentReference>()
+        every { ref.id } returns b.id
+        every { mockCollection.document(b.id) } returns ref
+        every { NoteStore.getBranch(b.id) } returns b
+        return ref
+    }
+
+    /** Root note_1 children [a1,b1,y1]; x1 is a stray (parentId=note_1, dropped
+     *  from the parent's children by a stale-merge clobber). */
+    private fun wireClobberedTree() {
+        listOf(
+            NoteBranch(id = "note_1", selfLine = "Root", children = listOf("a1", "b1", "y1")),
+            NoteBranch(id = "a1", selfLine = "A", parentId = "note_1", rootId = "note_1"),
+            NoteBranch(id = "b1", selfLine = "B", parentId = "note_1", rootId = "note_1"),
+            NoteBranch(id = "y1", selfLine = "Y", parentId = "note_1", rootId = "note_1"),
+            NoteBranch(id = "x1", selfLine = "X", parentId = "note_1", rootId = "note_1"),
+        ).forEach { wireBranch(it) }
+        every { NoteStore.getDescendantBranchIds("note_1") } returns setOf("a1", "b1", "y1", "x1")
+    }
+
+    @Test
+    fun `concurrent stray survives and is not re-linked by a non-originator save`() = runTest {
+        wireClobberedTree()
+        val batch = mockBatch()
+        val refs = mutableListOf<DocumentReference>()
+        val data = mutableListOf<Map<String, Any?>>()
+        every { batch.set(capture(refs), capture(data), any<SetOptions>()) } returns batch
+        every { batch.set(capture(refs), capture(data)) } returns batch
+
+        // Client B (the "winner", never had X): local lines [Root, A, B, Y].
+        repository.saveNote(
+            "note_1",
+            listOf(NoteLine("Root", "note_1"), NoteLine("A", "a1"), NoteLine("B", "b1"), NoteLine("Y", "y1")),
+            extraOpsBuilder = null,
+            childrenBases = mapOf("note_1" to listOf("a1", "b1")),
+        ).getOrThrow()
+
+        // X survives (not soft-deleted)…
+        val xDeleted = refs.indices.any { refs[it].id == "x1" && data[it]["state"] == NoteState.DELETED }
+        assertFalse("stray X must not be soft-deleted", xDeleted)
+        // …and is left orphaned — no write re-links it (its parent's children come
+        // out unchanged). The originator heals it.
+        @Suppress("UNCHECKED_CAST")
+        val relinked = data.any { (it["containedNotes"] as? List<String>)?.contains("x1") == true }
+        assertFalse("non-originator must not re-link the stray", relinked)
+    }
+
+    @Test
+    fun `the ORIGINATOR save re-links the stray in its editor position`() = runTest {
+        wireClobberedTree()
+        val batch = mockBatch()
+        val refs = mutableListOf<DocumentReference>()
+        val data = mutableListOf<Map<String, Any?>>()
+        every { batch.set(capture(refs), capture(data), any<SetOptions>()) } returns batch
+        every { batch.set(capture(refs), capture(data)) } returns batch
+
+        // Originator still holds X in its editor between A and B.
+        repository.saveNote(
+            "note_1",
+            listOf(
+                NoteLine("Root", "note_1"),
+                NoteLine("A", "a1"),
+                NoteLine("X", "x1"), // X in position
+                NoteLine("B", "b1"),
+            ),
+            extraOpsBuilder = null,
+            childrenBases = mapOf("note_1" to listOf("a1", "b1")),
+        ).getOrThrow()
+
+        // Normal merge places X between a1 and b1 and anchors the peer's y1.
+        val rootIdx = refs.indexOfFirst { it.id == "note_1" }
+        assertEquals(listOf("a1", "x1", "b1", "y1"), data[rootIdx]["containedNotes"])
+    }
+
+    @Test
+    fun `ORIGINATOR re-links its own line even when its base already had it`() = runTest {
+        // The originator had already SAVED X (base includes X); a peer's stale write
+        // then clobbered X out of the note's children. The 3-way merge would read
+        // "base has X, remote doesn't ⇒ deleted" and drop it, making the heal a
+        // no-op. X's doc is a live stray, so it must be kept and re-linked.
+        listOf(
+            NoteBranch(id = "note_1", selfLine = "Root", children = listOf("a1", "y1")), // X clobbered out
+            NoteBranch(id = "a1", selfLine = "A", parentId = "note_1", rootId = "note_1"),
+            NoteBranch(id = "y1", selfLine = "Y", parentId = "note_1", rootId = "note_1"),
+            NoteBranch(id = "x1", selfLine = "X", parentId = "note_1", rootId = "note_1"), // live stray
+        ).forEach { wireBranch(it) }
+        every { NoteStore.getDescendantBranchIds("note_1") } returns setOf("a1", "y1", "x1")
+
+        val batch = mockBatch()
+        val refs = mutableListOf<DocumentReference>()
+        val data = mutableListOf<Map<String, Any?>>()
+        every { batch.set(capture(refs), capture(data), any<SetOptions>()) } returns batch
+        every { batch.set(capture(refs), capture(data)) } returns batch
+
+        repository.saveNote(
+            "note_1",
+            listOf(NoteLine("Root", "note_1"), NoteLine("A", "a1"), NoteLine("X", "x1")),
+            extraOpsBuilder = null,
+            childrenBases = mapOf("note_1" to listOf("a1", "x1")), // base HAS x1
+        ).getOrThrow()
+
+        val rootIdx = refs.indexOfFirst { it.id == "note_1" }
+        assertEquals(listOf("a1", "y1", "x1"), data[rootIdx]["containedNotes"])
+    }
+
+    @Test
+    fun `genuine user deletion is still soft-deleted`() = runTest {
+        // D was present at session start (in base + children); the user removed it.
+        listOf(
+            NoteBranch(id = "note_1", selfLine = "Root", children = listOf("a1", "d1")),
+            NoteBranch(id = "a1", selfLine = "A", parentId = "note_1", rootId = "note_1"),
+            NoteBranch(id = "d1", selfLine = "D", parentId = "note_1", rootId = "note_1"),
+        ).forEach { wireBranch(it) }
+        every { NoteStore.getDescendantBranchIds("note_1") } returns setOf("a1", "d1")
+
+        val batch = mockBatch()
+        val refs = mutableListOf<DocumentReference>()
+        val data = mutableListOf<Map<String, Any?>>()
+        every { batch.set(capture(refs), capture(data), any<SetOptions>()) } returns batch
+        every { batch.set(capture(refs), capture(data)) } returns batch
+
+        repository.saveNote(
+            "note_1",
+            listOf(NoteLine("Root", "note_1"), NoteLine("A", "a1")),
+            extraOpsBuilder = null,
+            childrenBases = mapOf("note_1" to listOf("a1", "d1")),
+        ).getOrThrow()
+
+        val dDeleted = refs.indices.any { refs[it].id == "d1" && data[it]["state"] == NoteState.DELETED }
+        assertTrue("user-deleted D must still be soft-deleted", dDeleted)
     }
 
     // endregion

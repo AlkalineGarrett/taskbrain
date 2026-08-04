@@ -2,6 +2,7 @@ package org.alkaline.taskbrain.ui.admin
 
 import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,7 +49,7 @@ fun AdminScreen() {
     var migrationResult by remember { mutableStateOf<String?>(null) }
     var migrationRunning by remember { mutableStateOf(false) }
     var mismatchReport by remember { mutableStateOf<String?>(null) }
-    var coverageReport by remember { mutableStateOf<String?>(null) }
+    var coverageOpen by remember { mutableStateOf(false) }
     var guardReport by remember { mutableStateOf<String?>(null) }
     var canariesOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -68,16 +70,8 @@ fun AdminScreen() {
         )
     }
 
-    coverageReport?.let { report ->
-        DiagnosticReportDialog(
-            title = stringResource(R.string.structural_coverage_title),
-            report = report,
-            onClose = { coverageReport = null },
-            onClear = {
-                StructuralCoverageStore.clear()
-                coverageReport = StructuralCoverageStore.formatForClipboard()
-            },
-        )
+    if (coverageOpen) {
+        CoverageReportDialog(onClose = { coverageOpen = false })
     }
 
     guardReport?.let { report ->
@@ -157,7 +151,7 @@ fun AdminScreen() {
                 StructuralCoverageStore.KNOWN_PATHS.size,
             ),
             icon = Icons.Filled.Checklist,
-            onClick = { coverageReport = StructuralCoverageStore.formatForClipboard() },
+            onClick = { coverageOpen = true },
             modifier = Modifier.fillMaxWidth(),
         )
         ActionButton(
@@ -243,6 +237,65 @@ private fun CanaryWhitelistDialog(onClose: () -> Unit) {
  * full detail with a copy button that puts the whole report on the clipboard so
  * it can be pasted into a report or a file long after logcat has rotated it out.
  */
+/**
+ * Coverage report + interactive F1 manual checklist. The `[f1-manual]` items
+ * can't be auto-detected, so they render as real checkboxes here (persisted via
+ * the coverage store) while still appearing as `[x]`/`[ ]` in the copied text.
+ */
+@Composable
+private fun CoverageReportDialog(onClose: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    // Read the observable manual-done state so toggling recomposes both the
+    // checkboxes and the report text (which renders [x]/[ ]).
+    val manualDone = StructuralCoverageStore.F1_MANUAL_CHECKS.indices.map { StructuralCoverageStore.isManualDone(it) }
+    val report = StructuralCoverageStore.formatForClipboard()
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.structural_coverage_title)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                SelectionContainer {
+                    Text(text = report, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                }
+                Text(
+                    "Manual checks:",
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                StructuralCoverageStore.F1_MANUAL_CHECKS.forEachIndexed { i, c ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { StructuralCoverageStore.setManualDone(i, !manualDone[i]) }
+                            .padding(vertical = 2.dp),
+                    ) {
+                        Checkbox(
+                            checked = manualDone[i],
+                            onCheckedChange = { StructuralCoverageStore.setManualDone(i, it) },
+                        )
+                        Text(c, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { clipboard.setText(AnnotatedString(report)) }) {
+                Text(stringResource(R.string.structural_mismatches_copy))
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { StructuralCoverageStore.clear() }) {
+                    Text(stringResource(R.string.structural_mismatches_clear))
+                }
+                TextButton(onClick = onClose) {
+                    Text(stringResource(R.string.firestore_usage_close))
+                }
+            }
+        },
+    )
+}
+
 @Composable
 private fun DiagnosticReportDialog(
     title: String,

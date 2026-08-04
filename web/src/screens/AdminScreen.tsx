@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { firestoreUsage } from '@/data/FirestoreUsage'
 import { structuralMismatchStore } from '@/data/StructuralMismatchStore'
-import { structuralCoverageStore, KNOWN_PATHS } from '@/data/StructuralCoverageStore'
+import { structuralCoverageStore, KNOWN_PATHS, F1_MANUAL_CHECKS } from '@/data/StructuralCoverageStore'
 import { structuralWriteWhitelist } from '@/data/StructuralWriteWhitelist'
 import { contentGuardFailureStore } from '@/data/ContentGuardFailureStore'
 import { ActionButton } from '@/components/ActionButton'
@@ -23,7 +23,7 @@ const IC_WARNING = "M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"
 export function AdminScreen() {
   const [usageReport, setUsageReport] = useState<string | null>(null)
   const [mismatchReport, setMismatchReport] = useState<string | null>(null)
-  const [coverageReport, setCoverageReport] = useState<string | null>(null)
+  const [coverageOpen, setCoverageOpen] = useState(false)
   const [guardReport, setGuardReport] = useState<string | null>(null)
   const [canariesOpen, setCanariesOpen] = useState(false)
 
@@ -45,7 +45,7 @@ export function AdminScreen() {
         <ActionButton
           icon={IC_ASSESSMENT}
           label={`${STRUCTURAL_COVERAGE} (${structuralCoverageStore.exercisedCount}/${KNOWN_PATHS.length})`}
-          onClick={() => setCoverageReport(structuralCoverageStore.formatForClipboard())}
+          onClick={() => setCoverageOpen(true)}
         />
         <ActionButton
           icon={IC_BUG}
@@ -82,17 +82,7 @@ export function AdminScreen() {
         />
       )}
 
-      {coverageReport != null && (
-        <DiagnosticReportDialog
-          title={STRUCTURAL_COVERAGE_TITLE}
-          report={coverageReport}
-          onClose={() => setCoverageReport(null)}
-          onClear={() => {
-            structuralCoverageStore.clear()
-            setCoverageReport(structuralCoverageStore.formatForClipboard())
-          }}
-        />
-      )}
+      {coverageOpen && <CoverageReportDialog onClose={() => setCoverageOpen(false)} />}
 
       {guardReport != null && (
         <DiagnosticReportDialog
@@ -107,6 +97,53 @@ export function AdminScreen() {
       )}
 
       {canariesOpen && <CanaryWhitelistDialog onClose={() => setCanariesOpen(false)} />}
+    </div>
+  )
+}
+
+/**
+ * Coverage report + interactive F1 manual checklist. The `[f1-manual]` items
+ * can't be auto-detected, so they render as real checkboxes here (persisted via
+ * the coverage store) while still appearing as `[x]`/`[ ]` in the copied text.
+ */
+function CoverageReportDialog({ onClose }: { onClose: () => void }) {
+  const [, force] = useState(0)
+  const report = structuralCoverageStore.formatForClipboard()
+  const [copied, setCopied] = useState(false)
+  const copy = () => {
+    void navigator.clipboard.writeText(report).then(
+      () => { setCopied(true); setTimeout(() => setCopied(false), 1500) },
+      (e: unknown) => { alert(`Copy failed: ${String(e)}`) },
+    )
+  }
+  return (
+    <div className={styles.usageOverlay} role="dialog" aria-label={STRUCTURAL_COVERAGE_TITLE}>
+      <div className={styles.usageDialog}>
+        <h3 className={styles.usageTitle}>{STRUCTURAL_COVERAGE_TITLE}</h3>
+        <pre className={styles.usagePre}>{report}</pre>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, margin: '8px 0' }}>
+          <strong style={{ fontSize: 12 }}>Manual checks:</strong>
+          {F1_MANUAL_CHECKS.map((c, i) => (
+            <label key={i} style={{ display: 'flex', gap: 6, alignItems: 'flex-start', fontSize: 12 }}>
+              <input
+                type="checkbox"
+                checked={structuralCoverageStore.isManualDone(i)}
+                onChange={(e) => { structuralCoverageStore.setManualDone(i, e.target.checked); force((n) => n + 1) }}
+              />
+              <span>{c}</span>
+            </label>
+          ))}
+        </div>
+        <div className={styles.usageActions}>
+          <button className={styles.dialogButton} onClick={copy}>
+            {copied ? STRUCTURAL_MISMATCHES_COPIED : STRUCTURAL_MISMATCHES_COPY}
+          </button>
+          <button className={styles.dialogButton} onClick={() => { structuralCoverageStore.clear(); force((n) => n + 1) }}>
+            {STRUCTURAL_MISMATCHES_CLEAR}
+          </button>
+          <button className={styles.dialogButton} onClick={onClose}>{FIRESTORE_USAGE_CLOSE}</button>
+        </div>
+      </div>
     </div>
   )
 }

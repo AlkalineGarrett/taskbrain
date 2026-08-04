@@ -56,6 +56,7 @@ import org.alkaline.taskbrain.data.CloseTabResult
 import org.alkaline.taskbrain.data.ConnectivityMonitor
 import org.alkaline.taskbrain.data.InvalidNavigationTargetException
 import org.alkaline.taskbrain.data.NoteStore
+import org.alkaline.taskbrain.data.editorOwnsOrphan
 import org.alkaline.taskbrain.data.TabState
 import org.alkaline.taskbrain.data.resolveNavigationTarget
 import org.alkaline.taskbrain.dsl.runtime.MutationType
@@ -1261,6 +1262,29 @@ private fun NoteStatusBar(
         } else {
             coordinator.activate(EditorId.View(noteIdFromInlineContextId(contextId)))
         }
+    }
+
+    // Concurrent-edit auto-heal: if a peer's save clobbered one of OUR lines out of
+    // its parent's children (leaving it a stray → needsFix), we're the originator
+    // and still hold it in position (the needsFix reload is skipped, so the editor
+    // keeps our order). Re-save to re-link it where it belongs. Only the owning
+    // client matches editorOwnsOrphan, so peers leave it alone and this can't
+    // ping-pong. Skips while dirty/saving so it never fights a live edit or itself.
+    // Keyed on saveStatus too so that if needsFix arrives WHILE dirty/saving, the
+    // effect re-checks and heals once the save settles (rather than skipping forever).
+    LaunchedEffect(noteNeedsFix, saveStatus) {
+        if (!noteNeedsFix) return@LaunchedEffect
+        if (saveStatus is UnifiedSaveStatus.Dirty || saveStatus is UnifiedSaveStatus.Saving) return@LaunchedEffect
+        val branchIds = editorState.lines.map { it.branchIds.firstOrNull() ?: "" }
+        if (!editorOwnsOrphan(branchIds, NoteStore::getBranch)) return@LaunchedEffect
+        controller.sortCompletedToBottom()
+        controller.commitUndoState(continueEditing = true)
+        val dirtySessions = inlineEditState?.getAllDirtySessions() ?: emptyList()
+        currentNoteViewModel.saveAll(
+            editorState.toNoteLines(),
+            dirtySessions,
+            controller.consumePendingSoftDeletes(),
+        )
     }
 
     StatusBar(

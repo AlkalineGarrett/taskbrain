@@ -22,6 +22,7 @@
  * `KNOWN_PATHS` and the clipboard format in sync (allowing for the documented
  * per-platform path differences, e.g. web-only `agent-rewrite`).
  */
+import { structuralWriteWhitelist } from './StructuralWriteWhitelist'
 
 /**
  * Every parentBranchId-maintaining path and check, in report order. Ordering
@@ -38,7 +39,7 @@
  */
 export interface CoveragePath {
   label: string
-  kind: 'pointer-op' | 'tab-op' | 'check'
+  kind: 'pointer-op' | 'tab-op' | 'check' | 'f1-save'
 }
 
 export const KNOWN_PATHS: CoveragePath[] = [
@@ -60,6 +61,30 @@ export const KNOWN_PATHS: CoveragePath[] = [
   // Checks.
   { label: 'pointer-check', kind: 'check' },
   { label: 'stored-check', kind: 'check' },
+  // F1 flip: save-path shapes exercised on a CANARY write (planSave wrote the
+  // parent from the pointer). These are the moving parts the per-mutation oracle
+  // above never saw — recorded only on a whitelisted note's save. `notes=` is the
+  // distinct-canary breadth. See F1_MANUAL_CHECKS for what must be verified by eye.
+  { label: 'f1-canary-save', kind: 'f1-save' },
+  { label: 'f1-nested', kind: 'f1-save' },
+  { label: 'f1-new-parent-alloc', kind: 'f1-save' },
+  { label: 'f1-concurrent-merge', kind: 'f1-save' },
+  { label: 'f1-skip-resave', kind: 'f1-save' },
+  { label: 'f1-child-delete', kind: 'f1-save' },
+]
+
+/**
+ * F1 cases code can't assert — the primary one (reload round-trip) needs a human
+ * eye. Printed at the foot of the coverage report as a standing checklist; NOT
+ * counted in exercised/total (they'd always read ⚠ and mislead the ratio).
+ */
+export const F1_MANUAL_CHECKS: string[] = [
+  'Reload round-trip: after any canary edit, reopen the note (or view it on the ' +
+    'other platform) and confirm the tree is identical. THE primary F1 signal.',
+  'Cross-parent move: move a line across a parent boundary on a canary → save → ' +
+    'reload → confirm it reparented correctly.',
+  'Copy-reference a NEW (unsaved) parent line, then save its children → reload → ' +
+    'confirm children resolve to the parent’s real id (out-of-band sentinel remap).',
 ]
 
 const KNOWN_LABELS = new Set(KNOWN_PATHS.map((p) => p.label))
@@ -73,12 +98,14 @@ interface CoverageRecord {
 }
 
 const STORAGE_KEY = 'structuralParentCoverage'
+const MANUAL_STORAGE_KEY = 'structuralParentCoverageManual'
 // Cap the distinct-note list per path — for a soak we only need to know the
 // breadth is "many", not retain every id forever.
 const MAX_NOTES = 200
 
 class StructuralCoverageStore {
   private records = new Map<string, CoverageRecord>()
+  private manualDone = new Set<number>() // indices into F1_MANUAL_CHECKS the user has ticked
   private listeners = new Set<() => void>()
   private loaded = false
 
@@ -95,6 +122,37 @@ class StructuralCoverageStore {
     } catch {
       // Corrupt payload — start fresh; diagnostic data only.
     }
+    try {
+      const raw = localStorage.getItem(MANUAL_STORAGE_KEY)
+      if (raw) for (const i of JSON.parse(raw) as number[]) this.manualDone.add(i)
+    } catch {
+      // ignore
+    }
+  }
+
+  /** Canaries (by noteId) that have had at least one canary save recorded. */
+  exercisedCanaries(): string[] {
+    this.ensureLoaded()
+    return this.records.get('f1-canary-save')?.notes ?? []
+  }
+
+  isManualDone(index: number): boolean {
+    this.ensureLoaded()
+    return this.manualDone.has(index)
+  }
+
+  setManualDone(index: number, done: boolean): void {
+    this.ensureLoaded()
+    if (done) this.manualDone.add(index)
+    else this.manualDone.delete(index)
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(MANUAL_STORAGE_KEY, JSON.stringify([...this.manualDone]))
+      } catch {
+        // ignore
+      }
+    }
+    this.notify()
   }
 
   private persist(): void {
@@ -154,7 +212,15 @@ class StructuralCoverageStore {
   clear(): void {
     this.ensureLoaded()
     this.records.clear()
+    this.manualDone.clear()
     this.persist()
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem(MANUAL_STORAGE_KEY)
+      } catch {
+        // ignore
+      }
+    }
     this.notify()
   }
 
@@ -178,10 +244,22 @@ class StructuralCoverageStore {
       const r = this.records.get(p.label)
       const count = r?.count ?? 0
       const mark = count === 0 ? '⚠ ' : '  '
-      const notes = p.kind === 'check' ? `  notes=${r?.notes.length ?? 0}` : ''
+      // Distinct-note breadth matters for checks AND F1 (which of the canaries hit
+      // this shape), so show `notes=` for both.
+      const notes = p.kind === 'check' || p.kind === 'f1-save' ? `  notes=${r?.notes.length ?? 0}` : ''
       const last = r ? `  last=${new Date(r.lastSeen).toISOString()}` : ''
-      lines.push(`${mark}${p.label.padEnd(18)} x${count}${notes}${last}`)
+      lines.push(`${mark}${p.label.padEnd(20)} x${count}${notes}${last}`)
     }
+    // Canary exercise summary: which whitelisted notes have had a canary save.
+    const canaries = structuralWriteWhitelist.list()
+    const exercised = new Set(this.exercisedCanaries())
+    lines.push('')
+    lines.push(`[canaries] ${canaries.filter((c) => exercised.has(c)).length}/${canaries.length} exercised`)
+    for (const c of canaries) lines.push(`  ${exercised.has(c) ? '✓' : '⚠'} ${c}`)
+
+    lines.push('')
+    lines.push('[f1-manual] (verify by hand — not counted)')
+    F1_MANUAL_CHECKS.forEach((c, i) => lines.push(`  [${this.manualDone.has(i) ? 'x' : ' '}] ${c}`))
     return lines.join('\n')
   }
 

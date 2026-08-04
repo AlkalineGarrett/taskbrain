@@ -25,6 +25,7 @@ import { DeletionSource, newDeletionBatchId } from './DeletionSource'
 import { UserDocSignal } from './UserDocSignal'
 import { performSimilarityMatching } from '@/editor/ContentSimilarity'
 import { structuralMismatchStore } from './StructuralMismatchStore'
+import { structuralCoverageStore } from './StructuralCoverageStore'
 import { structuralWriteWhitelist } from './StructuralWriteWhitelist'
 import { isStructuralParentOracleEnabled, type ParentBranchIdViolation } from '@/editor/deriveParentBranchIds'
 
@@ -165,6 +166,13 @@ export function mergeContainedNotes(
   local: string[],
   base: string[] | null,
   remote: string[],
+  // Ids that must NOT be treated as remote-removed even when `base` has them and
+  // `remote` doesn't. These are live "strays" — a line whose doc is still alive
+  // and still parented here, but which a stale-remote write clobbered out of the
+  // parent's `children`. That's not a deletion to honor; it's the originator's own
+  // line that needs re-linking. Without this, an originator's auto-heal save drops
+  // its own line and writes nothing. Empty/absent ⇒ the plain 3-way behavior.
+  keep?: ReadonlySet<string>,
 ): string[] {
   if (base == null) return local
   // Fast path: no concurrent edit since base was captured. Skip the Set
@@ -176,14 +184,30 @@ export function mergeContainedNotes(
   const localSet = new Set(local)
 
   const remoteRemoved = new Set<string>()
-  for (const id of base) if (!remoteSet.has(id)) remoteRemoved.add(id)
+  for (const id of base) if (!remoteSet.has(id) && !keep?.has(id)) remoteRemoved.add(id)
 
+  // Start from local order, minus anything the remote removed.
   const result: string[] = []
   for (const id of local) {
     if (!remoteRemoved.has(id)) result.push(id)
   }
-  for (const id of remote) {
-    if (!baseSet.has(id) && !localSet.has(id)) result.push(id)
+  // Insert each remote-added item at its position RELATIVE TO THE REMOTE ORDER —
+  // right after its nearest preceding remote neighbor that's already placed (or at
+  // the front if none). This is anchored, not appended-at-end: both clients derive
+  // the same anchor from the shared remote list, so concurrent inserts converge in
+  // place (non-conflicting) or land adjacent (conflicting), without a position key.
+  for (let r = 0; r < remote.length; r++) {
+    const id = remote[r]!
+    if (baseSet.has(id) || localSet.has(id)) continue // not a remote add
+    let insertAt = 0
+    for (let k = r - 1; k >= 0; k--) {
+      const idx = result.indexOf(remote[k]!)
+      if (idx >= 0) {
+        insertAt = idx + 1
+        break
+      }
+    }
+    result.splice(insertAt, 0, id)
   }
   return result
 }
@@ -244,22 +268,13 @@ function findConcurrentSubtree(
   getNote: (id: string) => NoteBranch | undefined,
 ): Set<string> {
   if (bases == null || bases.size === 0) return new Set()
-  const result = new Set<string>()
-  const queue: string[] = []
-  for (const [parentId, base] of bases) {
-    const remote = getNote(parentId)?.children ?? []
-    if (remote.length === 0) continue
-    const baseSet = new Set(base)
-    for (const id of remote) {
-      if (!baseSet.has(id) && existingDescendantIds.has(id) && !result.has(id)) {
-        result.add(id)
-        queue.push(id)
-      }
-    }
-  }
-  if (queue.length === 0) return result
 
-  // Build a parent → children index over the existing descendants once.
+  // Index the live existing descendants by their `parentId`. This is the same
+  // tree-membership source of truth reconstruction uses — deliberately NOT the
+  // parent's `children` list, which a stale-remote merge can clobber (dropping a
+  // concurrently-added child out of it while its `parentId` still points into the
+  // tree). Keying off `children` here is exactly what let such a "stray" get
+  // soft-deleted even though reconstruction still shows it.
   const childrenByParent = new Map<string, string[]>()
   for (const id of existingDescendantIds) {
     const parent = getNote(id)?.parentId
@@ -268,6 +283,24 @@ function findConcurrentSubtree(
     if (list) list.push(id)
     else childrenByParent.set(parent, [id])
   }
+
+  const result = new Set<string>()
+  const queue: string[] = []
+  // Seed: any existing child (by `parentId`) of a base-tracked parent that the
+  // base snapshot didn't contain is a concurrent addition — or a stray dropped
+  // from that parent's `children` by a prior stale merge. Either way it must
+  // survive. A child that IS in the base but absent from trackedLines is a
+  // genuine user deletion, so it's excluded here and falls through to toDelete.
+  for (const [parentId, base] of bases) {
+    const baseSet = new Set(base)
+    for (const id of childrenByParent.get(parentId) ?? []) {
+      if (!baseSet.has(id) && !result.has(id)) {
+        result.add(id)
+        queue.push(id)
+      }
+    }
+  }
+  // A protected concurrent parent's whole subtree survives with it.
   while (queue.length > 0) {
     const id = queue.shift()!
     for (const child of childrenByParent.get(id) ?? []) {
@@ -296,6 +329,40 @@ function pointerParentIndices(linesToSave: NoteLine[]): number[] | null {
     out[i] = p >= 0 && p < i ? p : 0
   }
   return out
+}
+
+/**
+ * F1 flip: record which save-path shapes a canary write exercised (Admin →
+ * Coverage). Detection is purely from the plan locals — no history needed:
+ *  - nested:           a grandchild exists (parent chain depth ≥ 2)
+ *  - new-parent-alloc: a child's parent is a brand-new (sentinel) line — the
+ *                      sentinel→real allocation the oracle never saw
+ *  - concurrent-merge: the 3-way children merge pulled in a remote addition
+ *  - skip-resave:      every descendant was unchanged (pointer parent matched
+ *                      the stored parent — the diff/skip path)
+ *  - child-delete:     a descendant doc got soft-deleted (promotion / move)
+ */
+function recordF1SaveCoverage(
+  noteId: string,
+  linesToSave: NoteLine[],
+  parentOfLine: number[],
+  childrenOfLine: string[][],
+  mergedContained: string[][],
+  descendantSkipped: Set<number>,
+  toDelete: Set<string>,
+): void {
+  structuralCoverageStore.record('f1-canary-save', noteId)
+  const n = linesToSave.length
+  const nested = parentOfLine.some((p, i) => i > 0 && p > 0 && parentOfLine[p]! > 0)
+  if (nested) structuralCoverageStore.record('f1-nested', noteId)
+  const newParentAlloc = parentOfLine.some(
+    (p, i) => i > 0 && p > 0 && !isRealBranchId(linesToSave[p]!.branchId),
+  )
+  if (newParentAlloc) structuralCoverageStore.record('f1-new-parent-alloc', noteId)
+  const concurrentMerge = childrenOfLine.some((local, i) => !stringArraysEqual(local, mergedContained[i]!))
+  if (concurrentMerge) structuralCoverageStore.record('f1-concurrent-merge', noteId)
+  if (n > 1 && descendantSkipped.size === n - 1) structuralCoverageStore.record('f1-skip-resave', noteId)
+  if (toDelete.size > 0) structuralCoverageStore.record('f1-child-delete', noteId)
 }
 
 /**
@@ -850,8 +917,10 @@ export class NoteRepository {
     }
     // Subtrees a concurrent client added — at any depth — since the editor
     // captured [childrenBases] aren't represented in our trackedLines. Without
-    // this, the soft-delete pass would wipe their work.
-    for (const id of findConcurrentSubtree(childrenBases, existingDescendantIds, (n) => noteStore.getBranch(n))) {
+    // this, the soft-delete pass would wipe their work. Captured for reuse below:
+    // the same set drives both survival AND the stray re-link (self-heal).
+    const concurrentSurvivors = findConcurrentSubtree(childrenBases, existingDescendantIds, (n) => noteStore.getBranch(n))
+    for (const id of concurrentSurvivors) {
       survivingBranchIds.add(id)
     }
     // Cut lines awaiting paste in this session aren't local survivors here,
@@ -888,8 +957,21 @@ export class NoteRepository {
       const id = effectiveId(i)
       const base = childrenBases?.get(id) ?? null
       const remote = noteStore.getBranch(id)?.children ?? []
-      return mergeContainedNotes(local, base, remote)
+      // Keep our own live strays: a local child whose doc is still alive and still
+      // parented here was clobbered out of remote by a stale write, not deleted —
+      // the merge must not drop it (that's how the originator re-links it in place).
+      const keep = new Set(local.filter((c) => existingDescendantIds.has(c) && noteStore.getBranch(c)?.parentId === id))
+      return mergeContainedNotes(local, base, remote, keep)
     })
+
+    // NOTE: a concurrent survivor that isn't one of our tracked lines (a "stray"
+    // dropped from its parent's `children` by a stale-remote merge) is deliberately
+    // NOT re-linked here. Under the concurrent-edit protocol the client that saved
+    // over it (the "winner") leaves it alone; the ORIGINATOR — whose editor still
+    // holds the line in its correct position — re-saves and re-links it in place
+    // (ownership-gated auto-heal in the editor layer). Re-linking it here would
+    // append it in the wrong spot. It stays a live orphan (survival above keeps it
+    // from being soft-deleted) until its originator heals it.
     const existingRoot = noteStore.getBranch(noteId)
     const rootUnchanged =
       !hasCycle &&
@@ -914,6 +996,14 @@ export class NoteRepository {
         descendantSkipped.add(i)
       }
     }
+
+    // F1 flip: on a canary write, record which save-path shapes were exercised so
+    // Admin → Coverage doubles as the F1 checklist. Only runs when this note is
+    // whitelisted (pointer was the write source) — i.e. dev/debug only.
+    if (pointerParentOfLine && structuralWriteWhitelist.has(noteId)) {
+      recordF1SaveCoverage(noteId, linesToSave, parentOfLine, childrenOfLine, mergedContained, descendantSkipped, toDelete)
+    }
+
     const skippedUnchanged = (rootUnchanged ? 1 : 0) + descendantSkipped.size
     if (skippedUnchanged > 0) {
       const writeCount =

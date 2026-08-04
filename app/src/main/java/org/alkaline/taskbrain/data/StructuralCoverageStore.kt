@@ -3,6 +3,7 @@ package org.alkaline.taskbrain.data
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,7 +17,7 @@ import org.json.JSONObject
  *   can't fail here; coverage still tells us the path executed at all.
  * - [CHECK]: a drift check (not a mutation). `distinctNotes` is the key metric.
  */
-enum class CoverageKind { POINTER_OP, TAB_OP, CHECK }
+enum class CoverageKind { POINTER_OP, TAB_OP, CHECK, F1_SAVE }
 
 data class CoveragePath(val label: String, val kind: CoverageKind)
 
@@ -54,6 +55,7 @@ object StructuralCoverageStore {
     private const val TAG = "structural-coverage"
     private const val PREFS_NAME = "structural_coverage"
     private const val KEY_RECORDS = "records"
+    private const val KEY_MANUAL = "manual"
 
     // Cap the distinct-note list per path — for a soak we only need to know the
     // breadth is "many", not retain every id forever.
@@ -82,6 +84,29 @@ object StructuralCoverageStore {
         // Checks.
         CoveragePath("pointer-check", CoverageKind.CHECK),
         CoveragePath("stored-check", CoverageKind.CHECK),
+        // F1 flip: save-path shapes exercised on a CANARY write (planSave wrote the
+        // parent from the pointer) — the moving parts the per-mutation oracle above
+        // never saw. `notes=` is the distinct-canary breadth. See F1_MANUAL_CHECKS.
+        CoveragePath("f1-canary-save", CoverageKind.F1_SAVE),
+        CoveragePath("f1-nested", CoverageKind.F1_SAVE),
+        CoveragePath("f1-new-parent-alloc", CoverageKind.F1_SAVE),
+        CoveragePath("f1-concurrent-merge", CoverageKind.F1_SAVE),
+        CoveragePath("f1-skip-resave", CoverageKind.F1_SAVE),
+        CoveragePath("f1-child-delete", CoverageKind.F1_SAVE),
+    )
+
+    /**
+     * F1 cases code can't assert — the primary one (reload round-trip) needs a
+     * human eye. Printed at the foot of the coverage report as a standing
+     * checklist; NOT counted in exercised/total (they'd always read ! and mislead).
+     */
+    val F1_MANUAL_CHECKS: List<String> = listOf(
+        "Reload round-trip: after any canary edit, reopen the note (or view it on " +
+            "the other platform) and confirm the tree is identical. THE primary F1 signal.",
+        "Cross-parent move: move a line across a parent boundary on a canary -> save " +
+            "-> reload -> confirm it reparented correctly.",
+        "Copy-reference a NEW (unsaved) parent line, then save its children -> reload " +
+            "-> confirm children resolve to the parent's real id (out-of-band remap).",
     )
 
     private val knownLabels: Set<String> = KNOWN_PATHS.map { it.label }.toSet()
@@ -91,8 +116,25 @@ object StructuralCoverageStore {
     // Observable map so a Compose counter can recompose on mutation.
     private val records = mutableStateMapOf<String, CoverageRecord>()
 
+    // Observable set of ticked [F1_MANUAL_CHECKS] indices (Admin checkboxes).
+    private val manualDone = mutableStateListOf<Int>()
+
     /** Number of known paths with at least one execution. */
     val exercisedCount: Int get() = KNOWN_PATHS.count { (records[it.label]?.count ?: 0) > 0 }
+
+    /** Canaries (by noteId) that have had at least one canary save recorded. */
+    fun exercisedCanaries(): List<String> = records["f1-canary-save"]?.notes?.toList() ?: emptyList()
+
+    fun isManualDone(index: Int): Boolean = manualDone.contains(index)
+
+    fun setManualDone(index: Int, done: Boolean) {
+        val changed = if (done) {
+            if (!manualDone.contains(index)) { manualDone.add(index); true } else false
+        } else {
+            manualDone.remove(index)
+        }
+        if (changed) saveManual()
+    }
 
     fun attach(context: Context) {
         synchronized(this) {
@@ -139,7 +181,9 @@ object StructuralCoverageStore {
 
     fun clear() {
         records.clear()
+        manualDone.clear()
         save()
+        saveManual()
     }
 
     /**
@@ -159,10 +203,24 @@ object StructuralCoverageStore {
             val r = records[p.label]
             val count = r?.count ?: 0
             val mark = if (count == 0) "! " else "  "
-            val notes = if (p.kind == CoverageKind.CHECK) "  notes=${r?.notes?.size ?: 0}" else ""
+            // Distinct-note breadth matters for checks AND F1 (which canaries hit it).
+            val notes = if (p.kind == CoverageKind.CHECK || p.kind == CoverageKind.F1_SAVE) {
+                "  notes=${r?.notes?.size ?: 0}"
+            } else {
+                ""
+            }
             val last = if (r != null) "  last=${iso(r.lastSeen)}" else ""
-            sb.append("$mark${p.label.padEnd(18)} x$count$notes$last\n")
+            sb.append("$mark${p.label.padEnd(20)} x$count$notes$last\n")
         }
+
+        // Canary exercise summary: which whitelisted notes have had a canary save.
+        val canaries = StructuralWriteWhitelist.list()
+        val exercised = exercisedCanaries().toSet()
+        sb.append("\n[canaries] ${canaries.count { it in exercised }}/${canaries.size} exercised\n")
+        for (c in canaries) sb.append("  ${if (c in exercised) "✓" else "!"} $c\n")
+
+        sb.append("\n[f1-manual] (verify by hand — not counted)\n")
+        F1_MANUAL_CHECKS.forEachIndexed { i, c -> sb.append("  [${if (manualDone.contains(i)) "x" else " "}] $c\n") }
         return sb.toString()
     }
 
@@ -172,8 +230,27 @@ object StructuralCoverageStore {
         return fmt.format(java.util.Date(ms))
     }
 
+    private fun saveManual() {
+        val p = prefs ?: return
+        try {
+            val arr = JSONArray()
+            for (i in manualDone) arr.put(i)
+            p.edit().putString(KEY_MANUAL, arr.toString()).apply()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to persist manual checks", e)
+        }
+    }
+
     private fun load() {
         val p = prefs ?: return
+        runCatching {
+            val rawManual = p.getString(KEY_MANUAL, null)
+            if (rawManual != null) {
+                val arr = JSONArray(rawManual)
+                manualDone.clear()
+                for (i in 0 until arr.length()) manualDone.add(arr.getInt(i))
+            }
+        }
         try {
             val raw = p.getString(KEY_RECORDS, null) ?: return
             val arr = JSONArray(raw)

@@ -741,8 +741,10 @@ class NoteRepository(
         }
         // Subtrees a concurrent client added — at any depth — since the editor
         // captured [childrenBases] aren't represented in our trackedLines.
-        // Without this, the soft-delete pass below would wipe their work.
-        survivingBranchIds += findConcurrentSubtree(childrenBases, existingDescendantIds, NoteStore::getBranch)
+        // Without this, the soft-delete pass below would wipe their work. Captured
+        // for reuse below: the same set drives both survival AND the stray re-link.
+        val concurrentSurvivors = findConcurrentSubtree(childrenBases, existingDescendantIds, NoteStore::getBranch)
+        survivingBranchIds += concurrentSurvivors
         // Cut lines awaiting paste in this session aren't local survivors here,
         // but their destination's planSave (or the cut-delete pass) handles
         // them — exclude from toDelete so this save doesn't soft-delete a
@@ -824,8 +826,22 @@ class NoteRepository(
             val id = effectiveId(i)
             val base = childrenBases?.get(id)
             val remote = NoteStore.getBranch(id)?.children ?: emptyList()
-            mergeContainedNotes(local = local.toList(), base = base, remote = remote)
+            // Keep our own live strays: a local child whose doc is still alive and
+            // still parented here was clobbered out of remote by a stale write, not
+            // deleted -- the merge must not drop it (that's how the originator
+            // re-links it in place).
+            val keep = local.filter { it in existingDescendantIds && NoteStore.getBranch(it)?.parentId == id }.toSet()
+            mergeContainedNotes(local = local.toList(), base = base, remote = remote, keep = keep)
         }
+
+        // NOTE: a concurrent survivor that isn't one of our tracked lines (a "stray"
+        // dropped from its parent's `children` by a stale-remote merge) is deliberately
+        // NOT re-linked here. Under the concurrent-edit protocol the client that saved
+        // over it (the "winner") leaves it alone; the ORIGINATOR -- whose editor still
+        // holds the line in its correct position -- re-saves and re-links it in place
+        // (ownership-gated auto-heal in the editor layer). Re-linking here would append
+        // it in the wrong spot. Survival above keeps it from being soft-deleted.
+
         val existingRoot = NoteStore.getBranch(noteId)
         val rootUnchanged = !hasCycle &&
             existingRoot != null &&
@@ -896,6 +912,29 @@ class NoteRepository(
         }
         if (skippedUnchanged > 0) {
             Log.d(TAG, "saveNote($noteId): skipped $skippedUnchanged unchanged docs of ${linesToSave.size}, writing ${ops.size}")
+        }
+
+        // F1 flip: on a canary write, record which save-path shapes were exercised
+        // so Admin > Coverage doubles as the F1 checklist. Only runs when this note
+        // is whitelisted (pointer was the write source) — i.e. debug only. Mirror
+        // of web recordF1SaveCoverage.
+        if (pointerParentOfLine != null && StructuralWriteWhitelist.has(noteId)) {
+            val n = linesToSave.size
+            StructuralCoverageStore.record("f1-canary-save", noteId)
+            if ((1 until n).any { i -> parentOfLine[i] > 0 && parentOfLine[parentOfLine[i]] > 0 }) {
+                StructuralCoverageStore.record("f1-nested", noteId)
+            }
+            if ((1 until n).any { i ->
+                    parentOfLine[i] > 0 && !BranchIdSentinel.isRealBranchId(linesToSave[parentOfLine[i]].branchId)
+                }) {
+                StructuralCoverageStore.record("f1-new-parent-alloc", noteId)
+            }
+            if (childrenOfLine.indices.any { i -> childrenOfLine[i] != mergedContained[i] }) {
+                StructuralCoverageStore.record("f1-concurrent-merge", noteId)
+            }
+            val descendantsSkipped = skippedUnchanged - (if (rootUnchanged) 1 else 0)
+            if (n > 1 && descendantsSkipped == n - 1) StructuralCoverageStore.record("f1-skip-resave", noteId)
+            if (toDelete.isNotEmpty()) StructuralCoverageStore.record("f1-child-delete", noteId)
         }
 
         // Soft-delete removed notes. Preserve parentId/rootId so the
@@ -1433,6 +1472,12 @@ class NoteRepository(
         local: List<String>,
         base: List<String>?,
         remote: List<String>,
+        // Ids that must NOT be treated as remote-removed even when `base` has them
+        // and `remote` doesn't -- live "strays" a stale-remote write clobbered out
+        // of the parent's `children`. Not a deletion to honor; the originator's own
+        // line to re-link. Without this, an originator's auto-heal save drops its
+        // own line and writes nothing. Empty ⇒ the plain 3-way behavior.
+        keep: Set<String> = emptySet(),
     ): List<String> {
         if (base == null) return local
         // Fast path: no concurrent edit since base was captured. Skip the Set
@@ -1442,11 +1487,30 @@ class NoteRepository(
         val baseSet = base.toSet()
         val remoteSet = remote.toSet()
         val localSet = local.toSet()
-        val remoteRemoved = baseSet - remoteSet
+        val remoteRemoved = baseSet - remoteSet - keep
 
+        // Start from local order, minus anything the remote removed.
         val result = ArrayList<String>(local.size + remote.size)
         for (id in local) if (id !in remoteRemoved) result.add(id)
-        for (id in remote) if (id !in baseSet && id !in localSet) result.add(id)
+        // Insert each remote-added item at its position RELATIVE TO THE REMOTE ORDER
+        // -- right after its nearest preceding remote neighbor that's already placed
+        // (or at the front if none). Anchored, not appended-at-end: both clients
+        // derive the same anchor from the shared remote list, so concurrent inserts
+        // converge in place (non-conflicting) or land adjacent (conflicting), without
+        // a position key. Mirror of web mergeContainedNotes.
+        for (r in remote.indices) {
+            val id = remote[r]
+            if (id in baseSet || id in localSet) continue // not a remote add
+            var insertAt = 0
+            for (k in r - 1 downTo 0) {
+                val idx = result.indexOf(remote[k])
+                if (idx >= 0) {
+                    insertAt = idx + 1
+                    break
+                }
+            }
+            result.add(insertAt, id)
+        }
         return result
     }
 
@@ -1467,25 +1531,33 @@ class NoteRepository(
         getNote: (String) -> NoteBranch?,
     ): Set<String> {
         if (bases.isNullOrEmpty()) return emptySet()
-        val result = HashSet<String>()
-        val queue = ArrayDeque<String>()
-        for ((parentId, base) in bases) {
-            val remote = getNote(parentId)?.children.orEmpty()
-            if (remote.isEmpty()) continue
-            val baseSet = base.toSet()
-            for (id in remote) {
-                if (id !in baseSet && id in existingDescendantIds && result.add(id)) {
-                    queue.addLast(id)
-                }
-            }
-        }
-        if (queue.isEmpty()) return result
 
+        // Index the live existing descendants by their `parentId`. This is the same
+        // tree-membership source of truth reconstruction uses -- deliberately NOT
+        // the parent's `children` list, which a stale-remote merge can clobber
+        // (dropping a concurrently-added child out of it while its `parentId` still
+        // points into the tree). Keying off `children` here is exactly what let such
+        // a "stray" get soft-deleted even though reconstruction still shows it.
         val childrenByParent = HashMap<String, MutableList<String>>()
         for (id in existingDescendantIds) {
             val parent = getNote(id)?.parentId ?: continue
             childrenByParent.getOrPut(parent) { mutableListOf() }.add(id)
         }
+
+        val result = HashSet<String>()
+        val queue = ArrayDeque<String>()
+        // Seed: any existing child (by `parentId`) of a base-tracked parent that the
+        // base snapshot didn't contain is a concurrent addition -- or a stray
+        // dropped from that parent's `children` by a prior stale merge. Either way
+        // it must survive. A child that IS in base but absent from trackedLines is a
+        // genuine user deletion, so it's excluded here and falls through to toDelete.
+        for ((parentId, base) in bases) {
+            val baseSet = base.toSet()
+            for (id in childrenByParent[parentId].orEmpty()) {
+                if (id !in baseSet && result.add(id)) queue.addLast(id)
+            }
+        }
+        // A protected concurrent parent's whole subtree survives with it.
         while (queue.isNotEmpty()) {
             val id = queue.removeFirst()
             for (child in childrenByParent[id].orEmpty()) {
