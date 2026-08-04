@@ -39,12 +39,16 @@ class UnifiedUndoManager {
             unifiedRedoStack.clear()
             stateVersion++
         }
+        // Pending-edit changes (hasUncommittedChanges flipping) don't push to the
+        // unified stack, but canUndo reads them — bump so the UI recomposes.
+        controller.undoManager.onStateChanged = { stateVersion++ }
     }
 
     fun unregisterEditor(contextId: String) {
         editors[contextId]?.undoManager?.apply {
             onEntryPushed = null
             onRedoCleared = null
+            onStateChanged = null
         }
         editors.remove(contextId)
     }

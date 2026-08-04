@@ -153,6 +153,20 @@ export function useEditor(noteId: string | undefined) {
         undoManager.setBaseline(editorState.lines, editorState.focusedLineIndex)
       }
 
+      // Arm the pending snapshot for the FIRST edit after load. Without this,
+      // `markContentChanged` no-ops on the first keystroke (it requires a pending
+      // snapshot, which is only set by beginEditingLine on a focus CHANGE), so the
+      // first edit on the auto-focused line was silently dropped from undo history
+      // and unrecoverable (undo audit BUG A). Android already does this on load.
+      const focusedLine = editorState.lines[editorState.focusedLineIndex]
+      if (focusedLine) {
+        undoManager.beginEditingLine(
+          editorState.lines,
+          editorState.focusedLineIndex,
+          focusedLine.effectiveId,
+        )
+      }
+
       setDirty(initialDirty)
       setLoading(false)
       setLoadedNoteId(noteId)

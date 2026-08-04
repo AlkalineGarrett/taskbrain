@@ -163,6 +163,11 @@ export class UndoManager {
 
   continueAfterStructuralChange(newLineId: string): void {
     this.editingLineId = newLineId
+    // A structural change (split/merge) is itself an undoable edit relative to the
+    // pending pre-change snapshot — surface it via canUndo immediately, instead of
+    // only after the user's next keystroke. Subsequent typing groups into the same
+    // entry (markContentChanged no-ops once already flagged).
+    this.markContentChanged()
   }
 
   captureStateBeforeChange(

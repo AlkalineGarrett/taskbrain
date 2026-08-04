@@ -57,6 +57,13 @@ class UndoManager(private val maxHistorySize: Int = 50) {
     /** Callback fired when the redo stack is cleared (not during undo/redo operations). */
     var onRedoCleared: (() -> Unit)? = null
 
+    /** Fired on ANY change to this manager's undo/redo availability — including a
+     *  pending, not-yet-committed edit (`hasUncommittedChanges` flipping). The
+     *  UnifiedUndoManager wires this to bump its own reactive version so
+     *  canUndo/canRedo recompose immediately, not only when the change happens to
+     *  coincide with an editorState mutation. */
+    var onStateChanged: (() -> Unit)? = null
+
     /** When true, suppresses onEntryPushed/onRedoCleared callbacks.
      *  Set by undo()/redo() to prevent callback feedback loops. */
     private var suppressCallbacks = false
@@ -69,6 +76,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
 
     private fun notifyStateChanged() {
         stateVersion++
+        onStateChanged?.invoke()
     }
 
     /**
@@ -191,6 +199,11 @@ class UndoManager(private val maxHistorySize: Int = 50) {
         // Keep the pending snapshot (captured before the change)
         // Just update the editing line id to the new line
         editingLineId = newLineId
+        // The structural change (split/merge) is itself an undoable edit relative to
+        // the pending pre-change snapshot — surface it via canUndo immediately,
+        // instead of only after the user's next keystroke. Subsequent typing groups
+        // into the same entry (markContentChanged no-ops once already flagged).
+        markContentChanged()
     }
 
     /**

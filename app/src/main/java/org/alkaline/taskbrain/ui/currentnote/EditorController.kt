@@ -274,14 +274,23 @@ class EditorController(
             OperationType.CHECKBOX_TOGGLE -> {
                 undoManager.commitAfterCommand(state, commandTypeFor(type))
             }
-            OperationType.PASTE -> {
-                undoManager.commitPendingUndoState(state)
-            }
-            OperationType.CUT, OperationType.DELETE_SELECTION -> {
+            OperationType.PASTE, OperationType.CUT, OperationType.DELETE_SELECTION -> {
+                // The op's undo point was already pushed in the pre-op
+                // (captureStateBeforeChange). Re-arm the pending snapshot so that
+                // typing IMMEDIATELY AFTER the op is captured as its own undo step
+                // — without this, paste left no pending and post-paste typing was
+                // silently dropped from undo history.
                 undoManager.beginEditingLine(state, state.focusedLineId)
             }
-            OperationType.COMMAND_INDENT, OperationType.ALARM_SYMBOL -> {
-                // Nothing - stays pending for grouping or alarm recording happens separately
+            OperationType.COMMAND_INDENT -> {
+                // Indent/unindent captured a pending snapshot but never pushed or
+                // marked, so canUndo stayed false after a single indent. Mark it
+                // uncommitted so the undo button lights up immediately (consecutive
+                // indents still group — markContentChanged no-ops once flagged).
+                undoManager.markContentChanged()
+            }
+            OperationType.ALARM_SYMBOL -> {
+                // Nothing - alarm recording happens separately
             }
             OperationType.MOVE_LINES -> {
                 // Move lines has its own undo handling via recordMoveCommand/updateMoveRange

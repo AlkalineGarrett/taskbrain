@@ -60,6 +60,33 @@ class UndoManagerTest {
         assertFalse(undoManager.canUndo)
     }
 
+    @Test
+    fun `canUndo is true immediately after a structural change (split), before any typing`() {
+        editorState.initFromText("initial")
+        undoManager.setBaseline(editorState)
+        // A split: capture the pre-change pending state, then continue on the new line.
+        undoManager.prepareForStructuralChange(editorState)
+        undoManager.continueAfterStructuralChange(editorState.lines[0].effectiveId)
+        // Previously canUndo stayed false until the next keystroke; the split itself
+        // is undoable, so it must light up immediately.
+        assertTrue(undoManager.canUndo)
+    }
+
+    @Test
+    fun `onStateChanged fires when a pending edit flips canUndo`() {
+        editorState.initFromText("initial")
+        undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
+        var fired = false
+        undoManager.onStateChanged = { fired = true }
+
+        undoManager.markContentChanged()
+
+        // The pending-edit flip must notify (so the unified manager / UI recompose),
+        // not only bump the per-editor version nobody was subscribed to.
+        assertTrue("onStateChanged must fire when hasUncommittedChanges flips", fired)
+        assertTrue(undoManager.canUndo)
+    }
+
     // ==================== Undo Operation ====================
 
     @Test

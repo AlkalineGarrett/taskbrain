@@ -308,14 +308,20 @@ export class EditorController {
       case OperationType.DELETE_SELECTION:
       case OperationType.DIRECTIVE_EDIT:
       case OperationType.SORT_COMPLETED:
+      case OperationType.PASTE:
+        // The op's undo point was already pushed in the pre-op
+        // (captureStateBeforeChange). Re-arm the pending snapshot so the NEXT
+        // keystroke is captured as its own undo entry. Paste used to call
+        // commitPendingUndoState here, which (pending already null) was a no-op —
+        // leaving typing right after a paste silently dropped from undo history.
         um.beginEditingLine(s.lines, s.focusedLineIndex, s.focusedLineId)
         break
-      case OperationType.PASTE:
-        // Don't begin editing — paste should be its own undo boundary
-        // so the next keystroke creates a separate undo entry
-        um.commitPendingUndoState(s.lines, s.focusedLineIndex)
-        break
       case OperationType.COMMAND_INDENT:
+        // Indent/unindent captured a pending snapshot but never pushed or marked —
+        // so canUndo stayed false after a single indent. Mark it uncommitted so the
+        // undo button lights up immediately (consecutive indents still group).
+        um.markContentChanged()
+        break
       case OperationType.ALARM_SYMBOL:
       case OperationType.MOVE_LINES:
         break
