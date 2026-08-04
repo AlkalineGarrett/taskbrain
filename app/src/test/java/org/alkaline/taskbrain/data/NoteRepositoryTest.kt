@@ -2070,6 +2070,37 @@ class NoteRepositoryTest {
         assertTrue("user-deleted D must still be soft-deleted", dDeleted)
     }
 
+    @Test
+    fun `stamps userId when a real-id line has no existing doc (pre-allocated)`() = runTest {
+        // copy-reference on an unsaved line pre-allocates a real id (newNoteRef().id)
+        // WITHOUT creating the doc. On save the line looks "existing" (real id) so it
+        // takes the update path with no userId — but the doc doesn't exist, so the
+        // merge CREATES it, and prod rules deny a create with no userId.
+        wireBranch(NoteBranch(id = "note_1", selfLine = "Root")) // root exists
+        // Child's doc ref is addressable, but its doc does NOT exist (getBranch → null
+        // via the default setUp stub), simulating the pre-allocated-but-unsaved id.
+        every { mockCollection.document("preAllocatedRealId") } returns
+            mockk<DocumentReference> { every { id } returns "preAllocatedRealId" }
+
+        val batch = mockBatch()
+        val refs = mutableListOf<DocumentReference>()
+        val data = mutableListOf<Map<String, Any?>>()
+        every { batch.set(capture(refs), capture(data), any<SetOptions>()) } returns batch
+        every { batch.set(capture(refs), capture(data)) } returns batch
+
+        repository.saveNote(
+            "note_1",
+            listOf(NoteLine("Root", "note_1"), NoteLine("\tChild", "preAllocatedRealId")),
+            extraOpsBuilder = null,
+            childrenBases = null,
+        ).getOrThrow()
+
+        val childIdx = refs.indexOfFirst { it.id == "preAllocatedRealId" }
+        assertTrue("expected a write for the pre-allocated child", childIdx >= 0)
+        assertEquals(USER_ID, data[childIdx]["userId"])
+        assertNotNull(data[childIdx]["createdAt"])
+    }
+
     // endregion
 
     companion object {

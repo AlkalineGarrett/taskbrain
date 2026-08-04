@@ -892,6 +892,14 @@ class NoteRepository(
                     put("state", null)
                     put("updatedAt", FieldValue.serverTimestamp())
                     if (base != null) put("containedNotesBase", base)
+                    // A real id whose doc doesn't exist yet was pre-allocated without
+                    // a save (e.g. copy-reference on an unsaved line: newNoteRef().id).
+                    // This merge write CREATES the doc, so it must carry userId
+                    // (+createdAt) or the Firestore `create` rule denies it in prod.
+                    if (existingDescendant == null) {
+                        put("userId", userId)
+                        put("createdAt", FieldValue.serverTimestamp())
+                    }
                 }
                 ops.add(BatchOp(noteRef(descId), descData, merge = true))
             } else {

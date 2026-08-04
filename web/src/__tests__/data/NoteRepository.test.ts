@@ -425,6 +425,27 @@ describe('NoteRepository', () => {
 
       expect(result.createdBranchIds.get(1)).toBe('new_child')
     })
+
+    it('stamps userId + createdAt when a real-id line has no existing doc (pre-allocated)', async () => {
+      // copy-reference on an unsaved line pre-allocates a real id (newNoteRef().id)
+      // WITHOUT creating the doc. On save the line looks "existing" (real id) so it
+      // took the update path with no userId — but the doc doesn't exist, so the
+      // merge CREATES it, and prod rules deny a create with no userId. It must be
+      // stamped.
+      vi.spyOn(noteStore, 'getBranch').mockReturnValue(undefined) // no doc exists yet
+      vi.spyOn(noteStore, 'getDescendantBranchIds').mockReturnValue(new Set())
+      vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] }) as any)
+      const { setSpy } = setupSaveBatch()
+
+      await repository.saveNote('note_1', [
+        { content: 'Parent', branchId: 'note_1' },
+        { content: '\tChild', branchId: 'preAllocatedRealId' }, // real id, doc never created
+      ], null)
+
+      const childWrite = setSpy.mock.calls.find((c: any[]) => c[0]?.id === 'preAllocatedRealId')
+      expect(childWrite?.[1]?.userId).toBe(USER_ID)
+      expect(childWrite?.[1]?.createdAt).toBeDefined()
+    })
   })
 
   // Mirror of the Android NoteRepositoryTest "Save diff/skip" region.

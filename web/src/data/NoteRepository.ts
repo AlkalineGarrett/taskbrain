@@ -1068,6 +1068,15 @@ export class NoteRepository {
           updatedAt: serverTimestamp(),
         }
         if (base != null) data.containedNotesBase = base
+        // A real id whose doc doesn't exist yet was pre-allocated without a save
+        // (e.g. copy-reference on an unsaved line: newNoteRef().id). This merge
+        // write CREATES the doc, so it must carry userId (+createdAt) or the
+        // Firestore `create` rule denies it in prod. Genuinely-existing docs
+        // already own their userId and take the plain update.
+        if (noteStore.getBranch(id) == null) {
+          data.userId = userId
+          data.createdAt = serverTimestamp()
+        }
         ops.push({ ref: this.noteRef(id), data, merge: true })
       } else {
         ops.push({
