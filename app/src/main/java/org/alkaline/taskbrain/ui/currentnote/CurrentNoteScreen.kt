@@ -1001,7 +1001,13 @@ private fun DataLoadingEffects(
                 // The user may have edited the note directly (on another tab) after the
                 // inline session was created — NoteStore would have the newer content.
                 // Saving the stale session content would overwrite the direct edit.
+                // Phase 6 (the flip): `session.text`/`savedBaseline` are the editor's
+                // TAB-FREE joined form, but `NoteStore.getNote().text` re-prefixes tabs.
+                // Compare like-for-like on the editor form (tabs stripped per line) so a
+                // multi-level note isn't misread as a concurrent direct edit — which
+                // would drop the dirty inline session on note switch.
                 val storeContent = NoteStore.getNote(session.noteId)?.text
+                    ?.split("\n")?.joinToString("\n") { it.trimStart('\t') }
                 val sessionContent = session.text
                 if (storeContent == null || storeContent == session.savedBaseline || sessionContent == storeContent) {
                     // NoteStore hasn't changed since the session started, or matches session — safe to save
@@ -1355,14 +1361,6 @@ private fun NoteStatusBar(
             onCopyReferenceClick = onCopyReference,
             onDeleteClick = onDeleteNote,
             onUndeleteClick = { currentNoteViewModel.undeleteCurrentNote(onSuccess = {}) },
-            // Phase 6 flip (F1): debug-only note-level canary toggle.
-            onToggleCanary = if (BuildConfig.DEBUG) {
-                currentNoteViewModel.getCurrentNoteId().takeIf { it.isNotEmpty() }?.let { id ->
-                    { org.alkaline.taskbrain.data.StructuralWriteWhitelist.toggle(id) }
-                }
-            } else null,
-            isCanary = currentNoteViewModel.getCurrentNoteId().takeIf { it.isNotEmpty() }
-                ?.let { org.alkaline.taskbrain.data.StructuralWriteWhitelist.has(it) } ?: false,
         ),
         showOfflineIcon = showOfflineIcon
     )

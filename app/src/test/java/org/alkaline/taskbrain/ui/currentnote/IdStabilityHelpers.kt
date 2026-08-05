@@ -144,5 +144,28 @@ fun controllerWith(vararg entries: Pair<String, List<String>>): EditorController
     return EditorController(state)
 }
 
+/**
+ * Like [controllerWith], but the fixture expresses outline depth as leading tabs
+ * (the pre-flip authoring convention). Derives each line's `parentBranchId` from
+ * those tabs and strips them, so the resulting state matches runtime: tab-free
+ * text + structural pointers. Use for structural-parent tests where the fixture
+ * shape (tabs) is the concise way to express the tree.
+ *
+ * Cross-platform mirror: web `controllerWithTabs` in idStabilityHelpers.ts.
+ */
+fun controllerWithTabs(vararg entries: Pair<String, List<String>>): EditorController {
+    val state = EditorState()
+    // Build LineStates carrying the tab-bearing text just long enough to derive
+    // positional parents from tab depth, then seed the (tab-free) editor.
+    val tabLines = entries.map { (text, ids) -> LineState(text, text.length, ids) }
+    val tabParents = deriveParentsFromDepths(tabLines, tabLines.map { tabDepth(it.text) })
+    state.initFromNoteLines(
+        entries.map { (text, ids) -> text.trimStart('\t') to ids },
+        preserveCursor = false,
+        parentBranchIds = tabParents,
+    )
+    return EditorController(state)
+}
+
 /** Phase 6: each line's structural parent head, in line order. */
 fun parents(c: EditorController): List<String?> = c.state.lines.map { it.parentBranchId }

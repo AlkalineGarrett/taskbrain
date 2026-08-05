@@ -2,6 +2,7 @@ package org.alkaline.taskbrain.ui.currentnote
 
 import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.NoteStore
+import org.alkaline.taskbrain.ui.currentnote.util.IndentationUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -81,10 +82,16 @@ class Phase6CharacterizationTest {
         // External clipboard: a 3-level outline (tabs encode depth).
         c.paste("Item A\n\tItem B\n\t\tItem C")
 
-        // Root is untouched; the three pasted lines land at depths 0/1/2.
+        // Root is untouched; the three pasted lines land at depths 0/1/2. Post-flip,
+        // text is tab-free — the imported indentation lives in parentBranchId, so
+        // assert the structural indent levels rather than tabs in text.
         assertEquals(
-            listOf("Root", "Item A", "\tItem B", "\t\tItem C"),
+            listOf("Root", "Item A", "Item B", "Item C"),
             c.state.lines.map { it.text },
+        )
+        assertEquals(
+            listOf(0, 0, 1, 2),
+            c.state.lines.indices.map { IndentationUtils.getIndentLevel(c.state.lines, it) },
         )
 
         // Root keeps its real id; pasted lines get fresh sentinels (no id reuse).

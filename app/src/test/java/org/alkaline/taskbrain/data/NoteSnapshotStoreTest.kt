@@ -49,12 +49,18 @@ class NoteSnapshotStoreTest {
     )
 
     @Test
-    fun `round-trips main note lines with branchIds`() {
-        val lines = listOf(NoteLine("Parent", "note_1"), NoteLine("Child", "child_1"))
+    fun `round-trips main note lines with branchIds and structural parents`() {
+        // Phase 6: parentBranchId must round-trip so the cold-start bootstrap paints
+        // correct indentation before the hydrate (NoteLine equality includes it).
+        val lines = listOf(
+            NoteLine("Parent", "note_1", parentBranchId = null),
+            NoteLine("Child", "child_1", parentBranchId = "note_1"),
+        )
         NoteSnapshotStore.write(user, snapshot("note_1", lines = lines))
 
         val read = NoteSnapshotStore.read(user, "note_1")!!
         assertEquals(lines, read.lines)
+        assertEquals("note_1", read.lines[1].parentBranchId)
         assertTrue(read.showCompleted)
         assertFalse(read.dirty)
     }

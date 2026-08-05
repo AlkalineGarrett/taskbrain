@@ -3,6 +3,7 @@ import type { EditorController } from '@/editor/EditorController'
 import type { EditorState } from '@/editor/EditorState'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
 import { hasCheckbox } from '@/editor/LinePrefixes'
+import { structuralIndentLevels } from '@/editor/deriveParentBranchIds'
 import { hasDirectives } from '@/dsl/directives/DirectiveSegmenter'
 import { DirectiveLineContent } from './DirectiveLineContent'
 import { computeFocusHighlight } from '@/editor/FocusHighlight'
@@ -62,8 +63,9 @@ export function EditorLine({
   )
   const prefix = line.prefix
   const content = line.content
-  const indentLevel = prefix.match(/^\t*/)?.[0].length ?? 0
-  const displayPrefix = prefix.replace(/^\t+/, '')
+  // Phase 6: depth comes from the structural `parentBranchId` chain, not tabs.
+  const indentLevel = structuralIndentLevels(editorState.lines)[lineIndex] ?? 0
+  const displayPrefix = prefix
 
   const lineSelection = editorState.getLineSelection(lineIndex)
   const contentSelection = lineSelection

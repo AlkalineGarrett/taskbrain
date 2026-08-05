@@ -113,9 +113,9 @@ class NoteStoreTest {
         val lines = NoteStore.getNote("root")?.lines
         assertEquals(
             listOf(
-                NoteLine("Root", "root"),
-                NoteLine("Child 1", "c1"),
-                NoteLine("Child 2", "c2"),
+                NoteLine("Root", "root", parentBranchId = null),
+                NoteLine("Child 1", "c1", parentBranchId = "root"),
+                NoteLine("Child 2", "c2", parentBranchId = "root"),
             ),
             lines,
         )
@@ -144,7 +144,10 @@ class NoteStoreTest {
 
         org.junit.Assert.assertNull(NoteStore.getNote("root")?.lines) // null-on-fix
         assertEquals(
-            listOf(NoteLine("Root", "root"), NoteLine("Child 1", "c1")),
+            listOf(
+                NoteLine("Root", "root", parentBranchId = null),
+                NoteLine("Child 1", "c1", parentBranchId = "root"),
+            ),
             NoteStore.reconstructLinesFromCache("root"),
         )
     }

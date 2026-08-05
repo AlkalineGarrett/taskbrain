@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { EditorState } from '../../editor/EditorState'
 import { LineState } from '../../editor/LineState'
 import { BULLET, CHECKBOX_UNCHECKED } from '../../editor/LinePrefixes'
+import { getIndentLevel } from '../../editor/IndentationUtils'
+import { deriveParentsFromDepths, tabDepth } from '../../editor/deriveParentBranchIds'
 
 function stateWithText(text: string, focusedLine = 0): EditorState {
   const state = new EditorState()
@@ -10,9 +12,23 @@ function stateWithText(text: string, focusedLine = 0): EditorState {
   return state
 }
 
+/**
+ * Post-flip, `LineState.text` is tab-free and outline depth lives in
+ * `parentBranchId`. Fixtures built directly from tab-prefixed strings read as
+ * depth-0 unless seeded, so seed their structure from the leading tabs and then
+ * strip the tabs out of `text` (mirroring the runtime tab-free representation).
+ */
+function seedStructure(lines: LineState[]): LineState[] {
+  lines.forEach((l, i) => { if (l.branchIds.length === 0) l.branchIds = [`seed${i}`] })
+  const parents = deriveParentsFromDepths(lines, lines.map((l) => tabDepth(l.text)))
+  lines.forEach((l, i) => { l.parentBranchId = parents[i]! })
+  lines.forEach((l) => l.updateFull(l.text.replace(/^\t+/, ''), 0))
+  return lines
+}
+
 function stateWithLines(...texts: string[]): EditorState {
   const state = new EditorState()
-  state.lines = texts.map((t) => new LineState(t))
+  state.lines = seedStructure(texts.map((t) => new LineState(t)))
   state.focusedLineIndex = 0
   return state
 }
@@ -198,18 +214,26 @@ describe('EditorState selectAll/clearSelection', () => {
 describe('EditorState indent/unindent/toggle on current line', () => {
   it('indentInternal indents focused line', () => {
     // 'hello' indents under its previous sibling 'sibling' (decision #1: a first
-    // child has nothing to nest under, so indent is a no-op there).
-    const state = stateWithText('root\nsibling\nhello')
+    // child has nothing to nest under, so indent is a no-op there). Post-flip
+    // indent changes no text — depth moves into parentBranchId.
+    const state = stateWithLines('root', 'sibling', 'hello')
     state.focusedLineIndex = 2
+    const before = getIndentLevel(state.lines, 2)
     state.indentInternal()
-    expect(state.lines[2]!.text).toBe('\thello')
+    expect(state.lines[2]!.text).toBe('hello')
+    expect(getIndentLevel(state.lines, 2)).toBe(before + 1)
+    expect(state.lines[2]!.parentBranchId).toBe(state.lines[1]!.branchIds[0])
   })
 
   it('unindentInternal unindents focused line', () => {
-    const state = stateWithText('\thello')
-    state.focusedLineIndex = 0
+    // 'hello' nested under 'sibling'; unindent drops it back to top-level.
+    const state = stateWithLines('root', 'sibling', 'hello')
+    state.focusedLineIndex = 2
+    state.indentInternal()
+    expect(getIndentLevel(state.lines, 2)).toBe(1)
     state.unindentInternal()
-    expect(state.lines[0]!.text).toBe('hello')
+    expect(state.lines[2]!.text).toBe('hello')
+    expect(getIndentLevel(state.lines, 2)).toBe(0)
   })
 
   it('toggleBulletInternal toggles bullet on focused line', () => {
@@ -265,12 +289,14 @@ describe('EditorState handleSpaceWithSelection', () => {
 
   it('indents selected lines on space', () => {
     // Select the body under 'sibling' (not the root) so the block can indent.
-    const state = stateWithText('root\nsibling\nabc\ndef')
+    const state = stateWithLines('root', 'sibling', 'abc', 'def')
     state.setSelection(state.getLineStartOffset(2), state.text.length)
     const result = state.handleSpaceWithSelectionInternal()
     expect(result).toBe(true)
-    expect(state.lines[2]!.text).toBe('\tabc')
-    expect(state.lines[3]!.text).toBe('\tdef')
+    expect(state.lines[2]!.text).toBe('abc')
+    expect(state.lines[3]!.text).toBe('def')
+    expect(getIndentLevel(state.lines, 2)).toBe(1)
+    expect(getIndentLevel(state.lines, 3)).toBe(1)
   })
 })
 
@@ -293,18 +319,30 @@ describe('EditorState indent/unindent with hidden lines', () => {
     const state = stateWithLines('root', 'sib', 'a', '☑ done', 'b')
     state.setSelection(state.getLineStartOffset(2), state.text.length)
     state.indentInternal(new Set([3]))
-    expect(state.lines[2]!.text).toBe('\ta')
+    expect(getIndentLevel(state.lines, 2)).toBe(1)
     expect(state.lines[3]!.text).toBe('☑ done')
-    expect(state.lines[4]!.text).toBe('\tb')
+    expect(getIndentLevel(state.lines, 4)).toBe(1)
   })
 
   it('unindentInternal skips hidden lines in selection', () => {
-    const state = stateWithLines('\ta', '☑ done', '\tb')
-    state.setSelection(0, state.text.length)
-    state.unindentInternal(new Set([1]))
-    expect(state.lines[0]!.text).toBe('a')
-    expect(state.lines[1]!.text).toBe('☑ done')
-    expect(state.lines[2]!.text).toBe('b')
+    // 'a' and 'b' start at indent level 1 (both nested under top-level 'top');
+    // the hidden '☑ done' between them is skipped. Unindent drops both to level 0.
+    const state = new EditorState()
+    state.lines = ['root', 'top', 'a', '☑ done', 'b'].map((t, i) => new LineState(t, undefined, [`seed${i}`]))
+    // top → root; a/b → top; done → top (all content-bearing top-level siblings
+    // of a/b at the structural level, but a/b are the nested pair we unindent).
+    state.lines[1]!.parentBranchId = 'seed0'
+    state.lines[2]!.parentBranchId = 'seed1'
+    state.lines[3]!.parentBranchId = 'seed1'
+    state.lines[4]!.parentBranchId = 'seed1'
+    state.focusedLineIndex = 0
+    expect(getIndentLevel(state.lines, 2)).toBe(1)
+    expect(getIndentLevel(state.lines, 4)).toBe(1)
+    state.setSelection(state.getLineStartOffset(2), state.text.length)
+    state.unindentInternal(new Set([3]))
+    expect(getIndentLevel(state.lines, 2)).toBe(0)
+    expect(state.lines[3]!.text).toBe('☑ done')
+    expect(getIndentLevel(state.lines, 4)).toBe(0)
   })
 })
 

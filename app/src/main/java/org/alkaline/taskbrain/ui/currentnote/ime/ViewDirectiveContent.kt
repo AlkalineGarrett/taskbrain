@@ -236,7 +236,14 @@ private fun EditableViewNoteSection(
     val isSaveInFlight = LocalSaveInFlight.current
     LaunchedEffect(noteText, session.savedBaseline, session.isDirty, isSaveInFlight) {
         if (session.isDirty || isSaveInFlight) return@LaunchedEffect
-        if (noteText == session.savedBaseline) return@LaunchedEffect
+        // Phase 6 (the flip): the session baseline is the editor's TAB-FREE joined
+        // text, but `noteText` (reconstructed Note.text) re-prefixes tabs per line.
+        // Compare like-for-like by stripping to the editor form — otherwise a
+        // multi-level note looks permanently changed and the sync re-inits the
+        // editor on every recomposition (a resync loop that drops in-progress edits,
+        // the 581c5a1 failure mode this block guards against).
+        val noteTextEditorForm = noteText.split("\n").joinToString("\n") { it.trimStart('\t') }
+        if (noteTextEditorForm == session.savedBaseline) return@LaunchedEffect
         val storeLines = NoteStore.getNote(note.id)?.lines ?: run {
             // The note vanished from NoteStore, OR reconstruction had to heal
             // (orphan drop, mid-pull race). Skip; a later snapshot will trigger
@@ -250,7 +257,10 @@ private fun EditableViewNoteSection(
             return@LaunchedEffect
         }
         session.editorState.initFromNoteLines(storeLines, preserveCursor = true)
-        session.resetBaseline(noteText)
+        // Phase 6 (the flip): baseline from the editor's own tab-free joined text
+        // (not the tab-bearing reconstructed `noteText`) so the resynced session
+        // isn't spuriously dirty. See buildViewSession.
+        session.resetBaseline(session.editorState.text)
     }
 
     // When editing starts, register the SAME session as active (no new session).

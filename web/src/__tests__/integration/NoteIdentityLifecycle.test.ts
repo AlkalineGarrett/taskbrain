@@ -112,8 +112,8 @@ describe('load → save round-trip preserves identity', () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
       { content: 'Parent line', branchId: 'root' },
-      { content: '\tChild A', branchId: 'childA' },
-      { content: '\tChild B', branchId: 'childB' },
+      { content: 'Child A', branchId: 'childA' },
+      { content: 'Child B', branchId: 'childB' },
     ])
 
     // Load
@@ -140,22 +140,22 @@ describe('load → save round-trip preserves identity', () => {
     const { tracked, state } = await simulateLoad(repo, 'root')
 
     // Add a new line
-    state.lines.splice(1, 0, { text: '\tNew child', cursorPosition: 0, branchIds: [] } as any)
+    state.lines.splice(1, 0, { text: 'New child', cursorPosition: 0, branchIds: [] } as any)
     // Fix: create proper LineState
     const { LineState } = await import('../../editor/LineState')
-    state.lines[1] = new LineState('\tNew child')
+    state.lines[1] = new LineState('New child')
 
     // Save
     const updatedTracked = await simulateSave(repo, 'root', state, tracked)
 
     // New line should have gotten an ID
-    const newChildLine = updatedTracked.find((l) => l.content === '\tNew child')
+    const newChildLine = updatedTracked.find((l) => l.content === 'New child')
     expect(newChildLine).toBeDefined()
     expect(newChildLine!.branchId).toMatch(/^generated_/)
 
     // Reload and verify it persists
     const reloaded = await repo.loadNote('root')
-    const reloadedChild = reloaded.find((l) => l.content === '\tNew child')
+    const reloadedChild = reloaded.find((l) => l.content === 'New child')
     expect(reloadedChild!.branchId).toBe(newChildLine!.branchId)
   })
 })
@@ -165,9 +165,9 @@ describe('edit operations preserve identity through save cycle', () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
       { content: 'Parent', branchId: 'root' },
-      { content: '\tTask A', branchId: 'taskA' },
-      { content: '\tTask B', branchId: 'taskB' },
-      { content: '\tTask C', branchId: 'taskC' },
+      { content: 'Task A', branchId: 'taskA' },
+      { content: 'Task B', branchId: 'taskB' },
+      { content: 'Task C', branchId: 'taskC' },
     ])
 
     // Load
@@ -176,7 +176,7 @@ describe('edit operations preserve identity through save cycle', () => {
     // Move Task C to position after Parent (before Task A)
     state.moveLinesInternal(3, 3, 1)
 
-    expect(state.lines[1]!.text).toBe('\tTask C')
+    expect(state.lines[1]!.text).toBe('Task C')
     expect(state.lines[1]!.branchIds).toEqual(['taskC'])
 
     // Save
@@ -184,11 +184,11 @@ describe('edit operations preserve identity through save cycle', () => {
 
     // Verify stored order and IDs
     const stored = repo.getStored('root')
-    expect(stored[1]!.content).toBe('\tTask C')
+    expect(stored[1]!.content).toBe('Task C')
     expect(stored[1]!.branchId).toBe('taskC')
-    expect(stored[2]!.content).toBe('\tTask A')
+    expect(stored[2]!.content).toBe('Task A')
     expect(stored[2]!.branchId).toBe('taskA')
-    expect(stored[3]!.content).toBe('\tTask B')
+    expect(stored[3]!.content).toBe('Task B')
     expect(stored[3]!.branchId).toBe('taskB')
   })
 
@@ -196,20 +196,20 @@ describe('edit operations preserve identity through save cycle', () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
       { content: 'Parent', branchId: 'root' },
-      { content: '\tOriginal task', branchId: 'task1' },
+      { content: 'Original task', branchId: 'task1' },
     ])
 
     // Load
     const { tracked, state } = await simulateLoad(repo, 'root')
 
     // Edit the task text
-    state.lines[1]!.updateFull('\tModified task', '\tModified task'.length)
+    state.lines[1]!.updateFull('Modified task', 'Modified task'.length)
 
     // Save — matchLinesToIds should use positional fallback
     await simulateSave(repo, 'root', state, tracked)
 
     const stored = repo.getStored('root')
-    expect(stored[1]!.content).toBe('\tModified task')
+    expect(stored[1]!.content).toBe('Modified task')
     expect(stored[1]!.branchId).toBe('task1') // preserved via positional fallback
   })
 
@@ -217,21 +217,21 @@ describe('edit operations preserve identity through save cycle', () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
       { content: 'Parent', branchId: 'root' },
-      { content: '\tHello World', branchId: 'task1' },
+      { content: 'Hello World', branchId: 'task1' },
     ])
 
     // Load
     const { tracked, state, controller } = await simulateLoad(repo, 'root')
 
-    // Split "\tHello World" at position 6 (after "\tHello")
+    // Split "Hello World" at position 5 (after "Hello")
     state.focusedLineIndex = 1
-    state.lines[1]!.updateFull('\tHello World', 6)
+    state.lines[1]!.updateFull('Hello World', 5)
     controller.splitLine(controller.state.lines[1]!.effectiveId)
 
     // Longer fragment (" World" = 6 chars content > "Hello" = 5 chars) keeps noteId;
     // shorter fragment gets a SPLIT sentinel.
-    expect(state.lines[1]!.text).toBe('\tHello')
-    expect(state.lines[2]!.text).toBe('\t World')
+    expect(state.lines[1]!.text).toBe('Hello')
+    expect(state.lines[2]!.text).toBe(' World')
     expect(state.lines[1]!.branchIds.length).toBe(1)
     expect(state.lines[1]!.branchIds[0]).toMatch(/^@split_/)
     expect(state.lines[2]!.branchIds).toEqual(['task1'])
@@ -251,8 +251,8 @@ describe('edit operations preserve identity through save cycle', () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
       { content: 'Parent', branchId: 'root' },
-      { content: '\tFirst part', branchId: 'noteA' },
-      { content: '\tSecond', branchId: 'noteB' },
+      { content: 'First part', branchId: 'noteA' },
+      { content: 'Second', branchId: 'noteB' },
     ])
 
     // Load
@@ -260,12 +260,12 @@ describe('edit operations preserve identity through save cycle', () => {
 
     // Merge line 2 into line 1
     state.focusedLineIndex = 2
-    state.lines[2]!.updateFull('\tSecond', 0)
+    state.lines[2]!.updateFull('Second', 0)
     controller.mergeToPreviousLine(2)
 
     // Merged line should have noteA first (longer content)
     // Note: merge appends content (prefix stripped) of merged line
-    expect(state.lines[1]!.text).toBe('\tFirst partSecond')
+    expect(state.lines[1]!.text).toBe('First partSecond')
     expect(state.lines[1]!.branchIds).toEqual(['noteA', 'noteB'])
 
     // Save
@@ -273,7 +273,7 @@ describe('edit operations preserve identity through save cycle', () => {
 
     const stored = repo.getStored('root')
     expect(stored.length).toBe(2) // parent + merged line
-    expect(stored[1]!.content).toBe('\tFirst partSecond')
+    expect(stored[1]!.content).toBe('First partSecond')
     // matchLinesToIds won't find exact match, uses positional: line 1 gets noteA
     expect(stored[1]!.branchId).toBe('noteA')
   })
@@ -282,8 +282,8 @@ describe('edit operations preserve identity through save cycle', () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
       { content: 'Parent', branchId: 'root' },
-      { content: '\tKeep this', branchId: 'keep' },
-      { content: '\tDelete this', branchId: 'delete' },
+      { content: 'Keep this', branchId: 'keep' },
+      { content: 'Delete this', branchId: 'delete' },
     ])
 
     // Load
@@ -309,25 +309,25 @@ describe('multi-save cycles maintain stable identity', () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
       { content: 'Parent', branchId: 'root' },
-      { content: '\tTask A', branchId: 'taskA' },
-      { content: '\tTask B', branchId: 'taskB' },
+      { content: 'Task A', branchId: 'taskA' },
+      { content: 'Task B', branchId: 'taskB' },
     ])
 
     // Load
     let { tracked, state } = await simulateLoad(repo, 'root')
 
     // Edit 1: modify Task A
-    state.lines[1]!.updateFull('\tTask A modified', '\tTask A modified'.length)
+    state.lines[1]!.updateFull('Task A modified', 'Task A modified'.length)
     tracked = await simulateSave(repo, 'root', state, tracked)
 
     expect(repo.getStored('root')[1]!.branchId).toBe('taskA')
 
     // Edit 2: add a new line
     const { LineState } = await import('../../editor/LineState')
-    state.lines.splice(2, 0, new LineState('\tTask A.5'))
+    state.lines.splice(2, 0, new LineState('Task A.5'))
     tracked = await simulateSave(repo, 'root', state, tracked)
 
-    const newLine = repo.getStored('root').find((l) => l.content === '\tTask A.5')
+    const newLine = repo.getStored('root').find((l) => l.content === 'Task A.5')
     expect(newLine).toBeDefined()
     expect(newLine!.branchId).toMatch(/^generated_/)
     const newLineId = newLine!.branchId!
@@ -338,16 +338,16 @@ describe('multi-save cycles maintain stable identity', () => {
 
     // All IDs should be stable
     const stored = repo.getStored('root')
-    expect(stored.find((l) => l.content === '\tTask A modified')!.branchId).toBe('taskA')
-    expect(stored.find((l) => l.content === '\tTask B')!.branchId).toBe('taskB')
-    expect(stored.find((l) => l.content === '\tTask A.5')!.branchId).toBe(newLineId)
+    expect(stored.find((l) => l.content === 'Task A modified')!.branchId).toBe('taskA')
+    expect(stored.find((l) => l.content === 'Task B')!.branchId).toBe('taskB')
+    expect(stored.find((l) => l.content === 'Task A.5')!.branchId).toBe(newLineId)
   })
 
   it('save after undo restores original identity', async () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
       { content: 'Parent', branchId: 'root' },
-      { content: '\tTask A', branchId: 'taskA' },
+      { content: 'Task A', branchId: 'taskA' },
     ])
 
     // Load
@@ -356,19 +356,19 @@ describe('multi-save cycles maintain stable identity', () => {
     // Make a change
     controller.state.focusedLineIndex = 1
     controller.undoManager.beginEditingLine(state.lines, state.focusedLineIndex, 'l1')
-    state.lines[1]!.updateFull('\tTask A changed', '\tTask A changed'.length)
+    state.lines[1]!.updateFull('Task A changed', 'Task A changed'.length)
     controller.commitUndoState()
 
     // Undo
     controller.undo()
-    expect(state.lines[1]!.text).toBe('\tTask A')
+    expect(state.lines[1]!.text).toBe('Task A')
     expect(state.lines[1]!.branchIds).toEqual(['taskA'])
 
     // Save after undo — should preserve original noteId
     await simulateSave(repo, 'root', state, tracked)
 
     const stored = repo.getStored('root')
-    expect(stored[1]!.content).toBe('\tTask A')
+    expect(stored[1]!.content).toBe('Task A')
     expect(stored[1]!.branchId).toBe('taskA')
   })
 })
@@ -378,9 +378,9 @@ describe('cross-platform parity: branchIds in editor match save output', () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
       { content: 'Parent', branchId: 'root' },
-      { content: '\tLine 1', branchId: 'id1' },
-      { content: '\tLine 2', branchId: 'id2' },
-      { content: '\tLine 3', branchId: 'id3' },
+      { content: 'Line 1', branchId: 'id1' },
+      { content: 'Line 2', branchId: 'id2' },
+      { content: 'Line 3', branchId: 'id3' },
     ])
 
     const { tracked, state } = await simulateLoad(repo, 'root')
@@ -406,9 +406,9 @@ describe('cross-platform parity: branchIds in editor match save output', () => {
     const repo = new FakeNoteRepository()
     repo.seed('root', [
       { content: 'Root note', branchId: 'root' },
-      { content: '\tAlpha', branchId: 'alpha' },
-      { content: '\tBeta', branchId: 'beta' },
-      { content: '\tGamma', branchId: 'gamma' },
+      { content: 'Alpha', branchId: 'alpha' },
+      { content: 'Beta', branchId: 'beta' },
+      { content: 'Gamma', branchId: 'gamma' },
     ])
 
     // First session: load, reorder, save
@@ -422,11 +422,11 @@ describe('cross-platform parity: branchIds in editor match save output', () => {
 
     expect(lines[0]!.text).toBe('Root note')
     expect(lines[0]!.branchIds).toEqual(['root'])
-    expect(lines[1]!.text).toBe('\tGamma')
+    expect(lines[1]!.text).toBe('Gamma')
     expect(lines[1]!.branchIds).toEqual(['gamma'])
-    expect(lines[2]!.text).toBe('\tAlpha')
+    expect(lines[2]!.text).toBe('Alpha')
     expect(lines[2]!.branchIds).toEqual(['alpha'])
-    expect(lines[3]!.text).toBe('\tBeta')
+    expect(lines[3]!.text).toBe('Beta')
     expect(lines[3]!.branchIds).toEqual(['beta'])
   })
 })

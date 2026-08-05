@@ -349,7 +349,7 @@ private fun computeGutterLineLayouts(
 ): List<GutterLineLayout> {
     val result = mutableListOf<GutterLineLayout>()
     var currentY = 0f
-    for (row in computeGutterRows(state.lines.map { it.text }, lineLayouts, hiddenIndices, defaultLineHeight)) {
+    for (row in computeGutterRows(CompletedLineUtils.toTabIndentedTexts(state.lines), lineLayouts, hiddenIndices, defaultLineHeight)) {
         result.add(GutterLineLayout(row.startIndex, currentY, row.height))
         currentY += row.height +
             directiveGapHeight(state, row.startIndex, directiveResults, directiveEditHeights, fallbackGapHeight)
@@ -440,7 +440,7 @@ private fun GutterContent(
     gutterWidthPx: Float,
     density: androidx.compose.ui.unit.Density
 ) {
-    val lineTexts = state.lines.map { it.text }
+    val lineTexts = CompletedLineUtils.toTabIndentedTexts(state.lines)
     for (row in computeGutterRows(lineTexts, lineLayouts, hiddenIndices, defaultLineHeight)) {
         val index = row.startIndex
         val lineHeight = row.height
@@ -494,7 +494,7 @@ private fun GutterContent(
                         // for an embedded note matches it exactly — no per-note residual to
                         // anchor away.
                         GutterLineBoxes(
-                            lineTexts = noteState.lines.map { it.text },
+                            lineTexts = CompletedLineUtils.toTabIndentedTexts(noteState.lines),
                             lineLayouts = layouts ?: emptyList(),
                             state = noteState,
                             hiddenIndices = viewHidden,
@@ -568,7 +568,7 @@ internal fun computeNoteViewHeight(
     return if (layouts != null && layouts.isNotEmpty() && noteState != null) {
         // Exactly the rows the gutter draws for this note (shared [computeGutterRows],
         // which now matches the rendered content row-for-row).
-        sumGutterBoxHeights(noteState.lines.map { it.text }, layouts, session.controller.hiddenIndices, defaultLineHeight)
+        sumGutterBoxHeights(CompletedLineUtils.toTabIndentedTexts(noteState.lines), layouts, session.controller.hiddenIndices, defaultLineHeight)
     } else {
         val lineCountForNote = note.text.count { ch -> ch == '\n' } + 1
         lineCountForNote * defaultLineHeight

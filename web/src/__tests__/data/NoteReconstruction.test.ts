@@ -212,7 +212,7 @@ describe('reconstructNote', () => {
     const [result, fixed] = reconstructNote(n, raw, childrenByParent(raw))
     expect(result.id).toBe('a')
     expect(result.text).toBe('Plain')
-    expect(result.lines).toEqual([{ content: 'Plain', branchId: 'a' }])
+    expect(result.lines).toEqual([{ content: 'Plain', branchId: 'a', parentBranchId: null }])
     expect(fixed).toBe(false)
   })
 
@@ -281,9 +281,9 @@ describe('reconstructNoteLines', () => {
     const raw = toMap([root, c1, c2])
     const [lines, fixed] = reconstructNoteLines(root, raw, childrenByParent(raw))
     expect(lines).toEqual([
-      { content: 'Root', branchId: 'r' },
-      { content: 'First', branchId: 'c1' },
-      { content: 'Second', branchId: 'c2' },
+      { content: 'Root', branchId: 'r', parentBranchId: null },
+      { content: 'First', branchId: 'c1', parentBranchId: 'r' },
+      { content: 'Second', branchId: 'c2', parentBranchId: 'r' },
     ])
     expect(fixed).toBe(false)
   })

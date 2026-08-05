@@ -831,19 +831,28 @@ class EditorStateTest {
     fun `indent adds tab to current line`() {
         // 'hello' indents under its previous sibling 'sibling' (decision #1: a
         // first child has nothing to nest under, so indent is a no-op there).
+        // Post-flip indent changes no text — depth moves into parentBranchId.
         val state = EditorState()
-        state.initFromText("root\nsibling\nhello")
+        state.initFromTabbedText("root\nsibling\nhello")
         state.focusedLineIndex = 2
+        val before = state.getIndentLevel(2)
         state.indentInternal()
-        assertEquals("\thello", state.lines[2].text)
+        assertEquals("hello", state.lines[2].text)
+        assertEquals(before + 1, state.getIndentLevel(2))
+        assertEquals(state.lines[1].branchIds[0], state.lines[2].parentBranchId)
     }
 
     @Test
     fun `unindent removes tab from current line`() {
+        // 'hello' nested under 'sibling'; unindent drops it back to top-level.
         val state = EditorState()
-        state.initFromText("\thello")
+        state.initFromTabbedText("root\nsibling\nhello")
+        state.focusedLineIndex = 2
+        state.indentInternal()
+        assertEquals(1, state.getIndentLevel(2))
         state.unindentInternal()
-        assertEquals("hello", state.text)
+        assertEquals("hello", state.lines[2].text)
+        assertEquals(0, state.getIndentLevel(2))
     }
 
     @Test
@@ -876,25 +885,33 @@ class EditorStateTest {
     @Test
     fun `handleSpaceWithSelection indents selected lines`() {
         // Select the body under 'sibling' (not the root) so the block can indent.
+        // Post-flip indent changes no text — depth moves into parentBranchId.
         val state = EditorState()
-        state.initFromText("root\nsibling\nabc\ndef")
+        state.initFromTabbedText("root\nsibling\nabc\ndef")
         state.setSelection(state.getLineStartOffset(2), state.text.length)
         val result = state.handleSpaceWithSelectionInternal()
         assertTrue(result)
-        assertEquals("\tabc", state.lines[2].text)
-        assertEquals("\tdef", state.lines[3].text)
+        assertEquals("abc", state.lines[2].text)
+        assertEquals("def", state.lines[3].text)
+        assertEquals(1, state.getIndentLevel(2))
+        assertEquals(1, state.getIndentLevel(3))
     }
 
     @Test
     fun `handleSpaceWithSelection indents multiple selected lines`() {
+        // line3/line4 (indices 2,3) indent under their previous sibling line2 (index
+        // 1). A first child of the root can't indent (decision #1), so the selected
+        // block must start below a valid top-level sibling. Depth moves into
+        // parentBranchId — text stays tab-free.
         val state = EditorState()
-        state.initFromText("line1\nline2\nline3\nline4")
-        // Select across line2 and line3 (positions 6-17)
-        state.setSelection(6, 17)
+        state.initFromTabbedText("line1\nline2\nline3\nline4")
+        state.selectLineRange(2..3)
         val result = state.handleSpaceWithSelectionInternal()
         assertTrue(result)
-        // Both lines should be indented
-        assertEquals("line1\n\tline2\n\tline3\nline4", state.text)
+        assertEquals("line1\nline2\nline3\nline4", state.text)
+        assertEquals(0, state.getIndentLevel(1)) // line2 untouched (the new parent)
+        assertEquals(1, state.getIndentLevel(2))
+        assertEquals(1, state.getIndentLevel(3))
     }
 
     @Test
@@ -914,41 +931,58 @@ class EditorStateTest {
     fun `indentInternal skips hidden lines in selection`() {
         // 'a'/'b' sit under 'sib' so they can indent; the hidden '\u2611 done' is skipped.
         val state = EditorState()
-        state.initFromText("root\nsib\na\n\u2611 done\nb")
+        state.initFromTabbedText("root\nsib\na\n\u2611 done\nb")
         state.setSelection(state.getLineStartOffset(2), state.text.length)
         state.indentInternal(hiddenIndices = setOf(3))
-        assertEquals("\ta", state.lines[2].text)
+        assertEquals(1, state.getIndentLevel(2))
         assertEquals("\u2611 done", state.lines[3].text) // unchanged
-        assertEquals("\tb", state.lines[4].text)
+        assertEquals(1, state.getIndentLevel(4))
     }
 
     @Test
     fun `unindentInternal skips hidden lines in selection`() {
+        // 'a' and 'b' start at indent level 1 (both nested under top-level 'top');
+        // the hidden '\u2611 done' between them is skipped. Unindent drops both to level 0.
         val state = EditorState()
-        state.initFromText("\ta\n\u2611 done\n\tb")
-        // Select all text
-        state.setSelection(0, state.text.length)
-        state.unindentInternal(hiddenIndices = setOf(1))
-        assertEquals("a", state.lines[0].text)
-        assertEquals("\u2611 done", state.lines[1].text) // unchanged
-        assertEquals("b", state.lines[2].text)
+        state.lines.clear()
+        listOf("root", "top", "a", "\u2611 done", "b").forEachIndexed { i, t ->
+            state.lines.add(LineState(t, t.length, listOf("seed$i")))
+        }
+        state.lines[1].parentBranchId = "seed0"
+        state.lines[2].parentBranchId = "seed1"
+        state.lines[3].parentBranchId = "seed1"
+        state.lines[4].parentBranchId = "seed1"
+        state.focusedLineIndex = 0
+        assertEquals(1, state.getIndentLevel(2))
+        assertEquals(1, state.getIndentLevel(4))
+        state.setSelection(state.getLineStartOffset(2), state.text.length)
+        state.unindentInternal(hiddenIndices = setOf(3))
+        assertEquals(0, state.getIndentLevel(2))
+        assertEquals("\u2611 done", state.lines[3].text) // unchanged
+        assertEquals(0, state.getIndentLevel(4))
     }
 
     @Test
     fun `handleSpaceWithSelection double space unindents`() {
+        // 'target' has a previous content-bearing sibling ('sib') under the same
+        // parent, so it can indent. First space takes it to depth 1; second space
+        // within threshold unindents twice back to depth 0. Depth lives in
+        // parentBranchId — text is always tab-free.
         val state = EditorState()
-        state.initFromText("line1\n\tline2\nline3")
-        // Select just line2 content: "\tline2" is at positions 6-12
-        // (line1=0-4, \n=5, \t=6, line2=7-11, \n=12)
-        state.setSelection(6, 12)
+        state.initFromTabbedText("root\nsib\ntarget\nafter")
+        assertEquals(0, state.getIndentLevel(2))
+        // Select just 'target' content: positions 9-15
+        // (root=0-3, \n=4, sib=5-7, \n=8, target=9-14, \n=15).
+        state.setSelection(state.getLineStartOffset(2), state.getLineStartOffset(2) + 6)
 
-        // First space - indents
+        // First space - indents under 'sib'
         state.handleSpaceWithSelectionInternal()
-        assertEquals("line1\n\t\tline2\nline3", state.text)
+        assertEquals(1, state.getIndentLevel(2))
 
         // Second space within threshold - unindents twice (undo + go further)
         state.handleSpaceWithSelectionInternal()
-        assertEquals("line1\nline2\nline3", state.text)
+        assertEquals(0, state.getIndentLevel(2))
+        assertEquals("root\nsib\ntarget\nafter", state.text)
     }
 
     // ==================== toggleBullet/toggleCheckbox with selection ====================

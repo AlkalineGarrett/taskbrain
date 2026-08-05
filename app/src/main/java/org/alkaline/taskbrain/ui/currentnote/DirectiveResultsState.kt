@@ -94,8 +94,13 @@ fun rememberDirectiveResultsAndSessions(
     // controller.hiddenIndices is read by the move system (a non-Composable surface).
     // SideEffect runs after each successful composition and is the right hook for
     // pushing memoized Compose state out to plain mutable fields.
-    val hiddenIndices = remember(userContent, showCompleted) {
-        CompletedLineUtils.computeHiddenIndices(editorState.lines.map { it.text }, showCompleted)
+    // Phase 6: hidden blocks are computed from the tab-indented (depth-aware) view.
+    // Key on that view, not `userContent` — indent/unindent changes depth without
+    // changing the joined text, so keying on `userContent` would leave a completed
+    // subtree's hidden set stale after a pure reparent.
+    val tabIndentedTexts = CompletedLineUtils.toTabIndentedTexts(editorState.lines)
+    val hiddenIndices = remember(tabIndentedTexts, showCompleted) {
+        CompletedLineUtils.computeHiddenIndices(tabIndentedTexts, showCompleted)
     }
     SideEffect { controller.hiddenIndices = hiddenIndices }
 

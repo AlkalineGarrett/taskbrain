@@ -9,18 +9,32 @@ import {
 } from '../../editor/MoveTargetFinder'
 import { SELECTION_NONE } from '../../editor/EditorSelection'
 import { CHECKBOX_UNCHECKED, CHECKBOX_CHECKED, BULLET } from '../../editor/LinePrefixes'
+import { tabDepth, deriveParentsFromDepths } from '../../editor/deriveParentBranchIds'
 
 const U = (s: string) => `${CHECKBOX_UNCHECKED}${s}`
 const C = (s: string) => `${CHECKBOX_CHECKED}${s}`
 const B = (s: string) => `${BULLET}${s}`
 
+// Post-flip, runtime text is tab-free and outline depth lives in
+// `parentBranchId`. Fixtures below are still written with tab prefixes for
+// readability; seedStructure seeds a head branchId per line, derives each
+// line's positional parent from its tab depth, then strips the tabs from the
+// runtime text (leaving any checkbox/bullet prefix intact).
+function seedStructure(lines: LineState[]): LineState[] {
+  lines.forEach((l, i) => { if (l.branchIds.length === 0) l.branchIds = [`seed${i}`] })
+  const parents = deriveParentsFromDepths(lines, lines.map((l) => tabDepth(l.text)))
+  lines.forEach((l, i) => { l.parentBranchId = parents[i] ?? null })
+  lines.forEach((l) => l.updateFull(l.text.replace(/^\t+/, ''), 0))
+  return lines
+}
+
 function makeLines(...texts: string[]): LineState[] {
-  return texts.map((t) => new LineState(t))
+  return seedStructure(texts.map((t) => new LineState(t)))
 }
 
 function controllerWithLines(...texts: string[]): EditorController {
   const state = new EditorState()
-  state.lines = texts.map((t) => new LineState(t))
+  state.lines = seedStructure(texts.map((t) => new LineState(t)))
   state.focusedLineIndex = 0
   return new EditorController(state)
 }
@@ -72,12 +86,12 @@ describe('findRecycleTarget', () => {
   })
 
   it('returns null when next line is at different indent', () => {
-    const lines = makeLines(U('a'), `\t${U('child')}`, U('b'))
-    // Source is line 0 (the focused unchecked at indent 0); rangeLast must
-    // include the child. With rangeFirst=0,rangeLast=1 there's an eligible
-    // sibling. With rangeLast=0 (no child included) the next line is the
-    // child at deeper indent — different indent, no leapfrog.
-    expect(findRecycleTarget(lines, 0, 0)).toBeNull()
+    // Post-flip, line 0 is the note root; 'a' is a genuine top-level line and
+    // '\tchild' its indent-1 child. Source is line 1 ('a'), rangeLast=1 (child
+    // NOT included). The next line (index 2) is the child at deeper indent —
+    // different indent, so no leapfrog.
+    const lines = makeLines('Root', U('a'), `\t${U('child')}`, U('b'))
+    expect(findRecycleTarget(lines, 1, 1)).toBeNull()
   })
 
   it('leapfrogs all contiguous unchecked siblings to the bottom of the run', () => {
@@ -138,13 +152,14 @@ describe('findRecycleTarget', () => {
 describe('getRecyclePlan — no selection', () => {
   it('uses logical block as source', () => {
     const lines = makeLines(
+      'Root',
       U('a'),
       `\t${U('a-child')}`,
       U('b'),
       U('c'),
     )
-    // Focus on 'a' (line 0); block is [0,1]. Leapfrog b,c. Target = 4.
-    expect(getRecyclePlan(lines, false, SELECTION_NONE, 0)).toEqual({ rangeFirst: 0, rangeLast: 1, target: 4 })
+    // Focus on 'a' (line 1); block is [1,2] (a + its child). Leapfrog b,c. Target = 5.
+    expect(getRecyclePlan(lines, false, SELECTION_NONE, 1)).toEqual({ rangeFirst: 1, rangeLast: 2, target: 5 })
   })
 
   it('returns null on checked focused line', () => {
@@ -187,13 +202,14 @@ describe('getRecyclePlan — with selection', () => {
 
   it('disabled when selection would orphan children', () => {
     const lines = makeLines(
+      'Root',
       U('parent'),
       `\t${U('child')}`,
       U('sibling'),
     )
-    // Select only 'parent' — would orphan its child.
-    const sel = selOverLines(lines, 0, 0)
-    expect(getRecyclePlan(lines, true, sel, 0)).toBeNull()
+    // Select only 'parent' (line 1) — would orphan its indent-1 child.
+    const sel = selOverLines(lines, 1, 1)
+    expect(getRecyclePlan(lines, true, sel, 1)).toBeNull()
   })
 
   it('allows selection that includes complete subtrees', () => {
@@ -240,17 +256,22 @@ describe('EditorController.recycle', () => {
 
   it('moves subtree together (children follow parent)', () => {
     const ctrl = controllerWithLines(
+      'Root',
       U('a'),
       `\t${U('a-child')}`,
       U('b'),
       U('c'),
     )
+    // Focus 'a' (line 1); its block (a + child) leapfrogs b, c. Runtime text is
+    // tab-free post-flip — the child follows via parentBranchId, not a tab.
+    ctrl.state.focusedLineIndex = 1
     expect(ctrl.recycle()).toBe(true)
     expect(ctrl.state.lines.map((l) => l.text)).toEqual([
+      'Root',
       U('b'),
       U('c'),
       U('a'),
-      `\t${U('a-child')}`,
+      U('a-child'),
     ])
   })
 

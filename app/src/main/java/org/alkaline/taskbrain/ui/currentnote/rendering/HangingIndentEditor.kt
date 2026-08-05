@@ -62,6 +62,7 @@ import org.alkaline.taskbrain.ui.currentnote.selection.createMenuActions
 import org.alkaline.taskbrain.ui.currentnote.selection.pickDragAnchor
 import org.alkaline.taskbrain.ui.currentnote.selection.rememberGutterSelectionState
 import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
+import org.alkaline.taskbrain.ui.currentnote.util.IndentationUtils
 import org.alkaline.taskbrain.ui.currentnote.util.SymbolOverlay
 
 // =============================================================================
@@ -176,7 +177,7 @@ fun HangingIndentEditor(
     // toolbar move that doesn't represent a focus intent — don't re-grab IME.
     LaunchedEffect(externalFocusRequester, state.focusVersion) {
         if (state.focusVersion > 0 && state.focusedLineIndex in focusRequesters.indices) {
-            val lineTexts = state.lines.map { it.text }
+            val lineTexts = CompletedLineUtils.toTabIndentedTexts(state.lines)
             val hidden = CompletedLineUtils.computeHiddenIndices(lineTexts, showCompleted)
             val effectiveHidden = CompletedLineUtils.computeEffectiveHidden(
                 hidden, controller.recentlyCheckedIndices.toSet(), lineTexts
@@ -288,7 +289,7 @@ private fun EditorRow(
     val directiveEditHeights = remember { mutableStateMapOf<String, Int>() }
 
     // Compute hidden/effective-hidden once and pass to both gutter and content
-    val lineTexts = state.lines.map { it.text }
+    val lineTexts = CompletedLineUtils.toTabIndentedTexts(state.lines)
     val recentlyCheckedSnapshot = remember(controller.recentlyCheckedIndices.toSet()) {
         controller.recentlyCheckedIndices.toSet()
     }
@@ -450,7 +451,7 @@ private fun selectHiddenBlock(
     gutterSelectionState.dragStartLine = blockStart
 
     // Move focus to nearest visible line to avoid crash on unattached FocusRequester
-    val lineTexts = state.lines.map { it.text }
+    val lineTexts = CompletedLineUtils.toTabIndentedTexts(state.lines)
     val visibleFocus = CompletedLineUtils.nearestVisibleLine(lineTexts, blockStart, hiddenIndices)
     state.focusedLineIndex = visibleFocus
 }
@@ -768,6 +769,7 @@ private fun ControlledLineViewWrapper(
         textStyle = textStyle,
         focusRequester = focusRequester,
         selectionRange = lineSelection,
+        indentLevel = IndentationUtils.getIndentLevel(state.lines, index),
         selectionIncludesNewline = selectionIncludesNewline,
         onFocusChanged = { isFocused ->
             if (isFocused) {
@@ -853,7 +855,7 @@ private fun resolveViewLineAtY(
             // note (shared computeGutterRows) — collapsed hidden blocks and measured
             // heights identical to display, so a tap can't resolve to the wrong line.
             val rows = computeGutterRows(
-                noteState.lines.map { it.text }, layouts ?: emptyList(), session.controller.hiddenIndices, defaultLineHeight
+                CompletedLineUtils.toTabIndentedTexts(noteState.lines), layouts ?: emptyList(), session.controller.hiddenIndices, defaultLineHeight
             )
             var accumulatedY = 0f
             for (row in rows) {

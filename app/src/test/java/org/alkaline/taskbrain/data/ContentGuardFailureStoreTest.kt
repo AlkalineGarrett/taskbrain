@@ -8,7 +8,7 @@ import org.junit.Test
 
 /**
  * Content-drop guard failure store: keeps each abort as a distinct, timestamped
- * record (NOT deduped, unlike StructuralMismatchStore), counts them for the
+ * record (NOT deduped), counts them for the
  * status-bar badge, and formats a copyable report. Persistence is a no-op here
  * (no SharedPreferences attached in unit tests), which is exactly how the
  * in-memory behavior should still work.

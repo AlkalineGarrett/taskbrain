@@ -5,6 +5,7 @@ import {
   expectStrictlyPreserved,
   expectHeadIdMoved,
 } from './idStabilityHelpers'
+import { getIndentLevel } from '../../editor/IndentationUtils'
 
 /**
  * Phase 3 torture tests for **identity-PRESERVING** ops. Each test:
@@ -62,23 +63,29 @@ describe('id stability — identity-preserving ops', () => {
       c.indent()
       const after = snapshotIds(c.state)
       expectStrictlyPreserved(before, after, 'indent')
-      expect(c.state.lines[2]!.text).toBe('\tchild')
+      // Post-flip: indent moves depth into parentBranchId, not tabs in text.
+      expect(c.state.lines[2]!.text).toBe('child')
+      expect(getIndentLevel(c.state.lines, 2)).toBe(1)
       expect(c.state.lines[2]!.branchIds).toEqual(['child_id'])
     })
 
     it('unindent preserves head id', () => {
+      // 'child' starts nested under top-level 'top' (depth expressed structurally
+      // via parentBranchId, not tabs). Unindent drops it to top-level.
       const c = controllerWith(
         { text: 'parent', branchIds: ['parent_id'] },
-        { text: '\tchild', branchIds: ['child_id'] },
+        { text: 'top', branchIds: ['top_id'], parentBranchId: 'parent_id' },
+        { text: 'child', branchIds: ['child_id'], parentBranchId: 'top_id' },
       )
-      c.state.focusedLineIndex = 1
-      c.state.lines[1]!.updateFull('\tchild', '\tchild'.length)
+      c.state.focusedLineIndex = 2
+      expect(getIndentLevel(c.state.lines, 2)).toBe(1)
       const before = snapshotIds(c.state)
       c.unindent()
       const after = snapshotIds(c.state)
       expectStrictlyPreserved(before, after, 'unindent')
-      expect(c.state.lines[1]!.text).toBe('child')
-      expect(c.state.lines[1]!.branchIds).toEqual(['child_id'])
+      expect(c.state.lines[2]!.text).toBe('child')
+      expect(getIndentLevel(c.state.lines, 2)).toBe(0)
+      expect(c.state.lines[2]!.branchIds).toEqual(['child_id'])
     })
 
     it('repeated indent does not perturb branchIds', () => {

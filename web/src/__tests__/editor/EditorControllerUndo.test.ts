@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from 'vitest'
 import { EditorState } from '../../editor/EditorState'
 import { EditorController } from '../../editor/EditorController'
 import { LineState } from '../../editor/LineState'
+import { tabDepth } from '../../editor/deriveParentBranchIds'
+import { getIndentLevel } from '../../editor/IndentationUtils'
 
 Object.defineProperty(navigator, 'clipboard', {
   value: { writeText: vi.fn().mockResolvedValue(undefined) },
@@ -21,6 +23,12 @@ Object.defineProperty(navigator, 'clipboard', {
 function loaded(...texts: string[]): { controller: EditorController; state: EditorState } {
   const state = new EditorState()
   state.lines = texts.map((t) => new LineState(t))
+  // Post-flip, outline depth is structural (parentBranchId), which needs head ids
+  // to point at. Seed branchIds and derive parents from the fixture's leading
+  // tabs so canIndent/canUnindent see a real tree.
+  state.lines.forEach((l, i) => { if (l.branchIds.length === 0) l.branchIds = [`seed${i}`] })
+  state.reassignParentsFromDepths(state.lines.map((l) => tabDepth(l.text)))
+  state.lines.forEach((l) => l.updateFull(l.text.replace(/^\t+/, ''), 0))
   state.focusedLineIndex = 0
   const controller = new EditorController(state)
   const focused = state.lines[state.focusedLineIndex]!
@@ -61,18 +69,23 @@ describe('EditorController undo — from a loaded editor', () => {
   })
 
   it('indent lights up canUndo immediately', () => {
+    // 'B' indents under its previous sibling 'A'. Post-flip, indent moves depth
+    // into parentBranchId — no tab in text — so assert the structural level rose.
     const { controller, state } = loaded('root', 'A', 'B')
     selectLine(state, 2)
     controller.indent()
-    expect(state.lines[2]!.text.startsWith('\t')).toBe(true)
+    expect(getIndentLevel(state.lines, 2)).toBe(1)
     expect(controller.undoManager.canUndo).toBe(true)
   })
 
   it('unindent lights up canUndo immediately', () => {
+    // 'B' starts nested under top-level 'A' (depth from the seeded tab); unindent
+    // drops it to top-level.
     const { controller, state } = loaded('root', 'A', '\tB')
+    expect(getIndentLevel(state.lines, 2)).toBe(1)
     selectLine(state, 2)
     controller.unindent()
-    expect(state.lines[2]!.text.startsWith('\t')).toBe(false)
+    expect(getIndentLevel(state.lines, 2)).toBe(0)
     expect(controller.undoManager.canUndo).toBe(true)
   })
 

@@ -26,12 +26,29 @@ data class CachedNoteContent(
  * Coordinates between tab UI and Firebase persistence.
  * Also maintains an in-memory cache of note content for instant tab switching.
  */
-class RecentTabsViewModel : ViewModel() {
-
-    private val repository = RecentTabsRepository()
+class RecentTabsViewModel @JvmOverloads constructor(
+    // @JvmOverloads so the reflective no-arg constructor the Compose default
+    // ViewModel factory calls still exists; the repository param is a test seam.
+    private val repository: RecentTabsRepository = RecentTabsRepository(),
+) : ViewModel() {
 
     private val _tabs = MutableLiveData<List<RecentTab>>(emptyList())
     val tabs: LiveData<List<RecentTab>> = _tabs
+
+    /**
+     * Per-noteId memo of the last correction we wrote to Firestore so a
+     * repeated stale snapshot (e.g. while another writer keeps overwriting
+     * the same wrong value) doesn't trigger a write loop. Cleared once the
+     * tab settles to the corrected value.
+     *
+     * MUST be declared before [init]: the init block's `cachedTabs` collector
+     * runs [refreshDisplayTexts] *synchronously during construction* —
+     * viewModelScope dispatches on Main.immediate and a StateFlow replays its
+     * current value the moment it's collected — so if a cached tab is already
+     * fresh (the else branch calls `.remove` on this map) before this field is
+     * initialized, the receiver is null and the app crashes with an NPE.
+     */
+    private val pendingDisplayTextCorrections = mutableMapOf<String, String>()
 
     init {
         // Kick off the lazy listener so other devices' writes start flowing.
@@ -134,14 +151,6 @@ class RecentTabsViewModel : ViewModel() {
             }
         }
     }
-
-    /**
-     * Per-noteId memo of the last correction we wrote to Firestore so a
-     * repeated stale snapshot (e.g. while another writer keeps overwriting
-     * the same wrong value) doesn't trigger a write loop. Cleared once the
-     * tab settles to the corrected value.
-     */
-    private val pendingDisplayTextCorrections = mutableMapOf<String, String>()
 
     /**
      * Cross-references tab displayTexts with NoteStore content and fixes stale values.

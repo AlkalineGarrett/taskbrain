@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { controllerWith } from './idStabilityHelpers'
 import type { EditorState } from '../../editor/EditorState'
+import { getIndentLevel } from '../../editor/IndentationUtils'
 
 /**
  * A whole-line selection spans [lineStart, nextLineStart] — it includes the
@@ -24,7 +25,13 @@ function selectWholeLines(state: EditorState, first: number, last: number): void
 }
 
 describe('indent/unindent whole-line selection boundary', () => {
+  // Post-flip, indent/unindent change no text — they only reparent
+  // (parentBranchId). Depth is read structurally, so assertions that used to
+  // check leading tabs in text now check getIndentLevel per line. Text is always
+  // tab-free.
   const texts = (c: ReturnType<typeof controllerWith>) => c.state.lines.map((l) => l.text)
+  const depths = (c: ReturnType<typeof controllerWith>) =>
+    c.state.lines.map((_, i) => getIndentLevel(c.state.lines, i))
 
   it('indenting a whole-line selection does not indent the following line', () => {
     const c = controllerWith(
@@ -35,7 +42,10 @@ describe('indent/unindent whole-line selection boundary', () => {
     )
     selectWholeLines(c.state, 2, 2) // whole line B (includes trailing newline)
     c.state.indentInternal()
-    expect(texts(c)).toEqual(['Root', 'A', '\tB', 'C']) // C untouched
+    // B indents under A (depth 1); C is untouched (still depth 0). Text unchanged.
+    expect(texts(c)).toEqual(['Root', 'A', 'B', 'C'])
+    expect(depths(c)).toEqual([0, 0, 1, 0])
+    expect(c.state.lines[2]!.parentBranchId).toBe('a')
   })
 
   it('indenting a multi-line whole selection does not indent the line after the block', () => {
@@ -48,53 +58,70 @@ describe('indent/unindent whole-line selection boundary', () => {
     )
     selectWholeLines(c.state, 2, 3) // whole lines B and C
     c.state.indentInternal()
-    expect(texts(c)).toEqual(['Root', 'A', '\tB', '\tC', 'D']) // D untouched
+    // B and C indent under A; D untouched (still top-level). indentInternal
+    // normalizes every line's pointer — top-level lines point at the root head.
+    expect(depths(c)).toEqual([0, 0, 1, 1, 0])
+    expect(c.state.lines[2]!.parentBranchId).toBe('a')
+    expect(c.state.lines[3]!.parentBranchId).toBe('a')
+    expect(c.state.lines[4]!.parentBranchId).toBe('root') // D still top-level
   })
 
   it('unindent then re-indent of a whole-line selection affects only that line', () => {
     const c = controllerWith(
       { text: 'Root', branchIds: ['root'] },
-      { text: 'A', branchIds: ['a'] },
-      { text: '\tB', branchIds: ['b'] }, // B indented under A
-      { text: 'C', branchIds: ['c'] },
+      { text: 'A', branchIds: ['a'], parentBranchId: 'root' },
+      { text: 'B', branchIds: ['b'], parentBranchId: 'a' }, // B indented under A
+      { text: 'C', branchIds: ['c'], parentBranchId: 'root' },
     )
+    expect(depths(c)).toEqual([0, 0, 1, 0])
     selectWholeLines(c.state, 2, 2) // whole line B
     c.state.unindentInternal()
-    expect(texts(c)).toEqual(['Root', 'A', 'B', 'C'])
+    expect(depths(c)).toEqual([0, 0, 0, 0]) // B back to top-level
+    expect(c.state.lines[2]!.parentBranchId).toBe('root')
+    selectWholeLines(c.state, 2, 2)
     c.state.indentInternal()
-    expect(texts(c)).toEqual(['Root', 'A', '\tB', 'C'])
+    expect(depths(c)).toEqual([0, 0, 1, 0]) // B under A again; C untouched
+    expect(c.state.lines[2]!.parentBranchId).toBe('a')
   })
 
   it('unindenting the 2nd child twice does not unindent the first child (reported)', () => {
+    // Genuinely-indented children need a top-level parent, so Parent is itself a
+    // top-level line (a child of the note root) and A/B are its indent-1 children.
     const c = controllerWith(
-      { text: 'Parent', branchIds: ['p'] },
-      { text: '\tA', branchIds: ['a'] }, // first child
-      { text: '\tB', branchIds: ['b'] }, // second child (selected)
+      { text: 'Root', branchIds: ['root'] },
+      { text: 'Parent', branchIds: ['p'], parentBranchId: 'root' },
+      { text: 'A', branchIds: ['a'], parentBranchId: 'p' }, // first child
+      { text: 'B', branchIds: ['b'], parentBranchId: 'p' }, // second child (selected)
     )
-    selectWholeLines(c.state, 2, 2) // whole line B
-    c.state.unindentInternal() // B → base
-    expect(texts(c)).toEqual(['Parent', '\tA', 'B'])
-    c.state.unindentInternal() // B already at base — must be a no-op, NOT unindent A
-    expect(texts(c)).toEqual(['Parent', '\tA', 'B'])
+    expect(depths(c)).toEqual([0, 0, 1, 1])
+    selectWholeLines(c.state, 3, 3) // whole line B
+    c.state.unindentInternal() // B → up one level (out from under Parent)
+    expect(depths(c)).toEqual([0, 0, 1, 0]) // A still indented under Parent
+    c.state.unindentInternal() // B already shallower than A — must NOT unindent A
+    expect(depths(c)).toEqual([0, 0, 1, 0])
+    expect(c.state.lines[2]!.parentBranchId).toBe('p') // A untouched
   })
 
-  it('canUnindent reflects whether the selected line has a tab (gray-out)', () => {
+  it('canUnindent reflects whether the selected line is indented (gray-out)', () => {
     const c = controllerWith(
-      { text: 'Parent', branchIds: ['p'] },
-      { text: '\tA', branchIds: ['a'] },
-      { text: '\tB', branchIds: ['b'] },
+      { text: 'Root', branchIds: ['root'] },
+      { text: 'Parent', branchIds: ['p'], parentBranchId: 'root' },
+      { text: 'A', branchIds: ['a'], parentBranchId: 'p' },
+      { text: 'B', branchIds: ['b'], parentBranchId: 'p' },
     )
-    selectWholeLines(c.state, 2, 2)
-    expect(c.state.canUnindent()).toBe(true) // B is indented
+    selectWholeLines(c.state, 3, 3)
+    expect(c.state.canUnindent()).toBe(true) // B is indented (depth 1)
     c.state.unindentInternal()
-    expect(c.state.canUnindent()).toBe(false) // B now at base — nothing to unindent
+    expect(c.state.canUnindent()).toBe(false) // B now at depth 0 — nothing left to unindent
   })
 
   it('canIndent is false for a first child with no previous sibling (gray-out)', () => {
+    // A/B point at the root head so the root line itself isn't mistaken for a
+    // previous sibling (both would otherwise read parentBranchId null).
     const c = controllerWith(
-      { text: 'Parent', branchIds: ['p'] },
-      { text: 'A', branchIds: ['a'] }, // first top-level child, no previous sibling
-      { text: 'B', branchIds: ['b'] },
+      { text: 'Root', branchIds: ['root'] },
+      { text: 'A', branchIds: ['a'], parentBranchId: 'root' }, // first top-level child, no previous sibling
+      { text: 'B', branchIds: ['b'], parentBranchId: 'root' },
     )
     selectWholeLines(c.state, 1, 1)
     expect(c.state.canIndent()).toBe(false) // A can't indent (no sibling above)

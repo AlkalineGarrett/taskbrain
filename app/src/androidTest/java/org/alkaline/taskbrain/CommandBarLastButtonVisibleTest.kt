@@ -59,6 +59,8 @@ class CommandBarLastButtonVisibleTest {
                     onToggleCheckbox = {},
                     onIndent = {},
                     onUnindent = {},
+                    indentState = MoveButtonState(isEnabled = true, isWarning = false),
+                    unindentState = MoveButtonState(isEnabled = true, isWarning = false),
                     onMoveUp = {},
                     onMoveDown = {},
                     moveUpState = MoveButtonState(isEnabled = true, isWarning = false),

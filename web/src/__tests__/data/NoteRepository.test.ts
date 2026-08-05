@@ -2,10 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NoteRepository, matchLinesToIds, ContentDropAbortError } from '../../data/NoteRepository'
 import { noteStore } from '../../data/NoteStore'
 import { newSentinelBranchId } from '../../data/BranchIdSentinel'
-import { structuralWriteWhitelist, setStructuralWriteWhitelistEnabled } from '../../data/StructuralWriteWhitelist'
-import { structuralMismatchStore } from '../../data/StructuralMismatchStore'
-import { structuralCoverageStore } from '../../data/StructuralCoverageStore'
-import { setStructuralParentOracle } from '../../editor/deriveParentBranchIds'
 import type { Firestore, DocumentReference } from 'firebase/firestore'
 import type { Auth } from 'firebase/auth'
 import type { NoteLine } from '../../data/Note'
@@ -1369,9 +1365,9 @@ describe('NoteRepository', () => {
       // No more auto-appended trailing empty — the persisted shape is what
       // comes back.
       expect(lines).toEqual([
-        { content: 'Root', branchId: 'root' },
-        { content: 'Child 1', branchId: 'c1' },
-        { content: 'Child 2', branchId: 'c2' },
+        { content: 'Root', branchId: 'root', parentBranchId: null },
+        { content: 'Child 1', branchId: 'c1', parentBranchId: 'root' },
+        { content: 'Child 2', branchId: 'c2', parentBranchId: 'root' },
       ])
     })
 
@@ -1396,9 +1392,9 @@ describe('NoteRepository', () => {
       const { lines } = await repository.loadNote('root')
 
       expect(lines).toEqual([
-        { content: 'Root', branchId: 'root' },
-        { content: 'A', branchId: 'a' },
-        { content: '\tB', branchId: 'b' },
+        { content: 'Root', branchId: 'root', parentBranchId: null },
+        { content: 'A', branchId: 'a', parentBranchId: 'root' },
+        { content: '\tB', branchId: 'b', parentBranchId: 'a' },
       ])
     })
 
@@ -1423,8 +1419,8 @@ describe('NoteRepository', () => {
       const { lines } = await repository.loadNote('root')
 
       expect(lines).toHaveLength(2)
-      expect(lines[0]).toEqual({ content: 'Root', branchId: 'root' })
-      expect(lines[1]).toEqual({ content: 'Alive', branchId: 'c1' })
+      expect(lines[0]).toEqual({ content: 'Root', branchId: 'root', parentBranchId: null })
+      expect(lines[1]).toEqual({ content: 'Alive', branchId: 'c1', parentBranchId: 'root' })
     })
 
     it('drops orphan ref in children and appends stray child linked by parentId', () => {
@@ -1491,9 +1487,9 @@ describe('NoteRepository', () => {
       const { lines } = await repository.loadNote('root')
 
       expect(lines).toEqual([
-        { content: 'Root', branchId: 'root' },
-        { content: 'Child 1', branchId: 'c1' },
-        { content: 'Child 2', branchId: 'c2' },
+        { content: 'Root', branchId: 'root', parentBranchId: null },
+        { content: 'Child 1', branchId: 'c1', parentBranchId: 'root' },
+        { content: 'Child 2', branchId: 'c2', parentBranchId: 'root' },
       ])
     })
 
@@ -1504,9 +1500,9 @@ describe('NoteRepository', () => {
       const loaded = await repository.loadNoteAwait('root')
 
       expect(loaded.lines).toEqual([
-        { content: 'Root', branchId: 'root' },
-        { content: 'Child 1', branchId: 'c1' },
-        { content: 'Child 2', branchId: 'c2' },
+        { content: 'Root', branchId: 'root', parentBranchId: null },
+        { content: 'Child 1', branchId: 'c1', parentBranchId: 'root' },
+        { content: 'Child 2', branchId: 'c2', parentBranchId: 'root' },
       ])
     })
 
@@ -1966,14 +1962,14 @@ describe('matchLinesToIds', () => {
 
 // endregion
 
-// region Phase 6 flip (F1) — save-boundary structural-parent cross-check
+// region Phase 6 flip — structural parent is authoritative at save
 //
-// planSave cross-checks the pointer-derived parent (threaded onto NoteLine as a
-// positional `parentIndex`) against the tab derivation on every threaded save,
-// and — for whitelisted canary notes — WRITES parents from the pointer instead
-// of tabs. The shadow always runs (records divergence); the whitelist only picks
-// the write source. Removed with the tab derivation at the reader flip (F2).
-describe('saveNote - Phase 6 flip (F1) save-boundary', () => {
+// planSave writes each descendant's `parentNoteId` from the structural pointer
+// (`NoteLine.parentIndex`, threaded from the editor's `parentBranchId` chain)
+// whenever every line carries one. Non-editor callers that build lines from a
+// tab-bearing text blob (RecoverScreen, the DSL `saveNoteFromText` import) carry
+// no `parentIndex`, so those fall back to the tab derivation.
+describe('saveNote - structural parent at save boundary', () => {
   beforeEach(() => {
     vi.mocked(mockDoc).mockImplementation((...args: any[]) => {
       if (args.length === 1) return { id: 'fresh' } as any
@@ -1981,14 +1977,6 @@ describe('saveNote - Phase 6 flip (F1) save-boundary', () => {
     })
     vi.spyOn(noteStore, 'getDescendantBranchIds').mockReturnValue(new Set())
     vi.spyOn(noteStore, 'getBranch').mockReturnValue(undefined)
-    structuralWriteWhitelist.clear()
-    setStructuralWriteWhitelistEnabled(false)
-    setStructuralParentOracle(false)
-  })
-  afterEach(() => {
-    structuralWriteWhitelist.clear()
-    setStructuralWriteWhitelistEnabled(false)
-    setStructuralParentOracle(false)
   })
 
   const parentIdWrittenFor = (
@@ -1999,99 +1987,40 @@ describe('saveNote - Phase 6 flip (F1) save-boundary', () => {
     return call?.[1]?.parentNoteId
   }
 
-  // Root, A (top-level), B indented under A. tabs and pointers AGREE: B's parent
-  // is A (index 1).
-  const consistentLines = (): NoteLine[] => [
+  // Root, A (top-level), B under A. The pointer (B.parentIndex = 1 = A) is the
+  // authoritative source.
+  const pointerLines = (): NoteLine[] => [
     { content: 'Root', branchId: 'note_1', parentIndex: 0 },
     { content: 'A', branchId: 'a1', parentIndex: 0 },
-    { content: '\tB', branchId: 'b1', parentIndex: 1 },
+    { content: 'B', branchId: 'b1', parentIndex: 1 },
   ]
 
-  // Same text ('\tB' → tab parent = A/index 1) but the pointer says root (0) —
-  // a deliberate divergence.
-  const divergentLines = (): NoteLine[] => [
-    { content: 'Root', branchId: 'note_1', parentIndex: 0 },
-    { content: 'A', branchId: 'a1', parentIndex: 0 },
-    { content: '\tB', branchId: 'b1', parentIndex: 0 },
-  ]
-
-  it('non-whitelisted, consistent pointers: writes tab parent, records nothing', async () => {
-    const recordSpy = vi.spyOn(structuralMismatchStore, 'record').mockImplementation(() => {})
+  it('writes each descendant parent from the structural pointer', async () => {
     const { setSpy } = setupSaveBatch()
-    await repository.saveNote('note_1', consistentLines(), null)
-    expect(parentIdWrittenFor(setSpy, 'b1')).toBe('a1')
-    expect(recordSpy).not.toHaveBeenCalled()
-  })
-
-  it('whitelisted, consistent pointers: writes the identical parent', async () => {
-    setStructuralWriteWhitelistEnabled(true)
-    structuralWriteWhitelist.add('note_1')
-    const { setSpy } = setupSaveBatch()
-    await repository.saveNote('note_1', consistentLines(), null)
+    await repository.saveNote('note_1', pointerLines(), null)
     expect(parentIdWrittenFor(setSpy, 'b1')).toBe('a1')
   })
 
-  it('whitelisted, divergent: WRITES from the pointer (root), not the tab parent', async () => {
-    setStructuralWriteWhitelistEnabled(true)
-    structuralWriteWhitelist.add('note_1')
-    const recordSpy = vi.spyOn(structuralMismatchStore, 'record').mockImplementation(() => {})
+  it('pointer wins over the text tab layout when they disagree', async () => {
+    // Content still carries a stray tab (tab derivation would parent B under A),
+    // but the pointer says root — the pointer is authoritative post-flip.
     const { setSpy } = setupSaveBatch()
-    await repository.saveNote('note_1', divergentLines(), null)
-    expect(parentIdWrittenFor(setSpy, 'b1')).toBe('note_1') // pointer, not 'a1'
-    expect(recordSpy).toHaveBeenCalledWith('note_1', expect.any(Array), 'save-boundary')
-  })
-
-  it('non-whitelisted, divergent: still RECORDS but writes the tab parent', async () => {
-    const recordSpy = vi.spyOn(structuralMismatchStore, 'record').mockImplementation(() => {})
-    const { setSpy } = setupSaveBatch()
-    await repository.saveNote('note_1', divergentLines(), null)
-    expect(parentIdWrittenFor(setSpy, 'b1')).toBe('a1') // tabs — not whitelisted
-    expect(recordSpy).toHaveBeenCalledWith('note_1', expect.any(Array), 'save-boundary')
-  })
-
-  it('throwing oracle enabled: a divergence aborts the save (test fail-fast)', async () => {
-    setStructuralParentOracle(true)
-    setupSaveBatch()
-    await expect(repository.saveNote('note_1', divergentLines(), null)).rejects.toThrow('save-boundary')
-  })
-
-  it('records F1 coverage shapes on a canary write (canary-save, nested, new-parent-alloc)', async () => {
-    setStructuralWriteWhitelistEnabled(true)
-    structuralWriteWhitelist.add('note_1')
-    const cov = vi.spyOn(structuralCoverageStore, 'record').mockImplementation(() => {})
-    setupSaveBatch()
-    // Root, A (new/sentinel top line), B under A, C under B — C is a grandchild
-    // (nested), and B's parent A is a freshly-allocated doc (new-parent-alloc).
-    // Only A is a sentinel so the mock allocates a single fresh id (no collision).
     await repository.saveNote('note_1', [
       { content: 'Root', branchId: 'note_1', parentIndex: 0 },
-      { content: 'A', branchId: newSentinelBranchId('typed'), parentIndex: 0 },
-      { content: '\tB', branchId: 'b1', parentIndex: 1 },
-      { content: '\t\tC', branchId: 'c1', parentIndex: 2 },
+      { content: 'A', branchId: 'a1', parentIndex: 0 },
+      { content: '\tB', branchId: 'b1', parentIndex: 0 },
     ], null)
-    const labels = cov.mock.calls.map((c) => c[0])
-    expect(labels).toContain('f1-canary-save')
-    expect(labels).toContain('f1-nested')
-    expect(labels).toContain('f1-new-parent-alloc')
+    expect(parentIdWrittenFor(setSpy, 'b1')).toBe('note_1')
   })
 
-  it('does not record F1 coverage for a non-whitelisted note', async () => {
-    const cov = vi.spyOn(structuralCoverageStore, 'record').mockImplementation(() => {})
-    setupSaveBatch()
-    await repository.saveNote('note_1', consistentLines(), null)
-    expect(cov).not.toHaveBeenCalled()
-  })
-
-  it('non-editor lines (no parentIndex) skip the pointer path entirely', async () => {
-    const recordSpy = vi.spyOn(structuralMismatchStore, 'record').mockImplementation(() => {})
+  it('falls back to the tab derivation when lines carry no parentIndex', async () => {
     const { setSpy } = setupSaveBatch()
     await repository.saveNote('note_1', [
       { content: 'Root', branchId: 'note_1' },
       { content: 'A', branchId: 'a1' },
       { content: '\tB', branchId: 'b1' },
     ], null)
-    expect(parentIdWrittenFor(setSpy, 'b1')).toBe('a1') // tab derivation
-    expect(recordSpy).not.toHaveBeenCalled()
+    expect(parentIdWrittenFor(setSpy, 'b1')).toBe('a1')
   })
 })
 

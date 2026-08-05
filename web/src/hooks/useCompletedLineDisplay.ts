@@ -7,6 +7,7 @@ import {
   computeFadedIndices,
   computeHiddenIndices,
   nearestVisibleLine,
+  toTabIndentedTexts,
 } from '@/editor/CompletedLineUtils'
 
 /**
@@ -25,7 +26,10 @@ export function useCompletedLineDisplay(
   // editorState.lines is mutated in place — its array reference is stable
   // across edits, so it can't be used as a useMemo dep. Memos below key on
   // lineTextsKey (a derived string) instead, which changes when content does.
-  const lineTexts = editorState.lines.map((l) => l.text)
+  // Tab-indented view (depth from the structural chain) — the completed-line
+  // algorithms compute subtree blocks from leading tabs. Keyed on the resulting
+  // string so the memos recompute when content OR depth changes.
+  const lineTexts = toTabIndentedTexts(editorState.lines)
   const lineTextsKey = lineTexts.join('\n')
 
   const hiddenIndices = useMemo(

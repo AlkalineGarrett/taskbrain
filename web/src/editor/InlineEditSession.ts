@@ -6,7 +6,7 @@ import { EditorController } from './EditorController'
 import { UndoManager } from './UndoManager'
 import { resolveBranchIds } from './resolveBranchIds'
 import { structuralParentIndices } from './deriveParentBranchIds'
-import { computeHiddenIndices } from './CompletedLineUtils'
+import { computeHiddenIndices, toTabIndentedTexts } from './CompletedLineUtils'
 
 /**
  * Encapsulates a self-contained editing session for a view note.
@@ -81,8 +81,7 @@ export class InlineEditSession {
    * hidden — every line is real and should participate in move operations. */
   updateHiddenIndices(parentShowCompleted?: boolean): void {
     if (parentShowCompleted === false) {
-      const lineTexts = this.editorState.lines.map((l) => l.text)
-      this.controller.hiddenIndices = computeHiddenIndices(lineTexts, false)
+      this.controller.hiddenIndices = computeHiddenIndices(toTabIndentedTexts(this.editorState.lines), false)
     } else {
       this.controller.hiddenIndices = new Set<number>()
     }

@@ -162,6 +162,10 @@ object NoteSnapshotStore {
                 put(JSONObject().apply {
                     put("content", line.content)
                     put("branchId", line.branchId)
+                    // Phase 6 (the flip): persist structural depth so the cold-start
+                    // bootstrap paints correct indentation before the hydrate — the
+                    // editor derives depth from parentBranchId, not the (stripped) tabs.
+                    put("parentBranchId", line.parentBranchId ?: JSONObject.NULL)
                 })
             }
         })
@@ -181,7 +185,16 @@ object NoteSnapshotStore {
         val linesArr = obj.getJSONArray("lines")
         val lines = (0 until linesArr.length()).map { i ->
             val l = linesArr.getJSONObject(i)
-            NoteLine(l.getString("content"), l.getString("branchId"))
+            NoteLine(
+                l.getString("content"),
+                l.getString("branchId"),
+                // Absent (older snapshots) or JSON null → null (flat until hydrate reconciles).
+                parentBranchId = if (l.has("parentBranchId") && !l.isNull("parentBranchId")) {
+                    l.getString("parentBranchId")
+                } else {
+                    null
+                },
+            )
         }
         val containedArr = obj.optJSONArray("containedNoteIds") ?: JSONArray()
         val contained = (0 until containedArr.length()).map { containedArr.getString(it) }

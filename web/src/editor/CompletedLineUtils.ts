@@ -8,8 +8,23 @@
  */
 
 import { getIndentLevelFromText } from './IndentationUtils'
+import { structuralIndentLevels } from './deriveParentBranchIds'
 
 const CHECKED_PREFIX_RE = /^\t*☑ /
+
+/**
+ * Phase 6: these algorithms consume tab-indented text (depth = leading tabs), but
+ * the editor's `LineState.text` is tab-free (depth lives in `parentBranchId`).
+ * Rebuild the tab-indented view from the structural chain at the call boundary,
+ * so this shared/mirrored module stays unchanged. The functions return indices
+ * (or a permutation) that map straight back to the real lines.
+ */
+export function toTabIndentedTexts(
+  lines: Array<{ text: string; branchIds: string[]; parentBranchId: string | null }>,
+): string[] {
+  const depths = structuralIndentLevels(lines)
+  return lines.map((l, i) => '\t'.repeat(depths[i]!) + l.text)
+}
 
 /** Returns true if the line text starts with a checked checkbox (after tabs). */
 export function isCheckedCheckbox(text: string): boolean {

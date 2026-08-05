@@ -473,8 +473,16 @@ class InlineEditStateTest {
         val inlineState = InlineEditState()
         // Cold start: the store has no reconstruction yet, but the note carries
         // its own lines restored from the on-disk snapshot (via ViewVal).
+        // Realistic reconstruction output: the child line's content is TAB-PREFIXED
+        // (reconstruction re-prefixes tabs for the joined external form). Post-flip the
+        // editor strips those tabs (depth lives in parentBranchId), so the session's
+        // baseline must be the TAB-FREE editor form — otherwise isDirty would be true
+        // for every multi-level note and trigger 30+ no-op saves (the 581c5a1 mode).
         val coldNote = noteWithId("n1").copy(
-            lines = listOf(NoteLine("Parent", "n1"), NoteLine("\tChild", "c1")),
+            lines = listOf(
+                NoteLine("Parent", "n1", parentBranchId = null),
+                NoteLine("\tChild", "c1", parentBranchId = "n1"),
+            ),
         )
         val created = inlineState.ensureSessionsFromStore(listOf(coldNote)) { note ->
             // Simulate the real lambda: store empty (null), fall back to note.lines.
@@ -483,8 +491,10 @@ class InlineEditStateTest {
 
         assertEquals(listOf("n1"), created)
         val session = inlineState.viewSessions["n1"]!!
-        assertFalse(session.isDirty)
-        assertEquals("Parent\n\tChild", session.savedBaseline)
+        assertFalse("a freshly-loaded multi-level session must not be dirty", session.isDirty)
+        assertEquals("Parent\nChild", session.savedBaseline)
+        assertEquals("Parent\nChild", session.editorState.text) // tab-free
+        assertEquals("Child under Parent", "n1", session.editorState.lines[1].parentBranchId)
     }
 
     @Test

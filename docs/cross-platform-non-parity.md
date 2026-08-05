@@ -39,6 +39,12 @@ A round of cold-start / view-directive load tuning landed on both platforms wher
 - **Why:** It caches per-line *measured* layout (y-offset, height, `TextLayoutResult`, prefix width) for gesture hit-testing and selection-handle placement — data Compose doesn't expose declaratively. Web has no analog because the browser measures the DOM directly (`getBoundingClientRect` / textarea metrics), so there's nothing to cache. Keyed by `LineState.effectiveId` so an entry follows its line across a reorder.
 - **How to apply:** Don't look for a web `LineLayoutCache`; web's selection/gesture code reads live DOM geometry.
 
+### Editor outline-indent rendering — Android leading spacer, web CSS margin
+
+- **Where it lives:** Android `rendering/LineView.kt` (`ControlledLineView` takes an `indentLevel` and renders a leading `Box(Modifier.width(indentWidth))` before the prefix, folding that width into the reported prefix width so selection-handle math stays correct); web `components/EditorLine.tsx` (`indentLevel` drives a CSS margin/padding).
+- **Why:** Post-flip (Phase 6) the editor's `LineState.text` is tab-free and outline depth lives in `LineState.parentBranchId`, so both platforms compute depth structurally (`structuralIndentLevels` / `IndentationUtils.getIndentLevel(lines, i)`) and render it as visual indent — but the mechanism differs because Android draws each line through a measured hanging-indent prefix box (indent width must be measured in the same text style and included in the reported prefix width for handles), whereas web lays it out with normal box-model margins. Pre-flip, Android got indentation "for free" from the literal leading tabs in the prefix text; that source is gone, so `LineView` now injects the indent explicitly.
+- **How to apply:** When touching indent rendering, change depth *derivation* in the shared `structuralIndentLevels` and each platform's indent *application* in its own renderer. Don't try to unify the spacer-vs-margin mechanism.
+
 ### Editor render row key — Android `tempId`, web `effectiveId`
 
 - **Where it lives:** Android `HangingIndentEditor.kt` / `InlineNoteEditor.kt` (`key("...tempId")`); web `NoteEditorScreen.tsx` (`key={effectiveId}`).

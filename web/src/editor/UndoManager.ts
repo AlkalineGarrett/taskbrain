@@ -11,6 +11,11 @@ export interface UndoSnapshot {
   lineContents: string[]
   lineBranchIds: string[][]
   /**
+   * Per-line structural parent (`LineState.parentBranchId`) at capture time.
+   * Restored directly — depth no longer lives in `lineContents` tabs (Phase 6).
+   */
+  lineParentBranchIds: (string | null)[]
+  /**
    * Stable id (`LineState.effectiveId`) of the focused line. Primary on restore.
    * `focusedLineIndex` is the positional fallback: a line with no branchId yet
    * carries a `tempId` effectiveId, and restore mints fresh tempIds, so such an
@@ -86,12 +91,13 @@ export class UndoManager {
     return this.redoStack.length > 0
   }
 
-  private captureSnapshot(lines: { text: string; branchIds?: string[] }[], focusedLineIndex: number): UndoSnapshot {
+  private captureSnapshot(lines: { text: string; branchIds?: string[]; parentBranchId?: string | null }[], focusedLineIndex: number): UndoSnapshot {
     const focusedLine = lines[focusedLineIndex] as
       { text: string; cursorPosition: number; branchIds?: string[]; effectiveId?: string } | undefined
     return {
       lineContents: lines.map((l) => l.text),
       lineBranchIds: lines.map((l) => l.branchIds ?? []),
+      lineParentBranchIds: lines.map((l) => l.parentBranchId ?? null),
       focusedLineId: focusedLine?.effectiveId ?? focusedLine?.branchIds?.[0] ?? '',
       focusedLineIndex,
       cursorPosition: focusedLine?.cursorPosition ?? 0,
@@ -131,7 +137,7 @@ export class UndoManager {
     if (!pending) return
     const currentSnapshot = this.captureSnapshot(lines, focusedLineIndex)
 
-    if (!arraysEqual(pending.lineContents, currentSnapshot.lineContents)) {
+    if (snapshotsDiffer(pending, currentSnapshot)) {
       this.pushUndo(pending)
       this.clearRedoStack()
     }
@@ -150,7 +156,7 @@ export class UndoManager {
     const pending = this.pendingSnapshot
     const currentSnapshot = this.captureSnapshot(lines, focusedLineIndex)
 
-    if (pending && !arraysEqual(pending.lineContents, currentSnapshot.lineContents)) {
+    if (pending && snapshotsDiffer(pending, currentSnapshot)) {
       this.pushUndo(pending)
       this.clearRedoStack()
     }
@@ -278,7 +284,7 @@ export class UndoManager {
       }
 
       const currentSnapshot = this.captureSnapshot(lines, focusedLineIndex)
-      if (!arraysEqual(currentSnapshot.lineContents, targetSnapshot.lineContents)) {
+      if (snapshotsDiffer(currentSnapshot, targetSnapshot)) {
         this.redoStack.push(currentSnapshot)
       }
       this.notifyStateChanged()
@@ -379,10 +385,23 @@ export interface UndoManagerState {
   hasUncommittedChanges: boolean
 }
 
-function arraysEqual(a: string[], b: string[]): boolean {
+function arraysEqual<T>(a: T[], b: T[]): boolean {
   if (a.length !== b.length) return false
   for (let i = 0; i < a.length; i++) {
     if (a[i] !== b[i]) return false
   }
   return true
+}
+
+/**
+ * Whether two snapshots represent a meaningful difference. Phase 6: indent /
+ * unindent change ONLY `lineParentBranchIds` (depth left the text), so comparing
+ * `lineContents` alone would treat a reparent as a no-op and silently drop it
+ * from undo history. Compare both content and structure.
+ */
+function snapshotsDiffer(a: UndoSnapshot, b: UndoSnapshot): boolean {
+  return (
+    !arraysEqual(a.lineContents, b.lineContents) ||
+    !arraysEqual(a.lineParentBranchIds, b.lineParentBranchIds)
+  )
 }

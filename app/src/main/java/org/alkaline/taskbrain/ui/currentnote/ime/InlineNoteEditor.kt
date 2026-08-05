@@ -34,6 +34,7 @@ import org.alkaline.taskbrain.ui.currentnote.rendering.DirectiveCallbacks
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelectionLayer
 import org.alkaline.taskbrain.ui.currentnote.selection.rememberGutterSelectionState
 import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
+import org.alkaline.taskbrain.ui.currentnote.util.IndentationUtils
 import org.alkaline.taskbrain.ui.currentnote.util.LocalSymbolOverlaysProvider
 
 /**
@@ -152,7 +153,7 @@ internal fun InlineNoteEditor(
     // When opened standalone (no parent context), parentShowCompleted is null and we
     // leave hidden indices empty.
     val parentShowCompleted = LocalParentShowCompleted.current
-    val lineTexts = editorState.lines.map { it.text }
+    val lineTexts = CompletedLineUtils.toTabIndentedTexts(editorState.lines)
     val hiddenIndices = remember(lineTexts, parentShowCompleted) {
         if (parentShowCompleted == false) {
             CompletedLineUtils.computeHiddenIndices(lineTexts, false)
@@ -283,6 +284,7 @@ internal fun InlineNoteEditor(
                             textStyle = textStyle,
                             focusRequester = focusRequestersById.getValue(lineState.effectiveId),
                             selectionRange = lineSelection,
+                            indentLevel = IndentationUtils.getIndentLevel(editorState.lines, index),
                             selectionIncludesNewline = selectionIncludesNewline,
                             onFocusChanged = { isFocused ->
                                 if (isFocused) {

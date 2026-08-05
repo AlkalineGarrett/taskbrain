@@ -87,7 +87,8 @@ describe('useEditor load path (wake-from-idle lifecycle race)', () => {
 
     expect(result.current.error).toBeNull()
     expect(result.current.loadedNoteId).toBe('note-1')
-    expect(result.current.editorState.lines.map((l) => l.text)).toEqual(['Title', '\tBody'])
+    // Phase 6: the editor is tab-free; depth (Body under Title) lives in parentBranchId.
+    expect(result.current.editorState.lines.map((l) => l.text)).toEqual(['Title', 'Body'])
     expect(loadNoteSpy).toHaveBeenCalledWith('note-1')
     // The whole point: the load path must NOT touch the synchronous, throwing
     // getDb while stopped. If it did, error would be set and the note blanked.

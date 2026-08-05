@@ -55,6 +55,7 @@ class IdStabilityPreservingTest {
     fun `indent preserves head id`() {
         // 'child' indents under its previous sibling 'sib' (decision #1: a first
         // child has no sibling to nest under, so indent would be a no-op).
+        // Post-flip: indent moves depth into parentBranchId, not tabs in text.
         val c = controllerWith(
             "parent" to listOf("parent_id"),
             "sib" to listOf("sib_id"),
@@ -66,24 +67,31 @@ class IdStabilityPreservingTest {
         c.indent()
         val after = snapshotIds(c.state)
         expectStrictlyPreserved(before, after, "indent")
-        assertEquals("\tchild", c.state.lines[2].text)
+        assertEquals("child", c.state.lines[2].text)
+        assertEquals(1, c.state.getIndentLevel(2))
         assertEquals(listOf("child_id"), c.state.lines[2].branchIds)
     }
 
     @Test
     fun `unindent preserves head id`() {
+        // 'child' starts nested under top-level 'top' (depth expressed structurally
+        // via parentBranchId, not tabs). Unindent drops it to top-level.
         val c = controllerWith(
             "parent" to listOf("parent_id"),
-            "\tchild" to listOf("child_id"),
+            "top" to listOf("top_id"),
+            "child" to listOf("child_id"),
         )
-        c.state.focusedLineIndex = 1
-        c.state.lines[1].updateFull("\tchild", "\tchild".length)
+        c.state.lines[1].parentBranchId = "parent_id"
+        c.state.lines[2].parentBranchId = "top_id"
+        c.state.focusedLineIndex = 2
+        assertEquals(1, c.state.getIndentLevel(2))
         val before = snapshotIds(c.state)
         c.unindent()
         val after = snapshotIds(c.state)
         expectStrictlyPreserved(before, after, "unindent")
-        assertEquals("child", c.state.lines[1].text)
-        assertEquals(listOf("child_id"), c.state.lines[1].branchIds)
+        assertEquals("child", c.state.lines[2].text)
+        assertEquals(0, c.state.getIndentLevel(2))
+        assertEquals(listOf("child_id"), c.state.lines[2].branchIds)
     }
 
     @Test

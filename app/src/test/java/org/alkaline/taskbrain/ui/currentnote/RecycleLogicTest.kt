@@ -18,9 +18,14 @@ class RecycleLogicTest {
     private fun c(s: String) = "$CHECKBOX_CHECKED$s"
     private fun b(s: String) = "$BULLET$s"
 
+    // Post-flip, runtime text is tab-free and outline depth lives in
+    // parentBranchId. Fixtures below are still written with tab prefixes for
+    // readability; initFromTabbedText seeds a head branchId per line, derives each
+    // line's positional parent from its tab depth, then strips the tabs from the
+    // runtime text (leaving any checkbox/bullet prefix intact).
     private fun stateOf(vararg texts: String): EditorState {
         val state = EditorState()
-        state.initFromText(texts.joinToString("\n"))
+        state.initFromTabbedText(texts.joinToString("\n"))
         return state
     }
 
@@ -83,9 +88,12 @@ class RecycleLogicTest {
 
     @Test
     fun `findRecycleTarget returns null when next line is at different indent`() {
-        val state = stateOf(u("a"), "\t${u("child")}", u("b"))
-        // rangeLast = 0 (no child included) — next is the deeper child, different indent.
-        assertNull(MoveTargetFinder.findRecycleTarget(state.lines, 0..0))
+        // Post-flip, line 0 is the note root; 'a' is a genuine top-level line and
+        // '\tchild' its indent-1 child. Source is line 1 ('a'), rangeLast=1 (child
+        // NOT included). The next line (index 2) is the child at deeper indent —
+        // different indent, so no leapfrog.
+        val state = stateOf("Root", u("a"), "\t${u("child")}", u("b"))
+        assertNull(MoveTargetFinder.findRecycleTarget(state.lines, 1..1))
     }
 
     @Test
@@ -141,9 +149,10 @@ class RecycleLogicTest {
 
     @Test
     fun `getRecyclePlan no selection uses logical block`() {
-        val state = stateOf(u("a"), "\t${u("a-child")}", u("b"), u("c"))
-        state.focusedLineIndex = 0
-        assertEquals(MoveTargetFinder.RecyclePlan(0..1, 4), state.getRecyclePlan())
+        val state = stateOf("Root", u("a"), "\t${u("a-child")}", u("b"), u("c"))
+        state.focusedLineIndex = 1
+        // Focus on 'a' (line 1); block is [1,2] (a + its child). Leapfrog b,c. Target = 5.
+        assertEquals(MoveTargetFinder.RecyclePlan(1..2, 5), state.getRecyclePlan())
     }
 
     @Test
@@ -198,8 +207,9 @@ class RecycleLogicTest {
 
     @Test
     fun `getRecyclePlan disabled when selection would orphan children`() {
-        val state = stateOf(u("parent"), "\t${u("child")}", u("sibling"))
-        val sel = selOverLines(state, 0, 0)
+        val state = stateOf("Root", u("parent"), "\t${u("child")}", u("sibling"))
+        // Select only 'parent' (line 1) — would orphan its indent-1 child.
+        val sel = selOverLines(state, 1, 1)
         state.setSelection(sel.start, sel.end)
         assertNull(state.getRecyclePlan())
     }
@@ -241,10 +251,12 @@ class RecycleLogicTest {
 
     @Test
     fun `recycle moves subtree together`() {
-        val ctrl = controllerWith(u("a"), "\t${u("a-child")}", u("b"), u("c"))
+        // Focus 'a' (line 1); its block (a + child) leapfrogs b, c. Runtime text is
+        // tab-free post-flip — the child follows via parentBranchId, not a tab.
+        val ctrl = controllerWith("Root", u("a"), "\t${u("a-child")}", u("b"), u("c"), focused = 1)
         assertTrue(ctrl.recycle())
         assertEquals(
-            listOf(u("b"), u("c"), u("a"), "\t${u("a-child")}"),
+            listOf("Root", u("b"), u("c"), u("a"), u("a-child")),
             ctrl.state.lines.map { it.text }
         )
     }

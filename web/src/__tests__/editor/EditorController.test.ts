@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from 'vitest'
 import { EditorState } from '../../editor/EditorState'
 import { EditorController } from '../../editor/EditorController'
 import { LineState } from '../../editor/LineState'
+import { tabDepth } from '../../editor/deriveParentBranchIds'
+import { getIndentLevel } from '../../editor/IndentationUtils'
 import { BULLET, CHECKBOX_UNCHECKED } from '../../editor/LinePrefixes'
 
 // Mock navigator.clipboard for cut/copy tests
@@ -22,6 +24,12 @@ function controllerWithText(text: string, focusedLine = 0): EditorController {
 function controllerWithLines(...texts: string[]): EditorController {
   const state = new EditorState()
   state.lines = texts.map((t) => new LineState(t))
+  // Post-flip, outline depth lives in parentBranchId, and structural parent
+  // derivation needs head ids to point at. Seed branchIds where absent and derive
+  // parents from the fixture's leading tabs. (Tabs in `text` are left as-is here;
+  // callers that assert on structural depth pass tab-free fixtures.)
+  state.lines.forEach((l, i) => { if (l.branchIds.length === 0) l.branchIds = [`seed${i}`] })
+  state.reassignParentsFromDepths(state.lines.map((l) => tabDepth(l.text)))
   state.focusedLineIndex = 0
   return new EditorController(state)
 }
@@ -319,19 +327,26 @@ describe('EditorController toggle operations', () => {
     expect(ctrl.state.lines[0]!.text).toBe(`${CHECKBOX_UNCHECKED}hello`)
   })
 
-  it('indent adds tab', () => {
+  it('indent nests line under previous sibling (no text change)', () => {
     // A line indents under an existing previous sibling (Phase 6 decision #1:
     // a first child has no sibling to nest under, so indent is a no-op there).
-    const ctrl = controllerWithText('root\nsibling\nhello')
+    // Post-flip, depth lives in parentBranchId — text is unchanged.
+    const ctrl = controllerWithLines('root', 'sibling', 'hello')
     ctrl.state.focusedLineIndex = 2
     ctrl.indent()
-    expect(ctrl.state.lines[2]!.text).toBe('\thello')
+    expect(ctrl.state.lines[2]!.text).toBe('hello')
+    expect(getIndentLevel(ctrl.state.lines, 2)).toBe(1)
+    expect(ctrl.state.lines[2]!.parentBranchId).toBe(ctrl.state.lines[1]!.branchIds[0])
   })
 
-  it('unindent removes tab', () => {
-    const ctrl = controllerWithText('\thello')
+  it('unindent removes nesting (no text change)', () => {
+    const ctrl = controllerWithLines('root', 'sibling', 'hello')
+    ctrl.state.focusedLineIndex = 2
+    ctrl.indent()
+    expect(getIndentLevel(ctrl.state.lines, 2)).toBe(1)
     ctrl.unindent()
-    expect(ctrl.state.lines[0]!.text).toBe('hello')
+    expect(ctrl.state.lines[2]!.text).toBe('hello')
+    expect(getIndentLevel(ctrl.state.lines, 2)).toBe(0)
   })
 })
 
@@ -394,12 +409,14 @@ describe('EditorController handleSpaceWithSelection', () => {
   it('indents selected lines', () => {
     // Select the body lines (which sit under 'sibling'), not the root — a block
     // indents only when its top line has a previous sibling (decision #1).
-    const ctrl = controllerWithText('root\nsibling\nabc\ndef')
+    const ctrl = controllerWithLines('root', 'sibling', 'abc', 'def')
     ctrl.state.setSelection(ctrl.state.getLineStartOffset(2), ctrl.state.text.length)
     const result = ctrl.handleSpaceWithSelection()
     expect(result).toBe(true)
-    expect(ctrl.state.lines[2]!.text).toBe('\tabc')
-    expect(ctrl.state.lines[3]!.text).toBe('\tdef')
+    expect(ctrl.state.lines[2]!.text).toBe('abc')
+    expect(ctrl.state.lines[3]!.text).toBe('def')
+    expect(getIndentLevel(ctrl.state.lines, 2)).toBe(1)
+    expect(getIndentLevel(ctrl.state.lines, 3)).toBe(1)
   })
 })
 
@@ -515,10 +532,9 @@ describe('EditorController sortCompletedToBottom noteId reordering', () => {
   ): EditorController {
     const state = new EditorState()
     state.lines = lines.map((l) => new LineState(l.text, undefined, l.branchIds))
-    // Seed parentBranchId like the real init path (initFromNoteLines) so the
-    // editor starts in a structurally valid state — ops read depth from the
-    // pointer chain, which must be consistent before the first mutation.
-    state.reassignParentsFromTabs()
+    // Seed parentBranchId from the tab-prefixed fixture text (the editor is
+    // tab-free at runtime, but fixtures still express depth as leading tabs).
+    state.reassignParentsFromDepths(state.lines.map((l) => tabDepth(l.text)))
     state.focusedLineIndex = 0
     return new EditorController(state)
   }

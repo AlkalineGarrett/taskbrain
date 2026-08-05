@@ -1,6 +1,7 @@
 package org.alkaline.taskbrain.ui.currentnote.util
 
 import org.alkaline.taskbrain.ui.currentnote.LineState
+import org.alkaline.taskbrain.ui.currentnote.structuralIndentLevels
 
 /**
  * Utility functions for calculating indentation levels and logical blocks.
@@ -8,8 +9,10 @@ import org.alkaline.taskbrain.ui.currentnote.LineState
 object IndentationUtils {
 
     /**
-     * Gets the indentation level from a text string (number of leading tabs).
-     * Empty strings have indent level 0.
+     * Gets the indentation level from a raw text string (number of leading tabs).
+     * Empty strings have indent level 0. Retained for external tab-bearing text
+     * (clipboard import, saveNoteFromText) — NOT for editor line depth, which is
+     * structural (see the `List<LineState>` overload).
      */
     fun getIndentLevel(text: String): Int {
         if (text.isEmpty()) return 0
@@ -17,12 +20,13 @@ object IndentationUtils {
     }
 
     /**
-     * Gets the indentation level of a line by index (number of leading tabs).
-     * Returns 0 if the line index is out of bounds or the line is empty.
+     * Outline indent level of an editor line, from its structural `parentBranchId`
+     * chain (post-flip — tabs no longer live in `text`). Root and top-level are 0.
+     * Returns 0 if the line index is out of bounds.
      */
     fun getIndentLevel(lines: List<LineState>, lineIndex: Int): Int {
-        val text = lines.getOrNull(lineIndex)?.text ?: return 0
-        return getIndentLevel(text)
+        if (lineIndex < 0 || lineIndex >= lines.size) return 0
+        return structuralIndentLevels(lines).getOrElse(lineIndex) { 0 }
     }
 
     /**

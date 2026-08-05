@@ -104,6 +104,7 @@ export function useEditor(noteId: string | undefined) {
           editorLines: editorState.lines.map((l) => ({
             text: l.text,
             branchIds: [...l.branchIds],
+            parentBranchId: l.parentBranchId,
           })),
           dirty: dirtyRef.current,
         })

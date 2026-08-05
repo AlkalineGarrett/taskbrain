@@ -372,9 +372,9 @@ class NoteReconstructionTest {
         val raw = mapOf("r" to root, "c1" to c1, "c2" to c2)
         val (lines, fixed) = reconstructNoteLines(root, raw, childrenByParent(raw))
         assertEquals(3, lines.size)
-        assertEquals(NoteLine("Root", "r"), lines[0])
-        assertEquals(NoteLine("First", "c1"), lines[1])
-        assertEquals(NoteLine("Second", "c2"), lines[2])
+        assertEquals(NoteLine("Root", "r", parentBranchId = null), lines[0])
+        assertEquals(NoteLine("First", "c1", parentBranchId = "r"), lines[1])
+        assertEquals(NoteLine("Second", "c2", parentBranchId = "r"), lines[2])
         assertFalse(fixed)
     }
 

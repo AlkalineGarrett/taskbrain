@@ -66,20 +66,19 @@ class EditorPipelineSaveTest {
 
     /**
      * Drives a session through the same pipeline `CurrentNoteViewModel.saveAll`
-     * uses — `prepareInlineEditTrackedLines` with editor-shape
-     * `editorNoteIds`, then `saveNote` with the captured
-     * `childrenBases`.
+     * uses: tracked lines come from `session.getTrackedLines()` — the structural
+     * `resolveNoteIds` path that carries each line's `parentBranchId` — then
+     * `saveNote` with the captured `childrenBases`.
+     *
+     * NOT `prepareInlineEditTrackedLines`: that legacy content-matching path
+     * derives depth from tabs in the joined text, but post-flip the editor's
+     * text is tab-free, so it can't recover the outline structure. The ViewModel
+     * abandoned it in the Phase 3 D1 fix; this test must mirror the real path.
      */
     private suspend fun savePipeline(session: InlineEditSession): NoteRepository.SaveResult {
-        val tracked = repo().prepareInlineEditTrackedLines(
-            session.noteId,
-            session.editorState.text,
-            "EditorPipelineSaveTest",
-            session.getEditorBranchIds(),
-        )
         return repo().saveNote(
             session.noteId,
-            tracked,
+            session.getTrackedLines(),
             extraOpsBuilder = null,
             childrenBases = session.getChildrenBases(),
         ).getOrThrow()
@@ -99,15 +98,20 @@ class EditorPipelineSaveTest {
         val c2 = NoteStore.getBranch(rootId)!!.children[1]
 
         val session = openSession(rootId)
-        // Reconstruction is depth-asymmetric: direct children of the root
-        // arrive WITHOUT tab prefixes (the editor adds them at render time
-        // based on stack-computed depth). After `loadNoteAwait` lines
-        // are ["R", "c1", "c2"]. Indent on line 2 adds a single tab,
-        // making c2 a depth-1 child of c1 in planSave's stack model.
+        // After `loadNoteAwait` the editor lines are ["R", "c1", "c2"], all
+        // tab-free — post-flip the editor never encodes outline depth as tabs.
+        // Indent on line 2 does NOT touch the text; it reparents c2 under the
+        // previous sibling c1 by pointing lines[2].parentBranchId at c1's head.
+        // planSave reads that structural pointer (not tabs) to compute the new
+        // parent at the wire level.
         session.editorState.focusedLineIndex = 2
         session.controller.indent()
 
-        assertEquals("\tc2", session.editorState.lines[2].text)
+        assertEquals("c2", session.editorState.lines[2].text)
+        assertEquals(
+            "indent reparents via parentBranchId, not a tab prefix",
+            c1, session.editorState.lines[2].parentBranchId,
+        )
 
         savePipeline(session)
 

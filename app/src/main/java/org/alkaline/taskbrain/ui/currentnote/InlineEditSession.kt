@@ -103,9 +103,8 @@ class InlineEditSession(
         val lines = editorState.lines
         val contentLines = lines.map { it.text }
         val lineBranchIds = lines.map { it.branchIds }
-        // Phase 6 flip plumbing -- mirror the main editor: thread the structural
-        // parent (positional index) so inline saves get the same save-boundary
-        // cross-check and pointer write on whitelisted notes.
+        // Phase 6 (the flip) -- mirror the main editor: thread the structural parent
+        // (positional index) so inline saves write parents from the pointer chain.
         val tracked = resolveBranchIds(contentLines, lineBranchIds, structuralParentIndices(lines)).toMutableList()
 
         // Ensure first line always maps to the parent noteId
@@ -358,7 +357,12 @@ class InlineEditState {
     private fun buildViewSession(noteId: String, lines: List<NoteLine>): InlineEditSession {
         val editorState = EditorState()
         editorState.initFromNoteLines(lines, preserveCursor = false)
-        val joinedContent = lines.joinToString("\n") { it.content }
+        // Phase 6 (the flip): the editor's text is tab-free (depth lives in
+        // parentBranchId), but the raw NoteLine content re-prefixes tabs. Take the
+        // baseline from the editor's own joined text so a freshly-loaded session
+        // isn't spuriously dirty (which would save 30+ no-op items — the 581c5a1
+        // failure mode) when the note is multi-level.
+        val joinedContent = editorState.text
         return InlineEditSession(
             noteId = noteId,
             savedBaseline = joinedContent,

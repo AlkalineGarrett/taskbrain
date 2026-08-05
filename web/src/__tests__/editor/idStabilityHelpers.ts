@@ -1,6 +1,7 @@
 import { EditorState } from '../../editor/EditorState'
 import { EditorController } from '../../editor/EditorController'
 import { isSentinelBranchId, isRealBranchId } from '../../data/BranchIdSentinel'
+import { deriveParentsFromDepths, tabDepth } from '../../editor/deriveParentBranchIds'
 
 /**
  * Phase 3 line-id stability torture-test helpers. The goal: given any
@@ -137,10 +138,35 @@ export function expectHeadIdMoved(
 
 /** Convenience: build a state + controller from {text, branchIds} entries. */
 export function controllerWith(
-  ...entries: Array<{ text: string; branchIds: string[] }>
+  ...entries: Array<{ text: string; branchIds: string[]; parentBranchId?: string | null }>
 ): EditorController {
   const state = new EditorState()
   state.initFromNoteLines(entries)
+  return new EditorController(state)
+}
+
+/**
+ * Like `controllerWith`, but the fixture expresses outline depth as leading tabs
+ * (the pre-flip authoring convention). Derives each line's `parentBranchId` from
+ * those tabs and strips them, so the resulting state matches runtime: tab-free
+ * text + structural pointers. Use for structural-parent tests where the fixture
+ * shape (tabs) is the concise way to express the tree.
+ */
+export function controllerWithTabs(
+  ...entries: Array<{ text: string; branchIds: string[] }>
+): EditorController {
+  const tabParents = deriveParentsFromDepths(
+    entries.map((e) => ({ text: e.text, branchIds: e.branchIds })),
+    entries.map((e) => tabDepth(e.text)),
+  )
+  const state = new EditorState()
+  state.initFromNoteLines(
+    entries.map((e, i) => ({
+      text: e.text.replace(/^\t+/, ''),
+      branchIds: e.branchIds,
+      parentBranchId: tabParents[i],
+    })),
+  )
   return new EditorController(state)
 }
 

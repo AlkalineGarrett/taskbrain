@@ -1,5 +1,8 @@
 package org.alkaline.taskbrain.ui.currentnote.util
 
+import org.alkaline.taskbrain.ui.currentnote.LineState
+import org.alkaline.taskbrain.ui.currentnote.structuralIndentLevels
+
 /**
  * Pure functions for computing visibility and sort order of completed (checked) lines.
  *
@@ -9,6 +12,20 @@ package org.alkaline.taskbrain.ui.currentnote.util
 object CompletedLineUtils {
 
     private val CHECKED_PREFIX_PATTERN = Regex("""^\t*☑ """)
+
+    /**
+     * Phase 6: these algorithms consume tab-indented text (depth = leading tabs), but
+     * the editor's `LineState.text` is tab-free (depth lives in `parentBranchId`).
+     * Rebuild the tab-indented view from the structural chain at the call boundary,
+     * so this shared/mirrored module stays unchanged. The functions return indices
+     * (or a permutation) that map straight back to the real lines.
+     *
+     * Cross-platform mirror: web/src/editor/CompletedLineUtils.ts.
+     */
+    fun toTabIndentedTexts(lines: List<LineState>): List<String> {
+        val depths = structuralIndentLevels(lines)
+        return lines.mapIndexed { i, l -> "\t".repeat(depths[i]) + l.text }
+    }
 
     /** Returns true if the line text starts with a checked checkbox (after tabs). */
     fun isCheckedCheckbox(text: String): Boolean =

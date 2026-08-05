@@ -5,9 +5,23 @@ import { findMoveUpTarget, findMoveDownTarget, getMoveTarget, wouldOrphanChildre
 import { calculateMove } from '../../editor/MoveExecutor'
 import { getSelectedLineRange } from '../../editor/SelectionCoordinates'
 import { SELECTION_NONE } from '../../editor/EditorSelection'
+import { tabDepth, deriveParentsFromDepths } from '../../editor/deriveParentBranchIds'
+
+// Post-flip, runtime text is tab-free and outline depth lives in
+// `parentBranchId`. Fixtures here are still written with tab prefixes for
+// readability; seedStructure translates those tabs into structural pointers
+// (seeding a head branchId per line, deriving each line's positional parent
+// from its tab depth) and then strips the tabs from the runtime text.
+function seedStructure(lines: LineState[]): LineState[] {
+  lines.forEach((l, i) => { if (l.branchIds.length === 0) l.branchIds = [`seed${i}`] })
+  const parents = deriveParentsFromDepths(lines, lines.map((l) => tabDepth(l.text)))
+  lines.forEach((l, i) => { l.parentBranchId = parents[i] ?? null })
+  lines.forEach((l) => l.updateFull(l.text.replace(/^\t+/, ''), 0))
+  return lines
+}
 
 function makeLines(...texts: string[]): LineState[] {
-  return texts.map((t) => new LineState(t))
+  return seedStructure(texts.map((t) => new LineState(t)))
 }
 
 describe('getIndentLevel', () => {
@@ -22,13 +36,18 @@ describe('getIndentLevel', () => {
   })
 
   it('tabs give indent level', () => {
-    const lines = makeLines('\t\thello')
-    expect(getIndentLevel(lines, 0)).toBe(2)
+    // Post-flip a single line is always depth 0; outline depth comes from the
+    // parentBranchId chain, and line 0 is the note root. Use a contiguous
+    // fixture: root(0) \u2192 one is top-level(0) \u2192 hello is one level deeper(1).
+    const lines = makeLines('root', '\tone', '\t\thello')
+    expect(getIndentLevel(lines, 2)).toBe(1)
   })
 
   it('tab + bullet', () => {
-    const lines = makeLines('\t\u2022 hello')
-    expect(getIndentLevel(lines, 0)).toBe(1)
+    // Nesting depth is structural, independent of the bullet prefix in the
+    // text. 'bullet' is a top-level child of the root line \u2192 indent level 0.
+    const lines = makeLines('root', '\t\u2022 bullet', '\t\t\u2022 hello')
+    expect(getIndentLevel(lines, 2)).toBe(1)
   })
 
   it('invalid index returns 0', () => {
@@ -38,30 +57,34 @@ describe('getIndentLevel', () => {
 })
 
 describe('getLogicalBlock', () => {
+  // Post-flip, line 0 is the note root and its tab-1 lines are top-level
+  // (depth 0). To express a "parent whose block includes deeper children" the
+  // parent itself must be top-level (a tab-1 child of the root) and the children
+  // one tab deeper. Each fixture below therefore carries an explicit 'Root'.
   it('single line block', () => {
-    const lines = makeLines('a', 'b', 'c')
-    expect(getLogicalBlock(lines, 1)).toEqual([1, 1])
+    const lines = makeLines('Root', '\ta', '\tb', '\tc')
+    expect(getLogicalBlock(lines, 2)).toEqual([2, 2])
   })
 
   it('includes deeper children', () => {
-    const lines = makeLines('parent', '\tchild1', '\tchild2', 'sibling')
-    expect(getLogicalBlock(lines, 0)).toEqual([0, 2])
+    const lines = makeLines('Root', '\tparent', '\t\tchild1', '\t\tchild2', '\tsibling')
+    expect(getLogicalBlock(lines, 1)).toEqual([1, 3])
   })
 
   it('nested blocks', () => {
-    const lines = makeLines('a', '\tb', '\t\tc', '\td', 'e')
-    expect(getLogicalBlock(lines, 0)).toEqual([0, 3])
+    const lines = makeLines('Root', '\ta', '\t\tb', '\t\t\tc', '\t\td', '\te')
+    expect(getLogicalBlock(lines, 1)).toEqual([1, 4])
   })
 
   it('stops at same indent level', () => {
-    const lines = makeLines('a', '\tb', 'c', '\td')
-    expect(getLogicalBlock(lines, 0)).toEqual([0, 1])
+    const lines = makeLines('Root', '\ta', '\t\tb', '\tc', '\t\td')
+    expect(getLogicalBlock(lines, 1)).toEqual([1, 2])
   })
 
   it('handles empty lines in block', () => {
-    // Empty lines have indent 0, so they break the block
-    const lines = makeLines('a', '\tb', '', '\td')
-    expect(getLogicalBlock(lines, 0)).toEqual([0, 1])
+    // Empty lines are indent 0 (they never become parents), so they break the block.
+    const lines = makeLines('Root', '\ta', '\t\tb', '', '\t\td')
+    expect(getLogicalBlock(lines, 1)).toEqual([1, 2])
   })
 })
 
@@ -96,9 +119,10 @@ describe('findMoveUpTarget', () => {
   })
 
   it('hops over block', () => {
-    const lines = makeLines('a', '\tb', '\tc', 'd')
-    // Moving 'd' (index 3) up should hop over block [0,2]
-    expect(findMoveUpTarget(lines, 3, 3)).toBe(0)
+    // Root, a (top-level) + its children b,c, then d (top-level). Moving 'd'
+    // (index 3) up should hop over a's block [1,3] and land at index 1.
+    const lines = makeLines('Root', 'a', '\tb', '\tc', 'd')
+    expect(findMoveUpTarget(lines, 4, 4)).toBe(1)
   })
 })
 
@@ -114,9 +138,10 @@ describe('findMoveDownTarget', () => {
   })
 
   it('hops over block', () => {
-    const lines = makeLines('a', 'b', '\tc', '\td')
-    // Moving 'a' (index 0) down should hop over block at line 1 [1,3]
-    expect(findMoveDownTarget(lines, 0, 0)).toBe(4)
+    // Root, a (top-level), b (top-level) + its children c,d. Moving 'a'
+    // (index 1) down should hop over b's block [2,4] and land after it.
+    const lines = makeLines('Root', 'a', 'b', '\tc', '\td')
+    expect(findMoveDownTarget(lines, 1, 1)).toBe(5)
   })
 })
 
@@ -129,40 +154,44 @@ describe('getMoveTarget', () => {
   })
 
   it('without selection uses logical block', () => {
-    const lines = makeLines('a', '\tb', 'c')
-    const target = getMoveTarget(lines, false, SELECTION_NONE, 0, false)
-    // Block is [0,1], move down target should be after 'c'
-    expect(target).toBe(3)
+    const lines = makeLines('Root', 'a', '\tb', 'c')
+    const target = getMoveTarget(lines, false, SELECTION_NONE, 1, false)
+    // Block of 'a' is [1,2] (a + child b), move down target should be after 'c'.
+    expect(target).toBe(4)
   })
 })
 
 describe('wouldOrphanChildren', () => {
+  // Post-flip, text is tab-free and line 0 is the root. Selection offsets below
+  // are computed over the tab-free runtime text.
   it('returns false without selection', () => {
-    const lines = makeLines('a', '\tb', 'c')
-    expect(wouldOrphanChildren(lines, false, SELECTION_NONE, 0)).toBe(false)
+    const lines = makeLines('Root', 'a', '\tb', 'c')
+    expect(wouldOrphanChildren(lines, false, SELECTION_NONE, 1)).toBe(false)
   })
 
   it('returns true when selection excludes children', () => {
-    const lines = makeLines('parent', '\tchild1', '\tchild2')
-    // Select only parent (line 0), children would be orphaned
-    const sel = { start: 0, end: 6 } // "parent"
-    expect(wouldOrphanChildren(lines, true, sel, 0)).toBe(true)
+    const lines = makeLines('Root', 'parent', '\tchild1', '\tchild2')
+    // Runtime text: "Root\nparent\nchild1\nchild2". Select only 'parent'
+    // (line 1, offsets 5..11), leaving its children — they would be orphaned.
+    const sel = { start: 5, end: 11 }
+    expect(wouldOrphanChildren(lines, true, sel, 1)).toBe(true)
   })
 
   it('returns false when selection includes all children', () => {
-    const lines = makeLines('parent', '\tchild1', '\tchild2')
-    // Select all three lines
-    const sel = { start: 0, end: 100 }
-    expect(wouldOrphanChildren(lines, true, sel, 0)).toBe(false)
+    const lines = makeLines('Root', 'parent', '\tchild1', '\tchild2')
+    // Select parent + both children (lines 1..3): offsets 5..end.
+    const sel = { start: 5, end: 100 }
+    expect(wouldOrphanChildren(lines, true, sel, 1)).toBe(false)
   })
 
-  it('returns true when first selected line is not shallowest', () => {
-    const lines = makeLines('a', '\tb', 'c')
-    // Select only \tb (indent 1), but 'c' (indent 0) is shallowest
-    // Actually, selecting just line 1
-    const lineStartLine1 = 2 // "a\n" = 2
-    const sel = { start: lineStartLine1, end: lineStartLine1 + 2 } // "\tb"
-    expect(wouldOrphanChildren(lines, true, sel, 1)).toBe(false) // no children after
+  it('returns false when selecting a single indented line with no children after', () => {
+    // Root, a (top-level) + child b. Select only 'b' (line 2, indent 1). It has
+    // no children after it, and it's the only selected line, so nothing is
+    // orphaned.
+    const lines = makeLines('Root', 'a', '\tb')
+    // Runtime text: "Root\na\nb". Line 2 ('b') spans offsets 7..8.
+    const sel = { start: 7, end: 8 }
+    expect(wouldOrphanChildren(lines, true, sel, 2)).toBe(false)
   })
 })
 
@@ -182,17 +211,19 @@ describe('calculateMove (moveLinesInternal)', () => {
   })
 
   it('block move up', () => {
+    // calculateMove is a pure text/order permutation; post-flip runtime text is
+    // tab-free (depth lives in parentBranchId, which calculateMove doesn't touch).
     const lines = makeLines('a', 'b', '\tc')
     const result = calculateMove(lines, 1, 2, 0, 1, null)
     expect(result).not.toBeNull()
-    expect(result!.newLines).toEqual(['b', '\tc', 'a'])
+    expect(result!.newLines).toEqual(['b', 'c', 'a'])
   })
 
   it('block move down', () => {
     const lines = makeLines('a', '\tb', 'c')
     const result = calculateMove(lines, 0, 1, 3, 0, null)
     expect(result).not.toBeNull()
-    expect(result!.newLines).toEqual(['c', 'a', '\tb'])
+    expect(result!.newLines).toEqual(['c', 'a', 'b'])
   })
 
   it('invalid range returns null', () => {
@@ -308,34 +339,39 @@ describe('findMoveUpTarget skips hidden block above visible target', () => {
 })
 
 describe('findMoveDownTarget does not expand shallower target block', () => {
+  // Post-flip the mover must be a genuine indent-1 line, so it needs a
+  // top-level parent (A) above it; line 0 is the note root.
   it('slots in right after shallower target', () => {
-    // Lines: \tL1 (indent 1, moving), L2 (indent 0), \tL3 (indent 1)
-    // Moving L1 down should land right after L2, not jump past L3
-    const lines = makeLines('\tL1', 'L2', '\tL3')
-    expect(findMoveDownTarget(lines, 0, 0)).toBe(2)
+    // Root, A (top-level), \tL1 (indent 1, moving), B (top-level target), \tL3
+    // (B's child). Moving L1 down past B should land right after B (index 4),
+    // not jump past L3.
+    const lines = makeLines('Root', 'A', '\tL1', 'B', '\tL3')
+    expect(findMoveDownTarget(lines, 2, 2)).toBe(4)
   })
 
   it('does not jump past multiple children of shallower target', () => {
-    const lines = makeLines('\tL1', 'L2', '\tL3', '\tL4', '\tL5')
-    expect(findMoveDownTarget(lines, 0, 0)).toBe(2)
+    const lines = makeLines('Root', 'A', '\tL1', 'B', '\tL3', '\tL4', '\tL5')
+    expect(findMoveDownTarget(lines, 2, 2)).toBe(4)
   })
 })
 
 describe('findMoveDownTarget does not jump past hidden block at same indent as mover', () => {
   it('stops at hidden lines at same indent as mover', () => {
-    // Lines: \tA (indent 1, moving), B (indent 0), \t☑ done1 (hidden), \t☑ done2 (hidden)
-    // Moving A down should land right after B, not past the hidden block
-    const lines = makeLines('\tA', 'B', '\t☑ done1', '\t☑ done2')
-    const hidden = new Set([2, 3])
-    expect(findMoveDownTarget(lines, 0, 0, hidden)).toBe(2)
+    // Root, A (top-level), \tL1 (indent 1, moving), B (top-level), then two
+    // hidden ☑ children of B at indent 1. Moving L1 down should land right after
+    // B (index 4), not past the hidden block.
+    const lines = makeLines('Root', 'A', '\tL1', 'B', '\t☑ done1', '\t☑ done2')
+    const hidden = new Set([4, 5])
+    expect(findMoveDownTarget(lines, 2, 2, hidden)).toBe(4)
   })
 
   it('includes hidden children deeper than mover in block', () => {
-    // Lines: A (indent 0, moving), B (indent 0), \t☑ hidden (indent 1)
-    // Hidden child is deeper than mover — should be included in B's block
-    const lines = makeLines('A', 'B', '\t☑ hidden')
-    const hidden = new Set([2])
-    expect(findMoveDownTarget(lines, 0, 0, hidden)).toBe(3)
+    // Root, A (top-level, moving), B (top-level), \t☑ hidden (B's indent-1
+    // child). The hidden child is deeper than mover A — it belongs to B's block
+    // and A must hop the whole block, landing at the end (index 4).
+    const lines = makeLines('Root', 'A', 'B', '\t☑ hidden')
+    const hidden = new Set([3])
+    expect(findMoveDownTarget(lines, 1, 1, hidden)).toBe(4)
   })
 })
 
@@ -349,11 +385,13 @@ describe('findMoveUpTarget skips hidden block at same indent with no visible anc
   })
 
   it('does not skip hidden block deeper than mover', () => {
-    // Lines: \t☑ hidden (indent 1), B (indent 0), C (indent 0, moving)
-    // Hidden block is deeper than mover — should NOT skip it
-    const lines = makeLines('\t☑ hidden', 'B', 'C')
-    const hidden = new Set([0])
-    expect(findMoveUpTarget(lines, 2, 2, hidden)).toBe(1)
+    // Root, A (top-level), \t☑ hidden (A's indent-1 child, hidden), B
+    // (top-level), C (top-level, moving). The hidden block is DEEPER than the
+    // mover, so moving C up past B must stop after B (index 3) and NOT skip the
+    // deeper hidden block above it.
+    const lines = makeLines('Root', 'A', '\t☑ hidden', 'B', 'C')
+    const hidden = new Set([2])
+    expect(findMoveUpTarget(lines, 4, 4, hidden)).toBe(3)
   })
 })
 

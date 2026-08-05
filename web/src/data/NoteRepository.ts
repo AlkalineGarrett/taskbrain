@@ -24,10 +24,6 @@ import { isLive, NoteState } from './NoteState'
 import { DeletionSource, newDeletionBatchId } from './DeletionSource'
 import { UserDocSignal } from './UserDocSignal'
 import { performSimilarityMatching } from '@/editor/ContentSimilarity'
-import { structuralMismatchStore } from './StructuralMismatchStore'
-import { structuralCoverageStore } from './StructuralCoverageStore'
-import { structuralWriteWhitelist } from './StructuralWriteWhitelist'
-import { isStructuralParentOracleEnabled, type ParentBranchIdViolation } from '@/editor/deriveParentBranchIds'
 
 export interface NoteLoadResult {
   lines: NoteLine[]
@@ -329,40 +325,6 @@ function pointerParentIndices(linesToSave: NoteLine[]): number[] | null {
     out[i] = p >= 0 && p < i ? p : 0
   }
   return out
-}
-
-/**
- * F1 flip: record which save-path shapes a canary write exercised (Admin →
- * Coverage). Detection is purely from the plan locals — no history needed:
- *  - nested:           a grandchild exists (parent chain depth ≥ 2)
- *  - new-parent-alloc: a child's parent is a brand-new (sentinel) line — the
- *                      sentinel→real allocation the oracle never saw
- *  - concurrent-merge: the 3-way children merge pulled in a remote addition
- *  - skip-resave:      every descendant was unchanged (pointer parent matched
- *                      the stored parent — the diff/skip path)
- *  - child-delete:     a descendant doc got soft-deleted (promotion / move)
- */
-function recordF1SaveCoverage(
-  noteId: string,
-  linesToSave: NoteLine[],
-  parentOfLine: number[],
-  childrenOfLine: string[][],
-  mergedContained: string[][],
-  descendantSkipped: Set<number>,
-  toDelete: Set<string>,
-): void {
-  structuralCoverageStore.record('f1-canary-save', noteId)
-  const n = linesToSave.length
-  const nested = parentOfLine.some((p, i) => i > 0 && p > 0 && parentOfLine[p]! > 0)
-  if (nested) structuralCoverageStore.record('f1-nested', noteId)
-  const newParentAlloc = parentOfLine.some(
-    (p, i) => i > 0 && p > 0 && !isRealBranchId(linesToSave[p]!.branchId),
-  )
-  if (newParentAlloc) structuralCoverageStore.record('f1-new-parent-alloc', noteId)
-  const concurrentMerge = childrenOfLine.some((local, i) => !stringArraysEqual(local, mergedContained[i]!))
-  if (concurrentMerge) structuralCoverageStore.record('f1-concurrent-merge', noteId)
-  if (n > 1 && descendantSkipped.size === n - 1) structuralCoverageStore.record('f1-skip-resave', noteId)
-  if (toDelete.size > 0) structuralCoverageStore.record('f1-child-delete', noteId)
 }
 
 /**
@@ -793,34 +755,6 @@ export class NoteRepository {
    * records to the mismatch store (real-data soak; never crashes a live save).
    * Removed with the tab derivation at the reader flip (F2).
    */
-  private crossCheckSaveBoundaryParents(
-    noteId: string,
-    linesToSave: NoteLine[],
-    tabParentOfLine: number[],
-    pointerParentOfLine: number[],
-  ): void {
-    const violations: ParentBranchIdViolation[] = []
-    for (let i = 1; i < linesToSave.length; i++) {
-      if (tabParentOfLine[i] !== pointerParentOfLine[i]) {
-        violations.push({
-          index: i,
-          text: linesToSave[i]!.content,
-          expected: `line ${tabParentOfLine[i]}`,
-          actual: `line ${pointerParentOfLine[i]}`,
-        })
-      }
-    }
-    if (violations.length === 0) return
-    if (isStructuralParentOracleEnabled()) {
-      const v = violations[0]!
-      throw new Error(
-        `[save-boundary] note ${noteId} line ${v.index} (${JSON.stringify(v.text)}): ` +
-          `pointer parent ${v.actual} disagrees with tab derivation ${v.expected}`,
-      )
-    }
-    structuralMismatchStore.record(noteId, violations, 'save-boundary')
-  }
-
   /**
    * Builds the writes for a single-note save without committing them. Shared
    * by [saveNote] (single note) and [saveNotes] (combined
@@ -882,22 +816,16 @@ export class NoteRepository {
       }
     }
 
-    // Phase 6 flip (F1). The editor threads each line's structural parent as a
-    // positional index (`NoteLine.parentIndex`) from its `parentBranchId` chain.
-    // When present on every line, cross-check it against the tab derivation on
-    // THIS real save — the one surface the per-mutation `notifyChange` oracle
-    // can't see (it runs pre-`resolveBranchIds`, on `LineState` not `NoteLine`).
-    // For whitelisted canary notes, WRITE parents from the pointer; every other
-    // note keeps writing from tabs (byte-identical). `childrenOfLine` is built
-    // from whichever source we write, so the two stay internally consistent.
+    // Phase 6 (the flip). The editor threads each line's structural parent as a
+    // positional index (`NoteLine.parentIndex`) from its `parentBranchId` chain,
+    // which is now authoritative — `parentOfLine` is written from the pointer
+    // whenever every line carries one. Non-editor callers (RecoverScreen, the
+    // DSL text-import paths in `saveNoteFromText`) build lines from a tab-bearing
+    // text blob without a `parentIndex`, so those fall back to the tab derivation
+    // above (their content legitimately carries external tabs). `childrenOfLine`
+    // is built from whichever source we write, so the two stay consistent.
     const pointerParentOfLine = pointerParentIndices(linesToSave)
-    if (pointerParentOfLine) {
-      this.crossCheckSaveBoundaryParents(noteId, linesToSave, tabParentOfLine, pointerParentOfLine)
-    }
-    const parentOfLine =
-      pointerParentOfLine && structuralWriteWhitelist.has(noteId)
-        ? pointerParentOfLine
-        : tabParentOfLine
+    const parentOfLine = pointerParentOfLine ?? tabParentOfLine
 
     const childrenOfLine = linesToSave.map(() => [] as string[])
     for (let i = 1; i < linesToSave.length; i++) {
@@ -995,13 +923,6 @@ export class NoteRepository {
       ) {
         descendantSkipped.add(i)
       }
-    }
-
-    // F1 flip: on a canary write, record which save-path shapes were exercised so
-    // Admin → Coverage doubles as the F1 checklist. Only runs when this note is
-    // whitelisted (pointer was the write source) — i.e. dev/debug only.
-    if (pointerParentOfLine && structuralWriteWhitelist.has(noteId)) {
-      recordF1SaveCoverage(noteId, linesToSave, parentOfLine, childrenOfLine, mergedContained, descendantSkipped, toDelete)
     }
 
     const skippedUnchanged = (rootUnchanged ? 1 : 0) + descendantSkipped.size

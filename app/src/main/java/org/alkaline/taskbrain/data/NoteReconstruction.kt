@@ -244,7 +244,7 @@ private fun renderChildrenOf(
         // Defensive strip-on-read: depth comes from the tree (childPrefix); a
         // legacy/buggy tab-prefixed selfLine would otherwise render double-tabbed.
         // Saves already strip tabs from selfLine, so live data should be clean.
-        lines.add(NoteLine(childPrefix + child.selfLine.trimStart('\t'), child.id))
+        lines.add(NoteLine(childPrefix + child.selfLine.trimStart('\t'), child.id, parentBranchId = parent.id))
         placed.add(child.id)
         if (renderChildrenOf(child, branches, childrenByParent, lines, childDepth + 1, visited)) {
             fixed = true
@@ -265,7 +265,7 @@ private fun renderChildrenOf(
                 "(parentId points here but id not in children). " +
                 "strayContent='${stray.selfLine.take(40)}'"
         )
-        lines.add(NoteLine(childPrefix + stray.selfLine.trimStart('\t'), stray.id))
+        lines.add(NoteLine(childPrefix + stray.selfLine.trimStart('\t'), stray.id, parentBranchId = parent.id))
         placed.add(stray.id)
         renderChildrenOf(stray, branches, childrenByParent, lines, childDepth + 1, visited)
     }

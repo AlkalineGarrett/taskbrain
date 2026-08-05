@@ -34,7 +34,7 @@ data class ContentGuardFailureRecord(
  * restarts and can be read / copied from Admin > Guard failures an indefinite
  * amount of time later.
  *
- * Unlike [StructuralMismatchStore], failures are NOT deduped: each abort is a
+ * Failures are NOT deduped: each abort is a
  * distinct, timestamped record (these are rare events worth inspecting
  * individually). The store is bounded to [MAX_RECORDS]; the oldest is dropped
  * first.

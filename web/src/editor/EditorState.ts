@@ -13,18 +13,9 @@ import * as MTF from './MoveTargetFinder'
 import * as ME from './MoveExecutor'
 import {
   tabDepth,
-  deriveParentBranchIds,
   deriveParentsFromDepths,
-  structuralDepths,
-  assertParentBranchIdsConsistent,
-  isStructuralParentOracleEnabled,
-  isStructuralParentOracleLoggingEnabled,
-  findParentBranchIdViolations,
+  structuralIndentLevels,
 } from './deriveParentBranchIds'
-import { structuralMismatchStore } from '@/data/StructuralMismatchStore'
-import { structuralCoverageStore } from '@/data/StructuralCoverageStore'
-import { compareStoredHierarchyToTabs } from '@/data/StoredHierarchyCheck'
-import { noteStore } from '@/data/NoteStore'
 
 const DOUBLE_SPACE_THRESHOLD_MS = 250
 
@@ -193,14 +184,15 @@ export class EditorState {
     if (!a || !b) return
 
     // Phase 6: every line UNTOUCHED by this op keeps its structural depth
-    // (identity-keyed, flip-safe). The boundary lines (a, b) and any newly
-    // inserted line take their depth from the resulting text's leading tabs —
-    // paste/replace is a legitimate tab→structure boundary (like clipboard
-    // export). Re-deriving positionally at the end reparents any line below the
-    // edited range onto its new nearest-shallower neighbour.
+    // (identity-keyed, flip-safe). The boundary line `a` keeps its depth; any
+    // newly inserted line (typed/pasted replacement) continues at `a`'s depth.
+    // Re-deriving positionally at the end reparents any line below the edited
+    // range onto its new nearest-shallower neighbour.
     const preDepths = this.tabDepthsFromStructure()
+    const aDepth = preDepths[lineA] ?? 0
     const structuralDepthByLine = new Map<LineState, number>()
     this.lines.forEach((l, i) => { if (l !== a && l !== b) structuralDepthByLine.set(l, preDepths[i]!) })
+    if (b) structuralDepthByLine.set(b, preDepths[lineB] ?? aDepth)
 
     const prefix = a.text.substring(0, offsetA)
     const suffix = b.text.substring(offsetB)
@@ -249,7 +241,7 @@ export class EditorState {
     }
 
     this.reassignParentsFromDepths(
-      this.lines.map((l) => structuralDepthByLine.get(l) ?? tabDepth(l.text)),
+      this.lines.map((l) => structuralDepthByLine.get(l) ?? aDepth),
       'surgical-edit',
     )
   }
@@ -309,7 +301,7 @@ export class EditorState {
    * ancestor; tab-depth doesn't, hence the -1 for non-root lines.
    */
   tabDepthsFromStructure(): number[] {
-    return structuralDepths(this.lines).map((d, i) => (i === 0 ? 0 : Math.max(0, d - 1)))
+    return structuralIndentLevels(this.lines)
   }
 
   /**
@@ -322,29 +314,11 @@ export class EditorState {
    * arbiter, so pointer maintenance can never drift from the tab derivation the
    * oracle checks against.
    */
-  reassignParentsFromDepths(newDepths: number[], coverageLabel?: string): void {
+  reassignParentsFromDepths(newDepths: number[], _label?: string): void {
     const parents = deriveParentsFromDepths(this.lines, newDepths)
     this.lines.forEach((l, i) => {
       if (l.parentBranchId !== parents[i]) l.parentBranchId = parents[i]!
     })
-    // Phase 6 coverage: this is the single choke every pointer-op reparent flows
-    // through, so labelling it here records which op ran without the callers
-    // needing the store. Gated on the same flag as the oracle (dev/debug only).
-    if (coverageLabel && isStructuralParentOracleLoggingEnabled()) {
-      structuralCoverageStore.record(coverageLabel, this.parentId)
-    }
-  }
-
-  /**
-   * Phase 6: re-derive `parentBranchId` from the current tab layout. Reserved
-   * for the paste/clipboard boundary, which is inherently tab-driven — it parses
-   * indentation out of the clipboard payload, and the retained before/after
-   * lines' tab depth equals their structural depth during dual-write, so this
-   * stays oracle-consistent. (At the flip, paste keeps reading depth from the
-   * clipboard payload; retained lines keep their pointers.)
-   */
-  reassignParentsFromTabs(coverageLabel?: string): void {
-    this.reassignParentsFromDepths(this.lines.map((l) => tabDepth(l.text)), coverageLabel)
   }
 
   indentInternal(hiddenIndices: Set<number> = new Set()): void {
@@ -367,39 +341,13 @@ export class EditorState {
     // the flip, together with every other reader.
     if (!this.canIndentLines(linesToIndent)) return
 
-    const hadSelection = this.hasSelection
-    const oldSelStart = this.selection.start
-    const oldSelEnd = this.selection.end
-    // Capture endpoint line/column on the ORIGINAL text (before the tabs are added
-    // below) so the post-mutation selection adjustment maps correctly.
-    const [startLine, startLocal] = this.getLineAndLocalOffset(oldSelStart)
-    const [endLine, endLocal] = this.getLineAndLocalOffset(oldSelEnd)
-
     // Structural reparent: bump each selected line's depth and re-derive parents
-    // positionally. deriveParentsFromDepths is the same algorithm the tabs feed,
-    // so the result matches the tab derivation the oracle checks against.
-    const newDepths = this.lines.map((l) => tabDepth(l.text))
+    // positionally from the pointer chain. Depth lives in `parentBranchId`, not
+    // tabs, so indent changes no text — cursor and selection offsets are
+    // unaffected and need no adjustment.
+    const newDepths = this.tabDepthsFromStructure()
     for (const i of linesToIndent) newDepths[i] = newDepths[i]! + 1
     this.reassignParentsFromDepths(newDepths, 'indent')
-
-    // Dual-write the tab representation (retired at the flip).
-    for (const lineIndex of linesToIndent) {
-      this.lines[lineIndex]?.indent()
-    }
-
-    // Adjust selection to account for added tabs. A tab added at a line's start
-    // shifts an endpoint right only if it lands STRICTLY before it — the line is
-    // before the endpoint's line, or the same line with the endpoint past column
-    // 0. A column-0 endpoint (a whole-line selection boundary) keeps its position,
-    // so the selection neither leaks onto the previous line nor drops the new tab.
-    if (hadSelection) {
-      const tabsBeforeStart = linesToIndent.filter((i) => i < startLine || (i === startLine && startLocal > 0)).length
-      const tabsBeforeEnd = linesToIndent.filter((i) => i < endLine || (i === endLine && endLocal > 0)).length
-      this.selection = {
-        start: oldSelStart + tabsBeforeStart,
-        end: oldSelEnd + tabsBeforeEnd,
-      }
-    }
 
     this.requestFocusUpdate()
     this.notifyChange()
@@ -407,49 +355,25 @@ export class EditorState {
 
   unindentInternal(hiddenIndices: Set<number> = new Set()): void {
     const linesToUnindent = this.getSelectedLineIndices(hiddenIndices)
-    const hadSelection = this.hasSelection
-    const oldSelStart = this.selection.start
-    const oldSelEnd = this.selection.end
-    const [startLine, startLocal] = hadSelection ? this.getLineAndLocalOffset(oldSelStart) : [0, 0]
-    const [endLine, endLocal] = hadSelection ? this.getLineAndLocalOffset(oldSelEnd) : [0, 0]
 
-    // Structural reparent: drop each selected line's depth by one (lines already
-    // at depth 0 are unaffected) and re-derive parents positionally, mirroring
-    // the tab derivation the oracle checks against.
-    //
-    // NOTE: do NOT skip this when every selected structural depth is 0 — the root
-    // line is pinned to structural depth 0 even when its text carries a leading
-    // tab, so `unindent()` below can still have real work to do.
-    const newDepths = this.lines.map((l) => tabDepth(l.text))
-    for (const i of linesToUnindent) newDepths[i] = Math.max(0, newDepths[i]! - 1)
+    // Structural reparent: drop each selected line's depth by one. A line already
+    // at depth 0 (root or top-level) has nothing to unindent — if none of the
+    // selected lines change, the op is a no-op. Depth lives in `parentBranchId`,
+    // not tabs, so unindent changes no text; cursor/selection offsets are
+    // unaffected and need no adjustment.
+    const newDepths = this.tabDepthsFromStructure()
+    let changed = false
+    for (const i of linesToUnindent) {
+      if (newDepths[i]! > 0) {
+        newDepths[i] = newDepths[i]! - 1
+        changed = true
+      }
+    }
+    if (!changed) return
+
     this.reassignParentsFromDepths(newDepths, 'unindent')
-
-    const unindentedLines: number[] = []
-    for (const lineIndex of linesToUnindent) {
-      if (this.lines[lineIndex]?.unindent()) {
-        unindentedLines.push(lineIndex)
-      }
-    }
-
-    if (unindentedLines.length > 0) {
-      // Adjust selection to account for removed tabs. A tab removed at a line's
-      // start shifts an endpoint left only if it was STRICTLY before it — the line
-      // is before the endpoint's line, or the same line with the endpoint past
-      // column 0. A column-0 endpoint (a whole-line selection boundary) keeps its
-      // position, so the selection doesn't creep back over the previous line's
-      // newline.
-      if (hadSelection) {
-        const tabsRemovedBeforeStart = unindentedLines.filter((i) => i < startLine || (i === startLine && startLocal > 0)).length
-        const tabsRemovedBeforeEnd = unindentedLines.filter((i) => i < endLine || (i === endLine && endLocal > 0)).length
-        this.selection = {
-          start: Math.max(0, oldSelStart - tabsRemovedBeforeStart),
-          end: Math.max(0, oldSelEnd - tabsRemovedBeforeEnd),
-        }
-      }
-
-      this.requestFocusUpdate()
-      this.notifyChange()
-    }
+    this.requestFocusUpdate()
+    this.notifyChange()
   }
 
   /**
@@ -461,11 +385,15 @@ export class EditorState {
   private canIndentLines(linesToIndent: number[]): boolean {
     if (linesToIndent.length === 0) return false
     const top = linesToIndent[0]!
-    const tabParents = deriveParentBranchIds(this.lines)
-    const topParent = tabParents[top]
+    // A line can indent only under an existing content-bearing previous sibling
+    // (same structural parent). Read the parent from the pointer chain; a line's
+    // content is content-bearing when it has any non-empty text (no tabs to
+    // discount post-flip).
+    const parents = this.lines.map((l) => l.parentBranchId)
+    const topParent = parents[top]
     return this.lines
       .slice(0, top)
-      .some((l, i) => tabParents[i] === topParent && tabDepth(l.text) < l.text.length)
+      .some((l, i) => parents[i] === topParent && l.text.length > 0)
   }
 
   /** Whether the indent command would change indentation (for command-bar enablement). */
@@ -473,9 +401,10 @@ export class EditorState {
     return this.canIndentLines(this.getSelectedLineIndices(hiddenIndices))
   }
 
-  /** Whether the unindent command would remove a tab from any selected line. */
+  /** Whether the unindent command would reduce depth on any selected line. */
   canUnindent(hiddenIndices: Set<number> = new Set()): boolean {
-    return this.getSelectedLineIndices(hiddenIndices).some((i) => this.lines[i]?.text.startsWith('\t') ?? false)
+    const depths = this.tabDepthsFromStructure()
+    return this.getSelectedLineIndices(hiddenIndices).some((i) => (depths[i] ?? 0) > 0)
   }
 
   private getSelectedLineIndices(hiddenIndices: Set<number> = new Set()): number[] {
@@ -574,8 +503,10 @@ export class EditorState {
     coverageLabel = 'move',
   ): [number, number] | null {
     const selectionForCalc = this.hasSelection ? this.selection : null
-    // Capture branchIds before move
+    // Capture branchIds + structural depth before the move; both get permuted
+    // onto the new order below.
     const oldBranchIds = this.lines.map((l) => l.branchIds)
+    const oldDepths = this.tabDepthsFromStructure()
     const result = ME.calculateMove(
       this.lines, sourceFirst, sourceLast, targetIndex,
       this.focusedLineIndex, selectionForCalc,
@@ -599,13 +530,12 @@ export class EditorState {
       }
       return ids
     })
-    // Re-derive parentBranchId from the destination text layout (decision F:
-    // recompute parent from destination). Each line carried its own leading tabs
-    // through the permutation, so the resulting tab layout IS the new structure —
-    // seed from it rather than the pre-move structural depths, which diverge from
-    // the text across a gap and drift the pointers (same failure as indent/move).
+    // Re-derive parentBranchId from the destination (decision F: recompute parent
+    // from destination). Permute the pre-move structural depths onto the new order
+    // — with no tabs in text, the depth travels with the line via `newLineOrder`.
     this.lines = result.newLines.map((t, i) => new LineState(t, undefined, reorderedBranchIds[i]))
-    this.reassignParentsFromTabs(coverageLabel)
+    const newDepths = result.newLineOrder.map((oldIdx) => oldDepths[oldIdx] ?? 0)
+    this.reassignParentsFromDepths(newDepths, coverageLabel)
     this.focusedLineIndex = result.newFocusedLineIndex
     if (result.newSelection) {
       this.selection = result.newSelection
@@ -627,17 +557,22 @@ export class EditorState {
   }
 
   /**
-   * @deprecated Lossy — reconciles branchIds by content match and silently drops any
-   * line whose text doesn't exactly (or by LCS similarity) match an old line. Only
-   * retained because the agent-result rewrite path has no structured alternative.
-   * Do NOT reintroduce for editing operations (cut/paste/select-replace) — use
-   * `replaceRangeSurgical` via `deleteSelectionInternal`/`replaceSelectionInternal`.
+   * Replaces all editor content from a plain-text blob (the agent-rewrite / import
+   * boundary). The text is an EXTERNAL representation: leading tabs encode depth.
+   * Parses each line's tab depth, strips the tabs (text is tab-free in the editor),
+   * content-matches branchIds from the old lines, and re-derives `parentBranchId`
+   * positionally from the parsed depths.
+   *
+   * @deprecated Lossy — reconciles branchIds by content match and silently drops
+   * any line whose stripped content doesn't match an old line. Do NOT use for
+   * editing operations (cut/paste/select-replace) — use `replaceRangeSurgical`.
    */
   updateFromText(newText: string): void {
     const oldLines = this.lines
-    const newLineTexts = newText.split('\n')
+    const rawLines = newText.split('\n')
+    const depths = rawLines.map((t) => tabDepth(t))
+    const newLineTexts = rawLines.map((t, i) => t.slice(depths[i]!))
 
-    // Build content-to-old-indices map for exact matching
     const contentToOldIndices = new Map<string, number[]>()
     oldLines.forEach((line, index) => {
       const indices = contentToOldIndices.get(line.text)
@@ -648,7 +583,7 @@ export class EditorState {
     const matchedBranchIds: (string[] | null)[] = new Array(newLineTexts.length).fill(null) as (string[] | null)[]
     const oldConsumed = new Array(oldLines.length).fill(false) as boolean[]
 
-    // Phase 1: Exact content match
+    // Phase 1: exact content match (tab-free both sides)
     newLineTexts.forEach((text, index) => {
       const indices = contentToOldIndices.get(text)
       if (indices && indices.length > 0) {
@@ -658,7 +593,7 @@ export class EditorState {
       }
     })
 
-    // Phase 2: Similarity-based matching for modifications and splits.
+    // Phase 2: similarity-based matching for modifications and splits.
     performSimilarityMatching(
       new Set(newLineTexts.map((_, i) => i).filter((i) => matchedBranchIds[i] == null)),
       oldLines.map((_, i) => i).filter((i) => !oldConsumed[i]),
@@ -682,10 +617,9 @@ export class EditorState {
       }
     }
 
-    // Phase 6: agent-rewrite is a text→structure boundary (the agent emits text
-    // with tabs); re-derive parentBranchId from the rebuilt tab layout. Runs
-    // after the line-0 parentId fixup so children resolve against the real head.
-    this.reassignParentsFromTabs('agent-rewrite')
+    // Re-derive parentBranchId from the parsed depths (runs after the line-0
+    // parentId fixup so children resolve against the real head).
+    this.reassignParentsFromDepths(depths, 'agent-rewrite')
   }
 
   /**
@@ -693,18 +627,23 @@ export class EditorState {
    * @param preserveCursor If true, restores cursor to the same line (by noteId)
    *   and position. Used for external change reloads.
    */
-  initFromNoteLines(noteLines: Array<{ text: string; branchIds: string[] }>, preserveCursor = false): void {
+  initFromNoteLines(
+    noteLines: Array<{ text: string; branchIds: string[]; parentBranchId?: string | null }>,
+    preserveCursor = false,
+  ): void {
     const prevLineIndex = this.focusedLineIndex
     const prevBranchId = this.lines[prevLineIndex]?.branchIds[0]
     const prevCursorPos = this.lines[prevLineIndex]?.cursorPosition ?? 0
 
-    this.lines = noteLines.map((nl) => new LineState(nl.text, undefined, nl.branchIds))
+    // Phase 6 (the flip): text is tab-free; depth comes from `parentBranchId`,
+    // seeded directly from the reconstructed tree (the stored `parentId`) rather
+    // than round-tripping through tabs.
+    this.lines = noteLines.map((nl) => {
+      const line = new LineState(nl.text, undefined, nl.branchIds)
+      line.parentBranchId = nl.parentBranchId ?? null
+      return line
+    })
     this.parentId = noteLines[0]?.branchIds[0] ?? ''
-    // Phase 6: seed structural parent pointers from the loaded tab depth.
-    // (Scaffold gate 1 — populated here but not yet read; tabs remain the
-    // live representation until the render/save flip.)
-    this.reassignParentsFromTabs('load-seed')
-    this.verifyStoredHierarchyAgainstTabs()
     this.clearSelection()
 
     if (preserveCursor && prevBranchId) {
@@ -722,12 +661,14 @@ export class EditorState {
 
   /** Updates branchIds on existing lines without disturbing editor state. */
   updateBranchIds(lineBranchIds: string[][]): void {
+    // Capture positional depth BEFORE the heads change — `parentBranchId` points
+    // at parent heads, so re-deriving from the (unchanged) depths against the new
+    // heads keeps children pointing at their parents' new ids.
+    const depths = this.tabDepthsFromStructure()
     for (let i = 0; i < this.lines.length && i < lineBranchIds.length; i++) {
       this.lines[i]!.branchIds = lineBranchIds[i]!
     }
-    // Phase 6: heads may have changed; parentBranchId references heads, and the
-    // tab structure is unchanged, so re-derive so pointers track the new heads.
-    this.reassignParentsFromTabs()
+    this.reassignParentsFromDepths(depths)
   }
 
   /**
@@ -773,90 +714,8 @@ export class EditorState {
     }
   }
 
-  /**
-   * Phase 6 verification (diagnostic only, read-only, never throws).
-   *
-   * Because the seed above derives pointers *from* tabs, the dual-write oracle
-   * compares the tab derivation against itself here and can never fail. The one
-   * genuinely independent source is the hierarchy stored in Firestore
-   * (`NoteBranch.parentId`) — which is also what the editor will read after the
-   * flip. Comparing them on every note load answers the real question: *would
-   * switching readers to the structural pointer change the tree we persist?*
-   *
-   * A hit means the stored tree and the rendered tabs disagree for this note —
-   * e.g. a branch parented onto an empty line, which the tab derivation refuses
-   * to reproduce. That is a flip blocker for that note, not a live-data bug:
-   * tabs remain authoritative until the flip.
-   */
-  private verifyStoredHierarchyAgainstTabs(): void {
-    if (!isStructuralParentOracleLoggingEnabled()) return
-    try {
-      // Coverage: count every run (not just hits) so the soak shows how many
-      // distinct notes actually got the stored-vs-tab check — the breadth that
-      // gates the flip.
-      structuralCoverageStore.record('stored-check', this.parentId)
-      // Compare the two STORED representations (children-tree vs each branch's
-      // stored parentId), both from settled raw branches — NOT the editor's live
-      // `lines`, which can reflect an optimistic edit whose save hasn't synced yet
-      // (that produced a ~1s transient false positive: stored parentId lags the
-      // just-unindented editor). Gate on isLoaded so a mid-load partial tree
-      // doesn't reconstruct a spuriously-healed result.
-      if (!noteStore.isLoaded()) return
-      const cached = noteStore.reconstructLinesFromCache(this.parentId)
-      if (cached == null) return
-      const cachedLines = cached.map((nl) => ({ text: nl.content, branchIds: [nl.branchId] }))
-      const mismatches = compareStoredHierarchyToTabs(
-        cachedLines,
-        (branchId) => noteStore.getBranch(branchId)?.parentId,
-      )
-      if (mismatches.length === 0) return
-      structuralMismatchStore.record(
-        this.parentId,
-        mismatches.map((m) => ({
-          index: m.index,
-          text: cachedLines[m.index]?.text ?? '',
-          expected: m.tabParentId,
-          actual: m.storedParentId,
-        })),
-        'stored',
-      )
-    } catch (e) {
-      // eslint-disable-next-line no-console
-      console.error('[structural-parent-oracle] stored-hierarchy check failed (ignored):', e)
-    }
-  }
-
   notifyChange(): void {
-    // Phase 6 dual-write oracle. Tests enable the throwing variant (fail fast);
-    // dev/debug builds enable the log-only variant (real-data diagnostic that
-    // never crashes an in-progress edit — tabs are still authoritative).
-    // SAFETY: diagnostics must never prevent the app from learning about an
-    // edit. `onTextChange` is what marks the note dirty and schedules the save —
-    // if a diagnostic threw before it, the user's edit would be silently lost.
-    // The `finally` guarantees the notification always fires; the throwing
-    // oracle (tests only) still propagates, just after the app has been told.
-    try {
-      if (isStructuralParentOracleEnabled()) {
-        assertParentBranchIdsConsistent(this.lines)
-      } else if (isStructuralParentOracleLoggingEnabled()) {
-        // The real-data diagnostic runs on live edits: contain it completely so
-        // a bug in violation-finding or persistence can't disturb the editor.
-        try {
-          // Coverage: count every run so the soak shows the pointer check is
-          // live and how many distinct notes were edited under it.
-          structuralCoverageStore.record('pointer-check', this.parentId)
-          const violations = findParentBranchIdViolations(this.lines)
-          if (violations.length > 0) {
-            structuralMismatchStore.record(this.parentId, violations, 'pointer')
-          }
-        } catch (e) {
-          // eslint-disable-next-line no-console
-          console.error('[structural-parent-oracle] diagnostic failed (ignored):', e)
-        }
-      }
-    } finally {
-      this.onTextChange?.(this.text)
-    }
+    this.onTextChange?.(this.text)
   }
 
   notifySelectionChange(): void {

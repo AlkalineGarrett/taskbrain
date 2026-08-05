@@ -189,20 +189,29 @@ class EditorController(
         // disagreeing on length) silently turned missing branchIds into empty
         // lists, dropping line identity on undo. Per `feedback_surface_errors`,
         // fail loud instead.
-        check(snapshot.lineContents.size == snapshot.lineBranchIds.size) {
+        check(
+            snapshot.lineContents.size == snapshot.lineBranchIds.size &&
+                snapshot.lineContents.size == snapshot.lineParentBranchIds.size
+        ) {
             "restoreFromSnapshot: undo snapshot is corrupt — " +
                 "lineContents.size=${snapshot.lineContents.size} " +
-                "!= lineBranchIds.size=${snapshot.lineBranchIds.size}. " +
-                "Lines would lose their branchIds."
+                "lineBranchIds.size=${snapshot.lineBranchIds.size} " +
+                "lineParentBranchIds.size=${snapshot.lineParentBranchIds.size}. " +
+                "Lines would lose their identity or structure."
         }
         state.lines.clear()
         snapshot.lineContents.forEachIndexed { index, lineText ->
-            state.lines.add(LineState(lineText, lineText.length, snapshot.lineBranchIds[index]))
+            state.lines.add(LineState(lineText, lineText.length, snapshot.lineBranchIds[index]).also {
+                it.parentBranchId = snapshot.lineParentBranchIds[index]
+            })
         }
-        // Phase 6: the undo snapshot doesn't yet carry parentBranchId (added to the
-        // snapshot at the flip); re-derive from the restored tab layout so the
-        // oracle stays green. The restored tabs are exactly the pre-undo structure.
-        state.reassignParentsFromTabs("undo-restore")
+        // Phase 6: restore structural parents directly from the snapshot. A restored
+        // pointer that no longer resolves to a preceding line (a sentinel remapped by
+        // a save between capture and undo) is repaired positionally — the current
+        // depths, re-derived through the shared arbiter, reattach it validly.
+        if (findStructuralPointerAnomalies(state.lines).isNotEmpty()) {
+            state.reassignParentsFromDepths(state.tabDepthsFromStructure(), "undo-restore")
+        }
         // Prefer the stable focused-line id; fall back to the clamped snapshot
         // position when the id doesn't resolve (a tempId-only line gets a fresh
         // tempId on rebuild above, so its captured id won't be found).
@@ -427,15 +436,40 @@ class EditorController(
      * [moveSelectionTo] so both apply pastes identically.
      */
     private fun applyPasteResult(result: PasteResult) {
+        // Phase 6: paste is the one tab→structure boundary that survives the flip —
+        // the clipboard payload carries indentation as leading tabs, so freshly-pasted
+        // lines arrive tab-prefixed while lines retained from the editor are tab-free.
+        // Capture each retained line's pre-paste depth by head id (its identity is
+        // unchanged through the paste), so retained lines keep their existing depth and
+        // pasted lines take the depth their tabs encode — then strip the tabs so no tab
+        // ever lands in LineState.text.
+        val preDepths = state.tabDepthsFromStructure()
+        val depthByHead = HashMap<String, Int>()
+        state.lines.forEachIndexed { i, l ->
+            val h = l.branchIds.firstOrNull()
+            if (h != null && !depthByHead.containsKey(h)) depthByHead[h] = preDepths[i]
+        }
+
+        val depths = result.lines.map { l ->
+            val tabs = tabDepth(l.text)
+            if (tabs > 0) tabs // freshly pasted line — depth from its tabs
+            else l.branchIds.firstOrNull()?.let { depthByHead[it] } ?: 0
+        }
+        // The reported cursor position is measured on the (still-tabbed) cursor line;
+        // shift it left by that line's tab count when we strip.
+        val cursorTabs = tabDepth(result.lines.getOrNull(result.cursorLineIndex)?.text ?: "")
+        // Strip leading tabs from pasted lines.
+        result.lines.forEach { l ->
+            val tabs = tabDepth(l.text)
+            if (tabs > 0) l.updateFull(l.text.substring(tabs), (l.cursorPosition - tabs).coerceAtLeast(0))
+        }
+
         replaceAllLinesAtomically(result.lines)
         state.focusedLineIndex = result.cursorLineIndex
-        state.lines.getOrNull(result.cursorLineIndex)?.updateFull(
-            state.lines[result.cursorLineIndex].text,
-            result.cursorPosition,
-        )
-        // Phase 6: paste is the tab→structure boundary — re-derive parentBranchId
-        // from the pasted tab layout before notifying (keeps the oracle green).
-        state.reassignParentsFromTabs("paste")
+        state.lines.getOrNull(result.cursorLineIndex)?.let { line ->
+            line.updateFull(line.text, (result.cursorPosition - cursorTabs).coerceIn(0, line.text.length))
+        }
+        state.reassignParentsFromDepths(depths, "paste")
         state.clearSelection()
         state.requestFocusUpdate()
         state.notifyChange()
@@ -806,15 +840,18 @@ class EditorController(
     fun sortCompletedToBottom(): Boolean {
         recentlyCheckedLineIds.clear()
         val currentTexts = state.lines.map { it.text }
-        val permutation = CompletedLineUtils.sortCompletedToBottomIndexed(currentTexts)
+        // Sort using the tab-indented (depth-aware) view, but apply the permutation
+        // to the tab-free texts so no tab lands back in `LineState.text`.
+        val permutation = CompletedLineUtils.sortCompletedToBottomIndexed(
+            CompletedLineUtils.toTabIndentedTexts(state.lines),
+        )
         val sorted = permutation.map { currentTexts[it] }
         if (sorted == currentTexts) return false
         val oldBranchIds = state.lines.map { it.branchIds }
         val oldContentLengths = state.lines.map { it.branchIdContentLengths }
-        // Phase 6: the reorder moves content+ids between line objects; each line
-        // carries its own tabs, so the sorted text layout IS the new structure --
-        // re-derive parentBranchId from it. Seeding from pre-sort structural depths
-        // instead drifts across a gap (see moveLinesInternal / indentInternal).
+        // Phase 6: the reorder moves content+ids between line objects; permute the
+        // pre-sort structural depths onto the new order (depth travels with the line).
+        val oldDepths = state.tabDepthsFromStructure()
         executeOperation(OperationType.SORT_COMPLETED) {
             state.lines.forEachIndexed { i, line ->
                 val origIndex = permutation[i]
@@ -822,7 +859,7 @@ class EditorController(
                 line.branchIds = oldBranchIds[origIndex]
                 line.branchIdContentLengths = oldContentLengths[origIndex]
             }
-            state.reassignParentsFromTabs("sort-completed")
+            state.reassignParentsFromDepths(permutation.map { oldDepths[it] }, "sort-completed")
             state.notifyChange()
         }
         return true
@@ -849,17 +886,37 @@ class EditorController(
         if (text.isEmpty()) return text
 
         val fullText = state.text
-        val (selStart, _) = SelectionCoordinates.getEffectiveSelectionRange(fullText, state.selection)
-        val (lineIndex, selLocalOffset) = state.getLineAndLocalOffset(selStart)
-        val firstLine = state.lines.getOrNull(lineIndex) ?: return text
-        val prefix = firstLine.prefix
-        // Only prepend prefix when selection starts exactly at the content boundary
-        // (right after the prefix), meaning the full content from the start is selected
-        return if (prefix.isNotEmpty() && selLocalOffset == prefix.length) {
-            prefix + text
-        } else {
-            text
+        val (selStart, selEnd) = SelectionCoordinates.getEffectiveSelectionRange(fullText, state.selection)
+        val (startLine, startLocal) = state.getLineAndLocalOffset(selStart)
+        val (endLine, endLocal) = state.getLineAndLocalOffset(selEnd)
+
+        // Single-line selection: prepend prefix only when selection starts exactly at
+        // the content boundary (full content from the start is selected). Partial
+        // in-line selections are returned as-is — no depth tabs for an inline copy.
+        if (startLine == endLine) {
+            val firstLine = state.lines.getOrNull(startLine)
+            if (firstLine != null) {
+                val prefix = firstLine.prefix
+                if (prefix.isNotEmpty() && startLocal == prefix.length) return prefix + text
+            }
+            return text
         }
+
+        // Multi-line selection: re-add each line's structural-depth tabs (Phase 6 —
+        // depth left `LineState.text`) so the clipboard carries hierarchy for external
+        // paste and internal re-paste. A line whose start is inside the selection gets
+        // its depth tabs; a partially-selected first line does not.
+        val depths = state.tabDepthsFromStructure()
+        val parts = StringBuilder()
+        for (i in startLine..endLine) {
+            val line = state.lines.getOrNull(i) ?: continue
+            val from = if (i == startLine) startLocal else 0
+            val to = if (i == endLine) endLocal else line.text.length
+            val tabs = if (from == 0) "\t".repeat(depths.getOrElse(i) { 0 }) else ""
+            if (i > startLine) parts.append('\n')
+            parts.append(tabs).append(line.text.substring(from.coerceIn(0, line.text.length), to.coerceIn(0, line.text.length)))
+        }
+        return parts.toString()
     }
 
     /**

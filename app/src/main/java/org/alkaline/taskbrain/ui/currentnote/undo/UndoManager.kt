@@ -107,9 +107,20 @@ class UndoManager(private val maxHistorySize: Int = 50) {
             focusedLineId = focusedLine?.effectiveId ?: "",
             focusedLineIndex = state.focusedLineIndex,
             cursorPosition = focusedLine?.cursorPosition ?: 0,
-            lineBranchIds = state.lines.map { it.branchIds }
+            lineBranchIds = state.lines.map { it.branchIds },
+            lineParentBranchIds = state.lines.map { it.parentBranchId }
         )
     }
+
+    /**
+     * Whether two snapshots represent a meaningful difference. Phase 6: indent /
+     * unindent change ONLY [UndoSnapshot.lineParentBranchIds] (depth left the
+     * text), so comparing [UndoSnapshot.lineContents] alone would treat a reparent
+     * as a no-op and silently drop it from undo history. Compare both content and
+     * structure. Cross-platform mirror: web/src/editor/UndoManager.ts.
+     */
+    private fun snapshotsDiffer(a: UndoSnapshot, b: UndoSnapshot): Boolean =
+        a.lineContents != b.lineContents || a.lineParentBranchIds != b.lineParentBranchIds
 
     /**
      * Sets the baseline snapshot - the "floor" state that can't be undone past.
@@ -148,8 +159,8 @@ class UndoManager(private val maxHistorySize: Int = 50) {
         val pending = pendingSnapshot ?: return
         val currentSnapshot = captureSnapshot(currentState)
 
-        // Only commit if content actually changed
-        if (pending.lineContents != currentSnapshot.lineContents) {
+        // Only commit if content or structure actually changed
+        if (snapshotsDiffer(pending, currentSnapshot)) {
             pushUndo(pending)
             clearRedoStack()
         }
@@ -176,7 +187,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
         val pending = pendingSnapshot
         val currentSnapshot = captureSnapshot(currentState)
 
-        if (pending != null && pending.lineContents != currentSnapshot.lineContents) {
+        if (pending != null && snapshotsDiffer(pending, currentSnapshot)) {
             // Content changed since editing began - commit that as a separate undo step
             pushUndo(pending)
             clearRedoStack()
@@ -352,7 +363,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
 
             // Only push to redo stack if current state differs from target (avoid no-op redos)
             val currentSnapshot = captureSnapshot(currentState)
-            if (currentSnapshot.lineContents != targetSnapshot.lineContents) {
+            if (snapshotsDiffer(currentSnapshot, targetSnapshot)) {
                 redoStack.add(currentSnapshot)
             }
             notifyStateChanged()

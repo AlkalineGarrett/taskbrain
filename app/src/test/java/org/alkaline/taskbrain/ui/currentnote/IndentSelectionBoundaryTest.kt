@@ -18,7 +18,12 @@ import org.junit.Test
  */
 class IndentSelectionBoundaryTest {
 
+    // Post-flip, indent/unindent change no text — they only reparent
+    // (parentBranchId). Depth is read structurally, so assertions that used to
+    // check leading tabs in text now check getIndentLevel per line. Text is always
+    // tab-free.
     private fun texts(c: EditorController) = c.state.lines.map { it.text }
+    private fun depths(c: EditorController) = c.state.lines.indices.map { c.state.getIndentLevel(it) }
 
     @Test
     fun `indenting a whole-line selection does not indent the following line`() {
@@ -30,7 +35,10 @@ class IndentSelectionBoundaryTest {
         )
         c.state.selectLineRange(2..2) // whole line B (includes its trailing newline)
         c.state.indentInternal()
-        assertEquals(listOf("Root", "A", "\tB", "C"), texts(c)) // C untouched
+        // B indents under A (depth 1); C is untouched (still depth 0). Text unchanged.
+        assertEquals(listOf("Root", "A", "B", "C"), texts(c))
+        assertEquals(listOf(0, 0, 1, 0), depths(c))
+        assertEquals("a", c.state.lines[2].parentBranchId)
     }
 
     @Test
@@ -44,7 +52,12 @@ class IndentSelectionBoundaryTest {
         )
         c.state.selectLineRange(2..3) // whole lines B and C
         c.state.indentInternal()
-        assertEquals(listOf("Root", "A", "\tB", "\tC", "D"), texts(c)) // D untouched
+        // B and C indent under A; D untouched (still top-level). indentInternal
+        // normalizes every line's pointer — top-level lines point at the root head.
+        assertEquals(listOf(0, 0, 1, 1, 0), depths(c))
+        assertEquals("a", c.state.lines[2].parentBranchId)
+        assertEquals("a", c.state.lines[3].parentBranchId)
+        assertEquals("root", c.state.lines[4].parentBranchId) // D still top-level
     }
 
     @Test
@@ -52,51 +65,75 @@ class IndentSelectionBoundaryTest {
         val c = controllerWith(
             "Root" to listOf("root"),
             "A" to listOf("a"),
-            "\tB" to listOf("b"), // B indented under A
+            "B" to listOf("b"),
             "C" to listOf("c"),
         )
+        // B indented under A (depth expressed structurally, not via tabs).
+        c.state.lines[1].parentBranchId = "root"
+        c.state.lines[2].parentBranchId = "a"
+        c.state.lines[3].parentBranchId = "root"
+        assertEquals(listOf(0, 0, 1, 0), depths(c))
         c.state.selectLineRange(2..2) // whole line B
         c.state.unindentInternal()
-        assertEquals(listOf("Root", "A", "B", "C"), texts(c))
+        assertEquals(listOf(0, 0, 0, 0), depths(c)) // B back to top-level
+        assertEquals("root", c.state.lines[2].parentBranchId)
         // The selection must still cover exactly B — re-indent touches only B.
+        c.state.selectLineRange(2..2)
         c.state.indentInternal()
-        assertEquals(listOf("Root", "A", "\tB", "C"), texts(c))
+        assertEquals(listOf(0, 0, 1, 0), depths(c)) // B under A again; C untouched
+        assertEquals("a", c.state.lines[2].parentBranchId)
     }
 
     @Test
     fun `unindenting the 2nd child twice does not unindent the first child`() {
+        // Genuinely-indented children need a top-level parent, so Parent is itself a
+        // top-level line (a child of the note root) and A/B are its indent-1 children.
         val c = controllerWith(
+            "Root" to listOf("root"),
             "Parent" to listOf("p"),
-            "\tA" to listOf("a"),
-            "\tB" to listOf("b"),
+            "A" to listOf("a"),
+            "B" to listOf("b"),
         )
-        c.state.selectLineRange(2..2) // whole line B
-        c.state.unindentInternal() // B → base
-        assertEquals(listOf("Parent", "\tA", "B"), texts(c))
-        c.state.unindentInternal() // B already at base — no-op, NOT unindent A
-        assertEquals(listOf("Parent", "\tA", "B"), texts(c))
+        c.state.lines[1].parentBranchId = "root"
+        c.state.lines[2].parentBranchId = "p" // first child
+        c.state.lines[3].parentBranchId = "p" // second child (selected)
+        assertEquals(listOf(0, 0, 1, 1), depths(c))
+        c.state.selectLineRange(3..3) // whole line B
+        c.state.unindentInternal() // B → up one level (out from under Parent)
+        assertEquals(listOf(0, 0, 1, 0), depths(c)) // A still indented under Parent
+        c.state.unindentInternal() // B already shallower than A — must NOT unindent A
+        assertEquals(listOf(0, 0, 1, 0), depths(c))
+        assertEquals("p", c.state.lines[2].parentBranchId) // A untouched
     }
 
     @Test
     fun `canUnindent reflects whether the selected line has a tab`() {
         val c = controllerWith(
-            "Parent" to listOf("p"),
-            "\tA" to listOf("a"),
-            "\tB" to listOf("b"),
-        )
-        c.state.selectLineRange(2..2)
-        assertEquals(true, c.state.canUnindent())
-        c.state.unindentInternal()
-        assertEquals(false, c.state.canUnindent()) // B now at base
-    }
-
-    @Test
-    fun `canIndent is false for a first child with no previous sibling`() {
-        val c = controllerWith(
+            "Root" to listOf("root"),
             "Parent" to listOf("p"),
             "A" to listOf("a"),
             "B" to listOf("b"),
         )
+        c.state.lines[1].parentBranchId = "root"
+        c.state.lines[2].parentBranchId = "p"
+        c.state.lines[3].parentBranchId = "p"
+        c.state.selectLineRange(3..3)
+        assertEquals(true, c.state.canUnindent()) // B is indented (depth 1)
+        c.state.unindentInternal()
+        assertEquals(false, c.state.canUnindent()) // B now at depth 0 — nothing left to unindent
+    }
+
+    @Test
+    fun `canIndent is false for a first child with no previous sibling`() {
+        // A/B point at the root head so the root line itself isn't mistaken for a
+        // previous sibling (both would otherwise read parentBranchId null).
+        val c = controllerWith(
+            "Root" to listOf("root"),
+            "A" to listOf("a"), // first top-level child, no previous sibling
+            "B" to listOf("b"),
+        )
+        c.state.lines[1].parentBranchId = "root"
+        c.state.lines[2].parentBranchId = "root"
         c.state.selectLineRange(1..1)
         assertEquals(false, c.state.canIndent()) // A has no sibling above
         c.state.selectLineRange(2..2)

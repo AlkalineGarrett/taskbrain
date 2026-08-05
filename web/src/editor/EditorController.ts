@@ -3,9 +3,10 @@ import { EditorState } from './EditorState'
 import { CommandType, UndoManager, type UndoSnapshot } from './UndoManager'
 import * as LP from './LinePrefixes'
 import { parseClipboardContent } from './ClipboardParser'
-import { sortCompletedToBottomIndexed } from './CompletedLineUtils'
+import { sortCompletedToBottomIndexed, toTabIndentedTexts } from './CompletedLineUtils'
 import { executePaste } from './PasteHandler'
 import { splitBranchIds } from './ContentSimilarity'
+import { tabDepth, findStructuralPointerAnomalies } from './deriveParentBranchIds'
 import { isSentinelBranchId, isRealBranchId } from '@/data/BranchIdSentinel'
 import { noteStore } from '@/data/NoteStore'
 import { DeletionSource } from '@/data/DeletionSource'
@@ -75,15 +76,42 @@ function reclaimRecoveredCutIds(cutLines: LineState[], pastedLines: LineState[])
 /** Commit a PasteResult to an EditorState: swap lines, park cursor, clear
  *  selection, fire focus + change notifications. */
 function applyPasteResultToState(state: EditorState, result: { lines: LineState[]; cursorLineIndex: number; cursorPosition: number }): void {
+  // Phase 6: paste is the one tab→structure boundary that survives the flip —
+  // the clipboard payload carries indentation as leading tabs, so freshly-pasted
+  // lines arrive tab-prefixed while lines retained from the editor are tab-free.
+  // Capture each retained line's pre-paste depth by head id (its identity is
+  // unchanged through the paste), so we can give retained lines their existing
+  // depth and pasted lines the depth their tabs encode — then strip the tabs so
+  // no tab ever lands in `LineState.text`.
+  const preDepths = state.tabDepthsFromStructure()
+  const depthByHead = new Map<string, number>()
+  state.lines.forEach((l, i) => {
+    const h = l.branchIds[0]
+    if (h != null && !depthByHead.has(h)) depthByHead.set(h, preDepths[i]!)
+  })
+
+  const depths = result.lines.map((l) => {
+    const tabs = tabDepth(l.text)
+    if (tabs > 0) return tabs // freshly pasted line — depth from its tabs
+    const h = l.branchIds[0]
+    return (h != null ? depthByHead.get(h) : undefined) ?? 0
+  })
+  // The reported cursor position is measured on the (still-tabbed) cursor line;
+  // shift it left by that line's tab count when we strip.
+  const cursorTabs = tabDepth(result.lines[result.cursorLineIndex]?.text ?? '')
+  // Strip leading tabs from pasted lines.
+  result.lines.forEach((l) => {
+    const tabs = tabDepth(l.text)
+    if (tabs > 0) l.updateFull(l.text.slice(tabs), Math.max(0, l.cursorPosition - tabs))
+  })
+
   state.lines = result.lines
   state.focusedLineIndex = result.cursorLineIndex
   state.lines[result.cursorLineIndex]?.updateFull(
     state.lines[result.cursorLineIndex]!.text,
-    result.cursorPosition,
+    Math.max(0, Math.min(result.cursorPosition - cursorTabs, state.lines[result.cursorLineIndex]!.text.length)),
   )
-  // Phase 6: paste is the tab→structure boundary — re-derive parentBranchId from
-  // the pasted tab layout before notifying (keeps the oracle green).
-  state.reassignParentsFromTabs('paste')
+  state.reassignParentsFromDepths(depths, 'paste')
   state.clearSelection()
   state.requestFocusUpdate()
   state.notifyChange()
@@ -222,21 +250,30 @@ export class EditorController {
     // Phase 3 D3: snapshot corruption (lineContents and lineBranchIds disagreeing
     // on length) silently turned missing branchIds into empty arrays, dropping
     // line identity on undo. Per `feedback_surface_errors`, fail loud instead.
-    if (snapshot.lineContents.length !== snapshot.lineBranchIds.length) {
+    if (
+      snapshot.lineContents.length !== snapshot.lineBranchIds.length ||
+      snapshot.lineContents.length !== snapshot.lineParentBranchIds.length
+    ) {
       throw new Error(
         `restoreFromSnapshot: undo snapshot is corrupt — ` +
         `lineContents.length=${snapshot.lineContents.length} ` +
-        `!= lineBranchIds.length=${snapshot.lineBranchIds.length}. ` +
-        `Lines would lose their branchIds.`,
+        `lineBranchIds.length=${snapshot.lineBranchIds.length} ` +
+        `lineParentBranchIds.length=${snapshot.lineParentBranchIds.length}. ` +
+        `Lines would lose their identity or structure.`,
       )
     }
-    this.state.lines = snapshot.lineContents.map((t, i) =>
-      new LineState(t, undefined, snapshot.lineBranchIds[i]!),
-    )
-    // Phase 6: the undo snapshot doesn't yet carry parentBranchId (added to the
-    // snapshot at the flip); re-derive from the restored tab layout so the
-    // oracle stays green. The restored tabs are exactly the pre-undo structure.
-    this.state.reassignParentsFromTabs('undo-restore')
+    this.state.lines = snapshot.lineContents.map((t, i) => {
+      const line = new LineState(t, undefined, snapshot.lineBranchIds[i]!)
+      line.parentBranchId = snapshot.lineParentBranchIds[i] ?? null
+      return line
+    })
+    // Phase 6: restore structural parents directly from the snapshot. A restored
+    // pointer that no longer resolves to a preceding line (a sentinel remapped by
+    // a save between capture and undo) is repaired positionally — the current
+    // depths, re-derived through the shared arbiter, reattach it validly.
+    if (findStructuralPointerAnomalies(this.state.lines).length > 0) {
+      this.state.reassignParentsFromDepths(this.state.tabDepthsFromStructure(), 'undo-restore')
+    }
     // Prefer the stable focused-line id; fall back to the clamped snapshot
     // position when the id doesn't resolve (a tempId-only line gets a fresh
     // tempId on rebuild above, so its captured id won't be found).
@@ -578,15 +615,16 @@ export class EditorController {
   sortCompletedToBottom(): boolean {
     this.recentlyCheckedLineIds.clear()
     const currentTexts = this.state.lines.map((l) => l.text)
-    const permutation = sortCompletedToBottomIndexed(currentTexts)
+    // Sort using the tab-indented (depth-aware) view, but apply the permutation
+    // to the tab-free texts so no tab lands back in `LineState.text`.
+    const permutation = sortCompletedToBottomIndexed(toTabIndentedTexts(this.state.lines))
     const sorted = permutation.map((origIdx) => currentTexts[origIdx]!)
     if (sorted.every((t, i) => t === currentTexts[i])) return false
     const oldBranchIds = this.state.lines.map((l) => [...l.branchIds])
     const oldContentLengths = this.state.lines.map((l) => [...l.branchIdContentLengths])
-    // Phase 6: the reorder moves content+ids between line objects; each line
-    // carries its own tabs, so the sorted text layout IS the new structure —
-    // re-derive parentBranchId from it. Seeding from pre-sort structural depths
-    // instead drifts across a gap (see moveLinesInternal / indentInternal).
+    // Phase 6: the reorder moves content+ids between line objects; permute the
+    // pre-sort structural depths onto the new order (depth travels with the line).
+    const oldDepths = this.state.tabDepthsFromStructure()
     this.executeOperation(OperationType.SORT_COMPLETED, () => {
       this.state.lines.forEach((line, i) => {
         const origIndex = permutation[i]!
@@ -594,7 +632,7 @@ export class EditorController {
         line.branchIds = oldBranchIds[origIndex]!
         line.branchIdContentLengths = oldContentLengths[origIndex]!
       })
-      this.state.reassignParentsFromTabs('sort-completed')
+      this.state.reassignParentsFromDepths(permutation.map((origIdx) => oldDepths[origIdx] ?? 0), 'sort-completed')
       this.state.notifyChange()
     })
     return true
@@ -605,19 +643,36 @@ export class EditorController {
     const text = this.state.getSelectedText()
     if (text.length === 0) return text
 
-    // Only prepend prefix when selection starts exactly at the content boundary
-    // (right after the prefix), meaning the full content from the start is selected.
-    // Partial selections within content are returned as-is.
-    const [selStart] = this.state.getEffectiveSelectionRange()
-    const [lineIndex, selLocalOffset] = this.state.getLineAndLocalOffset(selStart)
-    const firstLine = this.state.lines[lineIndex]
-    if (firstLine) {
-      const prefix = firstLine.prefix
-      if (prefix.length > 0 && selLocalOffset === prefix.length) {
-        return prefix + text
+    const [selStart, selEnd] = this.state.getEffectiveSelectionRange()
+    const [startLine, startLocal] = this.state.getLineAndLocalOffset(selStart)
+    const [endLine, endLocal] = this.state.getLineAndLocalOffset(selEnd)
+
+    // Single-line selection: prepend prefix only when selection starts exactly at
+    // the content boundary (full content from the start is selected). Partial
+    // in-line selections are returned as-is — no depth tabs for an inline copy.
+    if (startLine === endLine) {
+      const firstLine = this.state.lines[startLine]
+      if (firstLine) {
+        const prefix = firstLine.prefix
+        if (prefix.length > 0 && startLocal === prefix.length) return prefix + text
       }
+      return text
     }
-    return text
+
+    // Multi-line selection: re-add each line's structural-depth tabs (Phase 6 —
+    // depth left `LineState.text`) so the clipboard carries hierarchy for
+    // external paste and internal re-paste. A line whose start is inside the
+    // selection gets its depth tabs; a partially-selected first line does not.
+    const depths = this.state.tabDepthsFromStructure()
+    const parts: string[] = []
+    for (let i = startLine; i <= endLine; i++) {
+      const line = this.state.lines[i]!
+      const from = i === startLine ? startLocal : 0
+      const to = i === endLine ? endLocal : line.text.length
+      const tabs = from === 0 ? '\t'.repeat(depths[i]!) : ''
+      parts.push(tabs + line.text.slice(from, to))
+    }
+    return parts.join('\n')
   }
 
   moveSelectionTo(targetGlobalOffset: number): void {

@@ -43,19 +43,10 @@ export const FIRESTORE_USAGE_TITLE = 'Firestore Usage'
 export const FIRESTORE_USAGE_CLOSE = 'Close'
 export const FIRESTORE_USAGE_RESET = 'Reset counters'
 
-// Phase 6 real-data diagnostic (structural parent drift)
-export const STRUCTURAL_MISMATCHES = 'Mismatches'
-export const STRUCTURAL_MISMATCHES_TITLE = 'Structural Parent Mismatches'
+// Generic diagnostic-report dialog buttons (shared by the guard-failures dialog).
 export const STRUCTURAL_MISMATCHES_COPY = 'Copy all'
 export const STRUCTURAL_MISMATCHES_COPIED = 'Copied!'
 export const STRUCTURAL_MISMATCHES_CLEAR = 'Clear'
-export const STRUCTURAL_COVERAGE = 'Coverage'
-export const STRUCTURAL_COVERAGE_TITLE = 'Structural Path Coverage'
-export const STRUCTURAL_CANARIES = 'Canaries'
-export const STRUCTURAL_CANARIES_TITLE = 'Structural Write Canaries'
-export const STRUCTURAL_CANARIES_HINT = 'Whitelisted notes persist parents from the structural pointer (cross-checked against tabs). Paste a note id (root branchId) to add.'
-export const STRUCTURAL_CANARIES_ADD = 'Add'
-export const STRUCTURAL_CANARIES_EMPTY = 'No canary notes.'
 export const CONTENT_GUARD_FAILURES = 'Guard failures'
 export const CONTENT_GUARD_FAILURES_TITLE = 'Content Guard Failures'
 

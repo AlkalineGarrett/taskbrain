@@ -12,7 +12,7 @@ import { useActiveEditor } from '@/editor/ActiveEditorContext'
 import { useEditorInteractions } from '@/editor/useEditorInteractions'
 import { useNavigateToNote } from '@/hooks/useNavigateToNote'
 import { ParentShowCompletedContext } from '@/editor/ParentShowCompletedContext'
-import { computeDisplayItemsFromHidden } from '@/editor/CompletedLineUtils'
+import { computeDisplayItemsFromHidden, toTabIndentedTexts } from '@/editor/CompletedLineUtils'
 import { EditorLine } from './EditorLine'
 import { CompletedPlaceholderRow } from './CompletedPlaceholderRow'
 import { MdIcon } from './MdIcon'
@@ -264,7 +264,7 @@ function ViewNoteSection({
   const displayController = preCreatedSession.controller
   const displayState = preCreatedSession.editorState
   const displayItems = computeDisplayItemsFromHidden(
-    displayLines.map((l) => l.text),
+    toTabIndentedTexts(displayLines),
     displayController.hiddenIndices,
   )
 

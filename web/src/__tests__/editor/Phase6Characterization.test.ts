@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { controllerWith } from './idStabilityHelpers'
 import { resolveBranchIds } from '../../editor/resolveBranchIds'
 import { isSentinelBranchId, isRealBranchId } from '../../data/BranchIdSentinel'
+import { getIndentLevel } from '../../editor/IndentationUtils'
 
 /**
  * Phase 6 characterization (editor layer). These pin CURRENT behavior of the
@@ -68,9 +69,13 @@ describe('Phase 6 characterization (editor layer)', () => {
       // External clipboard: a 3-level outline (tabs encode depth).
       c.paste('Item A\n\tItem B\n\t\tItem C')
 
-      // Root is untouched; the three pasted lines land at depths 0/1/2.
+      // Root is untouched; the three pasted lines land at depths 0/1/2. Post-flip,
+      // text is tab-free — the imported indentation lives in parentBranchId, so
+      // assert the structural indent levels rather than tabs in text.
       const texts = c.state.lines.map((l) => l.text)
-      expect(texts).toEqual(['Root', 'Item A', '\tItem B', '\t\tItem C'])
+      expect(texts).toEqual(['Root', 'Item A', 'Item B', 'Item C'])
+      const levels = c.state.lines.map((_, i) => getIndentLevel(c.state.lines, i))
+      expect(levels).toEqual([0, 0, 1, 2])
 
       // Root keeps its real id; pasted lines get fresh sentinels (no id reuse).
       expect(isRealBranchId(c.state.lines[0]!.branchIds[0]!)).toBe(true)
@@ -79,12 +84,13 @@ describe('Phase 6 characterization (editor layer)', () => {
         expect(isSentinelBranchId(c.state.lines[i]!.branchIds[0]!)).toBe(true)
       }
 
-      // Save-boundary projection preserves the depth structure.
+      // Save-boundary projection preserves the (now tab-free) content; depth is
+      // carried structurally, not in the content string.
       const noteLines = resolveBranchIds(
         c.state.lines.map((l) => l.text),
         c.state.lines.map((l) => l.branchIds),
       )
-      expect(noteLines.map((n) => n.content)).toEqual(['Root', 'Item A', '\tItem B', '\t\tItem C'])
+      expect(noteLines.map((n) => n.content)).toEqual(['Root', 'Item A', 'Item B', 'Item C'])
     })
   })
 })

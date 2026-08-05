@@ -4,6 +4,7 @@ import { MutationType, type NoteMutation } from '@/dsl/runtime/NoteMutation'
 import type { EditorController } from '@/editor/EditorController'
 import type { EditorState } from '@/editor/EditorState'
 import { LineState } from '@/editor/LineState'
+import { tabDepth } from '@/editor/deriveParentBranchIds'
 import { newSentinelBranchId } from '@/data/BranchIdSentinel'
 
 /**
@@ -40,14 +41,19 @@ export function useDirectiveMutations(
           }
           case MutationType.CONTENT_APPENDED: {
             if (mutation.appendedText) {
+              // Phase 6: the appended text is an external tab-bearing payload —
+              // parse each line's depth from its leading tabs, strip them, and
+              // attach the pushed (tab-free) lines positionally. Existing lines
+              // keep their structural depth.
+              const preDepths = editorState.tabDepthsFromStructure()
+              const appendedDepths: number[] = []
               const newLines = mutation.appendedText.split('\n')
               for (const lineText of newLines) {
-                editorState.lines.push(new LineState(lineText, undefined, [newSentinelBranchId('directive')]))
+                const tabs = tabDepth(lineText)
+                appendedDepths.push(tabs)
+                editorState.lines.push(new LineState(lineText.slice(tabs), undefined, [newSentinelBranchId('directive')]))
               }
-              // Phase 6: directive append is a text→structure boundary — the
-              // appended text carries its own tabs; re-derive parentBranchId so
-              // the pushed lines attach positionally (oracle stays green).
-              editorState.reassignParentsFromTabs('directive-append')
+              editorState.reassignParentsFromDepths([...preDepths, ...appendedDepths], 'directive-append')
               editorState.requestFocusUpdate()
               editorState.notifyChange()
               controller.resetUndoHistory()

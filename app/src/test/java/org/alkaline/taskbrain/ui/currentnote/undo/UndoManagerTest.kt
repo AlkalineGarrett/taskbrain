@@ -6,6 +6,7 @@ import org.alkaline.taskbrain.ui.currentnote.EditorController
 import org.alkaline.taskbrain.ui.currentnote.EditorState
 import org.alkaline.taskbrain.ui.currentnote.LineState
 import org.alkaline.taskbrain.ui.currentnote.initFromText
+import org.alkaline.taskbrain.ui.currentnote.initFromTabbedText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -240,16 +241,20 @@ class UndoManagerTest {
 
     @Test
     fun `consecutive indent commands are grouped`() {
-        // 'item' indents under its previous sibling 'sib' (decision #1: a first
-        // child has no sibling to nest under, so indent would be a no-op).
-        editorState.initFromText("root\nsib\nitem")
+        // Post-flip: indent changes structure (parentBranchId), not text. 'item'
+        // indents under its previous sibling 'sib' (decision #1: a first child has
+        // no sibling to nest under, so indent would be a no-op). Structure is seeded
+        // from tab depth (all flat here), giving each line a real head branchId
+        // (seed0/seed1/seed2) so the reparent is a recordable structural change.
+        editorState.initFromTabbedText("root\nsib\nitem")
         editorState.focusedLineIndex = 2
 
-        // First indent
+        // First indent — reparents 'item' under 'sib'.
         undoManager.recordCommand(editorState, CommandType.INDENT)
         editorState.indentInternal()
+        assertEquals("item nests under sib", "seed1", editorState.lines[2].parentBranchId)
 
-        // Second indent (should be grouped)
+        // Second indent (should be grouped) — no deeper sibling, so a structural no-op.
         undoManager.recordCommand(editorState, CommandType.INDENT)
         editorState.indentInternal()
 
@@ -260,9 +265,12 @@ class UndoManagerTest {
         // Commit the grouped changes
         undoManager.commitPendingUndoState(editorState)
 
-        // Should be one undo step that restores original
+        // Should be one undo step that restores the original flat structure.
         val snapshot = undoManager.undo(editorState)
         assertEquals(listOf("root", "sib", "item"), snapshot!!.lineContents)
+        // Pre-indent structure: 'sib' and 'item' are top-level children of the root
+        // line (its head is "seed0"); only the root itself has a null parent.
+        assertEquals(listOf(null, "seed0", "seed0"), snapshot.lineParentBranchIds)
 
         // No more undo steps
         assertFalse(undoManager.canUndo)
@@ -270,72 +278,97 @@ class UndoManagerTest {
 
     @Test
     fun `consecutive unindent commands are grouped`() {
-        editorState.initFromText("\t\t\titem")
+        // Post-flip: unindent changes structure (parentBranchId), not text. Seed a
+        // real nested tree so 'item' (depth 2) has two levels to promote through.
+        editorState.initFromTabbedText("root\n\tchild\n\t\titem")
+        editorState.focusedLineIndex = 2
+        assertEquals("item nests under child", "seed1", editorState.lines[2].parentBranchId)
 
-        // Multiple unindents
+        // Multiple unindents — each promotes 'item' one level, grouped into one step.
         undoManager.recordCommand(editorState, CommandType.UNINDENT)
         editorState.unindentInternal()
 
         undoManager.recordCommand(editorState, CommandType.UNINDENT)
         editorState.unindentInternal()
+
+        // item is now at top level — a child of the root line (head "seed0").
+        assertEquals("seed0", editorState.lines[2].parentBranchId)
 
         undoManager.commitPendingUndoState(editorState)
 
-        // Should be one undo step
+        // Should be one undo step that restores the original nesting.
         val snapshot = undoManager.undo(editorState)
-        assertEquals(listOf("\t\t\titem"), snapshot!!.lineContents)
+        assertEquals(listOf("root", "child", "item"), snapshot!!.lineContents)
+        assertEquals(listOf(null, "seed0", "seed1"), snapshot.lineParentBranchIds)
         assertFalse(undoManager.canUndo)
     }
 
     @Test
     fun `indent and unindent sequence is grouped`() {
-        editorState.initFromText("\titem")
+        // Post-flip: a mixed indent/unindent run still coalesces into ONE undo step.
+        // Seed flat structure; 'item' can nest under its previous sibling 'sib'.
+        editorState.initFromTabbedText("root\nsib\nitem")
+        editorState.focusedLineIndex = 2
 
-        // Indent then unindent to different level (net +1 indent)
+        // indent (item -> under sib), unindent (item -> top), indent (item -> under
+        // sib). Net structural change is +1 indent; every step is a real reparent.
         undoManager.recordCommand(editorState, CommandType.INDENT)
         editorState.indentInternal()
-
-        undoManager.recordCommand(editorState, CommandType.INDENT)
-        editorState.indentInternal()
+        assertEquals("seed1", editorState.lines[2].parentBranchId)
 
         undoManager.recordCommand(editorState, CommandType.UNINDENT)
         editorState.unindentInternal()
+        assertEquals("item back to top-level (child of root)", "seed0", editorState.lines[2].parentBranchId)
+
+        undoManager.recordCommand(editorState, CommandType.INDENT)
+        editorState.indentInternal()
+        assertEquals("seed1", editorState.lines[2].parentBranchId)
 
         undoManager.commitPendingUndoState(editorState)
 
-        // Net change is +1 indent, should be one undo step
+        // Net change is +1 indent, should be one undo step back to the original.
         assertTrue(undoManager.canUndo)
         val snapshot = undoManager.undo(editorState)
-        assertEquals(listOf("\titem"), snapshot!!.lineContents)
+        assertEquals(listOf("root", "sib", "item"), snapshot!!.lineContents)
+        assertEquals(listOf(null, "seed0", "seed0"), snapshot.lineParentBranchIds)
         assertFalse(undoManager.canUndo)
     }
 
     @Test
     fun `bullet breaks indent sequence`() {
-        // 'item' indents under its previous sibling 'sib' (decision #1: a first
-        // child has no sibling to nest under, so indent would be a no-op).
-        editorState.initFromText("root\nsib\nitem")
+        // Post-flip: indent changes structure (parentBranchId), not text, so the
+        // two undo steps differ structurally, not by a tab in the text. 'item'
+        // indents under its previous sibling 'sib' (decision #1: a first child has
+        // no sibling to nest under, so indent would be a no-op).
+        editorState.initFromTabbedText("root\nsib\nitem")
         editorState.focusedLineIndex = 2
 
-        // First indent
+        // First indent — item reparents under sib (structure only, text unchanged).
         undoManager.recordCommand(editorState, CommandType.INDENT)
         editorState.indentInternal()
+        assertEquals("seed1", editorState.lines[2].parentBranchId)
 
-        // Bullet breaks the sequence
+        // Bullet breaks the sequence (prepends "• " to the text).
         undoManager.recordCommand(editorState, CommandType.BULLET)
         editorState.toggleBulletInternal()
         undoManager.commitAfterCommand(editorState, CommandType.BULLET)
 
-        // Two separate undo steps
+        // Two separate undo steps.
+        // First undo: remove the bullet, leaving 'item' still indented under sib.
         assertTrue(undoManager.canUndo)
         val snapshot1 = undoManager.undo(editorState)
-        assertEquals(listOf("root", "sib", "\titem"), snapshot1!!.lineContents)
+        assertEquals(listOf("root", "sib", "item"), snapshot1!!.lineContents)
+        // Still indented: 'item' under 'sib' (seed1); 'sib' is top-level (root's head seed0).
+        assertEquals(listOf(null, "seed0", "seed1"), snapshot1.lineParentBranchIds)
 
-        editorState.initFromText("root\nsib\n\titem")
+        // Restore that intermediate (indented, un-bulleted) state before undoing again.
+        editorState.initFromTabbedText("root\nsib\n\titem")
 
+        // Second undo: remove the indent, restoring the flat structure.
         assertTrue(undoManager.canUndo)
         val snapshot2 = undoManager.undo(editorState)
         assertEquals(listOf("root", "sib", "item"), snapshot2!!.lineContents)
+        assertEquals(listOf(null, "seed0", "seed0"), snapshot2.lineParentBranchIds)
     }
 
     // ==================== Alarm Tracking ====================
@@ -1639,22 +1672,27 @@ class UndoManagerTest {
 
     @Test
     fun `undo after indent restores cursor position`() {
-        // User has "item" (under a previous sibling 'sib') with cursor at
-        // position 3. User indents (becomes "\titem").
-        // Undo should restore cursor to position 3.
+        // User has "item" (under a previous sibling 'sib') with cursor at position 3.
+        // Post-flip: indent changes structure (parentBranchId), not text, so it
+        // inserts no tab and does NOT move the cursor — the cursor is unchanged by
+        // the indent. Undo returns to the pre-indent snapshot (flat structure) with
+        // the cursor intact at position 3.
 
-        editorState.initFromText("root\nsib\nitem")
+        editorState.initFromTabbedText("root\nsib\nitem")
         editorState.focusedLineIndex = 2
         editorState.lines[2].updateFull("item", 3)
 
         undoManager.recordCommand(editorState, CommandType.INDENT)
-        editorState.indentInternal() // Now "\titem"
+        editorState.indentInternal() // structure changes; text stays "item", cursor stays 3
+        assertEquals("indent leaves the cursor put", 3, editorState.lines[2].cursorPosition)
+        assertEquals("seed1", editorState.lines[2].parentBranchId)
         undoManager.commitPendingUndoState(editorState)
 
         val snapshot = undoManager.undo(editorState)
 
         assertEquals("Cursor should be at position 3", 3, snapshot!!.cursorPosition)
         assertEquals(listOf("root", "sib", "item"), snapshot.lineContents)
+        assertEquals(listOf(null, "seed0", "seed0"), snapshot.lineParentBranchIds)
     }
 
     @Test

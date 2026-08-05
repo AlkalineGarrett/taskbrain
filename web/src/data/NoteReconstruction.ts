@@ -110,11 +110,11 @@ export function reconstructNoteLines(
 ): [NoteLine[], boolean] {
   const hasRealChildren = (childrenByParent.get(branch.id)?.length ?? 0) > 0
   if (branch.children.length === 0 && !hasRealChildren) {
-    return [[{ content: branch.selfLine, branchId: branch.id }], false]
+    return [[{ content: branch.selfLine, branchId: branch.id, parentBranchId: null }], false]
   }
 
   const lines: NoteLine[] = [
-    { content: branch.selfLine, branchId: branch.id },
+    { content: branch.selfLine, branchId: branch.id, parentBranchId: null },
   ]
   const visited = new Set<string>([branch.id])
   const fixed = renderChildrenOf(branch, branches, childrenByParent, lines, 0, visited)
@@ -208,7 +208,7 @@ function renderChildrenOf(
     // Defensive strip-on-read: depth comes from the tree (childPrefix); a
     // legacy/buggy tab-prefixed selfLine would otherwise render double-tabbed.
     // Saves already strip tabs from selfLine, so live data should be clean.
-    lines.push({ content: childPrefix + child.selfLine.replace(/^\t+/, ''), branchId: child.id })
+    lines.push({ content: childPrefix + child.selfLine.replace(/^\t+/, ''), branchId: child.id, parentBranchId: parent.id })
     placed.add(child.id)
     if (renderChildrenOf(child, branches, childrenByParent, lines, childDepth + 1, visited)) {
       fixed = true
@@ -227,7 +227,7 @@ function renderChildrenOf(
       `(parentId points here but id not in children). ` +
       `strayContent='${stray.selfLine.slice(0, 40)}'`
     )
-    lines.push({ content: childPrefix + stray.selfLine.replace(/^\t+/, ''), branchId: stray.id })
+    lines.push({ content: childPrefix + stray.selfLine.replace(/^\t+/, ''), branchId: stray.id, parentBranchId: parent.id })
     placed.add(stray.id)
     renderChildrenOf(stray, branches, childrenByParent, lines, childDepth + 1, visited)
   }

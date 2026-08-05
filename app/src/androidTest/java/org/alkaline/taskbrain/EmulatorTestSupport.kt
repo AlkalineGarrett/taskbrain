@@ -13,6 +13,8 @@ import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
@@ -29,6 +31,11 @@ import org.junit.Assume
  */
 object EmulatorTestSupport {
     private const val DEFAULT_WAIT_MS = 10_000L
+
+    /** Cold-start hydrate (NoteStore reading the whole collection on first
+     *  launch) can run long under emulator load, so give store-appearance waits
+     *  more headroom than the generic 10s. */
+    private const val NOTE_IN_STORE_WAIT_MS = 20_000L
 
     /**
      * True when running on an Android emulator (AVD). False on a
@@ -63,8 +70,20 @@ object EmulatorTestSupport {
         )
         runBlocking {
             val auth = FirebaseAuth.getInstance()
-            if (auth.currentUser == null) {
-                withTimeout(DEFAULT_WAIT_MS) { auth.signInAnonymously().await() }
+            // TaskBrainApplication.onCreate already kicked off an anonymous
+            // sign-in for emulator builds (it runs at process start, before this
+            // @BeforeClass). WAIT for that user rather than starting a second,
+            // competing signInAnonymously(): two anonymous sign-ins mint two
+            // uids, and then the seeded note lands under a different uid than the
+            // app's NoteStore listener binds to — so waitForNoteInStore times out
+            // intermittently (the flaky ConsecutiveSaves failure). Only sign in
+            // ourselves as a fallback if the app's sign-in never lands.
+            try {
+                withTimeout(DEFAULT_WAIT_MS) {
+                    while (auth.currentUser == null) delay(25)
+                }
+            } catch (e: TimeoutCancellationException) {
+                auth.signInAnonymously().await()
             }
         }
     }
@@ -83,7 +102,7 @@ object EmulatorTestSupport {
     @OptIn(ExperimentalTestApi::class)
     fun ComposeContentTestRule.waitForNoteInStore(
         seedId: String,
-        timeoutMillis: Long = DEFAULT_WAIT_MS,
+        timeoutMillis: Long = NOTE_IN_STORE_WAIT_MS,
     ) {
         waitUntil(timeoutMillis) { NoteStore.getBranch(seedId) != null }
     }

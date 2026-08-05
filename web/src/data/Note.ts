@@ -50,11 +50,18 @@ export interface NoteLine {
   content: string
   branchId: string
   /**
+   * Phase 6: the line's structural parent branchId (immediate parent's head), or
+   * null/undefined for the root line. Populated by reconstruction from the stored
+   * `parentId` tree; seeds `LineState.parentBranchId` at editor init so depth
+   * comes from structure, not tabs.
+   */
+  parentBranchId?: string | null
+  /**
    * Phase 6 flip plumbing: the line's structural parent as an index into the
    * same line array (planSave's `parentOfLine` convention — 0 = note root).
    * Populated by `resolveBranchIds` from the editor's `parentBranchId` chain
    * when the caller supplies it; `undefined` for non-editor callers (RecoverScreen,
-   * legacy paths) so `planSave` skips the pointer cross-check for them. Positional
+   * legacy paths) so `planSave` falls back to the tab derivation for them. Positional
    * so it survives `resolveBranchIds`'s id remap. See `structuralParentIndices`.
    */
   parentIndex?: number
@@ -64,10 +71,17 @@ export interface NoteLine {
 export interface EditorLineInput {
   text: string
   branchIds: string[]
+  parentBranchId: string | null
 }
 
 export function toEditorLines(lines: NoteLine[]): EditorLineInput[] {
-  return lines.map(l => ({ text: l.content, branchIds: [l.branchId] }))
+  // Reconstruction re-prefixes tabs into `content` for the joined `Note.text`;
+  // the editor is tab-free (depth comes from `parentBranchId`), so strip them here.
+  return lines.map(l => ({
+    text: l.content.replace(/^\t+/, ''),
+    branchIds: [l.branchId],
+    parentBranchId: l.parentBranchId ?? null,
+  }))
 }
 
 export function firstLineOf(content: string): string {

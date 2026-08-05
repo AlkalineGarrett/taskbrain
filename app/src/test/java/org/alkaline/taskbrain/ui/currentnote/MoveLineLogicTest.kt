@@ -27,23 +27,30 @@ class MoveLineLogicTest {
 
     @Test
     fun `getIndentLevel returns count of leading tabs`() {
+        // Post-flip a single line is always depth 0; outline depth comes from the
+        // parentBranchId chain, and line 0 is the note root. Use a contiguous
+        // fixture: root(0) -> one is top-level(0) -> hello is one level deeper(1).
         val state = EditorState()
-        state.initFromText("\t\tindented")
-        assertEquals(2, state.getIndentLevel(0))
+        state.initFromTabbedText("root\n\tone\n\t\thello")
+        assertEquals(1, state.getIndentLevel(2))
     }
 
     @Test
     fun `getIndentLevel returns 1 for single tab`() {
+        // Structural depth: root(0) -> item is a top-level child of root(0) ->
+        // deeper is one level below item(1).
         val state = EditorState()
-        state.initFromText("\titem")
-        assertEquals(1, state.getIndentLevel(0))
+        state.initFromTabbedText("root\n\titem\n\t\tdeeper")
+        assertEquals(1, state.getIndentLevel(2))
     }
 
     @Test
     fun `getIndentLevel handles tabs with bullet`() {
+        // Nesting depth is structural, independent of the bullet prefix in the
+        // text. 'hello' is one level below the top-level bullet line -> level 1.
         val state = EditorState()
-        state.initFromText("\t• item")
-        assertEquals(1, state.getIndentLevel(0))
+        state.initFromTabbedText("root\n\t• bullet\n\t\t• hello")
+        assertEquals(1, state.getIndentLevel(2))
     }
 
     @Test
@@ -64,36 +71,38 @@ class MoveLineLogicTest {
         assertEquals(2..2, state.getLogicalBlock(2))
     }
 
+    // Post-flip, line 0 is the note root and its tab-1 lines are top-level
+    // (depth 0). To express a "parent whose block includes deeper children" the
+    // parent itself must be top-level (a tab-1 child of the root) and the children
+    // one tab deeper. Each fixture below therefore carries an explicit Root.
+
     @Test
     fun `getLogicalBlock includes deeper indented children`() {
         val state = EditorState()
-        state.initFromText("parent\n\tchild1\n\tchild2\nsibling")
-        assertEquals(0..2, state.getLogicalBlock(0))
+        state.initFromTabbedText("Root\n\tparent\n\t\tchild1\n\t\tchild2\n\tsibling")
+        assertEquals(1..3, state.getLogicalBlock(1))
     }
 
     @Test
     fun `getLogicalBlock includes nested children`() {
         val state = EditorState()
-        state.initFromText("parent\n\tchild\n\t\tgrandchild\nsibling")
-        assertEquals(0..2, state.getLogicalBlock(0))
-        assertEquals(1..2, state.getLogicalBlock(1))
-        assertEquals(2..2, state.getLogicalBlock(2))
+        state.initFromTabbedText("Root\n\ta\n\t\tb\n\t\t\tc\n\t\td\n\te")
+        assertEquals(1..4, state.getLogicalBlock(1))
     }
 
     @Test
     fun `getLogicalBlock stops at same indent`() {
         val state = EditorState()
-        state.initFromText("item1\n\tchild\nitem2\n\tchild2")
-        assertEquals(0..1, state.getLogicalBlock(0))
-        assertEquals(2..3, state.getLogicalBlock(2))
+        state.initFromTabbedText("Root\n\ta\n\t\tb\n\tc\n\t\td")
+        assertEquals(1..2, state.getLogicalBlock(1))
     }
 
     @Test
     fun `getLogicalBlock handles empty lines as indent 0`() {
+        // Empty lines are indent 0 (they never become parents), so they break the block.
         val state = EditorState()
-        state.initFromText("parent\n\tchild\n\nsibling")
-        // Empty line (indent 0) stops the block
-        assertEquals(0..1, state.getLogicalBlock(0))
+        state.initFromTabbedText("Root\n\ta\n\t\tb\n\n\t\td")
+        assertEquals(1..2, state.getLogicalBlock(1))
     }
 
     // ==================== getSelectedLineRange ====================
@@ -140,28 +149,34 @@ class MoveLineLogicTest {
 
     @Test
     fun `findMoveUpTarget hops over sibling block`() {
+        // Root, sibling1 (top-level) + child1, then item (top-level) + child.
+        // Moving "item" + child (lines 3-4) up should hop sibling1's block [1,2]
+        // and land at index 1.
         val state = EditorState()
-        state.initFromText("sibling1\n\tchild1\nitem\n\tchild")
-        // Moving "item" + child (lines 2-3) up should hop to before "sibling1"
-        assertEquals(0, state.findMoveUpTarget(2..3))
+        state.initFromTabbedText("Root\nsibling1\n\tchild1\nitem\n\tchild")
+        assertEquals(1, state.findMoveUpTarget(3..4))
     }
 
     @Test
     fun `findMoveUpTarget hops over single deeper line`() {
+        // Root, parent (top-level) + child, then item (top-level). Moving "item"
+        // (line 3) up should hop over parent's block [1,2] and land at index 1.
         val state = EditorState()
-        state.initFromText("parent\n\tchild\nitem")
-        // Moving "item" (line 2, indent 0) up - should hop over "parent" block (lines 0-1)
-        // because "parent" is at same indent, and "\tchild" is its child
-        assertEquals(0, state.findMoveUpTarget(2..2))
+        state.initFromTabbedText("Root\nparent\n\tchild\nitem")
+        assertEquals(1, state.findMoveUpTarget(3..3))
     }
 
     @Test
     fun `findMoveUpTarget hops over entire previous group with children`() {
+        // Root, then three top-level groups, each with three children.
         val state = EditorState()
-        // Three groups, each with a parent and three children
-        state.initFromText("group1\n\tchild1\n\tchild2\n\tchild3\ngroup2\n\tchild4\n\tchild5\n\tchild6\ngroup3\n\tchild7\n\tchild8\n\tchild9")
-        // Moving group3 (lines 8-11) up should land at position 4 (before group2)
-        assertEquals(4, state.findMoveUpTarget(8..11))
+        state.initFromTabbedText(
+            "Root\ngroup1\n\tchild1\n\tchild2\n\tchild3\n" +
+                "group2\n\tchild4\n\tchild5\n\tchild6\n" +
+                "group3\n\tchild7\n\tchild8\n\tchild9",
+        )
+        // Moving group3 (lines 9-12) up should land at position 5 (before group2).
+        assertEquals(5, state.findMoveUpTarget(9..12))
     }
 
     // ==================== findMoveDownTarget ====================
@@ -183,18 +198,21 @@ class MoveLineLogicTest {
 
     @Test
     fun `findMoveDownTarget hops over sibling block`() {
+        // Root, item (top-level), sibling (top-level) + child, after (top-level).
+        // Moving "item" (line 1) down should hop sibling's block [2,3] and land
+        // at index 4 (right after the block).
         val state = EditorState()
-        state.initFromText("item\nsibling\n\tchild\nafter")
-        // Moving "item" (line 0) down should hop over "sibling" + "child" (lines 1-2)
-        assertEquals(3, state.findMoveDownTarget(0..0))
+        state.initFromTabbedText("Root\nitem\nsibling\n\tchild\nafter")
+        assertEquals(4, state.findMoveDownTarget(1..1))
     }
 
     @Test
     fun `findMoveDownTarget hops over single deeper line`() {
+        // Root, item (top-level) + child, sibling (top-level). "item" (line 1)
+        // down expands its own block [1,2]; target lands after the block.
         val state = EditorState()
-        state.initFromText("item\n\tchild\nsibling")
-        // Moving "item" (line 0) down - "\tchild" is deeper, just hop over it
-        assertEquals(2, state.findMoveDownTarget(0..0))
+        state.initFromTabbedText("Root\nitem\n\tchild\nsibling")
+        assertEquals(3, state.findMoveDownTarget(1..1))
     }
 
     // ==================== getMoveTarget ====================
@@ -211,10 +229,10 @@ class MoveLineLogicTest {
     @Test
     fun `getMoveTarget without selection uses logical block`() {
         val state = EditorState()
-        state.initFromText("item\n\tchild\nsibling")
-        state.focusedLineIndex = 0
-        // Should get logical block 0..1 and find target
-        assertEquals(3, state.getMoveTarget(moveUp = false))
+        state.initFromTabbedText("Root\na\n\tb\nc")
+        state.focusedLineIndex = 1
+        // Block of 'a' is [1,2] (a + child b); move-down target should be after 'c'.
+        assertEquals(4, state.getMoveTarget(moveUp = false))
     }
 
     @Test
@@ -261,9 +279,10 @@ class MoveLineLogicTest {
     @Test
     fun `wouldOrphanChildren returns true when selection excludes children`() {
         val state = EditorState()
-        state.initFromText("parent\n\tchild1\n\tchild2\nsibling")
-        // Select just parent (line 0)
-        state.setSelection(0, 6)
+        state.initFromTabbedText("Root\nparent\n\tchild1\n\tchild2")
+        // Runtime text: "Root\nparent\nchild1\nchild2". Select only 'parent'
+        // (line 1, offsets 5..11), leaving its children — they would be orphaned.
+        state.setSelection(5, 11)
         assertTrue(state.wouldOrphanChildren())
     }
 
@@ -280,10 +299,11 @@ class MoveLineLogicTest {
     @Test
     fun `wouldOrphanChildren returns true when selection spans different indent levels with deeper first`() {
         val state = EditorState()
-        state.initFromText("line0\n\tchild\nline2\nline3")
-        // Select child + line2 (lines 1-2): first at indent 1, second at indent 0
-        state.setSelection(6, 18)
-        // First line (indent 1) > shallowest (indent 0) - should warn
+        state.initFromTabbedText("Root\nline0\n\tchild\nline2")
+        // Runtime text: "Root\nline0\nchild\nline2". Select child (line 2, indent 1)
+        // + line2 (line 3, indent 0): offsets 11..22. First selected (indent 1) is
+        // deeper than the shallowest (indent 0) - should warn.
+        state.setSelection(11, 22)
         assertTrue(state.wouldOrphanChildren())
     }
 
@@ -367,11 +387,15 @@ class MoveLineLogicTest {
 
     @Test
     fun `empty lines are treated as indent 0`() {
+        // Root, indented (top-level child of root, level 0) + a deeper line, then
+        // an empty line and a plain line — both top-level (level 0). The empty
+        // line never becomes a parent, so its depth is 0.
         val state = EditorState()
-        state.initFromText("\tindented\n\nplain")
-        assertEquals(1, state.getIndentLevel(0))
-        assertEquals(0, state.getIndentLevel(1))
-        assertEquals(0, state.getIndentLevel(2))
+        state.initFromTabbedText("Root\n\tindented\n\t\tdeeper\n\nplain")
+        assertEquals(0, state.getIndentLevel(1)) // indented: top-level
+        assertEquals(1, state.getIndentLevel(2)) // deeper: one level below
+        assertEquals(0, state.getIndentLevel(3)) // empty line
+        assertEquals(0, state.getIndentLevel(4)) // plain line
     }
 
     @Test
@@ -385,7 +409,20 @@ class MoveLineLogicTest {
 
     // ==================== Hidden indices (showCompleted=false) ====================
 
-    private fun lines(vararg texts: String): List<LineState> = texts.map { LineState(it) }
+    // Post-flip, runtime text is tab-free and outline depth lives in
+    // parentBranchId. Fixtures here are still written with tab prefixes for
+    // readability; seedStructure translates those tabs into structural pointers
+    // (seeding a head branchId per line, deriving each line's positional parent
+    // from its tab depth) and then strips the leading tabs from the runtime text.
+    private fun lines(vararg texts: String): List<LineState> {
+        val seeded = texts.mapIndexed { i, t -> LineState(t, t.length, listOf("seed$i")) }
+        val parents = deriveParentsFromDepths(seeded, seeded.map { tabDepth(it.text) })
+        seeded.forEachIndexed { i, l ->
+            l.parentBranchId = parents[i]
+            l.updateFull(l.text.trimStart('\t'), 0)
+        }
+        return seeded
+    }
 
     @Test
     fun `findMoveUpTarget skips hidden lines`() {
@@ -474,36 +511,39 @@ class MoveLineLogicTest {
 
     @Test
     fun `findMoveDownTarget does not expand shallower target block`() {
-        // Lines: \tL1 (indent 1, moving), L2 (indent 0), \tL3 (indent 1)
-        // Moving L1 down should land right after L2, not jump past L3
-        // Symmetric with move-up which doesn't expand blocks
-        val l = lines("\tL1", "L2", "\tL3")
-        assertEquals(2, MoveTargetFinder.findMoveDownTarget(l, 0..0))
+        // Post-flip the mover must be a genuine indent-1 line, so it needs a
+        // top-level parent (A) above it; line 0 is the note root.
+        // Root, A (top-level), \tL1 (indent 1, moving), B (top-level target),
+        // \tL3 (B's child). Moving L1 down past B should land right after B
+        // (index 4), not jump past L3.
+        val l = lines("Root", "A", "\tL1", "B", "\tL3")
+        assertEquals(4, MoveTargetFinder.findMoveDownTarget(l, 2..2))
     }
 
     @Test
     fun `findMoveDownTarget does not expand shallower target block with multiple children`() {
-        // Lines: \tL1 (indent 1, moving), L2 (indent 0), \tL3, \tL4, \tL5
-        val l = lines("\tL1", "L2", "\tL3", "\tL4", "\tL5")
-        assertEquals(2, MoveTargetFinder.findMoveDownTarget(l, 0..0))
+        val l = lines("Root", "A", "\tL1", "B", "\tL3", "\tL4", "\tL5")
+        assertEquals(4, MoveTargetFinder.findMoveDownTarget(l, 2..2))
     }
 
     @Test
     fun `findMoveDownTarget does not jump past hidden block at same indent as mover`() {
-        // Lines: \tA (indent 1, moving), B (indent 0), \t☑ done1 (hidden), \t☑ done2 (hidden)
-        // Moving A down should land right after B, not past the hidden block
-        val l = lines("\tA", "B", "\t☑ done1", "\t☑ done2")
-        val hidden = setOf(2, 3)
-        assertEquals(2, MoveTargetFinder.findMoveDownTarget(l, 0..0, hidden))
+        // Root, A (top-level), \tL1 (indent 1, moving), B (top-level), then two
+        // hidden ☑ children of B at indent 1. Moving L1 down should land right
+        // after B (index 4), not past the hidden block.
+        val l = lines("Root", "A", "\tL1", "B", "\t☑ done1", "\t☑ done2")
+        val hidden = setOf(4, 5)
+        assertEquals(4, MoveTargetFinder.findMoveDownTarget(l, 2..2, hidden))
     }
 
     @Test
     fun `findMoveDownTarget includes hidden children deeper than mover in block`() {
-        // Lines: A (indent 0, moving), B (indent 0), \t☑ hidden (indent 1)
-        // Hidden child is deeper than mover — should be included in B's block
-        val l = lines("A", "B", "\t☑ hidden")
-        val hidden = setOf(2)
-        assertEquals(3, MoveTargetFinder.findMoveDownTarget(l, 0..0, hidden))
+        // Root, A (top-level, moving), B (top-level), \t☑ hidden (B's indent-1
+        // child). The hidden child is deeper than mover A — it belongs to B's
+        // block and A must hop the whole block, landing at the end (index 4).
+        val l = lines("Root", "A", "B", "\t☑ hidden")
+        val hidden = setOf(3)
+        assertEquals(4, MoveTargetFinder.findMoveDownTarget(l, 1..1, hidden))
     }
 
     @Test
@@ -517,11 +557,13 @@ class MoveLineLogicTest {
 
     @Test
     fun `findMoveUpTarget does not skip hidden block deeper than mover`() {
-        // Lines: \t☑ hidden (indent 1), B (indent 0), C (indent 0, moving)
-        // Hidden block is deeper than mover — should NOT skip it
-        val l = lines("\t☑ hidden", "B", "C")
-        val hidden = setOf(0)
-        assertEquals(1, MoveTargetFinder.findMoveUpTarget(l, 2..2, hidden))
+        // Root, A (top-level), \t☑ hidden (A's indent-1 child, hidden), B
+        // (top-level), C (top-level, moving). The hidden block is DEEPER than the
+        // mover, so moving C up past B must stop after B (index 3) and NOT skip
+        // the deeper hidden block above it.
+        val l = lines("Root", "A", "\t☑ hidden", "B", "C")
+        val hidden = setOf(2)
+        assertEquals(3, MoveTargetFinder.findMoveUpTarget(l, 4..4, hidden))
     }
 
     @Test

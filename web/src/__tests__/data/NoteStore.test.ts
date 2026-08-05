@@ -220,9 +220,9 @@ describe('NoteStore', () => {
       s.applyDeltaForTest([root, c1, c2])
 
       expect(s.getNote('root')?.lines).toEqual([
-        { content: 'Root', branchId: 'root' },
-        { content: 'Child 1', branchId: 'c1' },
-        { content: 'Child 2', branchId: 'c2' },
+        { content: 'Root', branchId: 'root', parentBranchId: null },
+        { content: 'Child 1', branchId: 'c1', parentBranchId: 'root' },
+        { content: 'Child 2', branchId: 'c2', parentBranchId: 'root' },
       ])
       expect(s.getNotesNeedingFixSnapshot().has('root')).toBe(false)
     })
@@ -247,8 +247,8 @@ describe('NoteStore', () => {
 
       expect(s.getNote('root')?.lines).toBeNull() // null-on-fix
       expect(s.reconstructLinesFromCache('root')).toEqual([
-        { content: 'Root', branchId: 'root' },
-        { content: 'Child 1', branchId: 'c1' },
+        { content: 'Root', branchId: 'root', parentBranchId: null },
+        { content: 'Child 1', branchId: 'c1', parentBranchId: 'root' },
       ])
     })
 
