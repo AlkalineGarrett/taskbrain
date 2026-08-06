@@ -1,4 +1,4 @@
-import { toEditorLines, type Note } from '@/data/Note'
+import { type Note } from '@/data/Note'
 import { noteStore } from '@/data/NoteStore'
 import { InlineEditSession } from './InlineEditSession'
 
@@ -160,21 +160,13 @@ export class InlineSessionManager {
       return
     }
 
-    const target = toEditorLines(storeLines)
-
-    // An external reload supersedes any locally-recorded removals; drop the
-    // tracker so stale deletion-source tags don't carry into the next save
-    // (mirrors the main editor's useEditor reload, resetPendingSoftDeletes).
-    session.controller.resetPendingSoftDeletes()
-    session.editorState.initFromNoteLines(target, true)
-    // Baseline must be the tab-free editor shape (what getText() now returns),
-    // not the tab-bearing newContent — else isDirty flips permanently true.
-    session.resetBaseline(session.getText())
-    // Refresh the 3-way-merge base to the just-loaded remote state (mirrors the
-    // main editor's captureLocalBase). Without this the base stays at session
-    // start, so a later local delete/move merges against stale children and can
-    // resurrect a remotely-added child (planSave mergeContainedNotes).
-    session.refreshChildrenBase(noteStore.snapshotChildrenBases(noteId))
+    // Single external-reload body shared with the main editor
+    // (EditSession.reloadFrom): drops the pending-soft-delete tracker, re-inits
+    // the editor tab-free, re-anchors the baseline to the tab-free editor shape
+    // (NOT the tab-bearing newContent, else isDirty flips permanently true), and
+    // refreshes the 3-way-merge base to the just-loaded remote state (without
+    // which a later local delete could resurrect a remotely-added child).
+    session.reloadFrom(storeLines)
     session.updateHiddenIndices()
   }
 

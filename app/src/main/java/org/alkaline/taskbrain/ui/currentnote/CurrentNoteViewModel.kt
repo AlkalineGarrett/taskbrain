@@ -77,13 +77,6 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     private val _saveCompleted = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val saveCompleted: SharedFlow<Unit> = _saveCompleted.asSharedFlow()
 
-    /** Emitted after save when new branchIds are assigned to lines that had none. Map: lineIndex → newNoteId */
-    // Sentinel-id → real-id map per save round-trip. Sentinel-keyed (not
-    // index-keyed) so a mid-save line insert/delete doesn't land the real
-    // id on the wrong line — see `docs/line-id-stability-catalog.md` D6.
-    private val _newlyAssignedBranchIds = MutableSharedFlow<Map<String, String>>(extraBufferCapacity = 1)
-    val newlyAssignedBranchIds: SharedFlow<Map<String, String>> = _newlyAssignedBranchIds.asSharedFlow()
-
     private val _loadStatus = MutableLiveData<LoadStatus>()
     val loadStatus: LiveData<LoadStatus> = _loadStatus
     
@@ -124,12 +117,26 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     val showCompleted: LiveData<Boolean> = _showCompleted
 
     /**
-     * Whether the editor has unsaved changes. Set by the Screen on edits,
-     * cleared on save. Used by the changedNoteIds handler to skip external
-     * reloads during active editing (same role as dirtyRef on web).
+     * The main editor's [EditSession], created in Compose ([EditorContentState],
+     * over the same editorState/controller) and bridged here so the save
+     * orchestration and the external-change reload guard read ONE source of
+     * truth (task #30): the session owns the main note's 3-way-merge base, save
+     * payload, created-id remap, and the reload body + edit dirtiness — no longer
+     * reimplemented de-normalized in this ViewModel. Volatile because the
+     * changedNoteIds collector reads `isDirty` off its coroutine.
+     *
+     * (The Save-button UI still uses the eager `EditorContentState.isSaved` /
+     * `_saveStatus` LiveData — see `docs/main-vs-inline-editor.md`. This field is
+     * the reload-guard + save-orchestration dirtiness, which the old `@Volatile
+     * dirty` duplicated.)
      */
     @Volatile
-    var dirty: Boolean = false
+    var mainSession: EditSession? = null
+        private set
+
+    fun attachMainSession(session: EditSession) {
+        mainSession = session
+    }
 
     /**
      * Whether a save is currently in flight. The changedNoteIds handler skips
@@ -221,7 +228,10 @@ class CurrentNoteViewModel @JvmOverloads constructor(
 
                 // Reload editor if the current note itself changed
                 if (noteId !in changedIds) return@collect
-                if (dirty) return@collect
+                // Skip while the user is mid-edit — session.isDirty is the precise
+                // baseline comparison (also catches structural-only edits), and
+                // replaces the old duplicate @Volatile dirty flag.
+                if (mainSession?.isDirty == true) return@collect
                 if (saving) return@collect
 
                 val storeNote = NoteStore.getNote(noteId) ?: return@collect
@@ -287,7 +297,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     ): Result<NoteRepository.SaveResult> {
         Log.d(TAG, "persistCurrentNote($noteId): start (${trackedLines.size} lines)")
         val result = NoteStore.enqueueSave {
-            repository.saveNote(noteId, trackedLines, extraOpsBuilder, currentLocalBases)
+            repository.saveNote(noteId, trackedLines, extraOpsBuilder, mainSession?.getChildrenBases())
         }
         result.fold(
             onSuccess = { saveResult ->
@@ -298,13 +308,18 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 val stillCurrent = currentNoteId == noteId
                 val sentinelToReal = buildSentinelToReal(trackedLines, saveResult.createdBranchIds)
                 if (stillCurrent && sentinelToReal.isNotEmpty()) {
+                    // Remap the live editor via the session (replaces the old
+                    // _newlyAssignedBranchIds event → Screen collector path); still
+                    // patch currentNoteLines so _loadStatus echo-suppression sees
+                    // the real ids.
+                    mainSession?.applyCreatedIds(trackedLines, saveResult.createdBranchIds)
                     currentNoteLines = applySentinelReplacements(currentNoteLines, sentinelToReal)
-                    _newlyAssignedBranchIds.tryEmit(sentinelToReal)
                 }
                 alarmManager.syncAlarmLineContent(trackedLines)
                 if (stillCurrent) {
-                    // See InlineEditSession.refreshChildrenBase.
-                    currentLocalBases = saveResult.postSaveChildren
+                    // See EditSession.refreshChildrenBase.
+                    mainSession?.refreshChildrenBase(saveResult.postSaveChildren)
+                    mainSession?.markSaved()
                     _saveStatus.value = UnifiedSaveStatus.Saved(noteId)
                     _saveCompleted.tryEmit(Unit)
                     markAsSaved()
@@ -333,19 +348,6 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     private var currentNoteLines: List<NoteLine> = emptyList()
 
     /**
-     * Snapshot of the current note's `children` at edit-session start,
-     * keyed by id for the root and every live descendant. Anchors the 3-way
-     * merge in [NoteRepository.planSave] at every depth.
-     * Refreshed on every [applyNoteContent] (load / external-change reload)
-     * and after a successful save.
-     */
-    private var currentLocalBases: Map<String, List<String>>? = null
-
-    private fun captureLocalBase(noteId: String) {
-        currentLocalBases = NoteStore.snapshotChildrenBases(noteId)
-    }
-
-    /**
      * Gets the current tracked lines for cache updates.
      * Returns a copy to prevent external modification.
      */
@@ -364,7 +366,10 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         _isNoteDeleted.value = isDeleted
         _showCompleted.value = showCompleted
         currentNoteLines = lines
-        captureLocalBase(noteId)
+        // The 3-way-merge base now lives on the main [EditSession] — captured at
+        // session construction (EditorContentState) and refreshed by
+        // session.reloadFrom on the Screen's reload effect. No captureLocalBase
+        // here.
         val content = lines.joinToString("\n") { it.content }
         _loadStatus.value = LoadStatus.Success(noteId, lines)
         viewModelScope.launch {
@@ -460,7 +465,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 if (currentNoteId != noteId) return@onSuccess
                 // Mirror the external-change handler's guard: never clobber
                 // unsaved edits or an in-flight save.
-                if (dirty || saving) return@onSuccess
+                if (mainSession?.isDirty == true || saving) return@onSuccess
                 val painted = currentNoteLines.joinToString("\n") { it.content }
                 val fresh = result.lines.joinToString("\n") { it.content }
                 when {
@@ -953,7 +958,6 @@ class CurrentNoteViewModel @JvmOverloads constructor(
 
     fun markAsSaved() {
         _contentModified.value = false
-        dirty = false
     }
 
     fun clearSaveError() {
@@ -1087,7 +1091,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
             try {
                 val items = mutableListOf<NoteRepository.SaveItem>()
                 items.add(NoteRepository.SaveItem(
-                    savedNoteId, trackedLines, currentLocalBases, deletionSources,
+                    savedNoteId, trackedLines, mainSession?.getChildrenBases(), deletionSources,
                 ))
 
                 // Inline-session tracked lines come from session.getTrackedLines()
@@ -1118,8 +1122,12 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                         val mainNewIds = mainResult?.createdBranchIds ?: emptyMap()
                         val sentinelToReal = buildSentinelToReal(trackedLines, mainNewIds)
                         if (stillCurrent && sentinelToReal.isNotEmpty()) {
+                            // Remap the live editor via the session (replaces the old
+                            // _newlyAssignedBranchIds event → Screen collector); still
+                            // patch currentNoteLines so _loadStatus echo-suppression
+                            // sees the real ids.
+                            mainSession?.applyCreatedIds(trackedLines, mainNewIds)
                             currentNoteLines = applySentinelReplacements(currentNoteLines, sentinelToReal)
-                            _newlyAssignedBranchIds.tryEmit(sentinelToReal)
                         }
                         alarmManager.syncAlarmLineContent(trackedLines)
                         alarmManager.syncAlarmBranchIds(trackedLines)
@@ -1133,8 +1141,11 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                         directiveManager.endInlineEditSession()
 
                         if (stillCurrent) {
-                            // See InlineEditSession.refreshChildrenBase.
-                            mainResult?.let { currentLocalBases = it.postSaveChildren }
+                            // See EditSession.refreshChildrenBase. markSaved
+                            // re-anchors the session baseline so isDirty (the
+                            // reload guard) is false post-save.
+                            mainResult?.let { mainSession?.refreshChildrenBase(it.postSaveChildren) }
+                            mainSession?.markSaved(content)
                             directiveManager.onSaveCompleted(content)
                             persistSnapshotIfLoaded(savedNoteId)
                             _saveStatus.value = UnifiedSaveStatus.Saved(savedNoteId)

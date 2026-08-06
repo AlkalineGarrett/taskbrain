@@ -204,13 +204,22 @@ fun CurrentNoteScreen(
         isNoteDeletedFromVm = isNoteDeletedFromVm,
         showCompletedFromVm = showCompletedFromVm,
         onMarkDirty = {
-            currentNoteViewModel.dirty = true
+            // Reload-guard dirtiness now comes from editorContent.session.isDirty
+            // (bridged to the VM below); this callback only nudges the Save-button
+            // LiveData state machine.
             currentNoteViewModel.markAsDirty()
         },
         getCachedNoteContent = recentTabsViewModel::getCachedContent,
     )
     val editorState = editorContent.editorState
     val controller = editorContent.controller
+
+    // Bridge the main editor's session (created in Compose over editorState) into
+    // the VM so its save orchestration and external-change reload guard read one
+    // source of truth (task #30). Re-fires on note switch (new session per note).
+    LaunchedEffect(editorContent.session) {
+        currentNoteViewModel.attachMainSession(editorContent.session)
+    }
 
     PushPreviousTabContentOnSwitch(
         displayedNoteId = displayedNoteId,
@@ -294,6 +303,7 @@ fun CurrentNoteScreen(
         isSaved = editorContent.isSaved,
         editorState = editorState,
         controller = controller,
+        session = editorContent.session,
         currentNoteViewModel = currentNoteViewModel,
         recentTabsViewModel = recentTabsViewModel,
         inlineEditState = inlineEditState,
@@ -995,6 +1005,7 @@ private fun DataLoadingEffects(
     isSaved: Boolean,
     editorState: EditorState,
     controller: EditorController,
+    session: EditSession,
     currentNoteViewModel: CurrentNoteViewModel,
     recentTabsViewModel: RecentTabsViewModel,
     inlineEditState: InlineEditState?,
@@ -1075,17 +1086,13 @@ private fun DataLoadingEffects(
             val loadedContent = loadStatus.content
             if (loadedContent != userContent) {
                 onContentLoaded(loadedContent)
-                // External reload supersedes any local removals: their branchIds
-                // are about to be replaced by whatever Firestore says lives on
-                // this note. Drop the tracker so we don't carry stale source
-                // tags forward into the next save.
-                controller.resetPendingSoftDeletes()
-                // CRITICAL: Update editorState BEFORE setBaseline() below!
-                // Without this line, editorState is empty when baseline is captured,
-                // which means undo can restore to empty state and LOSE USER DATA.
-                //
-                // Preserve cursor on external reloads (editor already has content)
-                editorState.initFromNoteLines(
+                // Shared external-reload body (EditSession.reloadFrom): drops the
+                // pending-soft-delete tracker (a reload supersedes any local
+                // removals), re-inits the editor (BEFORE the undo baseline is
+                // captured below — else undo could restore to an empty editor and
+                // LOSE USER DATA), and re-anchors the session baseline + 3-way-
+                // merge base. Same sequence the inline sessions use.
+                session.reloadFrom(
                     loadStatus.lines,
                     preserveCursor = editorState.lines.isNotEmpty(),
                 )
@@ -1104,12 +1111,9 @@ private fun DataLoadingEffects(
             editorState.requestFocusUpdate()
         }
     }
-
-    LaunchedEffect(Unit) {
-        currentNoteViewModel.newlyAssignedBranchIds.collect { newIds ->
-            controller.applyNewlyAssignedBranchIds(newIds)
-        }
-    }
+    // Created-id remap after save is now applied directly on the session's editor
+    // via EditSession.applyCreatedIds in the VM (task #30) — no _newlyAssignedBranchIds
+    // event/collector needed.
 
     // Auto-retry on transient load failures
     var loadRetryCount by remember(displayedNoteId) { mutableIntStateOf(0) }

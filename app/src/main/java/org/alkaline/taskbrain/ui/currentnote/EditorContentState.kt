@@ -25,6 +25,14 @@ import org.alkaline.taskbrain.data.NoteStore
 class EditorContentState internal constructor(
     val editorState: EditorState,
     val controller: EditorController,
+    /**
+     * The main editor's [EditSession] over the same [editorState] / [controller]
+     * — the single source of truth for the note's 3-way-merge base, save payload,
+     * created-id remap, and reload body + edit dirtiness (task #30). Bridged to
+     * [CurrentNoteViewModel] via `attachMainSession` so the save orchestration
+     * and external-change reload guard read it instead of de-normalized VM state.
+     */
+    val session: EditSession,
     val mainContentFocusRequester: FocusRequester,
     private val userContentState: MutableState<String>,
     private val textFieldValueState: MutableState<TextFieldValue>,
@@ -114,10 +122,18 @@ fun rememberEditorAndContent(
     }
     val controller = rememberEditorController(editorState)
 
-    return remember(editorState, controller) {
+    // The main editor's session, keyed to the same editorState (recreated per
+    // note switch). Captures the baseline + 3-way-merge base from the just-
+    // initialized editor. Bridged to the VM by the Screen (attachMainSession).
+    val session = remember(editorState) {
+        EditSession(displayedNoteId ?: "", editorState, controller)
+    }
+
+    return remember(editorState, controller, session) {
         EditorContentState(
             editorState = editorState,
             controller = controller,
+            session = session,
             mainContentFocusRequester = mainContentFocusRequester,
             userContentState = userContentState,
             textFieldValueState = textFieldValueState,

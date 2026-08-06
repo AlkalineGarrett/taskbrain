@@ -35,106 +35,21 @@ import org.alkaline.taskbrain.dsl.directives.DirectiveResult
  */
 @Stable
 class InlineEditSession(
-    val noteId: String,
-    savedBaseline: String,
-    val editorState: EditorState,
-    val controller: EditorController
-) {
+    noteId: String,
+    editorState: EditorState,
+    controller: EditorController,
     /**
-     * The full joined-lines content this session was initialized from /
-     * last synced to. Compared against [editorState]'s `text` to compute
-     * [isDirty].
-     *
-     * **Shape contract**: this MUST be the multi-line joined content, the
-     * same shape as `editorState.text` and as `getNote(id).selfLine`
-     * (the reconstructed NoteBranch). NEVER set this to
-     * `NoteStore.getBranch(id).selfLine`, which is the first-line-only
-     * Firestore field — that asymmetry was the 581c5a1 regression.
-     * See `InlineEditSessionTest` for the invariants that pin this.
+     * Optional explicit baseline. Production callers omit it (the base captures
+     * `editorState.text`); a few unit tests pass a specific baseline to exercise
+     * dirty detection against a known-clean text. Applied after super-init via
+     * [resetBaseline] so it also stamps the parallel `parentBranchId` chain.
      */
-    var savedBaseline by mutableStateOf(savedBaseline)
-        private set
+    savedBaseline: String? = null,
+) : EditSession(noteId, editorState, controller) {
 
-    /**
-     * The `parentBranchId` chain at the saved/synced baseline, parallel to
-     * [savedBaseline]'s lines. Post-flip, structural edits (indent / unindent /
-     * move) change depth via `parentBranchId` and leave the text untouched, so
-     * [savedBaseline] (text) alone can't detect them — comparing this too is
-     * what makes a reparent in an embedded note register as an unsaved edit
-     * instead of an undoable-but-lost one.
-     */
-    private var savedBaselineParents: List<String?> = editorState.lines.map { it.parentBranchId }
-
-    private fun currentParents(): List<String?> = editorState.lines.map { it.parentBranchId }
-
-    /**
-     * `children` snapshot captured at session start, keyed by id for
-     * the root and every live descendant. Anchors the 3-way merge in
-     * [NoteRepository.planSave] at every depth. Refreshed
-     * after each save via [refreshChildrenBase].
-     */
-    private var childrenBases: Map<String, List<String>> = NoteStore.snapshotChildrenBases(noteId)
-
-    fun getChildrenBases(): Map<String, List<String>> = childrenBases
-
-    /**
-     * Refresh from the just-committed save's own post-write state.
-     * Reading from `NoteStore.snapshotChildrenBases` here would race the
-     * Firestore listener echo: branches may not yet reflect the save,
-     * leaving a stale base that causes the next save's 3-way merge to
-     * re-add removed items.
-     */
-    fun refreshChildrenBase(postSaveChildren: Map<String, List<String>>) {
-        childrenBases = postSaveChildren
+    init {
+        if (savedBaseline != null) resetBaseline(savedBaseline)
     }
-
-    val isDirty: Boolean
-        get() = editorState.text != this@InlineEditSession.savedBaseline ||
-            currentParents() != savedBaselineParents
-
-    /**
-     * Mark the current content as saved, resetting the dirty state.
-     * Called after a successful save so [isDirty] becomes false.
-     */
-    fun markSaved() {
-        this@InlineEditSession.savedBaseline = editorState.text
-        savedBaselineParents = currentParents()
-    }
-
-    /** Update the baseline content after an external change was applied to the EditorState. */
-    fun resetBaseline(text: String) {
-        this@InlineEditSession.savedBaseline = text
-        savedBaselineParents = currentParents()
-    }
-
-    /**
-     * Builds tracked lines (content + noteId) from editor state, ready for
-     * saveNote. Mirrors the main editor's save path.
-     *
-     * Empty lines are first-class docs now, so no trailing-empty stripping is
-     * needed here.
-     */
-    /**
-     * Save payload for this inline session — delegates to the shared
-     * [EditorState.toNoteLines] so it can never drift from the main editor's
-     * payload construction. Pins line 0 to this session's [noteId].
-     */
-    fun getTrackedLines(): List<NoteLine> = editorState.toNoteLines(rootIdOverride = noteId)
-
-    /**
-     * Per-line head branchIds, parallel to `editorState.text`'s lines. The
-     * head id is what `matchLinesToIds` Phase 0 uses to detect foreign-tree
-     * paste lines (carrying the source session's real id) and preserve
-     * them through save instead of re-allocating a fresh doc.
-     */
-    fun getEditorBranchIds(): List<String?> =
-        editorState.lines.map { it.branchIds.firstOrNull() }
-
-    /**
-     * The current content of the editor.
-     */
-    val text: String
-        get() = editorState.text
 
     /**
      * Directive results for the viewed note's content.
@@ -365,14 +280,12 @@ class InlineEditState {
         val editorState = EditorState()
         editorState.initFromNoteLines(lines, preserveCursor = false)
         // Phase 6 (the flip): the editor's text is tab-free (depth lives in
-        // parentBranchId), but the raw NoteLine content re-prefixes tabs. Take the
-        // baseline from the editor's own joined text so a freshly-loaded session
-        // isn't spuriously dirty (which would save 30+ no-op items — the 581c5a1
-        // failure mode) when the note is multi-level.
-        val joinedContent = editorState.text
+        // parentBranchId), but the raw NoteLine content re-prefixes tabs. The
+        // EditSession base captures the baseline from the editor's own (tab-free)
+        // joined text, so a freshly-loaded multi-level session isn't spuriously
+        // dirty (which would save 30+ no-op items — the 581c5a1 failure mode).
         return InlineEditSession(
             noteId = noteId,
-            savedBaseline = joinedContent,
             editorState = editorState,
             controller = EditorController(editorState),
         )

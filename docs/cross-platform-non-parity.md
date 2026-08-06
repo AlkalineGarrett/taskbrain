@@ -33,6 +33,14 @@ A round of cold-start / view-directive load tuning landed on both platforms wher
 - **Incremental inline-session publishing + in-flight dedup** (`InlineSessionManager.ensureSessions`). Android's `InlineEditState.ensureSessionsForNotes` deliberately publishes all sessions in one `Snapshot.withMutableSnapshot` (one recomposition), and its `LaunchedEffect(viewNotes)` cancels-and-restarts rather than overlapping — so neither the per-session incremental publish nor the concurrent-load dedup applies. The shared in-memory-heal fix already removes the slow-note (orphan-fallback) gate that motivated incremental publishing on web.
 - **How to apply:** Don't port these to Android or treat them as parity gaps.
 
+### Save-button dirty *UI* — web session-derived, Android eager LiveData
+
+- **Where it lives:** the shared `EditSession` (`web/src/editor/EditSession.ts`, `app/.../ui/currentnote/EditSession.kt`) is the single source of truth for merge-base / reload / save-payload / created-id / edit-dirtiness on BOTH platforms (task #30, main + embedded editors). The divergence is only in what the **Save button** reads.
+- **Web:** the button reads `mainSession.isDirty` (via `useSaveCoordinator`'s `anyDirty`) — a baseline comparison, so it flips false on undo-back-to-original.
+- **Android:** the button reads the eager `EditorContentState.isSaved` flag + the `_saveStatus` LiveData state machine (Saving / Saved / Dirty / PartialError), set on every edit. The session drives Android's reload guard + save orchestration; only the button UI stays eager.
+- **Why:** Android's Save button isn't a boolean — it's a LiveData state machine threaded through ~8 Compose sites (`CurrentNoteScreen` flush gates, `ContentSyncEffects`, `DataLoadingEffects`). Converging it onto `session.isDirty` is a Save-button rewrite with real Compose-lifecycle regression risk, for refinement value only: the eager flag is already structurally correct (it goes dirty on structural indent/unindent too — `onMarkDirty` fires on every `notifyChange`). The one behavioral difference (Android stays "dirty" after you undo an edit back to its original text; web flips clean) is minor.
+- **How to apply:** don't treat Android's eager Save-button dirtiness as a bug. If you do rework it, `editorContent.session.isDirty` already computes the precise value — wire the button to it and drop the eager `isSaved` writes.
+
 ### Editor line-layout cache (`LineLayoutCache`) — Android only
 
 - **Where it lives:** `app/.../ui/currentnote/gestures/LineLayoutCache.kt` (+ `rememberLineLayoutCache`), consumed by `HangingIndentEditor.kt` and `InlineNoteEditor.kt`.

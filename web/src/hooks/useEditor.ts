@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { EditorState } from '@/editor/EditorState'
 import { EditorController } from '@/editor/EditorController'
+import { EditSession, type BaselineSnapshot } from '@/editor/EditSession'
 import { UndoManager, type UndoManagerState } from '@/editor/UndoManager'
 import { toEditorLines, type EditorLineInput, type NoteLine } from '@/data/Note'
 import { NoteRepository, type SaveResult } from '@/data/NoteRepository'
 import { DeletionSource } from '@/data/DeletionSource'
 import { noteStatsRepo } from '@/data/NoteStatsRepository'
 import { noteStore } from '@/data/NoteStore'
-import { isSentinelBranchId } from '@/data/BranchIdSentinel'
 import { getDb, getDbAsync, auth } from '@/firebase/config'
 import { ERROR_LOAD, ERROR_SAVE, SAVE_ERROR_BANNER } from '@/strings'
 
@@ -20,10 +20,13 @@ const lastViewWriteMs = new Map<string, number>()
  * Editor-specific state cache for instant tab switching.
  * Stores the editor's lines (text + branchIds together, sourced from a single
  * `editorState.lines` snapshot) so a cached restore can't drift into id/text
- * misalignment after edits that add, remove, or reorder lines.
+ * misalignment after edits that add, remove, or reorder lines. Also carries the
+ * session's clean [baseline] so `isDirty` (a baseline comparison, not a flag)
+ * is correct after a switch-back with unsaved edits.
  */
 interface EditorCacheEntry {
   editorLines: EditorLineInput[]
+  baseline: BaselineSnapshot
   dirty: boolean
 }
 const editorStateCache = new Map<string, EditorCacheEntry>()
@@ -39,8 +42,23 @@ export function useEditor(noteId: string | undefined) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
-  const [dirty, setDirty] = useState(false)
   const [showCompleted, setShowCompleted] = useState(true)
+
+  /**
+   * The main editor's session — the same [EditSession] abstraction the embedded
+   * (inline) editor uses, so dirty detection, the 3-way-merge base, the save
+   * payload, the created-id remap, and the external-reload body are single-
+   * sourced instead of reimplemented de-normalized (see task #30 /
+   * `docs/main-vs-inline-editor.md`). Recreated per note on load (one session =
+   * one note, matching the inline sessions) over the stable [editorState] /
+   * [controller]. `dirty` below is derived from `mainSession.isDirty` — a
+   * baseline comparison that (like the inline sessions) also catches structural-
+   * only edits and correctly flips false on undo-back-to-original.
+   */
+  const mainSessionRef = useRef<EditSession | null>(null)
+  const createMainSession = useCallback((id: string) => {
+    mainSessionRef.current = new EditSession(id, editorState, controller)
+  }, [editorState, controller])
 
   // Check for save errors persisted from a previous unmount/beforeunload
   useEffect(() => {
@@ -57,9 +75,13 @@ export function useEditor(noteId: string | undefined) {
   // Force re-render when editor state changes
   const [, setRenderVersion] = useState(0)
 
+  // `dirty` is derived from the session (baseline comparison), recomputed each
+  // render. Edits re-render via `onTextChange`'s `setRenderVersion` bump below,
+  // so the derived value (and the Save button) stay live without a flag setter.
+  const dirty = mainSessionRef.current?.isDirty ?? false
+
   useEffect(() => {
     editorState.onTextChange = () => {
-      setDirty(true)
       setRenderVersion((v) => v + 1)
     }
     editorState.onSelectionChange = () => {
@@ -95,16 +117,20 @@ export function useEditor(noteId: string | undefined) {
   useEffect(() => {
     return () => {
       const prevId = currentNoteIdRef.current
-      if (prevId && editorState.lines.length > 0) {
+      const session = mainSessionRef.current
+      if (prevId && session && editorState.lines.length > 0) {
         // Snapshot text + branchIds together from `editorState.lines` so cached
-        // restores can't drift into id/text misalignment after edits.
+        // restores can't drift into id/text misalignment after edits. Carry the
+        // session's clean baseline too, so a restore reconstructs `isDirty`
+        // (baseline comparison) rather than a lost bool.
         editorStateCache.set(prevId, {
           editorLines: editorState.lines.map((l) => ({
             text: l.text,
             branchIds: [...l.branchIds],
             parentBranchId: l.parentBranchId,
           })),
-          dirty: dirtyRef.current,
+          baseline: session.snapshotBaseline(),
+          dirty: session.isDirty,
         })
       }
     }
@@ -112,15 +138,6 @@ export function useEditor(noteId: string | undefined) {
 
   const dirtyRef = useRef(dirty)
   dirtyRef.current = dirty
-
-  // Snapshot of `children` at edit-session start (or last save), keyed
-  // by id for the root and every live descendant. Anchors the 3-way merge
-  // in NoteRepository.planSave at every depth. Refreshed on load, on
-  // external-change reload, and after a successful save.
-  const childrenBasesRef = useRef<Map<string, string[]> | null>(null)
-  const captureLocalBase = useCallback((targetNoteId: string) => {
-    childrenBasesRef.current = noteStore.snapshotChildrenBases(targetNoteId)
-  }, [])
 
   // Load note
   useEffect(() => {
@@ -131,11 +148,15 @@ export function useEditor(noteId: string | undefined) {
 
     const populateEditor = (
       editorLines: EditorLineInput[],
-      initialDirty: boolean,
     ) => {
       if (cancelled) return
       editorState.initFromNoteLines(editorLines)
       editorState.requestFocusUpdate()
+      // The main editor's session — captures baseline + childrenBases from the
+      // just-loaded editor state (a clean load is not dirty). The cached-dirty
+      // path below re-adopts the carried baseline afterward so the unsaved delta
+      // reads as dirty.
+      createMainSession(noteId)
 
       // Restore persisted undo state or set fresh baseline
       controller.resetUndoHistory()
@@ -166,7 +187,6 @@ export function useEditor(noteId: string | undefined) {
         )
       }
 
-      setDirty(initialDirty)
       setLoading(false)
       setLoadedNoteId(noteId)
     }
@@ -192,9 +212,11 @@ export function useEditor(noteId: string | undefined) {
     }
 
     if (cached?.dirty) {
-      // Restore unsaved edits immediately for instant display
-      populateEditor(cached.editorLines, true)
-      captureLocalBase(noteId)
+      // Restore unsaved edits immediately for instant display, then re-adopt the
+      // carried clean baseline so the unsaved delta reads as dirty (the session
+      // captured the restored — already-edited — content as its baseline).
+      populateEditor(cached.editorLines)
+      mainSessionRef.current?.adoptBaseline(cached.baseline)
       setShowLoading(false)
       scheduleRecordView()
 
@@ -221,11 +243,17 @@ export function useEditor(noteId: string | undefined) {
           }
           return
         }
+        // Compare tab-bearing on both sides: store content re-prefixes depth
+        // tabs, and the editor is tab-free, so a raw join-vs-join check never
+        // matched for indented notes (leaving them stuck dirty). toTabBearingText
+        // re-encodes the editor's depth so the comparison is apples-to-apples.
         const freshContent = storeLines.map((l) => l.content).join('\n')
-        const currentContent = editorState.lines.map((l) => l.text).join('\n')
-        if (freshContent === currentContent) {
+        if (freshContent === editorState.toTabBearingText()) {
           editorState.updateBranchIds(storeLines.map((l) => [l.branchId]))
-          setDirty(false)
+          // Content matches the just-echoed save — re-anchor the baseline to the
+          // now-current (real-id) state so the session is no longer dirty.
+          mainSessionRef.current?.markSaved()
+          setRenderVersion((v) => v + 1)
         }
       })()
 
@@ -247,8 +275,7 @@ export function useEditor(noteId: string | undefined) {
           const storeLines = rawNote ? noteStore.getNote(noteId)?.lines : undefined
           if (rawNote && storeLines) {
             setShowCompleted(rawNote.showCompleted ?? true)
-            populateEditor(toEditorLines(storeLines), false)
-            captureLocalBase(noteId)
+            populateEditor(toEditorLines(storeLines))
             setShowLoading(false)
             scheduleRecordView()
             return
@@ -264,8 +291,7 @@ export function useEditor(noteId: string | undefined) {
         if (cancelled) return
         const { lines, showCompleted } = await new NoteRepository(db, auth).loadNote(noteId)
         setShowCompleted(showCompleted)
-        populateEditor(toEditorLines(lines), false)
-        captureLocalBase(noteId)
+        populateEditor(toEditorLines(lines))
         setShowLoading(false)
         scheduleRecordView()
       } catch (e) {
@@ -291,7 +317,7 @@ export function useEditor(noteId: string | undefined) {
 
     return noteStore.subscribeChangedNoteIds((changedIds) => {
       if (!changedIds.has(noteId)) return
-      if (dirtyRef.current) return
+      if (mainSessionRef.current?.isDirty) return
       if (savingRef.current) return
 
       const storeNote = noteStore.getNote(noteId)
@@ -314,19 +340,17 @@ export function useEditor(noteId: string | undefined) {
       // accepted trade-off — `notesNeedingFix` banner is the user-facing cue.
       if (!storeLines) return
 
-      // External reload supersedes any local removals: their branchIds are
-      // about to be replaced by whatever Firestore says lives on this
-      // note. Drop the tracker so we don't carry stale source tags
-      // forward into the next save.
-      controller.resetPendingSoftDeletes()
-      editorState.initFromNoteLines(toEditorLines(storeLines), true)
+      // Shared external-reload body (EditSession.reloadFrom): drops the pending-
+      // soft-delete tracker (an external reload supersedes any local removals),
+      // re-inits the editor tab-free, re-anchors the baseline, and refreshes the
+      // 3-way-merge base to the just-loaded remote state. Same sequence the
+      // inline sessions use in InlineSessionManager.syncExternalChanges.
+      mainSessionRef.current?.reloadFrom(storeLines)
       editorState.requestFocusUpdate()
       setShowCompleted(storeNote.showCompleted ?? true)
-      captureLocalBase(noteId)
-      setDirty(false)
       setRenderVersion((v) => v + 1)
     })
-  }, [noteId, editorState, controller, captureLocalBase])
+  }, [noteId, editorState, controller])
 
   /**
    * Builds the main editor's tracked lines for inclusion in a multi-note
@@ -349,35 +373,27 @@ export function useEditor(noteId: string | undefined) {
     controller.sortCompletedToBottom()
     controller.commitUndoState(true)
 
-    // Shared save-payload builder — same path the inline sessions use
-    // (InlineEditSession.getTrackedLines), so the two can't drift on how the
-    // structural parent is threaded / how line 0 is pinned to the note id.
-    const newTracked = editorState.toTrackedLines(targetNoteId)
-
-    const childrenBases = childrenBasesRef.current
+    // Payload + created-id remap + merge base all come from the session, the
+    // same [EditSession] surface the inline sessions use — so the two save paths
+    // can't drift on how structure is persisted, how line 0 is pinned, or how
+    // created ids are re-applied. Falls back to a session-less build only before
+    // the first load (no save can fire then anyway).
+    const session = mainSessionRef.current
+    const newTracked = session ? session.getTrackedLines() : editorState.toTrackedLines(targetNoteId)
+    const childrenBases = session?.getChildrenBases() ?? null
     const deletionSources = controller.consumePendingSoftDeletes()
     const text = editorState.text
 
     const applyResult = (result: SaveResult) => {
       if (currentNoteIdRef.current !== targetNoteId) return
-      // Phase 3 D6 fix: match by sentinel id, not by line index. A line
-      // inserted between prepareMainSaveItem and applyResult shifts later
-      // indices, so the previous `editorState.updateBranchIds(...)` (index-
-      // keyed) wrote ids to the wrong lines. Build a Map<sentinel, real>
-      // from createdBranchIds against the prepare-time snapshot, then walk the
-      // current editor and replace heads that match.
-      const sentinelToReal = new Map<string, string>()
-      for (const [lineIndex, realId] of result.createdBranchIds) {
-        const trackedLine = newTracked[lineIndex]
-        if (trackedLine && isSentinelBranchId(trackedLine.branchId)) {
-          sentinelToReal.set(trackedLine.branchId, realId)
-        }
-      }
-      editorState.replaceSentinelIds(sentinelToReal)
-      // See InlineEditSession.refreshChildrenBase for why we use the save's
-      // own post-write state instead of NoteStore.snapshotLocalBases.
-      childrenBasesRef.current = result.postSaveChildren
-      setDirty(false)
+      // Order matters: remap sentinels → real ids FIRST (this also rewrites
+      // parentBranchId heads), THEN markSaved captures the post-remap parent
+      // chain as the baseline — else baseline (sentinels) vs editor (real ids)
+      // reads spuriously dirty. See docs/line-id-stability-catalog.md Gap B (D6).
+      session?.applyCreatedIds(newTracked, result.createdBranchIds)
+      session?.refreshChildrenBase(result.postSaveChildren)
+      session?.markSaved(text)
+      setRenderVersion((v) => v + 1)
     }
 
     return { trackedLines: newTracked, childrenBases: childrenBases, deletionSources, text, applyResult }
