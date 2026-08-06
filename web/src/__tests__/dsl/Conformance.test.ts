@@ -17,10 +17,20 @@ interface ExpectedShape {
   value: unknown
 }
 
+interface NoteLineSpec {
+  content: string
+  branchId: string
+  parentBranchId?: string | null
+}
+
 interface NoteSpec {
   id: string
   path?: string
   content?: string
+  /** Optional per-line structure (branchId + structural parent). Needed by
+   *  builtins like `hopper` that walk a note's child tree; when omitted the
+   *  note's `lines` defaults to a single line of the joined `content`. */
+  lines?: NoteLineSpec[]
 }
 
 interface EnvSpec {
@@ -62,6 +72,9 @@ function noteFromSpec(spec: NoteSpec) {
     userId: 'conformance-user',
     path: spec.path ?? '',
     text: spec.content ?? '',
+    ...(spec.lines
+      ? { lines: spec.lines.map((l) => ({ content: l.content, branchId: l.branchId, parentBranchId: l.parentBranchId ?? null })) }
+      : {}),
   })
 }
 

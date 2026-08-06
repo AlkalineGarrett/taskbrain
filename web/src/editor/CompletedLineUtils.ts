@@ -9,8 +9,7 @@
 
 import { getIndentLevelFromText } from './IndentationUtils'
 import { structuralIndentLevels } from './deriveParentBranchIds'
-
-const CHECKED_PREFIX_RE = /^\t*☑ /
+import { isCheckedLine } from '@/data/checkbox'
 
 /**
  * Phase 6: these algorithms consume tab-indented text (depth = leading tabs), but
@@ -26,9 +25,10 @@ export function toTabIndentedTexts(
   return lines.map((l, i) => '\t'.repeat(depths[i]!) + l.text)
 }
 
-/** Returns true if the line text starts with a checked checkbox (after tabs). */
+/** Returns true if the line text starts with a checked checkbox (after tabs).
+ *  Delegates to the shared `data/checkbox` convention (single source of truth). */
 export function isCheckedCheckbox(text: string): boolean {
-  return CHECKED_PREFIX_RE.test(text)
+  return isCheckedLine(text)
 }
 
 /**

@@ -1,8 +1,9 @@
-import type { Note } from "@/data/Note"
+import type { Note, NoteLine } from "@/data/Note"
 import { firstLineOf } from '@/data/Note'
 import { isLive } from '@/data/NoteState'
-import type { DslValue, LambdaVal, ListVal, NoteVal, StringVal } from '../runtime/DslValue'
-import { linkVal, listVal, noteVal, stringVal, viewVal } from '../runtime/DslValue'
+import { isCheckedLine } from '@/data/checkbox'
+import type { DslValue, LambdaVal, ListVal, NoteVal, NumberVal, StringVal } from '../runtime/DslValue'
+import { linkVal, listVal, noteVal, numberVal, stringVal, viewVal } from '../runtime/DslValue'
 import { typeName } from '../runtime/DslValue'
 import type { BuiltinFunction } from '../runtime/BuiltinRegistry'
 import type { Environment } from '../runtime/Environment'
@@ -10,7 +11,74 @@ import { ExecutionException } from '../runtime/ExecutionException'
 import { findDirectives } from '../directives/DirectiveFinder'
 
 export function getNoteFunctions(): BuiltinFunction[] {
-  return [findFunction, noteByIdFunction, newFunction, maybeNewFunction, viewFunction, linkFunction]
+  return [findFunction, noteByIdFunction, newFunction, maybeNewFunction, viewFunction, linkFunction, hopperFunction]
+}
+
+/**
+ * `hopper(<note-ref>, n: 1)` — a focused view onto the next N actionable items of
+ * a note. Returns a synthesized note whose first line is the referenced note's
+ * label (its line 0) followed by the first N UNCHECKED direct children, each with
+ * its full subtree. Every synthesized line carries the REAL backing branchId
+ * (it's a filtered subset of the note's own lines, not a copy), so labels, depth,
+ * and deep-links come for free and edits could route back to the real docs.
+ *
+ * Phase 7 Step 1: this is the builtin only. `[view(hopper(...))]` rendering +
+ * boundary-enforced editing are separate follow-ups — see `docs/hopper.md`.
+ */
+const hopperFunction: BuiltinFunction = {
+  name: 'hopper',
+  schema: {
+    positionals: [{ name: 'note', type: 'note' }],
+    named: [{ name: 'n', type: 'number', default: numberVal(1) }],
+  },
+  call: (bound) => {
+    const note = bound.pos<NoteVal>(0).note
+    const n = bound.nm<NumberVal>('n')!.value
+    return noteVal(synthesizeHopper(note, n))
+  },
+}
+
+/** Build the filtered subset note. Pure over the referenced note's own lines. */
+function synthesizeHopper(note: Note, n: number): Note {
+  const lines = note.lines
+  // Reconstruction healed (lines null) or an empty note: keep just the label
+  // line so the hopper still renders its title with no children. The view layer
+  // surfaces the empty case as "(nothing to do)".
+  if (!lines || lines.length === 0) {
+    const rootContent = firstLineOf(note.text)
+    return { ...note, text: rootContent, lines: [{ content: rootContent, branchId: note.id, parentBranchId: null }] }
+  }
+
+  const root = lines[0]!
+  // Index children by their structural parent (document / pre-order preserved).
+  const childrenByParent = new Map<string, NoteLine[]>()
+  for (const l of lines) {
+    const p = l.parentBranchId ?? null
+    if (p == null) continue
+    const arr = childrenByParent.get(p)
+    if (arr) arr.push(l)
+    else childrenByParent.set(p, [l])
+  }
+
+  const directChildren = childrenByParent.get(root.branchId) ?? []
+  const unchecked = directChildren.filter((l) => !isCheckedLine(l.content))
+  const taken = unchecked.slice(0, Math.max(0, n))
+
+  // Each taken child brings its whole subtree (descendants regardless of their
+  // own checked state — only DIRECT children are filtered).
+  const subtree: NoteLine[] = []
+  const collect = (line: NoteLine): void => {
+    subtree.push(line)
+    for (const c of childrenByParent.get(line.branchId) ?? []) collect(c)
+  }
+  for (const child of taken) collect(child)
+
+  const synthLines = [root, ...subtree]
+  return {
+    ...note,
+    text: synthLines.map((l) => l.content).join('\n'),
+    lines: synthLines,
+  }
 }
 
 const linkFunction: BuiltinFunction = {

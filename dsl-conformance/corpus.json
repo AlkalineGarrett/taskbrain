@@ -345,7 +345,39 @@
     { "name": "link() returns a LinkVal with the note's first line as label",
       "directive": "[link(note(id: \"n1\"))]",
       "env": { "notes": [{ "id": "n1", "path": "inbox", "content": "Top line\nbody" }] },
-      "expected": { "type": "link", "value": { "noteId": "n1", "label": "Top line" } } }
+      "expected": { "type": "link", "value": { "noteId": "n1", "label": "Top line" } } },
+
+    { "name": "hopper(ref, n: 2) returns the first 2 unchecked direct children with their subtrees",
+      "directive": "[hopper(note(id: \"n1\"), n: 2)]",
+      "env": { "notes": [{ "id": "n1", "path": "tasks", "content": "Tasks\n☐ A\n☑ B\n☐ C\n\t☐ C1",
+        "lines": [
+          { "content": "Tasks", "branchId": "n1", "parentBranchId": null },
+          { "content": "☐ A", "branchId": "a", "parentBranchId": "n1" },
+          { "content": "☑ B", "branchId": "b", "parentBranchId": "n1" },
+          { "content": "☐ C", "branchId": "c", "parentBranchId": "n1" },
+          { "content": "\t☐ C1", "branchId": "c1", "parentBranchId": "c" }
+        ] }] },
+      "expected": { "type": "note", "value": { "id": "n1", "userId": "conformance-user", "path": "tasks", "content": "Tasks\n☐ A\n☐ C\n\t☐ C1", "createdAt": null, "updatedAt": null } } },
+
+    { "name": "hopper defaults n to 1",
+      "directive": "[hopper(note(id: \"n1\"))]",
+      "env": { "notes": [{ "id": "n1", "path": "tasks", "content": "Tasks\n☐ A\n☐ B",
+        "lines": [
+          { "content": "Tasks", "branchId": "n1", "parentBranchId": null },
+          { "content": "☐ A", "branchId": "a", "parentBranchId": "n1" },
+          { "content": "☐ B", "branchId": "b", "parentBranchId": "n1" }
+        ] }] },
+      "expected": { "type": "note", "value": { "id": "n1", "userId": "conformance-user", "path": "tasks", "content": "Tasks\n☐ A", "createdAt": null, "updatedAt": null } } },
+
+    { "name": "hopper with all children checked returns the label only (empty hopper)",
+      "directive": "[hopper(note(id: \"n1\"))]",
+      "env": { "notes": [{ "id": "n1", "path": "tasks", "content": "Tasks\n☑ A\n☑ B",
+        "lines": [
+          { "content": "Tasks", "branchId": "n1", "parentBranchId": null },
+          { "content": "☑ A", "branchId": "a", "parentBranchId": "n1" },
+          { "content": "☑ B", "branchId": "b", "parentBranchId": "n1" }
+        ] }] },
+      "expected": { "type": "note", "value": { "id": "n1", "userId": "conformance-user", "path": "tasks", "content": "Tasks", "createdAt": null, "updatedAt": null } } }
 
   ],
   "knownDivergent": [

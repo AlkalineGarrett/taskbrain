@@ -1,5 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote.util
 
+import org.alkaline.taskbrain.data.isCheckedLine
 import org.alkaline.taskbrain.ui.currentnote.LineState
 import org.alkaline.taskbrain.ui.currentnote.structuralIndentLevels
 
@@ -10,8 +11,6 @@ import org.alkaline.taskbrain.ui.currentnote.structuralIndentLevels
  * Index 0 is the title line and is never hidden.
  */
 object CompletedLineUtils {
-
-    private val CHECKED_PREFIX_PATTERN = Regex("""^\t*☑ """)
 
     /**
      * Phase 6: these algorithms consume tab-indented text (depth = leading tabs), but
@@ -27,9 +26,9 @@ object CompletedLineUtils {
         return lines.mapIndexed { i, l -> "\t".repeat(depths[i]) + l.text }
     }
 
-    /** Returns true if the line text starts with a checked checkbox (after tabs). */
-    fun isCheckedCheckbox(text: String): Boolean =
-        CHECKED_PREFIX_PATTERN.containsMatchIn(text)
+    /** Returns true if the line text starts with a checked checkbox (after tabs).
+     *  Delegates to the shared `data.isCheckedLine` convention (single source). */
+    fun isCheckedCheckbox(text: String): Boolean = isCheckedLine(text)
 
     /**
      * Computes which line indices should be hidden when showCompleted is false.

@@ -1,7 +1,10 @@
 package org.alkaline.taskbrain.dsl.builtins
 
 import kotlinx.coroutines.runBlocking
+import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.firstLine
+import org.alkaline.taskbrain.data.isCheckedLine
 import org.alkaline.taskbrain.data.isLive
 import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
 import org.alkaline.taskbrain.dsl.runtime.ArgSchema
@@ -21,6 +24,7 @@ import org.alkaline.taskbrain.dsl.runtime.values.LambdaVal
 import org.alkaline.taskbrain.dsl.runtime.values.LinkVal
 import org.alkaline.taskbrain.dsl.runtime.values.ListVal
 import org.alkaline.taskbrain.dsl.runtime.values.NoteVal
+import org.alkaline.taskbrain.dsl.runtime.values.NumberVal
 import org.alkaline.taskbrain.dsl.runtime.values.PatternVal
 import org.alkaline.taskbrain.dsl.runtime.values.StringVal
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
@@ -34,6 +38,72 @@ object NoteFunctions {
         registry.register(maybeNewFunction)
         registry.register(viewFunction)
         registry.register(linkFunction)
+        registry.register(hopperFunction)
+    }
+
+    /**
+     * `hopper(<note-ref>, n: 1)` — a focused view onto the next N actionable items
+     * of a note. Returns a synthesized note whose first line is the referenced
+     * note's label (its line 0) followed by the first N UNCHECKED direct children,
+     * each with its full subtree. Every synthesized line carries the REAL backing
+     * branchId (a filtered subset of the note's own lines, not a copy), so labels,
+     * depth, and deep-links come for free and edits could route back to real docs.
+     *
+     * Phase 7 Step 1: the builtin only. `[view(hopper(...))]` rendering +
+     * boundary-enforced editing are separate follow-ups — see `docs/hopper.md`.
+     */
+    private val hopperFunction = BuiltinFunction(
+        name = "hopper",
+        schema = ArgSchema(
+            positionals = listOf(PositionalSpec("note", ArgType.NOTE)),
+            named = listOf(NamedSpec("n", ArgType.NUMBER, default = NumberVal(1.0))),
+        ),
+    ) { bound, _ ->
+        val note = bound.pos<NoteVal>(0).note
+        val n = bound.nmRequired<NumberVal>("n").value.toInt()
+        NoteVal(synthesizeHopper(note, n))
+    }
+
+    /** Build the filtered subset note. Pure over the referenced note's own lines. */
+    private fun synthesizeHopper(note: Note, n: Int): Note {
+        val lines = note.lines
+        // Reconstruction healed (lines null) or an empty note: keep just the label
+        // line so the hopper still renders its title with no children. The view
+        // layer surfaces the empty case as "(nothing to do)".
+        if (lines.isNullOrEmpty()) {
+            val rootContent = note.firstLine()
+            return note.copy(
+                text = rootContent,
+                lines = listOf(NoteLine(rootContent, note.id, parentBranchId = null)),
+            )
+        }
+
+        val root = lines[0]
+        // Index children by their structural parent (document / pre-order preserved).
+        val childrenByParent = LinkedHashMap<String, MutableList<NoteLine>>()
+        for (l in lines) {
+            val p = l.parentBranchId ?: continue
+            childrenByParent.getOrPut(p) { mutableListOf() }.add(l)
+        }
+
+        val directChildren = childrenByParent[root.branchId] ?: emptyList()
+        val unchecked = directChildren.filter { !isCheckedLine(it.content) }
+        val taken = unchecked.take(maxOf(0, n))
+
+        // Each taken child brings its whole subtree (descendants regardless of their
+        // own checked state — only DIRECT children are filtered).
+        val subtree = mutableListOf<NoteLine>()
+        fun collect(line: NoteLine) {
+            subtree.add(line)
+            childrenByParent[line.branchId]?.forEach { collect(it) }
+        }
+        taken.forEach { collect(it) }
+
+        val synthLines = listOf(root) + subtree
+        return note.copy(
+            text = synthLines.joinToString("\n") { it.content },
+            lines = synthLines,
+        )
     }
 
     private val linkFunction = BuiltinFunction(

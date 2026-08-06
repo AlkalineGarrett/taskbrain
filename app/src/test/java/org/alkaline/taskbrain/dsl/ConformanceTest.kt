@@ -2,6 +2,7 @@ package org.alkaline.taskbrain.dsl
 
 import org.alkaline.taskbrain.testutil.testNote
 import org.alkaline.taskbrain.data.Note
+import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.dsl.language.Lexer
 import org.alkaline.taskbrain.dsl.language.Parser
 import org.alkaline.taskbrain.dsl.runtime.Environment
@@ -77,12 +78,30 @@ class ConformanceTest {
         ))
     }
 
-    private fun noteFromSpec(spec: JSONObject): Note = testNote(
-        id = spec.getString("id"),
-        userId = "conformance-user",
-        path = spec.optString("path", ""),
-        text = spec.optString("content", "")
-    )
+    private fun noteFromSpec(spec: JSONObject): Note {
+        // Optional per-line structure (branchId + structural parent) — needed by
+        // builtins like `hopper` that walk a note's child tree. Omitted → lines
+        // defaults to null (a single joined-content line, per the factory).
+        val lines = spec.optJSONArray("lines")?.let { arr ->
+            (0 until arr.length()).map { i ->
+                val l = arr.getJSONObject(i)
+                NoteLine(
+                    content = l.getString("content"),
+                    branchId = l.getString("branchId"),
+                    parentBranchId = if (l.has("parentBranchId") && !l.isNull("parentBranchId")) {
+                        l.getString("parentBranchId")
+                    } else null,
+                )
+            }
+        }
+        return testNote(
+            id = spec.getString("id"),
+            userId = "conformance-user",
+            path = spec.optString("path", ""),
+            text = spec.optString("content", ""),
+            lines = lines,
+        )
+    }
 
     /**
      * Coerce integer-valued doubles to Long so `5` (web/JSON) compares equal
