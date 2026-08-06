@@ -237,8 +237,7 @@ class InlineEditState {
                 // couldn't be reconstructed (healed) — no editable session over a
                 // partial tree.
                 if (lines.isEmpty()) continue
-                val visibleIds = note.lines?.map { it.branchId }?.toSet() ?: emptySet()
-                newSessions += note.id to buildViewSession(note.id, lines, visibleIds)
+                newSessions += note.id to buildViewSession(note.id, lines, hopperVisibleIds(note))
             } else {
                 newSessions += note.id to buildViewSession(note.id, lines)
             }
@@ -288,8 +287,7 @@ class InlineEditState {
                 // the store yet — don't risk an editable session over the subset;
                 // ensureSessionsForNotes retries via loadNote.
                 val fullLines = NoteStore.getNote(note.id)?.lines ?: continue
-                val visibleIds = note.lines?.map { it.branchId }?.toSet() ?: emptySet()
-                newSessions += note.id to buildViewSession(note.id, fullLines, visibleIds)
+                newSessions += note.id to buildViewSession(note.id, fullLines, hopperVisibleIds(note))
             } else {
                 val lines = linesOf(note) ?: continue
                 newSessions += note.id to buildViewSession(note.id, lines)
@@ -299,6 +297,15 @@ class InlineEditState {
         for ((id, session) in newSessions) viewSessions[id] = session
         return newSessions.map { it.first }
     }
+
+    /**
+     * The visible line ids of a synthesized (hopper) note — the label + the
+     * first-N-unchecked subtrees. This subset is what the filter shows; the
+     * session itself holds the FULL backing note. Empty when reconstruction
+     * healed the synthesized note to null lines.
+     */
+    private fun hopperVisibleIds(synthNote: Note): Set<String> =
+        synthNote.lines?.map { it.branchId }?.toSet() ?: emptySet()
 
     /**
      * Build a display-mode session from pre-resolved, structurally-valid
