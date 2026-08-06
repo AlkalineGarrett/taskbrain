@@ -3,7 +3,8 @@ import { Lexer } from '../../../dsl/language/Lexer'
 import { Parser } from '../../../dsl/language/Parser'
 import { Executor } from '../../../dsl/runtime/Executor'
 import { Environment } from '../../../dsl/runtime/Environment'
-import type { DslValue, NoteVal } from '../../../dsl/runtime/DslValue'
+import type { DslValue, NoteVal, ViewVal } from '../../../dsl/runtime/DslValue'
+import { serializeValue, deserializeValue, viewVal } from '../../../dsl/runtime/DslValue'
 import { note } from '../../factories'
 
 /**
@@ -103,6 +104,21 @@ describe('hopper builtin', () => {
     const { note: n } = result as NoteVal
     // Both unchecked children (A, C+C1); B still dropped.
     expect(n.text).toBe('Tasks\n☐ A\n☐ C\n\t☐ C1')
+  })
+
+  it('marks the synthesized note (so the view renders it read-only)', () => {
+    const result = execute('[hopper(note(id: "n1"))]', envWith(tasksNote()))
+    expect((result as NoteVal).note.synthesized).toBe(true)
+  })
+
+  it('the synthesized flag survives ViewVal serialization (cold-start read-only)', () => {
+    const result = execute('[hopper(note(id: "n1"))]', envWith(tasksNote())) as NoteVal
+    // view(hopper(...)) wraps the NoteVal into a ViewVal; serialize + deserialize
+    // (the directive-result cache round-trip) must preserve `synthesized`, else a
+    // cold-started hopper would render editable and be clobberable.
+    const view = viewVal([result.note])
+    const restored = deserializeValue(serializeValue(view)) as ViewVal
+    expect(restored.notes[0]!.synthesized).toBe(true)
   })
 
   it('treats a plain (checkbox-less) child as actionable', () => {

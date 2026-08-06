@@ -8,6 +8,7 @@ import org.alkaline.taskbrain.dsl.runtime.Executor
 import org.alkaline.taskbrain.dsl.runtime.NoteContext
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.values.NoteVal
+import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.alkaline.taskbrain.testutil.testNote
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -101,6 +102,21 @@ class HopperFunctionTest {
     fun `caps at the number of unchecked children when n exceeds them`() {
         val n = (execute("[hopper(note(id: \"n1\"), n: 10)]", envWith(tasksNote())) as NoteVal).note
         assertEquals("Tasks\n☐ A\n☐ C\n\t☐ C1", n.text)
+    }
+
+    @Test
+    fun `marks the synthesized note so the view renders it read-only`() {
+        val n = (execute("[hopper(note(id: \"n1\"))]", envWith(tasksNote())) as NoteVal).note
+        assertTrue(n.synthesized)
+    }
+
+    @Test
+    fun `synthesized flag survives ViewVal serialization for cold-start read-only`() {
+        val n = (execute("[hopper(note(id: \"n1\"))]", envWith(tasksNote())) as NoteVal).note
+        @Suppress("UNCHECKED_CAST")
+        val inner = ViewVal(listOf(n)).serialize()["value"] as Map<String, Any?>
+        val restored = ViewVal.deserialize(inner)
+        assertTrue(restored.notes[0].synthesized)
     }
 
     @Test

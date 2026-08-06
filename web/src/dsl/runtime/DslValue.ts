@@ -338,6 +338,9 @@ function serializeInner(val: DslValue): unknown {
         // Android ViewVal.serializeValue — keep the two in lockstep, this is
         // shared Firestore directive-result data.
         lineBranchIds: note.lines?.map((l) => l.branchId) ?? null,
+        // Runtime marker (hopper etc.): must survive the cache round-trip so a
+        // cold-started view still renders the note read-only. Mirrors Android.
+        synthesized: note.synthesized ?? false,
         createdAt: note.createdAt?.toDate().getTime() ?? null,
         updatedAt: note.updatedAt?.toDate().getTime() ?? null,
       })),
@@ -438,6 +441,7 @@ function deserializeViewVal(map: Record<string, unknown>): ViewVal {
       showCompleted: true,
       onceCache: {},
       deletionBatchId: null,
+      synthesized: (noteMap.synthesized as boolean) ?? false,
     }
   })
   const renderedContents = (map.renderedContents as string[]) ?? null

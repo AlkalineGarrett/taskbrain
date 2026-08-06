@@ -123,6 +123,19 @@ export function ViewDirectiveRenderer({ viewVal, onEditDirective, parentBranchId
   return (
     <div style={{ display: 'contents' }}>
       {notes.map((note, idx) => {
+        // Synthesized notes (hopper) render READ-ONLY — no editable session, so
+        // a save can never clobber the filtered-out siblings.
+        if (note.synthesized) {
+          return (
+            <HopperReadOnlySection
+              key={note.id}
+              note={note}
+              onEditDirective={idx === 0 ? onEditDirective : undefined}
+              onOpenNote={() => navigateToNote(note.id)}
+              parentBranchIdText={idx === 0 ? parentBranchIdText : undefined}
+            />
+          )
+        }
         const session = sessionManager.getSession(note.id)
         if (!session) return null
         return (
@@ -137,6 +150,67 @@ export function ViewDirectiveRenderer({ viewVal, onEditDirective, parentBranchId
           />
         )
       })}
+    </div>
+  )
+}
+
+const HOPPER_INDENT_EM = 1.5
+
+interface HopperReadOnlySectionProps {
+  note: Note
+  onEditDirective?: () => void
+  onOpenNote: () => void
+  parentBranchIdText?: string
+}
+
+/**
+ * Read-only rendering of a synthesized hopper note (Phase 7 Step 2). Renders the
+ * note's lines (the label + the first-N-unchecked children) non-interactively —
+ * depth from the content's leading tabs, checkbox glyphs shown as-is. No editable
+ * session exists for a synthesized note, so nothing here can trigger a save that
+ * would clobber the filtered-out siblings. The "open" affordance deep-links to
+ * the backing note, where the user actually checks items. Empty hopper (only the
+ * label line) shows "(nothing to do)".
+ */
+export function HopperReadOnlySection({ note, onEditDirective, onOpenNote, parentBranchIdText }: HopperReadOnlySectionProps) {
+  const lines = note.lines ?? note.text.split('\n').map((content) => ({ content, branchId: '' }))
+  const hasChildren = lines.length > 1
+  return (
+    <div className={styles.noteSection}>
+      {parentBranchIdText !== undefined && (
+        <div className={styles.parentNoteIdMarker}>{parentBranchIdText || ' '}</div>
+      )}
+      {onEditDirective && (
+        <button
+          type="button"
+          className={styles.editButton}
+          onClick={(e) => { e.stopPropagation(); onEditDirective() }}
+          title="Edit directive"
+          aria-label="Edit directive"
+        >
+          <MdIcon path={IC_SETTINGS} size={16} />
+        </button>
+      )}
+      <button
+        type="button"
+        className={`${styles.openNoteButton} ${onEditDirective ? styles.openNoteButtonWithGear : ''}`}
+        onClick={(e) => { e.stopPropagation(); onOpenNote() }}
+        title="Open note"
+        aria-label="Open note"
+      >
+        <MdIcon path={IC_OPEN_IN_NEW} size={16} />
+      </button>
+      <div className={styles.hopperBody}>
+        {lines.map((line, i) => {
+          const depth = line.content.match(/^\t*/)?.[0].length ?? 0
+          return (
+            <div key={i} className={styles.hopperLine} style={{ paddingLeft: `${depth * HOPPER_INDENT_EM}em` }}>
+              {line.content.slice(depth) || ' '}
+            </div>
+          )
+        })}
+        {!hasChildren && <div className={styles.hopperEmpty}>(nothing to do)</div>}
+      </div>
     </div>
   )
 }

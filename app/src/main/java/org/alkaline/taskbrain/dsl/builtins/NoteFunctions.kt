@@ -75,6 +75,7 @@ object NoteFunctions {
             return note.copy(
                 text = rootContent,
                 lines = listOf(NoteLine(rootContent, note.id, parentBranchId = null)),
+                synthesized = true,
             )
         }
 
@@ -103,6 +104,7 @@ object NoteFunctions {
         return note.copy(
             text = synthLines.joinToString("\n") { it.content },
             lines = synthLines,
+            synthesized = true,
         )
     }
 

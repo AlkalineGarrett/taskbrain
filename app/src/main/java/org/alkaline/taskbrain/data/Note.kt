@@ -40,6 +40,15 @@ data class Note(
     val createdAt: Timestamp?,
     val updatedAt: Timestamp?,
     val deletionBatchId: String?,
+    /**
+     * Runtime-only marker (NEVER persisted / reconstructed — always false off the
+     * data layer). True when this [Note] is a synthesized projection produced by a
+     * DSL builtin — currently `hopper`, which returns a filtered subset of a real
+     * note's lines. The view render path reads it to render the note READ-ONLY (a
+     * save over the subset would soft-delete the filtered-out siblings), and Phase
+     * 7's boundary-enforced editing will consult it per editor op. See `docs/hopper.md`.
+     */
+    val synthesized: Boolean = false,
 )
 
 /**

@@ -58,6 +58,24 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     expect(session.isDirty).toBe(false)
   })
 
+  it('does NOT create a session for a synthesized (hopper) note — rendered read-only', async () => {
+    // Phase 7 Step 2: a synthesized note has no editable session, so a save can
+    // never collect it (getAllDirtySessions) and clobber the filtered-out
+    // siblings. It renders via HopperReadOnlySection instead.
+    const manager = new InlineSessionManager()
+    let loadCalls = 0
+    const synthesized = note({ id: 'h1', text: 'Label\n☐ A', synthesized: true })
+    const created = await manager.ensureSessions([synthesized], async (id) => {
+      loadCalls++
+      return noteStore.getNote(id)!
+    })
+    expect(created).toBe(false)
+    expect(loadCalls).toBe(0) // never even tried to load it
+    expect(manager.has('h1')).toBe(false)
+    expect(manager.getSession('h1')).toBeUndefined()
+    expect(manager.getAllDirtySessions()).toHaveLength(0)
+  })
+
   it('dedups in-flight loads across concurrent ensureSessions calls (fresh-load view perf)', async () => {
     // Regression: on a view matching many notes, concurrent ensureSessions
     // calls (StrictMode double-invoke, or several directive-generation bumps

@@ -205,7 +205,10 @@ class InlineEditState {
         notes: List<Note>,
         loadNote: suspend (String) -> Note,
     ): List<String> = coroutineScope {
-        val toCreate = notes.filterNot { viewSessions.containsKey(it.id) }
+        // Synthesized notes (hopper etc.) render READ-ONLY via a dedicated display
+        // — no editable session, so a save can never clobber the filtered-out
+        // siblings.
+        val toCreate = notes.filterNot { it.synthesized || viewSessions.containsKey(it.id) }
         if (toCreate.isEmpty()) return@coroutineScope emptyList()
         // Parallel: each loadNote call may await NoteStore + Firestore.
         val resolved = toCreate.map { note ->
@@ -257,7 +260,8 @@ class InlineEditState {
     ): List<String> {
         val newSessions = mutableListOf<Pair<String, InlineEditSession>>()
         for (note in notes) {
-            if (viewSessions.containsKey(note.id)) continue
+            // Synthesized notes (hopper) render read-only — no editable session.
+            if (note.synthesized || viewSessions.containsKey(note.id)) continue
             val lines = linesOf(note) ?: continue
             newSessions += note.id to buildViewSession(note.id, lines)
         }

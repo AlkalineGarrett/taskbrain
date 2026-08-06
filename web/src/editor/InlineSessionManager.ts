@@ -40,7 +40,9 @@ export class InlineSessionManager {
     loadNote: (noteId: string) => Promise<Note>,
     onSessionReady?: (noteId: string) => void,
   ): Promise<boolean> {
-    const toCreate = notes.filter((n) => !this.sessions.has(n.id))
+    // Synthesized notes (hopper etc.) render READ-ONLY via a dedicated display —
+    // no editable session, so a save can never clobber the filtered-out siblings.
+    const toCreate = notes.filter((n) => !n.synthesized && !this.sessions.has(n.id))
     if (toCreate.length === 0) return false
     let created = false
     // Publish each session the instant its load resolves — do NOT batch behind

@@ -172,3 +172,23 @@
   margin-left: 0.5rem;
   flex-shrink: 0;
 }
+
+/* Read-only rendering for a synthesized (hopper) note. It spans all columns
+ * (not the editor subgrid — a hopper is a derived subset with no editable
+ * session) and clears the gutter with the same inset the editable rows use, so
+ * it lines up under the vertical view-indicator bar. Depth indent is applied
+ * per line via inline padding. */
+.hopperBody {
+  grid-column: 1 / -1;
+  padding-left: calc(var(--note-id-col, 0px) + var(--gutter-col, 0px) + var(--embedded-content-inset, 0px) + 4px);
+}
+
+.hopperLine {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.hopperEmpty {
+  opacity: 0.6;
+  font-style: italic;
+}

@@ -429,6 +429,24 @@ class InlineEditStateTest {
     }
 
     @Test
+    fun `does NOT create a session for a synthesized hopper note`() {
+        // Phase 7 Step 2: a synthesized note has no editable session, so a save
+        // can never collect it (getAllDirtySessions) and clobber the filtered-out
+        // siblings. It renders read-only via HopperReadOnlySection instead.
+        val inlineState = InlineEditState()
+        val synth = org.alkaline.taskbrain.data.NoteBranch(id = "h1", selfLine = "Label")
+            .toNote().copy(
+                text = "Label\n☐ A",
+                lines = listOf(NoteLine("Label", "h1"), NoteLine("☐ A", "a", parentBranchId = "h1")),
+                synthesized = true,
+            )
+        val created = inlineState.ensureSessionsFromStore(listOf(synth)) { it.lines }
+        assertTrue("synthesized note must not create a session", created.isEmpty())
+        assertFalse(inlineState.viewSessions.containsKey("h1"))
+        assertTrue(inlineState.getAllDirtySessions().isEmpty())
+    }
+
+    @Test
     fun `ensureSessionsForNotes session not dirty even when note content disagrees with lines`() = kotlinx.coroutines.test.runTest {
         // This is the actual production scenario: a `find(...)` directive
         // returns NoteBranch objects whose `content` field is the raw parent doc

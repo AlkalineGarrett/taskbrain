@@ -46,7 +46,7 @@ function synthesizeHopper(note: Note, n: number): Note {
   // surfaces the empty case as "(nothing to do)".
   if (!lines || lines.length === 0) {
     const rootContent = firstLineOf(note.text)
-    return { ...note, text: rootContent, lines: [{ content: rootContent, branchId: note.id, parentBranchId: null }] }
+    return { ...note, text: rootContent, lines: [{ content: rootContent, branchId: note.id, parentBranchId: null }], synthesized: true }
   }
 
   const root = lines[0]!
@@ -78,6 +78,7 @@ function synthesizeHopper(note: Note, n: number): Note {
     ...note,
     text: synthLines.map((l) => l.content).join('\n'),
     lines: synthLines,
+    synthesized: true,
   }
 }
 

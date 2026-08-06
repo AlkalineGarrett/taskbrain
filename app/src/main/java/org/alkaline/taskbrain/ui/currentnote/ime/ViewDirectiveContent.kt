@@ -153,6 +153,67 @@ internal fun ViewDirectiveInlineContent(
     }
 }
 
+private val HopperIndentPerLevel = 16.dp
+
+/**
+ * Read-only rendering of a synthesized hopper note (Phase 7 Step 2). Renders the
+ * label + the first-N-unchecked children non-interactively — depth from the
+ * content's leading tabs, checkbox glyphs shown as-is. There is no editable
+ * session, so nothing here can trigger a save. The "open" affordance deep-links
+ * to the backing note, where the user actually checks items. Empty hopper (only
+ * the label line) shows "(nothing to do)".
+ */
+@Composable
+private fun HopperReadOnlySection(
+    note: Note,
+    textStyle: TextStyle,
+    onOpenNote: (() -> Unit)?,
+    linkOutEndPadding: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val lines = note.text.split("\n")
+    val hasChildren = lines.size > 1
+    Box(modifier = modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            lines.forEach { content ->
+                val depth = content.takeWhile { it == '\t' }.length
+                Text(
+                    text = content.trimStart('\t').ifEmpty { " " },
+                    style = textStyle,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = HopperIndentPerLevel * depth),
+                )
+            }
+            if (!hasChildren) {
+                Text(
+                    text = "(nothing to do)",
+                    style = textStyle.copy(color = ViewIndicatorColor),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        if (onOpenNote != null) {
+            Box(Modifier.matchParentSize()) {
+                IconButton(
+                    onClick = onOpenNote,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(end = linkOutEndPadding)
+                        .size(ViewEditButtonSize),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = "Open note",
+                        tint = ViewIconColor,
+                        modifier = Modifier.size(ViewEditIconSize),
+                    )
+                }
+            }
+        }
+    }
+}
+
 /**
  * A single note section within a view directive.
  * Supports inline editing — shows the note's text in [InlineNoteEditor], which
@@ -175,6 +236,19 @@ private fun EditableViewNoteSection(
     linkOutEndPadding: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
+    // Synthesized notes (hopper) render READ-ONLY — no editable session, so a
+    // save can never clobber the filtered-out siblings.
+    if (note.synthesized) {
+        HopperReadOnlySection(
+            note = note,
+            textStyle = textStyle,
+            onOpenNote = onOpenNote,
+            linkOutEndPadding = linkOutEndPadding,
+            modifier = modifier,
+        )
+        return
+    }
+
     val inlineEditState = LocalInlineEditState.current
     val selectionCoordinator = LocalSelectionCoordinator.current
     // hasBeenFocused prevents canceling on the initial composition before any focus event.

@@ -59,6 +59,9 @@ data class ViewVal(
                 // Null when reconstruction had to heal (Note.lines == null); the
                 // reader then falls through to loadNoteAwait.
                 "lineBranchIds" to note.lines?.map { it.branchId },
+                // Runtime marker (hopper etc.): must survive the cache round-trip
+                // so a cold-started view still renders the note read-only. Mirrors web.
+                "synthesized" to note.synthesized,
                 "createdAt" to note.createdAt?.toDate()?.time,
                 "updatedAt" to note.updatedAt?.toDate()?.time,
             )
@@ -106,7 +109,10 @@ data class ViewVal(
                     selfLine = content,
                     createdAt = createdAtMillis?.let { Timestamp(java.util.Date(it)) },
                     updatedAt = updatedAtMillis?.let { Timestamp(java.util.Date(it)) },
-                ).toNote().copy(lines = lines)
+                ).toNote().copy(
+                    lines = lines,
+                    synthesized = (noteMap["synthesized"] as? Boolean) ?: false,
+                )
             }
             val renderedContents = map["renderedContents"] as? List<String>
             return ViewVal(notes, renderedContents)
