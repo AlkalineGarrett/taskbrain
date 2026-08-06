@@ -36,6 +36,23 @@ MAX_ATTEMPTS="${MAX_ATTEMPTS:-3}"
 PKG="${PKG:-org.alkaline.taskbrain.debug}"
 export JAVA_HOME
 
+# These tests are EMULATOR-ONLY: they wire Firestore at 10.0.2.2 (reachable only
+# from the AVD) and EmulatorTestSupport hard-refuses to run on a physical device
+# (which would otherwise hit prod). If more than one device is attached (e.g. a
+# phone plugged in alongside the AVD), pin adb + gradle to the emulator via
+# ANDROID_SERIAL so we never run on the phone and get-state stays unambiguous.
+if [ -z "${ANDROID_SERIAL:-}" ]; then
+  ANDROID_SERIAL="$("$ADB" devices | awk '$2=="device" && $1 ~ /^emulator-/ {print $1; exit}')"
+fi
+if [ -z "$ANDROID_SERIAL" ]; then
+  echo "No running emulator (AVD) found — instrumentation tests are emulator-only." >&2
+  echo "Start one with scripts/test-env-up.sh --with-avd. Devices seen:" >&2
+  "$ADB" devices -l >&2
+  exit 1
+fi
+export ANDROID_SERIAL
+echo "==> Target device: $ANDROID_SERIAL (emulator)"
+
 LOG_DIR="$(mktemp -d "${TMPDIR:-/tmp}/instr-test.XXXXXX")"
 GRADLE_LOG="$LOG_DIR/gradle.log"
 LOGCAT="$LOG_DIR/logcat.txt"
@@ -68,6 +85,13 @@ else
   echo "==> Target: entire connected test suite"
 fi
 
+# ── Device diagnostics (printed when the AVD won't settle) ────────────────────
+device_status() {
+  echo "    adb get-state: $("$ADB" get-state 2>&1 | tr -d '\r')"
+  "$ADB" devices -l 2>&1 | sed 's/^/    /'
+  echo "    sys.boot_completed: $("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
+}
+
 # ── Wait for the AVD to be stably online ──────────────────────────────────────
 wait_stable() {
   "$ADB" wait-for-device >/dev/null 2>&1 || return 1
@@ -85,6 +109,9 @@ wait_stable() {
 
 # ── One attempt: clear logcat, run, dump logcat. Echo a sentinel for transients.
 run_once() {
+  # Drop any prior run's XML so parse_results can never report stale results as
+  # if they were this run's.
+  rm -rf "$RESULTS_DIR" 2>/dev/null || true
   "$ADB" logcat -c >/dev/null 2>&1 || true
   ./gradlew :app:connectedDebugAndroidTest -PuseFirebaseEmulator=true \
     ${FILTER_ARGS[@]+"${FILTER_ARGS[@]}"} >"$GRADLE_LOG" 2>&1
@@ -101,27 +128,29 @@ run_once() {
 # Returns: 0 all-green, 1 a test failed, 2 could not complete. On !=2 the XML
 # summary is already printed by the python parser.
 run_completed() {
-  local attempt=1 rc=0
+  local attempt=1
   while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
     echo "==> Attempt $attempt/$MAX_ATTEMPTS: settling device…"
     if ! wait_stable; then
       echo "    device not stably online; retrying"
+      device_status
       attempt=$((attempt + 1)); sleep 3; continue
     fi
     echo "    running (gradle log: $GRADLE_LOG)"
     run_once
-    rc=$?
+    local rc=$?
     if [ "$rc" -eq 99 ]; then
       echo "    ⚠ transient device-offline abort — retrying"
       attempt=$((attempt + 1)); sleep 3; continue
     fi
-    break
+    # Only reached after a run that actually produced results — parse those.
+    parse_results
+    return $?
   done
-  if [ "$rc" -eq 99 ]; then
-    echo "==> FAILED to get a completed run after $MAX_ATTEMPTS attempts (device kept dropping offline)." >&2
-    return 2
-  fi
-  parse_results
+  # Exhausted attempts without a single completed run — never parse stale XML.
+  echo "==> FAILED: device never stably online / no completed run after $MAX_ATTEMPTS attempts." >&2
+  device_status >&2
+  return 2
 }
 
 # ── Parse the JUnit XML result(s) into a summary ──────────────────────────────

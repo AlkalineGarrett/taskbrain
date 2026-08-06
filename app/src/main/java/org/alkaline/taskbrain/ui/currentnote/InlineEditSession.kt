@@ -56,6 +56,18 @@ class InlineEditSession(
         private set
 
     /**
+     * The `parentBranchId` chain at the saved/synced baseline, parallel to
+     * [savedBaseline]'s lines. Post-flip, structural edits (indent / unindent /
+     * move) change depth via `parentBranchId` and leave the text untouched, so
+     * [savedBaseline] (text) alone can't detect them — comparing this too is
+     * what makes a reparent in an embedded note register as an unsaved edit
+     * instead of an undoable-but-lost one.
+     */
+    private var savedBaselineParents: List<String?> = editorState.lines.map { it.parentBranchId }
+
+    private fun currentParents(): List<String?> = editorState.lines.map { it.parentBranchId }
+
+    /**
      * `children` snapshot captured at session start, keyed by id for
      * the root and every live descendant. Anchors the 3-way merge in
      * [NoteRepository.planSave] at every depth. Refreshed
@@ -77,7 +89,8 @@ class InlineEditSession(
     }
 
     val isDirty: Boolean
-        get() = editorState.text != this@InlineEditSession.savedBaseline
+        get() = editorState.text != this@InlineEditSession.savedBaseline ||
+            currentParents() != savedBaselineParents
 
     /**
      * Mark the current content as saved, resetting the dirty state.
@@ -85,11 +98,13 @@ class InlineEditSession(
      */
     fun markSaved() {
         this@InlineEditSession.savedBaseline = editorState.text
+        savedBaselineParents = currentParents()
     }
 
     /** Update the baseline content after an external change was applied to the EditorState. */
     fun resetBaseline(text: String) {
         this@InlineEditSession.savedBaseline = text
+        savedBaselineParents = currentParents()
     }
 
     /**
@@ -99,20 +114,12 @@ class InlineEditSession(
      * Empty lines are first-class docs now, so no trailing-empty stripping is
      * needed here.
      */
-    fun getTrackedLines(): List<NoteLine> {
-        val lines = editorState.lines
-        val contentLines = lines.map { it.text }
-        val lineBranchIds = lines.map { it.branchIds }
-        // Phase 6 (the flip) -- mirror the main editor: thread the structural parent
-        // (positional index) so inline saves write parents from the pointer chain.
-        val tracked = resolveBranchIds(contentLines, lineBranchIds, structuralParentIndices(lines)).toMutableList()
-
-        // Ensure first line always maps to the parent noteId
-        if (tracked.isNotEmpty() && tracked[0].branchId != noteId) {
-            tracked[0] = tracked[0].copy(branchId = noteId)
-        }
-        return tracked
-    }
+    /**
+     * Save payload for this inline session — delegates to the shared
+     * [EditorState.toNoteLines] so it can never drift from the main editor's
+     * payload construction. Pins line 0 to this session's [noteId].
+     */
+    fun getTrackedLines(): List<NoteLine> = editorState.toNoteLines(rootIdOverride = noteId)
 
     /**
      * Per-line head branchIds, parallel to `editorState.text`'s lines. The

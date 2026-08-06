@@ -239,4 +239,60 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     expect(session.editorState.text).toBe(editorTextWithEdit)
     expect(session.isDirty).toBe(false)
   })
+
+  it('absorbs a REMOTE structural indent (text unchanged) without going stale or dirty', async () => {
+    // Note: root + two top-level siblings (flat, no tabs).
+    noteStore.applyDeltaForTest([
+      branch({ id: 'n1', selfLine: 'root', children: ['c1', 'c2'] }),
+      branch({ id: 'c1', selfLine: 'first', parentId: 'n1', rootId: 'n1' }),
+      branch({ id: 'c2', selfLine: 'second', parentId: 'n1', rootId: 'n1' }),
+    ])
+    const manager = new InlineSessionManager()
+    await manager.ensureSessions(
+      [note({ id: 'n1', text: joinedContent('n1') })],
+      async (id) => noteStore.getNote(id)!,
+    )
+    const session = manager.getSession('n1')!
+    expect(session.isDirty).toBe(false)
+
+    // A peer indents c2 under c1 — structural only: c2.parentId c1, tabs in text
+    // but the TAB-FREE text is identical to before.
+    noteStore.applyDeltaForTest([
+      branch({ id: 'n1', selfLine: 'root', children: ['c1'] }),
+      branch({ id: 'c1', selfLine: 'first', parentId: 'n1', rootId: 'n1', children: ['c2'] }),
+      branch({ id: 'c2', selfLine: 'second', parentId: 'c1', rootId: 'n1' }),
+    ])
+    // Directive re-eval fires syncExternalChanges with the new (tab-bearing) note.text.
+    manager.syncExternalChanges('n1', noteStore.getNote('n1')!.text, false)
+
+    // The session must absorb the reparent...
+    expect(session.editorState.lines[2]!.parentBranchId).toBe('c1')
+    // ...and NOT be spuriously dirty (the save button must not light up on a
+    // remote edit — this is the reported cross-device regression).
+    expect(session.isDirty).toBe(false)
+  })
+
+  it('syncExternalChanges refreshes the 3-way-merge base to remote state (BUG W1)', async () => {
+    seedMultiLineNote('n1') // parent children [c1, c2]
+    const manager = new InlineSessionManager()
+    await manager.ensureSessions(
+      [note({ id: 'n1', text: joinedContent('n1') })],
+      async (id) => noteStore.getNote(id)!,
+    )
+    const session = manager.getSession('n1')!
+    expect(session.isDirty).toBe(false)
+    // Base captured at session start.
+    expect(session.getChildrenBases().get('n1')).toEqual(['c1', 'c2'])
+
+    // A peer adds a third child remotely, then the directive re-eval drives a sync.
+    noteStore.applyDeltaForTest([
+      branch({ id: 'n1', selfLine: 'First line only', children: ['c1', 'c2', 'c3'] }),
+      branch({ id: 'c3', selfLine: 'third line', parentId: 'n1', rootId: 'n1' }),
+    ])
+    manager.syncExternalChanges('n1', noteStore.getNote('n1')!.text, false)
+
+    // The merge base must track the remote children now, not the stale start —
+    // else a later local delete would resurrect c3 via planSave's mergeContainedNotes.
+    expect(session.getChildrenBases().get('n1')).toEqual(['c1', 'c2', 'c3'])
+  })
 })

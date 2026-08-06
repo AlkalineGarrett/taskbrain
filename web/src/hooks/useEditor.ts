@@ -7,8 +7,6 @@ import { NoteRepository, type SaveResult } from '@/data/NoteRepository'
 import { DeletionSource } from '@/data/DeletionSource'
 import { noteStatsRepo } from '@/data/NoteStatsRepository'
 import { noteStore } from '@/data/NoteStore'
-import { resolveBranchIds } from '@/editor/resolveBranchIds'
-import { structuralParentIndices } from '@/editor/deriveParentBranchIds'
 import { isSentinelBranchId } from '@/data/BranchIdSentinel'
 import { getDb, getDbAsync, auth } from '@/firebase/config'
 import { ERROR_LOAD, ERROR_SAVE, SAVE_ERROR_BANNER } from '@/strings'
@@ -299,10 +297,16 @@ export function useEditor(noteId: string | undefined) {
       const storeNote = noteStore.getNote(noteId)
       if (!storeNote) return
 
-      const currentContent = editorState.lines.map((l) => l.text).join('\n')
-      if (storeNote.text === currentContent) return
+      // Skip only when the editor already matches the reconstructed content in
+      // BOTH text AND structure. Compare the editor's TAB-BEARING form (depth
+      // re-encoded from parentBranchId) against storeNote.text (also tab-bearing,
+      // and reflecting optimistic updateNoteText writes — unlike storeNote.lines,
+      // which lags them, D6). The old `storeNote.text === currentContent`
+      // compared tab-bearing vs tab-free, so for any indented note it never
+      // matched (reloaded on every echo) AND it missed remote reparents.
+      if (storeNote.text === editorState.toTabBearingText()) return
 
-      // External change detected — use NoteStore's in-memory tree for noteId mappings
+      // Use NoteStore's in-memory tree for noteId mappings + structure.
       const storeLines = storeNote.lines
       // Null = note missing OR reconstruction had to heal. Skip the reload
       // either way; falling through to a repo load on every echo would burn
@@ -345,16 +349,10 @@ export function useEditor(noteId: string | undefined) {
     controller.sortCompletedToBottom()
     controller.commitUndoState(true)
 
-    const currentLines = editorState.lines.map((l) => l.text)
-    const currentBranchIds = editorState.lines.map((l) => l.branchIds)
-    // Phase 6 flip plumbing: thread the structural parent (as positional index)
-    // from the live pointer chain onto each NoteLine so planSave can cross-check
-    // it against the tab derivation and (for whitelisted notes) write from it.
-    const parentIndices = structuralParentIndices(editorState.lines)
-    let newTracked = resolveBranchIds(currentLines, currentBranchIds, parentIndices)
-    if (newTracked.length > 0 && newTracked[0]!.branchId !== targetNoteId) {
-      newTracked = [{ ...newTracked[0]!, branchId: targetNoteId }, ...newTracked.slice(1)]
-    }
+    // Shared save-payload builder — same path the inline sessions use
+    // (InlineEditSession.getTrackedLines), so the two can't drift on how the
+    // structural parent is threaded / how line 0 is pinned to the note id.
+    const newTracked = editorState.toTrackedLines(targetNoteId)
 
     const childrenBases = childrenBasesRef.current
     const deletionSources = controller.consumePendingSoftDeletes()

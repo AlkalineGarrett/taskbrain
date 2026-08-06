@@ -1,5 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote
 
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -140,7 +141,20 @@ fun rememberDirectiveResultsAndSessions(
         // initial batch for the new set is already created above), so a
         // dashboard→dashboard switch doesn't hold both note's sessions during
         // the incremental fill below.
-        inlineEditState.removeStaleSessionsExcept(viewNotes.map { it.id }.toSet())
+        // Persist any DIRTY embedded sessions being evicted on this parent-note /
+        // view-set switch before they're dropped — otherwise the edit is lost
+        // (mirrors web's unmount save of all dirty inline sessions). The save is
+        // structural (getTrackedLines), so it captures indent/unindent edits that
+        // change parentBranchId but not text.
+        val evictedDirty = inlineEditState.removeStaleSessionsExcept(viewNotes.map { it.id }.toSet())
+        for (evicted in evictedDirty) {
+            directiveManager.saveInlineEditSession(
+                session = evicted,
+                onFailure = { e ->
+                    Log.e("DirectiveResultsState", "evicted inline save failed for ${evicted.noteId}", e)
+                },
+            )
+        }
 
         val storeCreated = initialSessionIds.toMutableList()
         // Remaining embedded notes: create from the disk snapshot a few per frame,

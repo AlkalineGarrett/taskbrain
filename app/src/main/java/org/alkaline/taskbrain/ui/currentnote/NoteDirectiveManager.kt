@@ -763,7 +763,13 @@ class NoteDirectiveManager(
                     repository.saveNote(
                         session.noteId, trackedLines, extraOpsBuilder = null,
                         childrenBases = session.getChildrenBases(), deletionSources = deletionSources,
-                    ).map { Unit }
+                    ).onSuccess { saveResult ->
+                        // Refresh the merge base to the post-write children so a
+                        // SECOND save in this same session doesn't 3-way-merge
+                        // against a stale base (which would re-add removed items).
+                        // Mirrors saveInlineEditSessionWithExtras / saveAll.
+                        session.refreshChildrenBase(saveResult.postSaveChildren)
+                    }.map { Unit }
                 }
             },
             onSuccess = onSuccess,

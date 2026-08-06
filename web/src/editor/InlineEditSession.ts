@@ -1,11 +1,9 @@
-import type { NoteLine } from '@/data/Note'
+import { toEditorLines, type NoteLine } from '@/data/Note'
 import { noteStore } from '@/data/NoteStore'
 import { isSentinelBranchId } from '@/data/BranchIdSentinel'
 import { EditorState } from './EditorState'
 import { EditorController } from './EditorController'
 import { UndoManager } from './UndoManager'
-import { resolveBranchIds } from './resolveBranchIds'
-import { structuralParentIndices } from './deriveParentBranchIds'
 import { computeHiddenIndices, toTabIndentedTexts } from './CompletedLineUtils'
 
 /**
@@ -26,14 +24,24 @@ export class InlineEditSession {
    * The full joined-lines content this session was initialized from /
    * last synced to. Compared against `editorState.text` to compute `isDirty`.
    *
-   * **Shape contract**: this MUST be the multi-line joined content, the
-   * same shape as `editorState.text` and as `noteStore.getNote(id).selfLine`
-   * (the reconstructed NoteBranch). NEVER set this to
-   * `noteStore.getBranch(id).selfLine`, which is the first-line-only
-   * Firestore field — that asymmetry was the 581c5a1 regression. See
-   * `InlineSessionManager.test.ts` for the invariants that pin this.
+   * **Shape contract**: this MUST be the exact same shape as `editorState.text`
+   * — i.e. the TAB-FREE editor form (post-flip the editor encodes depth in
+   * `parentBranchId`, not tabs). When syncing against the reconstructed
+   * `noteStore.getNote(id).text` (which re-prefixes depth tabs), strip those
+   * tabs first (see `InlineSessionManager.syncExternalChanges`). NEVER set this
+   * to `noteStore.getBranch(id).selfLine`, the first-line-only Firestore field —
+   * that asymmetry was the 581c5a1 regression. See `InlineSessionManager.test.ts`.
    */
   private savedBaseline: string
+  /**
+   * The `parentBranchId` chain at the saved/synced baseline, parallel to
+   * `savedBaseline`'s lines. Post-flip, structural edits (indent / unindent /
+   * move) change depth via `parentBranchId` and leave the text untouched, so
+   * `savedBaseline` (text) alone can't detect them — comparing this too is what
+   * makes a reparent register as an unsaved edit instead of an undoable-but-lost
+   * one.
+   */
+  private savedBaselineParents: (string | null)[] = []
   /**
    * `children` snapshots captured at session start, keyed by id for
    * the root and every live descendant. Anchors the 3-way merge in
@@ -49,13 +57,17 @@ export class InlineEditSession {
     this.undoManager = new UndoManager()
     this.controller = new EditorController(this.editorState, this.undoManager)
 
-    const texts: string[] = new Array(lines.length)
-    const editorLines = lines.map((l, i) => {
-      texts[i] = l.content
-      return { text: l.content, branchIds: [l.branchId] }
-    })
-    this.savedBaseline = texts.join('\n')
-    this.editorState.initFromNoteLines(editorLines)
+    // Route through toEditorLines (same as the main editor and the resync in
+    // InlineSessionManager) so the embedded editor is TAB-FREE with a structural
+    // parentBranchId chain. Hand-rolling `{ text: l.content }` here kept the
+    // reconstruction's depth tabs in the text and dropped parentBranchId, so
+    // embedded notes drew indentation from visible tab characters (tab-width)
+    // instead of the structural CSS indent — rendering deeper than the main
+    // editor for the same depth. savedBaseline must be the same tab-free shape
+    // as editorState.text, or isDirty is permanently true (the 581c5a1 class).
+    this.editorState.initFromNoteLines(toEditorLines(lines))
+    this.savedBaseline = this.getText()
+    this.savedBaselineParents = this.currentParents()
     this.undoManager.setBaseline(this.editorState.lines, this.editorState.focusedLineIndex)
 
     this.updateHiddenIndices()
@@ -88,7 +100,17 @@ export class InlineEditSession {
   }
 
   get isDirty(): boolean {
-    return this.getText() !== this.savedBaseline
+    if (this.getText() !== this.savedBaseline) return true
+    // Structural edits (indent/unindent/move) change parentBranchId, not text.
+    const cur = this.currentParents()
+    const base = this.savedBaselineParents
+    if (cur.length !== base.length) return true
+    return cur.some((p, i) => p !== base[i])
+  }
+
+  /** The current parentBranchId chain, parallel to getText()'s lines. */
+  private currentParents(): (string | null)[] {
+    return this.editorState.lines.map((l) => l.parentBranchId)
   }
 
   /** Snapshot of the content last loaded/saved — used by external-change
@@ -101,11 +123,13 @@ export class InlineEditSession {
    *  Accepts optional pre-computed content to avoid redundant getText() calls. */
   markSaved(savedContent?: string): void {
     this.savedBaseline = savedContent ?? this.getText()
+    this.savedBaselineParents = this.currentParents()
   }
 
   /** Update the baseline content after an external change was applied to the EditorState. */
   resetBaseline(text: string): void {
     this.savedBaseline = text
+    this.savedBaselineParents = this.currentParents()
   }
 
   /** Returns the serialized content. Empty lines round-trip as their own
@@ -128,20 +152,13 @@ export class InlineEditSession {
    * Builds tracked lines (content + noteId) from editor state, ready for
    * saveNote. Mirrors the main editor's save path in useEditor.
    */
+  /**
+   * Save payload for this inline session — delegates to the shared
+   * [EditorState.toTrackedLines] so it can never drift from the main editor's
+   * payload construction. Pins line 0 to this session's [noteId].
+   */
   getTrackedLines(): NoteLine[] {
-    const lines = this.editorState.lines
-    const contentLines = lines.map(l => l.text)
-    const lineBranchIds = lines.map(l => l.branchIds)
-    // Phase 6 flip plumbing — mirror the main editor: thread the structural
-    // parent (positional index) so inline saves get the same save-boundary
-    // cross-check and pointer write on whitelisted notes.
-    const tracked = resolveBranchIds(contentLines, lineBranchIds, structuralParentIndices(lines))
-
-    // Ensure first line always maps to the parent noteId
-    if (tracked.length > 0 && tracked[0]!.branchId !== this.noteId) {
-      tracked[0] = { ...tracked[0]!, branchId: this.noteId }
-    }
-    return tracked
+    return this.editorState.toTrackedLines(this.noteId)
   }
 
   /**

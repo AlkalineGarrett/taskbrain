@@ -39,6 +39,42 @@ class InlineEditSessionTest {
     }
 
     @Test
+    fun `structural indent with no text change marks the session dirty`() {
+        // Root with two top-level siblings (depth-1 = indent 0, so no tabs).
+        val editorState = EditorState()
+        editorState.initFromNoteLines(
+            listOf(
+                NoteLine("root", "n1", parentBranchId = null),
+                NoteLine("first", "c1", parentBranchId = "n1"),
+                NoteLine("second", "c2", parentBranchId = "n1"),
+            ),
+            preserveCursor = false,
+        )
+        val controller = EditorController(editorState)
+        val session = InlineEditSession(
+            noteId = "n1",
+            savedBaseline = editorState.text,
+            editorState = editorState,
+            controller = controller,
+        )
+        assertFalse(session.isDirty)
+
+        // Indent c2 under c1 — the flip makes this change parentBranchId only,
+        // leaving the text identical.
+        editorState.focusedLineIndex = 2
+        controller.indent()
+        assertEquals("root\nfirst\nsecond", editorState.text) // text unchanged
+
+        // The structure changed, so the session MUST be dirty. If isDirty only
+        // compared text it would stay false — the edit would be undoable but
+        // never saved (silent data loss on note-switch).
+        assertTrue(
+            "structural reparent must mark the embedded session dirty",
+            session.isDirty,
+        )
+    }
+
+    @Test
     fun `session is not dirty when editor content matches original`() {
         val session = createSession(content = "Hello")
         session.controller.updateLineContent(session.controller.state.lines[0].effectiveId, "Changed", 7)

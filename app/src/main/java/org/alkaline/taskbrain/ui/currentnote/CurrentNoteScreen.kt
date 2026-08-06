@@ -507,8 +507,14 @@ fun CurrentNoteScreen(
         // before the Firestore echo arrives — otherwise the user would see
         // stale branches content.
         fun persistDirtyEditorBeforeSwitch() {
-            if (editorContent.isSaved || editorContent.userContent.isEmpty()) return
             val dirtySessions = inlineEditState.getAllDirtySessions()
+            // Flush when the MAIN note is dirty OR any embedded session is dirty.
+            // Gating only on the main note's isSaved dropped embedded edits — e.g.
+            // a structural indent that changes parentBranchId but no main-note text —
+            // when the parent note itself was untouched. saveAll no-ops the main
+            // note when it's unchanged (planSave skips unchanged docs).
+            val mainDirty = !editorContent.isSaved && editorContent.userContent.isNotEmpty()
+            if (!mainDirty && dirtySessions.isEmpty()) return
             val noteLines = editorState.toNoteLines()
             displayedNoteId?.let { currentTabId ->
                 recentTabsViewModel.cacheNoteContent(
@@ -901,11 +907,14 @@ private fun LifecycleAutoSaveEffect(
                 currentNoteIdForPersistence?.let { noteId ->
                     UndoStatePersistence.saveStateBlocking(context, noteId, controller.undoManager)
                 }
-                if (!alreadySaved.value && !currentIsSaved && currentUserContent.isNotEmpty()) {
+                // Save when the main note is dirty OR any embedded session is —
+                // otherwise a dirty embedded edit (incl. a structural indent) is
+                // lost on backgrounding when the parent note wasn't touched.
+                val dirtySessions = currentInlineEditState?.getAllDirtySessions() ?: emptyList()
+                if (!alreadySaved.value && (!currentIsSaved || dirtySessions.isNotEmpty()) && currentUserContent.isNotEmpty()) {
                     val noteLines = safePanicSaveLines(controller, currentUserContent, "ON_STOP")
                         ?: return@LifecycleEventObserver
                     alreadySaved.value = true
-                    val dirtySessions = currentInlineEditState?.getAllDirtySessions() ?: emptyList()
                     currentNoteViewModel.saveAll(
                         noteLines,
                         dirtySessions,
@@ -921,7 +930,11 @@ private fun LifecycleAutoSaveEffect(
             currentNoteIdForPersistence?.let { noteId ->
                 UndoStatePersistence.saveStateBlocking(context, noteId, controller.undoManager)
             }
-            if (!currentIsSaved && currentUserContent.isNotEmpty()) {
+            val dirtySessions = currentInlineEditState?.getAllDirtySessions() ?: emptyList()
+            // Save when the main note is dirty OR any embedded session is — a
+            // dirty embedded edit must persist on dispose even if the parent
+            // note was untouched.
+            if ((!currentIsSaved || dirtySessions.isNotEmpty()) && currentUserContent.isNotEmpty()) {
                 val noteLines = safePanicSaveLines(controller, currentUserContent, "onDispose")
                     ?: return@onDispose
                 recentTabsViewModel.cacheNoteContent(
@@ -932,7 +945,6 @@ private fun LifecycleAutoSaveEffect(
                 )
                 recentTabsViewModel.updateTabDisplayText(currentNoteIdForPersistence!!, currentUserContent)
                 if (!alreadySaved.value) {
-                    val dirtySessions = currentInlineEditState?.getAllDirtySessions() ?: emptyList()
                     currentNoteViewModel.saveAll(
                         noteLines,
                         dirtySessions,
@@ -1010,15 +1022,20 @@ private fun DataLoadingEffects(
                     ?.split("\n")?.joinToString("\n") { it.trimStart('\t') }
                 val sessionContent = session.text
                 if (storeContent == null || storeContent == session.savedBaseline || sessionContent == storeContent) {
-                    // NoteStore hasn't changed since the session started, or matches session — safe to save
-                    if (storeContent != sessionContent) {
-                        currentNoteViewModel.directiveManager.saveInlineEditSession(
-                            session = session,
-                            onFailure = { e ->
-                                currentNoteViewModel.reportInlineSaveFailure(session.noteId, e)
-                            },
-                        )
-                    }
+                    // Safe: NoteStore hasn't changed since the session started (or
+                    // already matches it), so we're not clobbering a concurrent
+                    // direct edit. Save unconditionally — `session.isDirty` above
+                    // already established there's a change to persist, and a
+                    // structural indent/unindent/move changes `parentBranchId` but
+                    // NOT text. An inner `storeContent != sessionContent` text gate
+                    // (removed) dropped exactly those structural edits on note switch
+                    // — the reported "embedded indent doesn't propagate" bug.
+                    currentNoteViewModel.directiveManager.saveInlineEditSession(
+                        session = session,
+                        onFailure = { e ->
+                            currentNoteViewModel.reportInlineSaveFailure(session.noteId, e)
+                        },
+                    )
                 }
                 // else: NoteStore has different content from a direct edit — don't overwrite
             }

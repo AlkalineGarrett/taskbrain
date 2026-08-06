@@ -9,12 +9,15 @@ import * as SC from './SelectionCoordinates'
 import * as IU from './IndentationUtils'
 import { performSimilarityMatching } from './ContentSimilarity'
 import { newSentinelBranchId } from '@/data/BranchIdSentinel'
+import type { NoteLine } from '@/data/Note'
+import { resolveBranchIds } from './resolveBranchIds'
 import * as MTF from './MoveTargetFinder'
 import * as ME from './MoveExecutor'
 import {
   tabDepth,
   deriveParentsFromDepths,
   structuralIndentLevels,
+  structuralParentIndices,
 } from './deriveParentBranchIds'
 
 const DOUBLE_SPACE_THRESHOLD_MS = 250
@@ -620,6 +623,41 @@ export class EditorState {
     // Re-derive parentBranchId from the parsed depths (runs after the line-0
     // parentId fixup so children resolve against the real head).
     this.reassignParentsFromDepths(depths, 'agent-rewrite')
+  }
+
+  /**
+   * The editor's content in the TAB-BEARING shape reconstruction produces for
+   * `Note.text` — depth re-encoded as leading tabs from the structural
+   * `parentBranchId` chain. This is the correct anchor for the remote-change
+   * absorption paths (main editor reload + inline `syncExternalChanges`) to
+   * decide whether a reload is needed:
+   *  - it captures BOTH text and structure (a remote indent/unindent changes the
+   *    tabs, so a text-only check that missed it is fixed), and
+   *  - comparing against `Note.text` (which reflects optimistic `updateNoteText`
+   *    writes) avoids reloading from `Note.lines`, which LAGS those writes (D6)
+   *    and would revert a just-saved edit (the 581c5a1 class).
+   */
+  toTabBearingText(): string {
+    const levels = structuralIndentLevels(this.lines)
+    return this.lines.map((l, i) => '\t'.repeat(levels[i] ?? 0) + l.text).join('\n')
+  }
+
+  /**
+   * The single save-payload builder for BOTH the main editor and embedded
+   * (inline) sessions — do not fork this. Threads the structural parent
+   * (positional index) from the live `parentBranchId` chain onto each NoteLine
+   * so `planSave` writes each doc's parent from the pointer, then pins line 0 to
+   * [rootId] (the note's own id). Keeping this shared is what prevents the two
+   * save paths from drifting on how structure is persisted.
+   */
+  toTrackedLines(rootId: string): NoteLine[] {
+    const contentLines = this.lines.map((l) => l.text)
+    const branchIds = this.lines.map((l) => l.branchIds)
+    const tracked = resolveBranchIds(contentLines, branchIds, structuralParentIndices(this.lines))
+    if (tracked.length > 0 && tracked[0]!.branchId !== rootId) {
+      return [{ ...tracked[0]!, branchId: rootId }, ...tracked.slice(1)]
+    }
+    return tracked
   }
 
   /**

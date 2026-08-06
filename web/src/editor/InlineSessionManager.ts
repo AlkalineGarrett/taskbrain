@@ -136,7 +136,16 @@ export class InlineSessionManager {
     const session = this.sessions.get(noteId)
     if (!session || session.isDirty) return
     if (isSaveInFlight) return
-    if (newContent === session.getSavedBaseline()) return
+
+    // Skip only when the editor already matches the incoming reconstructed
+    // content in BOTH text AND structure. Compare the editor's TAB-BEARING form
+    // (depth re-encoded from parentBranchId) against `newContent` (= Note.text,
+    // also tab-bearing and reflecting optimistic updates). The old
+    // `stripDepthTabs(newContent) === savedBaseline` compared TAB-FREE text, so
+    // a REMOTE indent/unindent — which changes the tabs but not the tab-free
+    // text — was wrongly skipped, leaving the embedded editor stale and lighting
+    // up the Save button as if the edit were local.
+    if (newContent === session.editorState.toTabBearingText()) return
 
     const storeLines = noteStore.getNote(noteId)?.lines
     if (!storeLines) {
@@ -151,8 +160,21 @@ export class InlineSessionManager {
       return
     }
 
-    session.editorState.initFromNoteLines(toEditorLines(storeLines), true)
-    session.resetBaseline(newContent)
+    const target = toEditorLines(storeLines)
+
+    // An external reload supersedes any locally-recorded removals; drop the
+    // tracker so stale deletion-source tags don't carry into the next save
+    // (mirrors the main editor's useEditor reload, resetPendingSoftDeletes).
+    session.controller.resetPendingSoftDeletes()
+    session.editorState.initFromNoteLines(target, true)
+    // Baseline must be the tab-free editor shape (what getText() now returns),
+    // not the tab-bearing newContent — else isDirty flips permanently true.
+    session.resetBaseline(session.getText())
+    // Refresh the 3-way-merge base to the just-loaded remote state (mirrors the
+    // main editor's captureLocalBase). Without this the base stays at session
+    // start, so a later local delete/move merges against stale children and can
+    // resurrect a remotely-added child (planSave mergeContainedNotes).
+    session.refreshChildrenBase(noteStore.snapshotChildrenBases(noteId))
     session.updateHiddenIndices()
   }
 

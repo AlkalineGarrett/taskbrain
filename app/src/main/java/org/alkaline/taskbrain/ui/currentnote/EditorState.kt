@@ -1016,21 +1016,30 @@ class EditorState {
      * - Logs a warning if [parentId] is empty (line 0 will not get its parent id)
      *   or if many non-empty lines have no noteId (likely indicates corruption)
      */
-    fun toNoteLines(): List<NoteLine> {
+    /**
+     * The single save-payload builder for BOTH the main editor and embedded
+     * (inline) sessions — do not fork this. [rootIdOverride] lets an inline
+     * session pin line 0 to its own note id; the main editor passes null and
+     * uses [parentId]. (For an inline session `parentId` already equals the note
+     * id, so the override is belt-and-suspenders, but it keeps the session's
+     * authoritative id as the source of truth.)
+     */
+    fun toNoteLines(rootIdOverride: String? = null): List<NoteLine> {
+        val rootId = rootIdOverride ?: parentId
         val contentLines = lines.map { it.text }
         val lineBranchIds = lines.map { it.branchIds }
         // Phase 6 (the flip): thread the structural parent (positional index) from
         // the live pointer chain so planSave writes each doc's parent from it.
         val tracked = resolveBranchIds(contentLines, lineBranchIds, structuralParentIndices(lines)).toMutableList()
 
-        if (parentId.isNotEmpty() && tracked.isNotEmpty() && tracked[0].branchId != parentId) {
-            tracked[0] = tracked[0].copy(branchId = parentId)
+        if (rootId.isNotEmpty() && tracked.isNotEmpty() && tracked[0].branchId != rootId) {
+            tracked[0] = tracked[0].copy(branchId = rootId)
         }
 
-        if (parentId.isEmpty() && tracked.any { it.content.isNotEmpty() }) {
+        if (rootId.isEmpty() && tracked.any { it.content.isNotEmpty() }) {
             android.util.Log.w(
                 "LineReconciliation",
-                "EditorState.toNoteLines: parentId is empty — line[0] will save with no parent id. " +
+                "EditorState.toNoteLines: rootId is empty — line[0] will save with no parent id. " +
                     "lines.size=${lines.size}"
             )
         }
