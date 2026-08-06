@@ -3,8 +3,8 @@ import { contentGuardFailureStore } from '@/data/ContentGuardFailureStore'
 
 /**
  * Content-drop guard failure store: keeps each abort as a distinct, timestamped
- * record (NOT deduped, unlike StructuralMismatchStore), counts them for the
- * command-bar badge, persists to localStorage, and formats a copyable report.
+ * record (NOT deduped), counts them for the command-bar badge, persists to
+ * localStorage, and formats a copyable report.
  *
  * Cross-platform mirror: app/.../data/ContentGuardFailureStoreTest.kt.
  */

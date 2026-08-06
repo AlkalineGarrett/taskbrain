@@ -18,11 +18,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Phase 6 characterization (save layer). Pins the implicit reparent-on-save
- * behavior that `docs/hierarchical-storage-audit.md` flags as "works by
- * accident via tab preservation + save re-derivation — no explicit test."
- * Once Phase 6 moves depth onto a structural `parentBranchId`, this Firestore
- * shape (parentNoteId / containedNotes) must be preserved.
+ * Phase 6 characterization (save layer). Pins the reparent-on-save behavior that
+ * `docs/archive/hierarchical-storage-audit.md` flagged (pre-flip) as "works by
+ * accident via tab preservation + save re-derivation — no explicit test." Phase 6
+ * has since moved depth onto a structural `parentBranchId`; this test guards that
+ * the Firestore shape (parentNoteId / containedNotes) is preserved through it.
  *
  * Cross-platform mirror: the move case in
  * web/src/__tests__/data/NoteRepository.test.ts ("moving a line across a parent

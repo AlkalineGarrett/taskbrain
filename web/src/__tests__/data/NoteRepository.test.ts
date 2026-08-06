@@ -639,11 +639,11 @@ describe('NoteRepository', () => {
     })
 
     // --- Phase 6 characterization: implicit reparent-on-save ---
-    // These pin behavior the Phase 6 editor refactor will rewrite. They assert
-    // the *Firestore shape* (parentNoteId / containedNotes / state), the
-    // invariant that must survive the tabs→structural switch. See
-    // docs/hierarchical-storage-audit.md "Pre-core independent work". Mirror of
-    // the Android emulator tests (NonLeafDeleteBehaviorTest, MoveAcrossParentSaveTest).
+    // These pin the *Firestore shape* (parentNoteId / containedNotes / state) —
+    // the invariant that survived the Phase 6 tabs→structural switch (complete
+    // 2026-08-06). See docs/archive/hierarchical-storage-audit.md "Pre-core
+    // independent work". Mirror of the Android emulator tests
+    // (NonLeafDeleteBehaviorTest, MoveAcrossParentSaveTest).
 
     function writeFor(
       setSpy: ReturnType<typeof vi.fn>,

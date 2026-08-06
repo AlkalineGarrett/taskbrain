@@ -1,5 +1,7 @@
 # Hierarchical note storage
 
+> **STATUS: COMPLETE (Phase 6, 2026-08-06).** This landed on both platforms via the dual-write → oracle → reader-flip (F1 → F2) sequence, and the temporary oracle/dual-write scaffolding has since been removed. The editor tracks outline depth on `LineState.parentBranchId`; tabs are gone from `LineState.text`; `planSave` reads the editor-threaded structural `parentIndex` (the tab derivation survives only as a fallback for non-editor callers). Render, indent/unindent, move, paste, and undo are all structural. The main + embedded editors share one `EditSession` (task #30). Fully green: web tsc + vitest + e2e; Android unit + instrumentation 68/68. **The steps below are the original plan, retained as the historical record of scope and rationale — not a to-do list.**
+
 Plan for moving the editor's source-of-truth for outline depth from tab characters in `LineState.text` to a structural parent pointer on `LineState`. The storage layer (Firestore `NoteBranch` schema) is already hierarchical — see `hierarchical-storage-audit.md` for the audit that confirmed this.
 
 ## Why this exists

@@ -311,11 +311,11 @@ export class EditorState {
    * Phase 6: after a structural edit has mutated `this.lines`, reassign every
    * line's `parentBranchId` positionally from `newDepths` — the post-edit
    * tab-convention depth of each line, aligned index-for-index to the new
-   * `this.lines`. The caller computes `newDepths` flip-safely from the pre-edit
-   * structural depths (`tabDepthsFromStructure`) ± the op's splice/permutation,
-   * so no site reads tabs. `deriveParentsFromDepths` is the shared positional
-   * arbiter, so pointer maintenance can never drift from the tab derivation the
-   * oracle checks against.
+   * `this.lines`. The caller computes `newDepths` from the pre-edit structural
+   * depths (`tabDepthsFromStructure`) ± the op's splice/permutation, so no site
+   * reads tabs. `deriveParentsFromDepths` is the single shared positional arbiter
+   * for pointer maintenance, so every structural op maintains `parentBranchId`
+   * the same way.
    */
   reassignParentsFromDepths(newDepths: number[], _label?: string): void {
     const parents = deriveParentsFromDepths(this.lines, newDepths)
@@ -328,20 +328,13 @@ export class EditorState {
     const linesToIndent = this.getSelectedLineIndices(hiddenIndices)
     if (linesToIndent.length === 0) return
 
-    // Decision #1 (Phase 6): a line indents only under an existing previous
-    // sibling. If the block's first line has none, the whole op is a no-op —
-    // no tab, no reparent — dropping today's structurally-meaningless tab.
-    // Sibling test is by PARENT (not depth), so the note root — which shares
-    // tab-depth 0 with top-level lines — is never mistaken for a sibling.
-    //
-    // SAFETY (dual-write): this is the ONE place where a structural parent
-    // decides something user-visible and savable (whether a tab is written), so
-    // it reads the AUTHORITATIVE representation — the tab derivation — not the
-    // stored `parentBranchId`. That keeps the scaffolding inert: a drifted
-    // pointer cannot silently drop a real indent or fabricate a spurious one.
-    // Identical to the pointer form whenever the oracle is green; pinned by
-    // `structuralScaffoldingInertness.test.ts`. Switch to the pointer chain at
-    // the flip, together with every other reader.
+    // Decision #1 (Phase 6): a line indents only under an existing content-bearing
+    // previous sibling with the SAME structural parent. If the block's first line
+    // has none, the whole op is a no-op (no reparent). The sibling test is by
+    // parent (not depth), so the note root — which shares tab-convention depth 0
+    // with top-level lines — is never mistaken for a sibling. `canIndentLines`
+    // reads the `parentBranchId` chain directly (post-flip, depth lives there, not
+    // in tabs).
     if (!this.canIndentLines(linesToIndent)) return
 
     // Structural reparent: bump each selected line's depth and re-derive parents

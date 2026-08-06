@@ -1,6 +1,8 @@
 # Phase 6 (Hierarchical Storage) — Pre-implementation audit
 
-Companion to `docs/hierarchical-storage.md`. Captures the audit findings, the open decisions, and the planned implementation entry point. Resume from this doc after the pause.
+> **ARCHIVED — Phase 6 is COMPLETE (2026-08-06).** This pre-implementation audit did its job: the dual-write → oracle → reader-flip (F1 → F2) sequence landed on both platforms and the temporary oracle scaffolding (`assertParentBranchIdsConsistent` / `setStructuralParentOracle` / `structuralParentOracle.test.ts` / `StructuralParentOracleTest.kt`) has been deleted. It's retained as the historical record of the audit findings and rationale. See `hierarchical-storage.md` for the completion summary. **Not a live to-do; do not "resume from this doc."**
+
+Companion to `docs/archive/hierarchical-storage.md`. Captures the audit findings, the open decisions, and the planned implementation entry point.
 
 ## Status
 

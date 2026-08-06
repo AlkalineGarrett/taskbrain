@@ -446,10 +446,11 @@ class EditorState {
      * Phase 6: after a structural edit has mutated [lines], reassign every line's
      * `parentBranchId` positionally from [newDepths] -- the post-edit tab-convention
      * depth of each line, aligned index-for-index to the new [lines]. The caller
-     * computes [newDepths] flip-safely from the pre-edit structural depths
+     * computes [newDepths] from the pre-edit structural depths
      * ([tabDepthsFromStructure]) +/- the op's splice/permutation, so no site reads
-     * tabs. [deriveParentsFromDepths] is the shared positional arbiter, so pointer
-     * maintenance can never drift from the tab derivation the oracle checks.
+     * tabs. [deriveParentsFromDepths] is the single shared positional arbiter for
+     * pointer maintenance, so every structural op maintains `parentBranchId` the
+     * same way.
      *
      * Cross-platform mirror: web/src/editor/EditorState.ts.
      */

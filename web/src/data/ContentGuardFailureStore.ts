@@ -7,10 +7,9 @@
  * localStorage so it survives reloads and can be read / copied from the Admin
  * page an indefinite amount of time later.
  *
- * Unlike `StructuralMismatchStore`, failures are NOT deduped: each abort is a
- * distinct, timestamped record (these are rare events worth inspecting
- * individually). The store is bounded to `MAX_RECORDS`; the oldest is dropped
- * first.
+ * Failures are NOT deduped: each abort is a distinct, timestamped record (these
+ * are rare events worth inspecting individually). The store is bounded to
+ * `MAX_RECORDS`; the oldest is dropped first.
  *
  * Cross-platform mirror: app/.../data/ContentGuardFailureStore.kt — keep the
  * record model and clipboard format in sync.

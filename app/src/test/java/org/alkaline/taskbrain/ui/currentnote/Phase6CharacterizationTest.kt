@@ -9,15 +9,17 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Phase 6 characterization (editor layer). Pins CURRENT behavior of the editor
- * operations the hierarchical-storage refactor will rewrite, so the refactor's
- * behavior changes are intentional rather than accidental. Asserts on the
- * editor's resulting `LineState`s (text + branchIds) and soft-delete tracking.
+ * Phase 6 characterization (editor layer). Post-flip (Phase 6 complete 2026-08-06)
+ * regression pins for the editor operations the hierarchical-storage refactor
+ * rewrote: depth now lives in `parentBranchId`, and `LineState.text` is tab-free.
+ * Asserts on the editor's resulting `LineState`s (text + branchIds), the
+ * structural indent level (`IndentationUtils.getIndentLevel`), and soft-delete
+ * tracking.
  *
- * The text assertions observe tab-encoded depth — that IS the current
- * representation, and these tests are expected to be updated when Phase 6 moves
- * depth onto a structural `parentBranchId`. The branchId assertions are
- * representation-independent and should survive the refactor unchanged.
+ * Note the backspace-merge case feeds a line whose literal text is `\tA1` and
+ * checks it survives an untouched-line merge verbatim — that's opaque content,
+ * not depth encoding. The paste case asserts tab-free content + structural indent
+ * levels, the post-flip representation.
  *
  * Cross-platform mirror: web/src/__tests__/editor/Phase6Characterization.test.ts.
  * The save-layer reparent invariant (delete-promotion, move-across-parent) is

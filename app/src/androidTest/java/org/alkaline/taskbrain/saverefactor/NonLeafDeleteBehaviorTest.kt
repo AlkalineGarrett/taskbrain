@@ -15,10 +15,11 @@ import org.junit.runner.RunWith
 import androidx.test.ext.junit.runners.AndroidJUnit4
 
 /**
- * Ground-truth probe for the "delete-doesn't-slurp-children" question that
- * `docs/hierarchical-storage-audit.md` and `docs/hopper-roadmap.md` describe
- * inconsistently (one says the children are *orphaned in Firestore*, the
- * other says the gap is that delete *doesn't slurp* them).
+ * Ground-truth probe for the "delete-doesn't-slurp-children" question. It's the
+ * evidence behind `docs/hopper-roadmap.md`'s "out of scope" statement: deleting a
+ * parent line *promotes* its children (they reparent up to root on save) rather
+ * than *orphaning* them in Firestore — a semantic gap, not data corruption.
+ * (Background: `docs/archive/hierarchical-storage-audit.md`.)
  *
  * Scenario: a note R with descendant P (depth 1) and grandchild C (depth 2).
  * Simulate the editor state AFTER the user selection-deletes ONLY the parent

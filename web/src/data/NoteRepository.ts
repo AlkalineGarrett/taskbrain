@@ -748,14 +748,6 @@ export class NoteRepository {
   }
 
   /**
-   * Phase 6 flip (F1) save-boundary shadow check. Compares the pointer-derived
-   * parent (threaded from the editor's `parentBranchId` chain) against the tab
-   * derivation `planSave` reads today, on a real save, AFTER `resolveBranchIds`.
-   * Throws when the throwing oracle is enabled (tests — fail fast); otherwise
-   * records to the mismatch store (real-data soak; never crashes a live save).
-   * Removed with the tab derivation at the reader flip (F2).
-   */
-  /**
    * Builds the writes for a single-note save without committing them. Shared
    * by [saveNote] (single note) and [saveNotes] (combined
    * batch). Assertions throw inline so a bad item in a multi-note save aborts

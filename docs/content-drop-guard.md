@@ -29,5 +29,6 @@ The guard's diagnostics historically went only to logcat / the devtools console,
 ## Related
 
 - Root cause of most trips is line-id loss — see `docs/line-id-stability-catalog.md`.
-- The parallel Phase-6 diagnostic store (structural parent drift) is `StructuralMismatchStore`, documented in `docs/hierarchical-storage-audit.md`.
 - Running the Android unit tests that cover the guard requires **JDK 21** (compileSdk 36 `removeLast` ABI) — `NoteRepositoryTest` fails on JDK 17.
+
+(A sibling diagnostic store, `StructuralMismatchStore`, once recorded structural-parent drift during the Phase-6 flip; it was temporary scaffolding and was removed when the flip completed — see `docs/archive/hierarchical-storage.md`.)
