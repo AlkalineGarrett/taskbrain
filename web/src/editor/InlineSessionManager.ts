@@ -40,9 +40,7 @@ export class InlineSessionManager {
     loadNote: (noteId: string) => Promise<Note>,
     onSessionReady?: (noteId: string) => void,
   ): Promise<boolean> {
-    // Synthesized notes (hopper etc.) render READ-ONLY via a dedicated display —
-    // no editable session, so a save can never clobber the filtered-out siblings.
-    const toCreate = notes.filter((n) => !n.synthesized && !this.sessions.has(n.id))
+    const toCreate = notes.filter((n) => !this.sessions.has(n.id))
     if (toCreate.length === 0) return false
     let created = false
     // Publish each session the instant its load resolves — do NOT batch behind
@@ -60,7 +58,18 @@ export class InlineSessionManager {
         }
         const loaded = await load
         if (this.sessions.has(note.id)) return
-        this.sessions.set(note.id, new InlineEditSession(note.id, loaded.lines ?? []))
+        if (note.synthesized) {
+          // Hopper (Phase 7 Step 3): an EDITABLE session over the FULL backing
+          // note (`loaded`), filtered to the synthesized note's visible line ids.
+          // Editing/saving hits the whole note, so the filtered-out siblings
+          // can't be clobbered. Skip if the full note couldn't be reconstructed
+          // (healed) — we won't risk an editable session over a partial tree.
+          if (!loaded.lines) return
+          const visibleIds = new Set((note.lines ?? []).map((l) => l.branchId))
+          this.sessions.set(note.id, new InlineEditSession(note.id, loaded.lines, visibleIds))
+        } else {
+          this.sessions.set(note.id, new InlineEditSession(note.id, loaded.lines ?? []))
+        }
         created = true
         onSessionReady?.(note.id)
       }),
@@ -138,6 +147,11 @@ export class InlineSessionManager {
     const session = this.sessions.get(noteId)
     if (!session || session.isDirty) return
     if (isSaveInFlight) return
+    // Hopper sessions hold the FULL backing note but are anchored to the
+    // synthesized SUBSET content, so the normal text-diff reload would fight the
+    // filter. Their re-derive (updating the visible set after a backing change)
+    // is handled separately — see [syncHopperFilter]. TODO(3b): wire that.
+    if (session.hopperVisibleIds) return
 
     // Skip only when the editor already matches the incoming reconstructed
     // content in BOTH text AND structure. Compare the editor's TAB-BEARING form
@@ -168,6 +182,35 @@ export class InlineSessionManager {
     // (NOT the tab-bearing newContent, else isDirty flips permanently true), and
     // refreshes the 3-way-merge base to the just-loaded remote state (without
     // which a later local delete could resurrect a remotely-added child).
+    session.reloadFrom(storeLines)
+    session.updateHiddenIndices()
+  }
+
+  /**
+   * Re-derive a HOPPER session after a backing-note change (Phase 7 Step 3b — the
+   * "next rises" loop). The directive re-evaluation yields a fresh synthesized
+   * note whose visible set changed (e.g. a just-checked item drops out); this
+   * reloads the FULL backing note into the session and swaps in the new visible
+   * set + hidden indices. Skipped while the session has unsaved edits or a save
+   * is in flight, so it can't stomp an in-progress edit (mirrors
+   * [syncExternalChanges]'s guards). No-op for non-hopper sessions.
+   */
+  syncHopperFilter(noteId: string, newVisibleIds: Set<string>, isSaveInFlight: boolean = false): void {
+    const session = this.sessions.get(noteId)
+    if (!session || !session.hopperVisibleIds) return
+    if (session.isDirty || isSaveInFlight) return
+
+    const storeLines = noteStore.getNote(noteId)?.lines
+    if (!storeLines) return
+
+    // Nothing to do when the full note content AND the visible set both already
+    // match — avoids a reload on every directive re-eval echo.
+    const sameContent = storeLines.map((l) => l.content).join('\n') === session.editorState.toTabBearingText()
+    const sameVisible = newVisibleIds.size === session.hopperVisibleIds.size &&
+      [...newVisibleIds].every((id) => session.hopperVisibleIds!.has(id))
+    if (sameContent && sameVisible) return
+
+    session.hopperVisibleIds = newVisibleIds
     session.reloadFrom(storeLines)
     session.updateHiddenIndices()
   }

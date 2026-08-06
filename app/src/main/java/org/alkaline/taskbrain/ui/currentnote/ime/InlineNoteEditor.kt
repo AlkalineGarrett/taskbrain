@@ -19,6 +19,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.TextStyle
+import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.dsl.ui.DirectiveEditRow
 import org.alkaline.taskbrain.ui.currentnote.InlineEditSession
 import org.alkaline.taskbrain.ui.currentnote.LocalInlineEditState
@@ -154,11 +155,25 @@ internal fun InlineNoteEditor(
     // leave hidden indices empty.
     val parentShowCompleted = LocalParentShowCompleted.current
     val lineTexts = CompletedLineUtils.toTabIndentedTexts(editorState.lines)
-    val hiddenIndices = remember(lineTexts, parentShowCompleted) {
-        if (parentShowCompleted == false) {
-            CompletedLineUtils.computeHiddenIndices(lineTexts, false)
-        } else {
-            emptySet()
+    // Hopper (Phase 7 Step 3): hide every line whose head branchId isn't in the
+    // visible set (the label + first-N-unchecked subtrees). Supersedes the
+    // showCompleted filter — the hopper already excludes checked items. The
+    // recently-checked overlay below still applies so a just-checked item stays
+    // visible until save (then the re-derive drops it).
+    val hopperVisibleIds = session.hopperVisibleIds
+    val hiddenIndices = remember(lineTexts, parentShowCompleted, hopperVisibleIds) {
+        when {
+            hopperVisibleIds != null -> editorState.lines.indices
+                .filter {
+                    val id = editorState.lines[it].branchIds.firstOrNull() ?: ""
+                    // Visible if in the hopper set OR a freshly-inserted (sentinel)
+                    // line, so a line typed in the hopper stays visible until save
+                    // (Step 3d insert-after); the re-derive folds it in on save.
+                    id !in hopperVisibleIds && !BranchIdSentinel.isSentinel(id)
+                }
+                .toSet()
+            parentShowCompleted == false -> CompletedLineUtils.computeHiddenIndices(lineTexts, false)
+            else -> emptySet()
         }
     }
     val recentlyCheckedSnapshot = remember(controller.recentlyCheckedIndices.toSet()) {

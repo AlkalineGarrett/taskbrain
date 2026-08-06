@@ -136,6 +136,25 @@ export class EditorController {
   }
 
   /**
+   * Hopper boundary (Phase 7 Step 3c). When true, line 0 (the note's label) is a
+   * FIXED boundary: it can't be moved, and no line can move above it. Required
+   * because a hopper session edits the FULL backing note and `planSave` pins line
+   * 0 to the note id — so moving a task to index 0 would make it the root and
+   * demote the note's title (data corruption). Set by the hopper `InlineEditSession`.
+   */
+  protectTopLine = false
+
+  /** Whether a move [moveUp] from the current selection/block would cross the
+   *  protected top boundary (move the label, or land a line at index 0). */
+  private moveCrossesTopBoundary(moveUp: boolean): boolean {
+    if (!this.protectTopLine) return false
+    const s = this.state
+    const [rangeFirst] = s.hasSelection ? s.getSelectedLineRange() : s.getLogicalBlock(s.focusedLineIndex)
+    if (rangeFirst === 0) return true // the label itself is immovable
+    return s.getMoveTarget(moveUp, this.hiddenIndices) === 0 // can't land at the label's slot
+  }
+
+  /**
    * Lines recently toggled from unchecked to checked (visible at reduced opacity
    * until save), stored by identity so a check-then-move fades the right line.
    * `recentlyCheckedIndices` is a read-only positional shim for render consumers.
@@ -526,14 +545,14 @@ export class EditorController {
 
   getMoveUpState(): MoveButtonState {
     return {
-      isEnabled: this.state.getMoveTarget(true, this.hiddenIndices) != null,
+      isEnabled: !this.moveCrossesTopBoundary(true) && this.state.getMoveTarget(true, this.hiddenIndices) != null,
       isWarning: this.state.wouldOrphanChildren(),
     }
   }
 
   getMoveDownState(): MoveButtonState {
     return {
-      isEnabled: this.state.getMoveTarget(false, this.hiddenIndices) != null,
+      isEnabled: !this.moveCrossesTopBoundary(false) && this.state.getMoveTarget(false, this.hiddenIndices) != null,
       isWarning: this.state.wouldOrphanChildren(),
     }
   }
@@ -547,6 +566,9 @@ export class EditorController {
   }
 
   private performMove(moveUp: boolean): boolean {
+    // Hopper boundary: never move the label or land a line above it (would demote
+    // the note's title on save). Also guards gestures, not just the command bar.
+    if (this.moveCrossesTopBoundary(moveUp)) return false
     const s = this.state
     let rangeFirst: number, rangeLast: number
     if (s.hasSelection) {

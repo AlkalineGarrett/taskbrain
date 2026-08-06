@@ -52,6 +52,17 @@ class InlineEditSession(
     }
 
     /**
+     * Hopper mode (Phase 7 Step 3). When set, this session's [editorState] holds
+     * the FULL backing note, but only the lines whose head branchId is in this
+     * set — the label + first-N-unchecked subtrees — are VISIBLE (the rest are
+     * hidden at render, see [InlineNoteEditor]). Editing/saving hits the whole
+     * note (a normal full-note save), so the filtered-out siblings can never be
+     * clobbered. Null for a normal (non-hopper) session. State-backed so a
+     * re-derive (Step 3b) recomposes the filter.
+     */
+    var hopperVisibleIds: Set<String>? by mutableStateOf(null)
+
+    /**
      * Directive results for the viewed note's content.
      * Keyed by "lineId:startOffset".
      * These are used to render directives within the inline editor.
@@ -205,12 +216,11 @@ class InlineEditState {
         notes: List<Note>,
         loadNote: suspend (String) -> Note,
     ): List<String> = coroutineScope {
-        // Synthesized notes (hopper etc.) render READ-ONLY via a dedicated display
-        // — no editable session, so a save can never clobber the filtered-out
-        // siblings.
-        val toCreate = notes.filterNot { it.synthesized || viewSessions.containsKey(it.id) }
+        val toCreate = notes.filterNot { viewSessions.containsKey(it.id) }
         if (toCreate.isEmpty()) return@coroutineScope emptyList()
-        // Parallel: each loadNote call may await NoteStore + Firestore.
+        // Parallel: each loadNote call may await NoteStore + Firestore. For a
+        // synthesized (hopper) note, note.id is the backing note id, so this
+        // resolves the FULL backing note.
         val resolved = toCreate.map { note ->
             async { note to (loadNote(note.id).lines ?: emptyList()) }
         }.awaitAll()
@@ -221,7 +231,17 @@ class InlineEditState {
         val newSessions = mutableListOf<Pair<String, InlineEditSession>>()
         for ((note, lines) in resolved) {
             if (viewSessions.containsKey(note.id)) continue
-            newSessions += note.id to buildViewSession(note.id, lines)
+            if (note.synthesized) {
+                // Hopper (Phase 7 Step 3): editable session over the FULL backing
+                // note, filtered to the visible line ids. Skip if the full note
+                // couldn't be reconstructed (healed) — no editable session over a
+                // partial tree.
+                if (lines.isEmpty()) continue
+                val visibleIds = note.lines?.map { it.branchId }?.toSet() ?: emptySet()
+                newSessions += note.id to buildViewSession(note.id, lines, visibleIds)
+            } else {
+                newSessions += note.id to buildViewSession(note.id, lines)
+            }
         }
         if (newSessions.isEmpty()) return@coroutineScope emptyList()
         Snapshot.withMutableSnapshot {
@@ -260,10 +280,20 @@ class InlineEditState {
     ): List<String> {
         val newSessions = mutableListOf<Pair<String, InlineEditSession>>()
         for (note in notes) {
-            // Synthesized notes (hopper) render read-only — no editable session.
-            if (note.synthesized || viewSessions.containsKey(note.id)) continue
-            val lines = linesOf(note) ?: continue
-            newSessions += note.id to buildViewSession(note.id, lines)
+            if (viewSessions.containsKey(note.id)) continue
+            if (note.synthesized) {
+                // Hopper (Phase 7 Step 3): build over the FULL backing note
+                // (getNote(id) = full note, since note.id is the backing id),
+                // filtered to the visible line ids. Skip if the full note isn't in
+                // the store yet — don't risk an editable session over the subset;
+                // ensureSessionsForNotes retries via loadNote.
+                val fullLines = NoteStore.getNote(note.id)?.lines ?: continue
+                val visibleIds = note.lines?.map { it.branchId }?.toSet() ?: emptySet()
+                newSessions += note.id to buildViewSession(note.id, fullLines, visibleIds)
+            } else {
+                val lines = linesOf(note) ?: continue
+                newSessions += note.id to buildViewSession(note.id, lines)
+            }
         }
         if (newSessions.isEmpty()) return emptyList()
         for ((id, session) in newSessions) viewSessions[id] = session
@@ -280,7 +310,11 @@ class InlineEditState {
      * make every multi-line session permanently dirty and save 30+ no-op items
      * on every save. See the post-mortem for commit 581c5a1.
      */
-    private fun buildViewSession(noteId: String, lines: List<NoteLine>): InlineEditSession {
+    private fun buildViewSession(
+        noteId: String,
+        lines: List<NoteLine>,
+        hopperVisibleIds: Set<String>? = null,
+    ): InlineEditSession {
         val editorState = EditorState()
         editorState.initFromNoteLines(lines, preserveCursor = false)
         // Phase 6 (the flip): the editor's text is tab-free (depth lives in
@@ -288,11 +322,14 @@ class InlineEditState {
         // EditSession base captures the baseline from the editor's own (tab-free)
         // joined text, so a freshly-loaded multi-level session isn't spuriously
         // dirty (which would save 30+ no-op items — the 581c5a1 failure mode).
+        val controller = EditorController(editorState)
+        // Hopper: line 0 (the label) is a fixed boundary — see EditorController.protectTopLine.
+        if (hopperVisibleIds != null) controller.protectTopLine = true
         return InlineEditSession(
             noteId = noteId,
             editorState = editorState,
-            controller = EditorController(editorState),
-        )
+            controller = controller,
+        ).also { it.hopperVisibleIds = hopperVisibleIds }
     }
 
     /**

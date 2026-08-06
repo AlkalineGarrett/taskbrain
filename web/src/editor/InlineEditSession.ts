@@ -1,4 +1,5 @@
 import { toEditorLines, type NoteLine } from '@/data/Note'
+import { isSentinelBranchId } from '@/data/BranchIdSentinel'
 import { EditorState } from './EditorState'
 import { EditorController } from './EditorController'
 import { UndoManager } from './UndoManager'
@@ -23,8 +24,17 @@ import { EditSession } from './EditSession'
  */
 export class InlineEditSession extends EditSession {
   readonly undoManager: UndoManager
+  /**
+   * Hopper mode (Phase 7 Step 3). When set, this session's [editorState] holds
+   * the FULL backing note, but only the lines whose head branchId is in this set
+   * — the label + the first-N-unchecked children and their subtrees — are
+   * VISIBLE; every other line is hidden. Editing/saving therefore operates on the
+   * whole note (a normal full-note save), so the filtered-out siblings can never
+   * be clobbered. Undefined for a normal (non-hopper) embedded session.
+   */
+  hopperVisibleIds?: Set<string>
 
-  constructor(noteId: string, lines: NoteLine[]) {
+  constructor(noteId: string, lines: NoteLine[], hopperVisibleIds?: Set<string>) {
     // Build the editor state/controller as locals BEFORE super(...) — legal in
     // TS as long as `this` isn't touched. Route through toEditorLines (same as
     // the main editor and the resync in InlineSessionManager) so the embedded
@@ -42,6 +52,7 @@ export class InlineEditSession extends EditSession {
     super(noteId, editorState, controller)
 
     this.undoManager = undoManager
+    this.hopperVisibleIds = hopperVisibleIds
     this.undoManager.setBaseline(this.editorState.lines, this.editorState.focusedLineIndex)
     this.updateHiddenIndices()
   }
@@ -51,6 +62,25 @@ export class InlineEditSession extends EditSession {
    * note's own setting. Pass `undefined` (the standalone case) to leave nothing
    * hidden — every line is real and should participate in move operations. */
   updateHiddenIndices(parentShowCompleted?: boolean): void {
+    // Hopper mode: hide every line NOT in the visible set (the label + first-N-
+    // unchecked subtrees). Supersedes the showCompleted filter — the hopper
+    // already excludes checked items.
+    if (this.hopperVisibleIds) {
+      const vis = this.hopperVisibleIds
+      const hidden = new Set<number>()
+      this.editorState.lines.forEach((l, i) => {
+        const id = l.branchIds[0] ?? ''
+        // Visible if in the hopper set OR a freshly-inserted (sentinel) line, so a
+        // line typed in the hopper stays visible until save (Step 3d insert-after);
+        // the post-save re-derive then folds it into the backing note and the
+        // normal filter applies.
+        if (!vis.has(id) && !isSentinelBranchId(id)) hidden.add(i)
+      })
+      this.controller.hiddenIndices = hidden
+      // Line 0 (the label) is a fixed boundary — see EditorController.protectTopLine.
+      this.controller.protectTopLine = true
+      return
+    }
     if (parentShowCompleted === false) {
       this.controller.hiddenIndices = computeHiddenIndices(toTabIndentedTexts(this.editorState.lines), false)
     } else {

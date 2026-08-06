@@ -429,22 +429,83 @@ class InlineEditStateTest {
     }
 
     @Test
-    fun `does NOT create a session for a synthesized hopper note`() {
-        // Phase 7 Step 2: a synthesized note has no editable session, so a save
-        // can never collect it (getAllDirtySessions) and clobber the filtered-out
-        // siblings. It renders read-only via HopperReadOnlySection instead.
-        val inlineState = InlineEditState()
-        val synth = org.alkaline.taskbrain.data.NoteBranch(id = "h1", selfLine = "Label")
-            .toNote().copy(
-                text = "Label\n☐ A",
-                lines = listOf(NoteLine("Label", "h1"), NoteLine("☐ A", "a", parentBranchId = "h1")),
-                synthesized = true,
+    fun `builds a hopper session over the FULL backing note, filtered to visible lines`() =
+        kotlinx.coroutines.test.runTest {
+            // Phase 7 Step 3 (SAFETY-CRITICAL): a synthesized (hopper) note gets an
+            // EDITABLE session, but over the whole backing note; only the visible
+            // lines show. So a save writes the FULL note and can NEVER soft-delete
+            // the filtered-out siblings.
+            val inlineState = InlineEditState()
+            val fullNote = org.alkaline.taskbrain.data.NoteBranch(id = "n1", selfLine = "Tasks")
+                .toNote().copy(
+                    text = "Tasks\n☐ A\n☑ B\n☐ C",
+                    lines = listOf(
+                        NoteLine("Tasks", "n1", parentBranchId = null),
+                        NoteLine("☐ A", "a", parentBranchId = "n1"),
+                        NoteLine("☑ B", "b", parentBranchId = "n1"),
+                        NoteLine("☐ C", "c", parentBranchId = "n1"),
+                    ),
+                )
+            // The ViewVal's synthesized note: the SUBSET (label + unchecked A, C).
+            val synth = org.alkaline.taskbrain.data.NoteBranch(id = "n1", selfLine = "Tasks")
+                .toNote().copy(
+                    text = "Tasks\n☐ A\n☐ C",
+                    lines = listOf(
+                        NoteLine("Tasks", "n1", parentBranchId = null),
+                        NoteLine("☐ A", "a", parentBranchId = "n1"),
+                        NoteLine("☐ C", "c", parentBranchId = "n1"),
+                    ),
+                    synthesized = true,
+                )
+            // loadNote returns the FULL backing note.
+            inlineState.ensureSessionsForNotes(listOf(synth)) { _ -> fullNote }
+            val session = inlineState.viewSessions["n1"]!!
+            assertEquals(setOf("n1", "a", "c"), session.hopperVisibleIds)
+            // The session holds ALL FOUR backing lines (not the 3-line subset)...
+            assertEquals(
+                listOf("n1", "a", "b", "c"),
+                session.editorState.lines.map { it.branchIds.firstOrNull() },
             )
-        val created = inlineState.ensureSessionsFromStore(listOf(synth)) { it.lines }
-        assertTrue("synthesized note must not create a session", created.isEmpty())
-        assertFalse(inlineState.viewSessions.containsKey("h1"))
-        assertTrue(inlineState.getAllDirtySessions().isEmpty())
-    }
+            // ...so the checked, filtered-out sibling B is STILL in the save payload.
+            assertEquals(listOf("n1", "a", "b", "c"), session.getTrackedLines().map { it.branchId })
+            assertFalse(session.isDirty)
+        }
+
+    @Test
+    fun `hopper boundary the label is fixed so no move can demote the title`() =
+        kotlinx.coroutines.test.runTest {
+            val inlineState = InlineEditState()
+            val fullNote = org.alkaline.taskbrain.data.NoteBranch(id = "n1", selfLine = "Tasks")
+                .toNote().copy(
+                    text = "Tasks\n☐ A\n☐ C",
+                    lines = listOf(
+                        NoteLine("Tasks", "n1", parentBranchId = null),
+                        NoteLine("☐ A", "a", parentBranchId = "n1"),
+                        NoteLine("☐ C", "c", parentBranchId = "n1"),
+                    ),
+                )
+            val synth = fullNote.copy(synthesized = true)
+            inlineState.ensureSessionsForNotes(listOf(synth)) { _ -> fullNote }
+            val session = inlineState.viewSessions["n1"]!!
+            assertTrue(session.controller.protectTopLine)
+
+            // Move-up of the first task (index 1) is BLOCKED — it would land at
+            // index 0 (above the label) and become the note's root on save.
+            session.editorState.focusedLineIndex = 1
+            assertFalse(session.controller.getMoveUpState().isEnabled)
+            assertFalse(session.controller.moveUp())
+            assertEquals("n1", session.editorState.lines[0].branchIds.firstOrNull())
+
+            // The label (index 0) can't be moved down either.
+            session.editorState.focusedLineIndex = 0
+            assertFalse(session.controller.getMoveDownState().isEnabled)
+            assertFalse(session.controller.moveDown())
+            assertEquals("n1", session.editorState.lines[0].branchIds.firstOrNull())
+
+            // A move between visible tasks (C up past A, below the label) is allowed.
+            session.editorState.focusedLineIndex = 2
+            assertTrue(session.controller.getMoveUpState().isEnabled)
+        }
 
     @Test
     fun `ensureSessionsForNotes session not dirty even when note content disagrees with lines`() = kotlinx.coroutines.test.runTest {

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { InlineSessionManager } from '../../editor/InlineSessionManager'
 import { noteStore } from '../../data/NoteStore'
+import { isSentinelBranchId } from '../../data/BranchIdSentinel'
 import { branch, note } from "../factories"
 
 /**
@@ -58,22 +59,209 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     expect(session.isDirty).toBe(false)
   })
 
-  it('does NOT create a session for a synthesized (hopper) note — rendered read-only', async () => {
-    // Phase 7 Step 2: a synthesized note has no editable session, so a save can
-    // never collect it (getAllDirtySessions) and clobber the filtered-out
-    // siblings. It renders via HopperReadOnlySection instead.
+  it('builds a hopper session over the FULL backing note, filtered to the visible lines', async () => {
+    // Phase 7 Step 3 (SAFETY-CRITICAL): a hopper (synthesized) note gets an
+    // EDITABLE session, but over the whole backing note — only the visible lines
+    // (the synthesized subset's branchIds) are shown; the rest are hidden. So a
+    // save writes the FULL note and can NEVER soft-delete the filtered-out
+    // siblings.
+    noteStore.applyDeltaForTest([
+      branch({ id: 'n1', selfLine: 'Tasks', children: ['a', 'b', 'c'] }),
+      branch({ id: 'a', selfLine: '☐ A', parentId: 'n1', rootId: 'n1' }),
+      branch({ id: 'b', selfLine: '☑ B', parentId: 'n1', rootId: 'n1' }),
+      branch({ id: 'c', selfLine: '☐ C', parentId: 'n1', rootId: 'n1' }),
+    ])
     const manager = new InlineSessionManager()
-    let loadCalls = 0
-    const synthesized = note({ id: 'h1', text: 'Label\n☐ A', synthesized: true })
-    const created = await manager.ensureSessions([synthesized], async (id) => {
-      loadCalls++
-      return noteStore.getNote(id)!
+    // The ViewVal's synthesized note: the SUBSET (label + unchecked A, C).
+    const synthesized = note({
+      id: 'n1',
+      text: 'Tasks\n☐ A\n☐ C',
+      lines: [
+        { content: 'Tasks', branchId: 'n1', parentBranchId: null },
+        { content: '☐ A', branchId: 'a', parentBranchId: 'n1' },
+        { content: '☐ C', branchId: 'c', parentBranchId: 'n1' },
+      ],
+      synthesized: true,
     })
-    expect(created).toBe(false)
-    expect(loadCalls).toBe(0) // never even tried to load it
-    expect(manager.has('h1')).toBe(false)
-    expect(manager.getSession('h1')).toBeUndefined()
-    expect(manager.getAllDirtySessions()).toHaveLength(0)
+    // loadNote returns the FULL backing note.
+    await manager.ensureSessions([synthesized], async (id) => noteStore.getNote(id)!)
+    const session = manager.getSession('n1')!
+    expect(session.hopperVisibleIds).toEqual(new Set(['n1', 'a', 'c']))
+    // The session holds ALL FOUR backing lines (not the 3-line subset).
+    expect(session.editorState.lines.map((l) => l.branchIds[0])).toEqual(['n1', 'a', 'b', 'c'])
+    // The checked, filtered-out sibling B (index 2) is hidden from display...
+    expect(session.controller.hiddenIndices).toEqual(new Set([2]))
+    // ...but is STILL in the save payload — so saving the hopper can't drop it.
+    expect(session.getTrackedLines().map((l) => l.branchId)).toEqual(['n1', 'a', 'b', 'c'])
+    expect(session.isDirty).toBe(false)
+  })
+
+  it('re-derives a hopper session after a backing change (check → next rises)', async () => {
+    // Phase 7 Step 3b: initial hopper shows A + C (B is checked). After A is
+    // checked (and saved), the re-derived synthesized note drops A; syncHopperFilter
+    // reloads the full note + swaps the visible set so A hides and C stays.
+    noteStore.applyDeltaForTest([
+      branch({ id: 'n1', selfLine: 'Tasks', children: ['a', 'b', 'c'] }),
+      branch({ id: 'a', selfLine: '☐ A', parentId: 'n1', rootId: 'n1' }),
+      branch({ id: 'b', selfLine: '☑ B', parentId: 'n1', rootId: 'n1' }),
+      branch({ id: 'c', selfLine: '☐ C', parentId: 'n1', rootId: 'n1' }),
+    ])
+    const manager = new InlineSessionManager()
+    const synthesized = note({
+      id: 'n1',
+      text: 'Tasks\n☐ A\n☐ C',
+      lines: [
+        { content: 'Tasks', branchId: 'n1', parentBranchId: null },
+        { content: '☐ A', branchId: 'a', parentBranchId: 'n1' },
+        { content: '☐ C', branchId: 'c', parentBranchId: 'n1' },
+      ],
+      synthesized: true,
+    })
+    await manager.ensureSessions([synthesized], async (id) => noteStore.getNote(id)!)
+    const session = manager.getSession('n1')!
+    expect(session.controller.hiddenIndices).toEqual(new Set([2])) // B hidden
+
+    // The user checked A and it saved: backing note now has A checked.
+    noteStore.applyDeltaForTest([
+      branch({ id: 'a', selfLine: '☑ A', parentId: 'n1', rootId: 'n1' }),
+    ])
+    // Directive re-evaluates → new synthesized note visible set is {n1, c}.
+    manager.syncHopperFilter('n1', new Set(['n1', 'c']), false)
+
+    // Full note still fully present; now A (1) and B (2) are hidden, C shows.
+    expect(session.editorState.lines.map((l) => l.branchIds[0])).toEqual(['n1', 'a', 'b', 'c'])
+    expect(session.hopperVisibleIds).toEqual(new Set(['n1', 'c']))
+    expect(session.controller.hiddenIndices).toEqual(new Set([1, 2]))
+    // Save payload still carries every line — no clobber.
+    expect(session.getTrackedLines().map((l) => l.branchId)).toEqual(['n1', 'a', 'b', 'c'])
+  })
+
+  it('hopper boundary (3c): the label is fixed — no move can demote the title', async () => {
+    noteStore.applyDeltaForTest([
+      branch({ id: 'n1', selfLine: 'Tasks', children: ['a', 'c'] }),
+      branch({ id: 'a', selfLine: '☐ A', parentId: 'n1', rootId: 'n1' }),
+      branch({ id: 'c', selfLine: '☐ C', parentId: 'n1', rootId: 'n1' }),
+    ])
+    const manager = new InlineSessionManager()
+    const synthesized = note({
+      id: 'n1', text: 'Tasks\n☐ A\n☐ C',
+      lines: [
+        { content: 'Tasks', branchId: 'n1', parentBranchId: null },
+        { content: '☐ A', branchId: 'a', parentBranchId: 'n1' },
+        { content: '☐ C', branchId: 'c', parentBranchId: 'n1' },
+      ],
+      synthesized: true,
+    })
+    await manager.ensureSessions([synthesized], async (id) => noteStore.getNote(id)!)
+    const session = manager.getSession('n1')!
+    expect(session.controller.protectTopLine).toBe(true)
+
+    // Move-up of the first task (index 1) is BLOCKED — it would land at index 0
+    // (above the label) and become the note's root on save.
+    session.editorState.focusedLineIndex = 1
+    expect(session.controller.getMoveUpState().isEnabled).toBe(false)
+    expect(session.controller.moveUp()).toBe(false)
+    expect(session.editorState.lines[0]!.branchIds[0]).toBe('n1') // label still on top
+
+    // The label (index 0) can't be moved down either.
+    session.editorState.focusedLineIndex = 0
+    expect(session.controller.getMoveDownState().isEnabled).toBe(false)
+    expect(session.controller.moveDown()).toBe(false)
+    expect(session.editorState.lines[0]!.branchIds[0]).toBe('n1')
+
+    // A move BETWEEN visible tasks (C up, past A but below the label) is allowed.
+    session.editorState.focusedLineIndex = 2
+    expect(session.controller.getMoveUpState().isEnabled).toBe(true)
+  })
+
+  it('a line inserted in the hopper stays visible until save (3d insert-after)', async () => {
+    noteStore.applyDeltaForTest([
+      branch({ id: 'n1', selfLine: 'Tasks', children: ['a'] }),
+      branch({ id: 'a', selfLine: '☐ A', parentId: 'n1', rootId: 'n1' }),
+    ])
+    const manager = new InlineSessionManager()
+    const synthesized = note({
+      id: 'n1', text: 'Tasks\n☐ A',
+      lines: [
+        { content: 'Tasks', branchId: 'n1', parentBranchId: null },
+        { content: '☐ A', branchId: 'a', parentBranchId: 'n1' },
+      ],
+      synthesized: true,
+    })
+    await manager.ensureSessions([synthesized], async (id) => noteStore.getNote(id)!)
+    const session = manager.getSession('n1')!
+
+    // Press Enter at the end of task A → a new (sentinel) line after it.
+    const aId = session.editorState.lines[1]!.effectiveId
+    session.editorState.focusedLineIndex = 1
+    session.editorState.lines[1]!.cursorPosition = session.editorState.lines[1]!.text.length
+    session.controller.splitLine(aId)
+    session.updateHiddenIndices()
+
+    // The new line is a sentinel and is NOT hidden — without the insert-after fix
+    // the filter (visible-ids-only) would hide it and it would vanish as you type.
+    const newLine = session.editorState.lines[2]!
+    expect(isSentinelBranchId(newLine.branchIds[0]!)).toBe(true)
+    expect(session.controller.hiddenIndices.has(2)).toBe(false)
+  })
+
+  it('hopper defer/advance-to-next works via recycle on the top item (3d)', async () => {
+    // The plan's "hopper-aware move-down" (defer the top, show the next unchecked)
+    // is delivered by the general recycle primitive (Phase 1) — it operates on the
+    // FULL note (ignoring the filter) and leapfrogs the top item past the next
+    // unchecked sibling, so no hopper-specific move code is needed.
+    noteStore.applyDeltaForTest([
+      branch({ id: 'n1', selfLine: 'Tasks', children: ['a', 'b'] }),
+      branch({ id: 'a', selfLine: '☐ A', parentId: 'n1', rootId: 'n1' }),
+      branch({ id: 'b', selfLine: '☐ B', parentId: 'n1', rootId: 'n1' }),
+    ])
+    const manager = new InlineSessionManager()
+    const synthesized = note({
+      id: 'n1', text: 'Tasks\n☐ A', // N=1: only A visible; B is the hidden "next".
+      lines: [
+        { content: 'Tasks', branchId: 'n1', parentBranchId: null },
+        { content: '☐ A', branchId: 'a', parentBranchId: 'n1' },
+      ],
+      synthesized: true,
+    })
+    await manager.ensureSessions([synthesized], async (id) => noteStore.getNote(id)!)
+    const session = manager.getSession('n1')!
+
+    session.editorState.focusedLineIndex = 1 // A (the visible top item)
+    expect(session.controller.getRecycleState().isEnabled).toBe(true)
+    expect(session.controller.recycle()).toBe(true)
+    // A is deferred past the next unchecked B in the full note; on save + re-derive
+    // B becomes the new visible top ("next rises").
+    expect(session.editorState.lines.map((l) => l.branchIds[0])).toEqual(['n1', 'b', 'a'])
+  })
+
+  it('syncHopperFilter skips while the hopper session has unsaved edits', async () => {
+    noteStore.applyDeltaForTest([
+      branch({ id: 'n1', selfLine: 'Tasks', children: ['a', 'b'] }),
+      branch({ id: 'a', selfLine: '☐ A', parentId: 'n1', rootId: 'n1' }),
+      branch({ id: 'b', selfLine: '☐ B', parentId: 'n1', rootId: 'n1' }),
+    ])
+    const manager = new InlineSessionManager()
+    const synthesized = note({
+      id: 'n1', text: 'Tasks\n☐ A',
+      lines: [
+        { content: 'Tasks', branchId: 'n1', parentBranchId: null },
+        { content: '☐ A', branchId: 'a', parentBranchId: 'n1' },
+      ],
+      synthesized: true,
+    })
+    await manager.ensureSessions([synthesized], async (id) => noteStore.getNote(id)!)
+    const session = manager.getSession('n1')!
+    // Dirty the session (a local edit in progress).
+    session.editorState.lines[1]!.updateFull('☐ A edited', 0)
+    session.editorState.notifyChange()
+    expect(session.isDirty).toBe(true)
+    const before = new Set(session.hopperVisibleIds)
+
+    manager.syncHopperFilter('n1', new Set(['n1', 'b']), false)
+    // Unchanged — the in-progress edit is preserved.
+    expect(session.hopperVisibleIds).toEqual(before)
+    expect(session.editorState.lines[1]!.text).toBe('☐ A edited')
   })
 
   it('dedups in-flight loads across concurrent ensureSessions calls (fresh-load view perf)', async () => {

@@ -85,6 +85,24 @@ class EditorController(
         set(indices) { hiddenLineIds = indices.mapNotNull { state.lines.getOrNull(it)?.effectiveId }.toSet() }
 
     /**
+     * Hopper boundary (Phase 7 Step 3c). When true, line 0 (the note's label) is a
+     * FIXED boundary: it can't be moved, and no line can move above it. Required
+     * because a hopper session edits the FULL backing note and `planSave` pins line
+     * 0 to the note id — so moving a task to index 0 would make it the root and
+     * demote the note's title (data corruption). Set on the hopper session's controller.
+     */
+    var protectTopLine = false
+
+    /** Whether a [moveUp] from the current selection/block would cross the
+     *  protected top boundary (move the label, or land a line at index 0). */
+    private fun moveCrossesTopBoundary(moveUp: Boolean): Boolean {
+        if (!protectTopLine) return false
+        val range = if (state.hasSelection) state.getSelectedLineRange() else state.getLogicalBlock(state.focusedLineIndex)
+        if (range.first == 0) return true
+        return state.getMoveTarget(moveUp = moveUp, hiddenIndices = hiddenIndices) == 0
+    }
+
+    /**
      * Lines recently toggled from unchecked to checked — kept visible (reduced
      * opacity) until the next save. Stored by identity ([recentlyCheckedLineIds])
      * so a check-then-move fades the right line; [recentlyCheckedIndices] is a
@@ -741,7 +759,7 @@ class EditorController(
     fun getMoveUpState(): MoveButtonState {
         val target = state.getMoveTarget(moveUp = true, hiddenIndices = hiddenIndices)
         return MoveButtonState(
-            isEnabled = target != null,
+            isEnabled = !moveCrossesTopBoundary(moveUp = true) && target != null,
             isWarning = state.wouldOrphanChildren()
         )
     }
@@ -752,7 +770,7 @@ class EditorController(
     fun getMoveDownState(): MoveButtonState {
         val target = state.getMoveTarget(moveUp = false, hiddenIndices = hiddenIndices)
         return MoveButtonState(
-            isEnabled = target != null,
+            isEnabled = !moveCrossesTopBoundary(moveUp = false) && target != null,
             isWarning = state.wouldOrphanChildren()
         )
     }
@@ -772,6 +790,9 @@ class EditorController(
     fun moveDown(): Boolean = performMove(moveUp = false)
 
     private fun performMove(moveUp: Boolean): Boolean {
+        // Hopper boundary: never move the label or land a line above it (would demote
+        // the note's title on save). Guards gestures too, not just the command bar.
+        if (moveCrossesTopBoundary(moveUp)) return false
         val range = if (state.hasSelection) state.getSelectedLineRange() else state.getLogicalBlock(state.focusedLineIndex)
         val target = state.getMoveTarget(moveUp = moveUp, hiddenIndices = hiddenIndices) ?: return false
 

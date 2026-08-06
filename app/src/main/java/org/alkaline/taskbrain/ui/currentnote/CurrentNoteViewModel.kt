@@ -31,6 +31,7 @@ import org.alkaline.taskbrain.data.NoteSnapshotStore
 import org.alkaline.taskbrain.data.NoteState
 import org.alkaline.taskbrain.data.NoteStatsRepository
 import org.alkaline.taskbrain.data.NoteStore
+import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
 import org.alkaline.taskbrain.data.PrompterAgent
 import org.alkaline.taskbrain.data.RecurringAlarmRepository
 import org.alkaline.taskbrain.dsl.cache.MetadataHasher
@@ -288,6 +289,38 @@ class CurrentNoteViewModel @JvmOverloads constructor(
             val realId = sentinelToReal[line.branchId]
             if (realId != null) line.copy(branchId = realId) else line
         }
+    }
+
+    /**
+     * After a HOPPER session's own save, refresh NoteStore's RECONSTRUCTION of the
+     * backing note from the session's just-saved editor state (which is
+     * authoritative — it holds the full note, checked + re-sorted). Needed because
+     * `updateNoteText` deliberately doesn't rebuild `Note.lines` (D6) and the
+     * Firestore echo's rebuild is own-echo-suppressed — so a post-save directive
+     * re-eval would otherwise run the hopper builtin against the pre-save lines and
+     * the view wouldn't advance. Only pushed when every line has a real id (a
+     * checkbox toggle / text edit); inserts (unsaved sentinels) fall back to the
+     * normal echo-driven rebuild.
+     */
+    private fun pushHopperReconstruction(session: InlineEditSession) {
+        val existing = NoteStore.getNote(session.noteId) ?: return
+        val editorLines = session.editorState.lines
+        if (editorLines.any {
+                val id = it.branchIds.firstOrNull()
+                id == null || BranchIdSentinel.isSentinel(id)
+            }
+        ) return
+        // Note.lines / Note.text are the TAB-BEARING reconstructed form; the editor
+        // is tab-free (depth in parentBranchId), so re-encode the depth tabs.
+        val tabBearing = CompletedLineUtils.toTabIndentedTexts(editorLines)
+        val lines = editorLines.mapIndexed { i, l ->
+            NoteLine(tabBearing[i], l.branchIds.first(), parentBranchId = l.parentBranchId)
+        }
+        NoteStore.updateNote(
+            session.noteId,
+            existing.copy(text = tabBearing.joinToString("\n"), lines = lines),
+            persist = false,
+        )
     }
 
     private suspend fun persistCurrentNote(
@@ -1136,6 +1169,16 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                             session.markSaved()
                             resultsByNote[session.noteId]?.let {
                                 session.refreshChildrenBase(it.postSaveChildren)
+                            }
+                            // Hopper (Phase 7 Step 3b): the session holds the FULL
+                            // backing note. Push its just-saved reconstruction into
+                            // NoteStore so the post-save directive re-eval
+                            // (onSaveCompleted, below) re-derives against the
+                            // checked/re-sorted lines instead of the D6-stale
+                            // pre-save reconstruction — otherwise the hopper doesn't
+                            // advance after checking an item.
+                            if (session.hopperVisibleIds != null) {
+                                pushHopperReconstruction(session)
                             }
                         }
                         directiveManager.endInlineEditSession()
