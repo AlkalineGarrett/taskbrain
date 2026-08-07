@@ -109,6 +109,35 @@ object CompletedLineUtils {
         return result
     }
 
+    /**
+     * Hopper display: the visible lines in document order, then a SINGLE trailing
+     * "(N more)" placeholder for ALL hidden lines.
+     *
+     * Unlike the completed-collapse [computeDisplayItemsFromHidden], a hopper must
+     * NOT fragment into per-run placeholders. A hopper's hidden set is interspersed
+     * with the visible next-N in document order (a checked sibling sitting between
+     * two visible items before auto-move-on-save relocates it, completed items, the
+     * beyond-N tail), so per-run placeholders produce confusing mid-list "(N more)"
+     * rows that shift as the backing note re-derives/reorders. Consolidating to one
+     * trailing summary decouples the hopper layout from that document-order churn.
+     *
+     * [count] is the number of hidden TOP-LEVEL items (lines at the shallowest
+     * hidden indent); their deeper hidden descendants are subsumed, matching the
+     * per-run count semantics. Mirror: web CompletedLineUtils.ts.
+     */
+    fun computeDisplayItemsForHopper(lines: List<String>, hidden: Set<Int>): List<DisplayItem> {
+        val visible = mutableListOf<DisplayItem>()
+        val hiddenIdx = mutableListOf<Int>()
+        for (i in lines.indices) {
+            if (i in hidden) hiddenIdx.add(i) else visible.add(DisplayItem.VisibleLine(i))
+        }
+        if (hiddenIdx.isEmpty()) return visible
+        val indents = hiddenIdx.map { IndentationUtils.getIndentLevel(lines[it]) }
+        val minIndent = indents.min()
+        val count = indents.count { it == minIndent }
+        return visible + DisplayItem.CompletedPlaceholder(count, minIndent, hiddenIdx.first())
+    }
+
     // ── Sort completed to bottom ─────────────────────────────────────────
 
     private data class TreeNode(

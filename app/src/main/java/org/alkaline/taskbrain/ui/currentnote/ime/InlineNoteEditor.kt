@@ -182,8 +182,14 @@ internal fun InlineNoteEditor(
     val effectiveHidden = remember(hiddenIndices, recentlyCheckedSnapshot, lineTexts) {
         CompletedLineUtils.computeEffectiveHidden(hiddenIndices, recentlyCheckedSnapshot, lineTexts)
     }
-    val displayItems = remember(lineTexts, effectiveHidden) {
-        CompletedLineUtils.computeDisplayItemsFromHidden(lineTexts, effectiveHidden)
+    val displayItems = remember(lineTexts, effectiveHidden, hopperVisibleIds) {
+        // A hopper consolidates ALL hidden lines into one trailing "(N more)" so
+        // an interspersed checked sibling can't fragment the list into mid-list
+        // placeholders during the re-derive/reorder churn (see the function docs).
+        if (hopperVisibleIds != null)
+            CompletedLineUtils.computeDisplayItemsForHopper(lineTexts, effectiveHidden)
+        else
+            CompletedLineUtils.computeDisplayItemsFromHidden(lineTexts, effectiveHidden)
     }
     controller.hiddenIndices = effectiveHidden
     // Clear stale layout data for hidden lines so gesture hit-testing can't match them.
@@ -272,6 +278,7 @@ internal fun InlineNoteEditor(
                             count = item.count,
                             indentLevel = item.indentLevel,
                             textStyle = textStyle,
+                            hopper = hopperVisibleIds != null,
                             onHeightMeasured = { height ->
                                 editorState.lines.getOrNull(blockStart)?.let { line ->
                                     if (lineLayoutCache.get(line.effectiveId)?.height != height) {

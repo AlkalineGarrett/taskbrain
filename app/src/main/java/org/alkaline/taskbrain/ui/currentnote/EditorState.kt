@@ -1047,6 +1047,33 @@ class EditorState {
 
         return tracked
     }
+
+    /**
+     * The editor's lines as TAB-BEARING [NoteLine]s (content depth-encoded like
+     * reconstruction), for the optimistic post-save push into the store
+     * ([NoteStore.pushSavedLines]) so readers see the final `.lines` without the
+     * Firestore-echo round-trip. Line 0 is pinned to [rootId] (its own doc id),
+     * mirroring [toNoteLines]. Returns null if ANY line still carries a sentinel
+     * id (a new line not yet allocated a real doc) — the caller then falls back to
+     * the text-only optimistic path and lets the echo fill `.lines`.
+     *
+     * Cross-platform mirror: web EditorState.toSavedLines.
+     */
+    fun toSavedLines(rootId: String): List<NoteLine>? {
+        if (lines.any {
+                val id = it.branchIds.firstOrNull()
+                id == null || BranchIdSentinel.isSentinel(id)
+            }
+        ) return null
+        val levels = tabDepthsFromStructure()
+        return lines.mapIndexed { i, l ->
+            NoteLine(
+                "\t".repeat(levels[i]) + l.text,
+                if (i == 0) rootId else l.branchIds.first(),
+                parentBranchId = l.parentBranchId,
+            )
+        }
+    }
 }
 
 /**

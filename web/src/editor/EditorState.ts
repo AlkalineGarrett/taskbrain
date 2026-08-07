@@ -8,7 +8,7 @@ import {
 import * as SC from './SelectionCoordinates'
 import * as IU from './IndentationUtils'
 import { performSimilarityMatching } from './ContentSimilarity'
-import { newSentinelBranchId } from '@/data/BranchIdSentinel'
+import { newSentinelBranchId, isSentinelBranchId } from '@/data/BranchIdSentinel'
 import type { NoteLine } from '@/data/Note'
 import { resolveBranchIds } from './resolveBranchIds'
 import * as MTF from './MoveTargetFinder'
@@ -633,6 +633,25 @@ export class EditorState {
   toTabBearingText(): string {
     const levels = structuralIndentLevels(this.lines)
     return this.lines.map((l, i) => '\t'.repeat(levels[i] ?? 0) + l.text).join('\n')
+  }
+
+  /**
+   * The editor's lines as TAB-BEARING `NoteLine`s (content depth-encoded like
+   * reconstruction), for the optimistic post-save push into the store
+   * (`NoteStore.pushSavedLines`) so readers see the final `.lines` without the
+   * Firestore-echo round-trip. Line 0 is pinned to [rootId] (its own doc id),
+   * mirroring `toTrackedLines`. Returns null if ANY line still carries a sentinel
+   * id (a new line not yet allocated a real doc) — the caller then falls back to
+   * the text-only optimistic path and lets the echo fill `.lines`.
+   */
+  toSavedLines(rootId: string): NoteLine[] | null {
+    if (this.lines.some((l) => { const id = l.branchIds[0]; return !id || isSentinelBranchId(id) })) return null
+    const levels = structuralIndentLevels(this.lines)
+    return this.lines.map((l, i) => ({
+      content: '\t'.repeat(levels[i] ?? 0) + l.text,
+      branchId: i === 0 ? rootId : l.branchIds[0]!,
+      parentBranchId: l.parentBranchId,
+    }))
   }
 
   /**

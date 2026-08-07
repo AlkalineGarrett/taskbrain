@@ -250,7 +250,9 @@ private fun EditableViewNoteSection(
         val currentVisible = session.hopperVisibleIds
         if (currentVisible != null) {
             val newVisibleIds = note.lines?.map { it.branchId }?.toSet() ?: emptySet()
-            val storeLines = NoteStore.getNote(note.id)?.lines ?: return@LaunchedEffect
+            // getSubtreeNote resolves both a root backing and a CHILD backing
+            // (hopper(branch(...))); getNote alone is root-only.
+            val storeLines = NoteStore.getSubtreeNote(note.id)?.lines ?: return@LaunchedEffect
             val fullTabBearing = storeLines.joinToString("\n") { it.content }
             val sessionTabBearing = CompletedLineUtils.toTabIndentedTexts(session.editorState.lines).joinToString("\n")
             if (fullTabBearing == sessionTabBearing && newVisibleIds == currentVisible) return@LaunchedEffect

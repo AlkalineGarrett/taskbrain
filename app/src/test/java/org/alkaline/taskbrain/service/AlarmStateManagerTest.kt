@@ -120,7 +120,6 @@ class AlarmStateManagerTest {
         )
 
         coEvery { mockRepository.createAlarm(alarm) } returns Result.success("new_id")
-        coEvery { mockRepository.getAlarm("new_id") } returns Result.success(alarm.copy(id = "new_id"))
         every { mockScheduler.scheduleAlarm(any()) } returns scheduleResult
 
         val result = stateManager.create(alarm)
@@ -130,8 +129,9 @@ class AlarmStateManagerTest {
         assertEquals("new_id", alarmId)
         assertEquals(scheduleResult, returnedScheduleResult)
         coVerify { mockRepository.createAlarm(alarm) }
-        coVerify { mockRepository.getAlarm("new_id") }
-        verify { mockScheduler.scheduleAlarm(any()) }
+        // Local-first: schedules from the alarm we just wrote (id = new_id) —
+        // NO getAlarm read-back (its stub is absent, so a call would throw).
+        verify { mockScheduler.scheduleAlarm(match { it.id == "new_id" }) }
     }
 
     @Test
@@ -146,7 +146,7 @@ class AlarmStateManagerTest {
     }
 
     @Test
-    fun `create falls back to alarm copy when getAlarm returns null`() = runTest {
+    fun `create schedules the written alarm locally, never reading it back`() = runTest {
         val alarm = createTestAlarm()
         val scheduleResult = AlarmScheduleResult(
             alarmId = "new_id",
@@ -157,13 +157,14 @@ class AlarmStateManagerTest {
         )
 
         coEvery { mockRepository.createAlarm(alarm) } returns Result.success("new_id")
-        coEvery { mockRepository.getAlarm("new_id") } returns Result.success(null)
+        // Deliberately DO NOT stub getAlarm — the local-first path must not read
+        // the just-written alarm back from the (possibly-lagging) cache. A call
+        // to the unstubbed getAlarm would throw and fail this test.
         every { mockScheduler.scheduleAlarm(any()) } returns scheduleResult
 
         val result = stateManager.create(alarm)
 
         assertTrue(result.isSuccess)
-        // Should schedule with the alarm copy (id = "new_id")
         verify { mockScheduler.scheduleAlarm(match { it.id == "new_id" }) }
     }
 

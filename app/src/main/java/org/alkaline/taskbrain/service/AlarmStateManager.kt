@@ -52,9 +52,10 @@ class AlarmStateManager(
      */
     suspend fun create(alarm: Alarm): Result<Pair<String, AlarmScheduleResult>> {
         return repository.createAlarm(alarm).mapCatching { alarmId ->
-            val createdAlarm = repository.getAlarm(alarmId).getOrNull()
-                ?: alarm.copy(id = alarmId)
-            val scheduleResult = scheduler.scheduleAlarm(createdAlarm)
+            // Schedule from the alarm we just wrote (local-first) rather than
+            // reading it back from the delta-pull cache, which can lag our own
+            // write. The alarm object holds everything the scheduler needs.
+            val scheduleResult = scheduler.scheduleAlarm(alarm.copy(id = alarmId))
             alarmId to scheduleResult
         }.also { result ->
             result.onFailure { Log.e(TAG, "Error creating alarm", it) }

@@ -3,6 +3,7 @@ package org.alkaline.taskbrain.dsl.directives
 import android.util.Log
 import com.google.firebase.Timestamp
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
+import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 
 /**
  * Types of warnings that can occur during directive execution.
@@ -65,6 +66,26 @@ data class DirectiveResult(
     /** True if this result has a computed value (not an error, not pending) */
     val isComputed: Boolean
         get() = result != null && error == null
+
+    /**
+     * Whether the generic [DirectiveEditRow] should be shown for this directive
+     * when it is expanded (tapped open) in the main editor.
+     *
+     * A HEALTHY view directive hosts its OWN edit row inside
+     * `ViewDirectiveInlineContent`, so the generic row is suppressed for it to
+     * avoid a duplicate. Every other expanded directive needs the generic row —
+     * INCLUDING a BROKEN view (e.g. `[view(hopper(note(id: "bad")))]` whose id
+     * doesn't resolve): it has `error` set and no `ViewVal`, so it renders as the
+     * red error overlay, which has NO edit row. The old gate detected "view" off
+     * the source text alone and wrongly suppressed the generic row for broken
+     * views too, leaving a tapped-open broken view expanded but blank and
+     * uneditable (you couldn't fix the bad id). Suppress ONLY for a healthy view.
+     */
+    fun shouldShowGenericEditRow(): Boolean {
+        if (collapsed) return false
+        val isHealthyView = error == null && toValue() is ViewVal
+        return !isHealthyView
+    }
 
     /** True if this result has a warning */
     val hasWarning: Boolean

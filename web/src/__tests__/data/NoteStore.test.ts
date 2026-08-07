@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { Timestamp } from 'firebase/firestore'
 import { NoteStore } from '../../data/NoteStore'
-import type { Note } from '../../data/Note'
+import type { Note, NoteLine } from '../../data/Note'
 import { branch, note } from "../factories"
 
 const noteA = note({ id: 'a', text: 'Alpha' })
@@ -333,6 +333,91 @@ describe('NoteStore', () => {
       s.updateNoteText('root', 'First line only\nsecond line edited')
       expect(s.getNote('root')?.text).toBe('First line only\nsecond line edited')
       expect(s.getBranch('root')?.selfLine).toBe('First line only')
+    })
+  })
+
+  describe('pushSavedLines (optimistic post-save; no Firestore-echo round-trip)', () => {
+    let s: NoteStore
+
+    // Root "Root" → child "P" → grandchildren "Task1"/"Task2".
+    beforeEach(() => {
+      s = new NoteStore()
+      s.applyDeltaForTest([
+        branch({ id: 'root', selfLine: 'Root', children: ['p'] }),
+        branch({ id: 'p', selfLine: '☐ P', parentId: 'root', rootId: 'root', children: ['t1', 't2'] }),
+        branch({ id: 't1', selfLine: '☐ Task1', parentId: 'p', rootId: 'root' }),
+        branch({ id: 't2', selfLine: '☐ Task2', parentId: 'p', rootId: 'root' }),
+      ])
+      // Sanity: reconstruction puts direct child P at 0 tabs, grandchildren at 1.
+      expect(s.getNote('root')!.text).toBe('Root\n☐ P\n\t☐ Task1\n\t☐ Task2')
+    })
+
+    it('root backing: replaces the reconstructed lines immediately (checked Task1 visible now)', () => {
+      const saved: NoteLine[] = [
+        { content: 'Root', branchId: 'root', parentBranchId: null },
+        { content: '☐ P', branchId: 'p', parentBranchId: 'root' },
+        { content: '\t☑ Task1', branchId: 't1', parentBranchId: 'p' },
+        { content: '\t☐ Task2', branchId: 't2', parentBranchId: 'p' },
+      ]
+      s.pushSavedLines('root', saved)
+      expect(s.getNote('root')!.lines).toEqual(saved)
+      expect(s.getNote('root')!.text).toBe('Root\n☐ P\n\t☑ Task1\n\t☐ Task2')
+    })
+
+    it('CHILD backing: splices the re-rooted subtree back into its root, re-tabbed to root depth', () => {
+      // A branch() hopper session saves the subtree rooted at P (re-rooted: P at 0
+      // tabs, its children at 0 tabs in the subtree). pushSavedLines must fold it
+      // back under Root with grandchildren re-indented to 1 tab.
+      const subtree: NoteLine[] = [
+        { content: '☐ P', branchId: 'p', parentBranchId: null },
+        { content: '☑ Task1', branchId: 't1', parentBranchId: 'p' },
+        { content: '☐ Task2', branchId: 't2', parentBranchId: 'p' },
+      ]
+      s.pushSavedLines('p', subtree)
+      expect(s.getNote('root')!.text).toBe('Root\n☐ P\n\t☑ Task1\n\t☐ Task2')
+      expect(s.getNote('root')!.lines!.map((l) => l.branchId)).toEqual(['root', 'p', 't1', 't2'])
+      // P's real parent (root) is restored on the top spliced line.
+      expect(s.getNote('root')!.lines![1]!.parentBranchId).toBe('root')
+      // And reading the subtree back reflects the checked state.
+      expect(s.getSubtreeNote('p')!.text).toBe('☐ P\n☑ Task1\n☐ Task2')
+    })
+
+    it('no-op when the backing root is not reconstructed', () => {
+      s.pushSavedLines('missing', [{ content: 'x', branchId: 'missing', parentBranchId: null }])
+      expect(s.getNote('missing')).toBeUndefined()
+    })
+  })
+
+  describe('applyLocalWrite (optimistic create / soft-delete / undelete; no echo round-trip)', () => {
+    it('a just-created root branch appears in the reconstructed list immediately', () => {
+      const s = new NoteStore()
+      s.applyLocalWrite([branch({ id: 'new1', selfLine: 'Fresh', state: null, updatedAt: null })])
+      expect(s.getNote('new1')?.text).toBe('Fresh')
+      expect(s.getSnapshot().some((n) => n.id === 'new1')).toBe(true)
+    })
+
+    it('a multi-branch create reconstructs the whole tree optimistically', () => {
+      const s = new NoteStore()
+      s.applyLocalWrite([
+        branch({ id: 'r', selfLine: 'Root', children: ['c1'], updatedAt: null }),
+        branch({ id: 'c1', selfLine: 'Child', parentId: 'r', rootId: 'r', updatedAt: null }),
+      ])
+      expect(s.getNote('r')?.text).toBe('Root\nChild')
+    })
+
+    it('flipping state reflects immediately; the echo replaces by id (no duplicate)', () => {
+      const s = new NoteStore()
+      s.applyLocalWrite([branch({ id: 'n', selfLine: 'X', state: null, updatedAt: null })])
+      expect(s.getNote('n')?.state).toBeNull()
+      // optimistic soft-delete
+      s.applyLocalWrite([branch({ id: 'n', selfLine: 'X', state: 'deleted', updatedAt: null })])
+      expect(s.getNote('n')?.state).toBe('deleted')
+      // echo re-delivers the same doc with a server updatedAt — idempotent, ONE entry
+      s.applyLocalWrite([branch({ id: 'n', selfLine: 'X', state: 'deleted', updatedAt: new Timestamp(1_700_000_000, 0) })])
+      expect(s.getSnapshot().filter((x) => x.id === 'n')).toHaveLength(1)
+      // optimistic undelete
+      s.applyLocalWrite([branch({ id: 'n', selfLine: 'X', state: null, updatedAt: null })])
+      expect(s.getNote('n')?.state).toBeNull()
     })
   })
 })

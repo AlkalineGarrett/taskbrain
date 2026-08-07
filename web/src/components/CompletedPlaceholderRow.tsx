@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react'
-import { COMPLETED_COUNT } from '@/strings'
+import { COMPLETED_COUNT, MORE_COUNT } from '@/strings'
 import styles from './CompletedPlaceholderRow.module.css'
 
 interface CompletedPlaceholderRowProps {
@@ -7,11 +7,15 @@ interface CompletedPlaceholderRowProps {
   indentLevel: number
   isSelected: boolean
   branchIdText: string
+  /** Hopper mode collapses everything beyond the next-N filter (deferred
+   *  UNCHECKED items as well as completed ones), so it reads "(N more)" rather
+   *  than the wrong "(N completed)". */
+  isHopper?: boolean
   onGutterDragStart: () => void
   onGutterDragUpdate: () => void
 }
 
-export function CompletedPlaceholderRow({ count, indentLevel, isSelected, branchIdText, onGutterDragStart, onGutterDragUpdate }: CompletedPlaceholderRowProps) {
+export function CompletedPlaceholderRow({ count, indentLevel, isSelected, branchIdText, isHopper, onGutterDragStart, onGutterDragUpdate }: CompletedPlaceholderRowProps) {
   const handleMouseDown = (e: MouseEvent) => {
     e.preventDefault()
     onGutterDragStart()
@@ -39,7 +43,7 @@ export function CompletedPlaceholderRow({ count, indentLevel, isSelected, branch
         onMouseEnter={handleMouseEnter}
       />
       <div className={`${styles.content}${isSelected ? ` ${styles.selected}` : ''}`} style={{ paddingLeft: contentPaddingLeft }}>
-        {COMPLETED_COUNT.replace('%d', String(count))}
+        {(isHopper ? MORE_COUNT : COMPLETED_COUNT).replace('%d', String(count))}
       </div>
     </div>
   )

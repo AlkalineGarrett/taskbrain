@@ -17,6 +17,7 @@ interface UseSaveCoordinatorOptions {
     childrenBases: Map<string, string[]> | null
     deletionSources: Map<string, DeletionSource>
     text: string
+    savedLines: NoteLine[] | null
     applyResult: (result: SaveResult) => void
   }
   setSaveError: (msg: string | null) => void
@@ -45,6 +46,19 @@ const EMPTY_SAVE_RESULT: SaveResult = {
 }
 
 /**
+ * Optimistic post-save NoteStore update for an inline session: push the editor's
+ * authoritative tab-bearing lines (via `pushSavedLines`) so readers see the
+ * final `.lines` immediately, no Firestore-echo round-trip. Falls back to
+ * text-only when a sentinel id is still pending (a new line not yet allocated a
+ * real doc); the echo fills `.lines` in that narrower case.
+ */
+function pushOptimistic(noteId: string, session: InlineEditSession, content: string): void {
+  const savedLines = session.editorState.toSavedLines(noteId)
+  if (savedLines) noteStore.pushSavedLines(noteId, savedLines)
+  else noteStore.updateNoteText(noteId, content)
+}
+
+/**
  * Coordinates saving across the main note and all dirty inline sessions.
  *
  * Owns: saveStatus state, the unified saveAll entry point, the
@@ -69,7 +83,7 @@ export function useSaveCoordinator({
     console.debug(`[useSaveCoordinator] saveInlineSession(${session.noteId}): start`)
     session.controller.sortCompletedToBottom()
     const content = session.getText()
-    noteStore.updateNoteText(session.noteId, content)
+    pushOptimistic(session.noteId, session, content)
     // Unmount/beforeunload path. Uses the structural save (NoteLine[] from
     // the session's own LineStates) rather than the content-matching legacy
     // `saveNoteFromText` — Phase 3 D1 fix.
@@ -105,6 +119,10 @@ export function useSaveCoordinator({
     try {
       await updateDoc(doc(getDb(), 'notes', noteId), updates)
       firestoreUsage.recordWrite('flushOnceCacheEntries', 'UPDATE')
+      // Optimistic: merge the once[...] results into the local note now, so a
+      // re-eval before the echo hits the cache instead of re-running.
+      const b = noteStore.getBranch(noteId)
+      if (b) noteStore.applyLocalWrite([{ ...b, onceCache: { ...b.onceCache, ...pendingOnceCacheEntries }, updatedAt: null }])
     } catch (e) {
       console.error('Failed to persist once cache entries:', e)
     }
@@ -147,7 +165,8 @@ export function useSaveCoordinator({
           deletionSources: main.deletionSources,
           applyResult: main.applyResult,
         })
-        noteStore.updateNoteText(noteId, main.text)
+        if (main.savedLines) noteStore.pushSavedLines(noteId, main.savedLines)
+        else noteStore.updateNoteText(noteId, main.text)
       }
 
       // Inline session tracked lines come from session.getTrackedLines() —
@@ -174,7 +193,7 @@ export function useSaveCoordinator({
       for (let i = 0; i < dirtySessions.length; i++) {
         const session = dirtySessions[i]!
         slots.push(inlineSlots[i]!)
-        noteStore.updateNoteText(session.noteId, session.getText())
+        pushOptimistic(session.noteId, session, session.getText())
       }
 
       const items = slots.map((s) => ({

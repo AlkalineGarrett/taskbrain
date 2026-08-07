@@ -406,6 +406,62 @@ describe('NoteRepository', () => {
       expect(raiseWarningSpy).not.toHaveBeenCalled()
     })
 
+    it('saving a CHILD-rooted subtree keeps descendants at the ORIGINAL root, not the child id', async () => {
+      // Regression: an editable session rooted at a child branch (opened via the
+      // `branch(...)` builtin) saves with noteId = the child id. Descendants must
+      // keep rootNoteId = the original tree root; rooting them at the child would
+      // orphan them from the real root's incremental rebuild + descendant walks.
+      // Line 0 (the child) keeps its own parent/root — baseNoteData omits them.
+      const projx = branch({
+        id: 'projx',
+        userId: USER_ID,
+        parentId: 'w1', // real parent in the full tree
+        rootId: 'w1', // the ORIGINAL root
+        selfLine: '☐ ProjX',
+        children: ['task1'],
+      })
+      const task1 = branch({
+        id: 'task1',
+        userId: USER_ID,
+        parentId: 'projx',
+        rootId: 'w1',
+        selfLine: '☐ Task1',
+        children: [],
+      })
+      vi.spyOn(noteStore, 'getDescendantBranchIds').mockReturnValue(new Set(['task1']))
+      vi.spyOn(noteStore, 'getBranch').mockImplementation((id) =>
+        id === 'projx' ? projx : id === 'task1' ? task1 : undefined,
+      )
+      vi.spyOn(noteStore, 'getLiveDescendantsByParent').mockReturnValue(
+        new Map([['projx', [task1]]]),
+      )
+      vi.mocked(mockDoc).mockImplementation((...args: any[]) => {
+        if (args.length === 1) return { id: 'fresh' } as any
+        return { id: args[args.length - 1] } as any
+      })
+      const { setSpy } = setupSaveBatch()
+
+      // Check Task1 so it's a genuine change and gets written (not skipped).
+      await repository.saveNote('projx', [
+        { content: '☐ ProjX', branchId: 'projx' },
+        { content: '\t☑ Task1', branchId: 'task1' },
+      ], null)
+
+      const task1Write = setSpy.mock.calls.find((c) => c[0]?.id === 'task1')
+      expect(task1Write).toBeDefined()
+      // THE FIX: original root 'w1', NOT the editor root 'projx'.
+      expect(task1Write![1].rootNoteId).toBe('w1')
+      expect(task1Write![1].parentNoteId).toBe('projx') // structural parent is correct
+
+      // Line 0 (the child branch itself) is either skipped (unchanged) or written
+      // via baseNoteData — either way its parent/root are never rewritten.
+      const projxWrite = setSpy.mock.calls.find((c) => c[0]?.id === 'projx')
+      if (projxWrite) {
+        expect(projxWrite[1].rootNoteId).toBeUndefined()
+        expect(projxWrite[1].parentNoteId).toBeUndefined()
+      }
+    })
+
     it('treats whitespace-only lines as content', async () => {
       vi.mocked(mockDoc).mockImplementation((...args: any[]) => {
         if (args.length === 1) return { id: 'new_child' } as any

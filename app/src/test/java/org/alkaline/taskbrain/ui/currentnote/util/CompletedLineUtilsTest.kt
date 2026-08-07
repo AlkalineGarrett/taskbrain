@@ -123,6 +123,52 @@ class CompletedLineUtilsTest {
         assertEquals(DisplayItem.VisibleLine(3), items[3])
     }
 
+    // ==================== computeDisplayItemsForHopper ====================
+
+    @Test
+    fun `hopper consolidates interspersed hidden items into one trailing placeholder`() {
+        // A hidden checked sibling sits BETWEEN visible tasks; two more hidden at
+        // the end. Per-run would split into mid-list "(1 more)" + trailing "(2 more)";
+        // the hopper shows a single trailing "(3 more)".
+        val lines = listOf("Other", "\t☐ Corn", "\t☑ Done", "\t☐ Cheese", "\t☐ Chicken", "\t☐ Def1", "\t☐ Def2")
+        val hidden = setOf(2, 5, 6)
+        val items = CompletedLineUtils.computeDisplayItemsForHopper(lines, hidden)
+        assertEquals(
+            listOf(
+                DisplayItem.VisibleLine(0),
+                DisplayItem.VisibleLine(1),
+                DisplayItem.VisibleLine(3),
+                DisplayItem.VisibleLine(4),
+                DisplayItem.CompletedPlaceholder(3, 1, 2),
+            ),
+            items,
+        )
+    }
+
+    @Test
+    fun `hopper placeholder counts only top-level hidden items`() {
+        val lines = listOf("Other", "\t☐ A", "\t☑ B", "\t\t☑ B1")
+        val items = CompletedLineUtils.computeDisplayItemsForHopper(lines, setOf(2, 3))
+        assertEquals(
+            listOf(
+                DisplayItem.VisibleLine(0),
+                DisplayItem.VisibleLine(1),
+                DisplayItem.CompletedPlaceholder(1, 1, 2),
+            ),
+            items,
+        )
+    }
+
+    @Test
+    fun `hopper with nothing hidden has no placeholder`() {
+        val lines = listOf("Other", "\t☐ A", "\t☐ B")
+        val items = CompletedLineUtils.computeDisplayItemsForHopper(lines, emptySet())
+        assertEquals(
+            listOf(DisplayItem.VisibleLine(0), DisplayItem.VisibleLine(1), DisplayItem.VisibleLine(2)),
+            items,
+        )
+    }
+
     @Test
     fun `splits a contiguous hidden run that spans two indent groups`() {
         // Repro of a real note: a bullet's completed children (indent 1),

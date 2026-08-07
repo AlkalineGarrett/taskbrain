@@ -103,3 +103,36 @@ Editor ops on a synthesized note check whether the operation would push a line o
   - Invalid hopper render shows "(invalid note)".
   - Insert-after the top, save, observe correct post-save layout.
   - Hopper with N=3, exercise inter-item reorder and indent within the play area.
+
+## Addendum — `branch()`: hoppers (and views) over a CHILD sub-note (2026-08-07)
+
+`note(id:)` is conceptually **root-only** — it resolves a top-level note. To target a
+sub-note (a child branch deep in a note's tree), use the general addresser:
+
+```
+[view(hopper(branch(id: "<childBranchId>")))]
+```
+
+- **`branch(id:)`** (both platforms, `dsl/builtins/NoteFunctions`) resolves ANY live branch —
+  root or child — into a note projection **rooted at that branch's subtree**, via the pure
+  `Note.extractSubtree` helper (`data/Note.kt` / `data/Note.ts`). The projection RE-ROOTS the
+  subtree (top line → depth 0, re-tabbed to the reconstruction convention) so it renders/edits
+  as a note in its own right, while PRESERVING the branch's real `parentId` (its parent in the
+  full tree) and `rootId` (the original root). `branch(id: <root>)` ≡ `note(id: <root>)`.
+- `hopper`/`view` compose unchanged — `hopper` just reads `note.lines`.
+- **Editable sessions** over a child backing resolve the full subtree via
+  `NoteStore.getSubtreeNote(branchId)` (works for root + child; `getNote` is root-only). Wired
+  into session creation (`ensureSessions*`) and the re-derive/sync paths.
+- **Save-back guard (the load-bearing correctness fix).** An editable session rooted at a child
+  saves with `noteId = childId`. Line 0's `parentId`/`rootId` are preserved automatically
+  (`baseNoteData` omits them; the write is a `merge`). But descendants would be written with
+  `rootNoteId = childId`, orphaning them from the real root's incremental rebuild + rootId-based
+  descendant enumeration. Fix: descendants inherit `existingRoot?.rootId ?: noteId` — the ORIGINAL
+  root — only when the editor root is itself a child branch (`NoteRepository.planSave`, both
+  platforms). Pinned by `NoteRepositoryTest` / `NoteRepository.test.ts` "child-rooted subtree" cases.
+- **Android re-derive.** `CurrentNoteViewModel.pushHopperReconstruction` refreshes the backing
+  ROOT's reconstruction after an own-save (the hopper builtin re-evaluates against roots). For a
+  child backing it splices the edited subtree back into the root (re-tabbed to root depth, child's
+  real parent restored). Web needs no equivalent (no D6/own-echo gap there).
+- **Verified:** `extractSubtree` unit tests + 4 conformance cases; save-back corruption tests both
+  platforms; e2e `HopperFlow` (web) / `HopperFlowTest` (Android) each cover root AND child loops.

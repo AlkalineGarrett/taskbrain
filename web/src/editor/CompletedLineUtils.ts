@@ -116,6 +116,39 @@ export function computeDisplayItemsFromHidden(lines: string[], hidden: Set<numbe
   return result
 }
 
+/**
+ * Hopper display: the visible lines in document order, then a SINGLE trailing
+ * "(N more)" placeholder for ALL hidden lines.
+ *
+ * Unlike the completed-collapse `computeDisplayItemsFromHidden`, a hopper must
+ * NOT fragment into per-run placeholders. A hopper's hidden set is interspersed
+ * with the visible next-N in document order (a checked sibling sitting between
+ * two visible items before auto-move-on-save relocates it, completed items, the
+ * beyond-N tail), so per-run placeholders produce confusing mid-list "(N more)"
+ * rows that shift as the backing note re-derives/reorders. Consolidating to one
+ * trailing summary decouples the hopper layout from that document-order churn.
+ *
+ * `count` is the number of hidden TOP-LEVEL items (lines at the shallowest
+ * hidden indent); their deeper hidden descendants are subsumed, matching the
+ * per-run count semantics.
+ */
+export function computeDisplayItemsForHopper(lines: string[], hidden: Set<number>): DisplayItem[] {
+  const visible: DisplayItem[] = []
+  const hiddenIdx: number[] = []
+  for (let i = 0; i < lines.length; i++) {
+    if (hidden.has(i)) hiddenIdx.push(i)
+    else visible.push({ type: 'visible', realIndex: i })
+  }
+  if (hiddenIdx.length === 0) return visible
+  const indents = hiddenIdx.map((i) => getIndentLevelFromText(lines[i]!))
+  const minIndent = Math.min(...indents)
+  const count = indents.filter((d) => d === minIndent).length
+  return [
+    ...visible,
+    { type: 'placeholder', count, indentLevel: minIndent, startIndex: hiddenIdx[0]!, endIndex: hiddenIdx[hiddenIdx.length - 1]! },
+  ]
+}
+
 // ── Sort completed to bottom ─────────────────────────────────────────
 
 interface TreeNode {

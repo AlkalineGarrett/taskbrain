@@ -31,7 +31,6 @@ import org.alkaline.taskbrain.data.NoteSnapshotStore
 import org.alkaline.taskbrain.data.NoteState
 import org.alkaline.taskbrain.data.NoteStatsRepository
 import org.alkaline.taskbrain.data.NoteStore
-import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
 import org.alkaline.taskbrain.data.PrompterAgent
 import org.alkaline.taskbrain.data.RecurringAlarmRepository
 import org.alkaline.taskbrain.dsl.cache.MetadataHasher
@@ -292,35 +291,20 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     }
 
     /**
-     * After a HOPPER session's own save, refresh NoteStore's RECONSTRUCTION of the
-     * backing note from the session's just-saved editor state (which is
-     * authoritative — it holds the full note, checked + re-sorted). Needed because
-     * `updateNoteText` deliberately doesn't rebuild `Note.lines` (D6) and the
-     * Firestore echo's rebuild is own-echo-suppressed — so a post-save directive
-     * re-eval would otherwise run the hopper builtin against the pre-save lines and
-     * the view wouldn't advance. Only pushed when every line has a real id (a
-     * checkbox toggle / text edit); inserts (unsaved sentinels) fall back to the
-     * normal echo-driven rebuild.
+     * Optimistic post-save NoteStore update: push the editor's AUTHORITATIVE
+     * tab-bearing lines (via [NoteStore.pushSavedLines]) so readers see the final
+     * `.lines` immediately — no dependency on the Firestore echo's reconstruction
+     * (the D6 gap that made the hopper flicker). Falls back to text-only when a
+     * line still has a sentinel id (a new line not yet allocated a real doc); the
+     * echo fills `.lines` in that narrower case. [NoteStore.pushSavedLines] handles
+     * a root backing (replace) as well as a `branch()` child backing (splice into
+     * root), so this one path covers main editor, embedded notes, and hoppers.
+     * Mirror: web useSaveCoordinator.pushOptimistic.
      */
-    private fun pushHopperReconstruction(session: InlineEditSession) {
-        val existing = NoteStore.getNote(session.noteId) ?: return
-        val editorLines = session.editorState.lines
-        if (editorLines.any {
-                val id = it.branchIds.firstOrNull()
-                id == null || BranchIdSentinel.isSentinel(id)
-            }
-        ) return
-        // Note.lines / Note.text are the TAB-BEARING reconstructed form; the editor
-        // is tab-free (depth in parentBranchId), so re-encode the depth tabs.
-        val tabBearing = CompletedLineUtils.toTabIndentedTexts(editorLines)
-        val lines = editorLines.mapIndexed { i, l ->
-            NoteLine(tabBearing[i], l.branchIds.first(), parentBranchId = l.parentBranchId)
-        }
-        NoteStore.updateNote(
-            session.noteId,
-            existing.copy(text = tabBearing.joinToString("\n"), lines = lines),
-            persist = false,
-        )
+    private fun pushOptimisticLines(noteId: String, editorState: EditorState?, fallbackText: String) {
+        val saved = editorState?.toSavedLines(noteId)
+        if (saved != null) NoteStore.pushSavedLines(noteId, saved)
+        else NoteStore.updateNoteText(noteId, fallbackText)
     }
 
     private suspend fun persistCurrentNote(
@@ -1103,11 +1087,15 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         val content = trackedLines.joinToString("\n") { it.content }
         currentNoteLines = trackedLines
 
-        // Optimistic NoteStore updates so directives see edits before Firestore confirms.
-        NoteStore.updateNoteText(savedNoteId, content)
+        // Optimistic NoteStore updates so directives see edits before Firestore
+        // confirms — pushing the editor's AUTHORITATIVE tab-bearing lines (not just
+        // text) so readers (hopper views) get the final `.lines` immediately
+        // instead of depending on the Firestore echo's reconstruction (D6). Falls
+        // back to text-only when a line still has a sentinel id (a new line).
+        pushOptimisticLines(savedNoteId, mainSession?.editorState, content)
         for (session in dirtySessions) {
             session.controller.sortCompletedToBottom()
-            NoteStore.updateNoteText(session.noteId, session.editorState.text)
+            pushOptimisticLines(session.noteId, session.editorState, session.editorState.text)
         }
         // Per CLAUDE.md edit-session-lifecycle invariant: suppress directive
         // staleness checks for the originating (main) note during the batch.
@@ -1170,16 +1158,11 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                             resultsByNote[session.noteId]?.let {
                                 session.refreshChildrenBase(it.postSaveChildren)
                             }
-                            // Hopper (Phase 7 Step 3b): the session holds the FULL
-                            // backing note. Push its just-saved reconstruction into
-                            // NoteStore so the post-save directive re-eval
-                            // (onSaveCompleted, below) re-derives against the
-                            // checked/re-sorted lines instead of the D6-stale
-                            // pre-save reconstruction — otherwise the hopper doesn't
-                            // advance after checking an item.
-                            if (session.hopperVisibleIds != null) {
-                                pushHopperReconstruction(session)
-                            }
+                            // The pre-save optimistic push above (pushOptimisticLines
+                            // → NoteStore.pushSavedLines) already put the just-saved,
+                            // checked/re-sorted lines into the store, so the post-save
+                            // directive re-eval (onSaveCompleted, below) re-derives a
+                            // hopper against fresh lines — no separate hopper push.
                         }
                         directiveManager.endInlineEditSession()
 

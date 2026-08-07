@@ -239,4 +239,93 @@ class NoteStoreTest {
             reconstructed,
         )
     }
+
+    // ── pushSavedLines: optimistic post-save; no Firestore-echo round-trip ──
+
+    /** Seed Root → child P → grandchildren Task1/Task2. */
+    private fun seedRootPTasks() {
+        NoteStore.applyDeltaForTest(listOf(
+            NoteBranch(id = "root", selfLine = "Root", children = listOf("p")),
+            NoteBranch(id = "p", selfLine = "☐ P", parentId = "root", rootId = "root", children = listOf("t1", "t2")),
+            NoteBranch(id = "t1", selfLine = "☐ Task1", parentId = "p", rootId = "root"),
+            NoteBranch(id = "t2", selfLine = "☐ Task2", parentId = "p", rootId = "root"),
+        ))
+        // Sanity: reconstruction puts direct child P at 0 tabs, grandchildren at 1.
+        assertEquals("Root\n☐ P\n\t☐ Task1\n\t☐ Task2", NoteStore.getNote("root")!!.text)
+    }
+
+    @Test
+    fun `pushSavedLines root backing replaces reconstructed lines immediately`() {
+        seedRootPTasks()
+        val saved = listOf(
+            NoteLine("Root", "root", parentBranchId = null),
+            NoteLine("☐ P", "p", parentBranchId = "root"),
+            NoteLine("\t☑ Task1", "t1", parentBranchId = "p"),
+            NoteLine("\t☐ Task2", "t2", parentBranchId = "p"),
+        )
+        NoteStore.pushSavedLines("root", saved)
+        assertEquals(saved, NoteStore.getNote("root")!!.lines)
+        assertEquals("Root\n☐ P\n\t☑ Task1\n\t☐ Task2", NoteStore.getNote("root")!!.text)
+    }
+
+    @Test
+    fun `pushSavedLines child backing splices the re-rooted subtree into its root`() {
+        seedRootPTasks()
+        // A branch() hopper session saves the subtree rooted at P (re-rooted: P at
+        // 0 tabs, its children at 0 tabs in the subtree). pushSavedLines folds it
+        // back under Root with grandchildren re-indented to 1 tab.
+        val subtree = listOf(
+            NoteLine("☐ P", "p", parentBranchId = null),
+            NoteLine("☑ Task1", "t1", parentBranchId = "p"),
+            NoteLine("☐ Task2", "t2", parentBranchId = "p"),
+        )
+        NoteStore.pushSavedLines("p", subtree)
+        assertEquals("Root\n☐ P\n\t☑ Task1\n\t☐ Task2", NoteStore.getNote("root")!!.text)
+        assertEquals(listOf("root", "p", "t1", "t2"), NoteStore.getNote("root")!!.lines!!.map { it.branchId })
+        // P's real parent (root) is restored on the top spliced line.
+        assertEquals("root", NoteStore.getNote("root")!!.lines!![1].parentBranchId)
+        // And reading the subtree back reflects the checked state.
+        assertEquals("☐ P\n☑ Task1\n☐ Task2", NoteStore.getSubtreeNote("p")!!.text)
+    }
+
+    @Test
+    fun `pushSavedLines is a no-op when the backing root is not reconstructed`() {
+        NoteStore.pushSavedLines("missing", listOf(NoteLine("x", "missing", parentBranchId = null)))
+        org.junit.Assert.assertNull(NoteStore.getNote("missing"))
+    }
+
+    // ── applyLocalWrite: optimistic create / soft-delete / undelete ──
+
+    @Test
+    fun `applyLocalWrite makes a just-created root appear immediately`() {
+        NoteStore.applyLocalWrite(listOf(NoteBranch(id = "new1", selfLine = "Fresh", updatedAt = null)))
+        assertEquals("Fresh", NoteStore.getNote("new1")?.text)
+        assertTrue(NoteStore.notes.value.any { it.id == "new1" })
+    }
+
+    @Test
+    fun `applyLocalWrite reconstructs a multi-branch create optimistically`() {
+        NoteStore.applyLocalWrite(listOf(
+            NoteBranch(id = "r", selfLine = "Root", children = listOf("c1"), updatedAt = null),
+            NoteBranch(id = "c1", selfLine = "Child", parentId = "r", rootId = "r", updatedAt = null),
+        ))
+        assertEquals("Root\nChild", NoteStore.getNote("r")?.text)
+    }
+
+    @Test
+    fun `applyLocalWrite state flip reflects immediately and echo replaces by id`() {
+        NoteStore.applyLocalWrite(listOf(NoteBranch(id = "n", selfLine = "X", updatedAt = null)))
+        org.junit.Assert.assertNull(NoteStore.getNote("n")?.state)
+        // optimistic soft-delete
+        NoteStore.applyLocalWrite(listOf(NoteBranch(id = "n", selfLine = "X", state = NoteState.DELETED, updatedAt = null)))
+        assertEquals(NoteState.DELETED, NoteStore.getNote("n")?.state)
+        // echo re-delivers with a server updatedAt — idempotent, ONE entry
+        NoteStore.applyLocalWrite(listOf(
+            NoteBranch(id = "n", selfLine = "X", state = NoteState.DELETED, updatedAt = com.google.firebase.Timestamp(1_700_000_000, 0)),
+        ))
+        assertEquals(1, NoteStore.notes.value.count { it.id == "n" })
+        // optimistic undelete
+        NoteStore.applyLocalWrite(listOf(NoteBranch(id = "n", selfLine = "X", updatedAt = null)))
+        org.junit.Assert.assertNull(NoteStore.getNote("n")?.state)
+    }
 }

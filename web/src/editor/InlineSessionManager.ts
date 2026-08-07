@@ -60,15 +60,22 @@ export class InlineSessionManager {
         if (this.sessions.has(note.id)) return
         if (note.synthesized) {
           // Hopper (Phase 7 Step 3): an EDITABLE session over the FULL backing
-          // note (`loaded`), filtered to the synthesized note's visible line ids.
-          // Editing/saving hits the whole note, so the filtered-out siblings
-          // can't be clobbered. Skip if the full note couldn't be reconstructed
-          // (healed) — we won't risk an editable session over a partial tree.
-          if (!loaded.lines) return
+          // note, filtered to the synthesized note's visible line ids. Editing/
+          // saving hits the whole note, so the filtered-out siblings can't be
+          // clobbered. The backing may be a root (hopper(note(...))) or a CHILD
+          // subtree (hopper(branch(...))) — getSubtreeNote handles both; fall back
+          // to the loaded lines only if the store is cold. Skip if neither yields
+          // a tree (healed) — no editable session over a partial tree.
+          const fullLines = noteStore.getSubtreeNote(note.id)?.lines ?? loaded.lines
+          if (!fullLines) return
           const visibleIds = new Set((note.lines ?? []).map((l) => l.branchId))
-          this.sessions.set(note.id, new InlineEditSession(note.id, loaded.lines, visibleIds))
+          this.sessions.set(note.id, new InlineEditSession(note.id, fullLines, visibleIds))
         } else {
-          this.sessions.set(note.id, new InlineEditSession(note.id, loaded.lines ?? []))
+          // A non-synthesized backing may still be a CHILD subtree
+          // (view(branch(...))): loadNote is root-only, so prefer the subtree
+          // reconstruction and fall back to the loaded lines.
+          const fullLines = noteStore.getSubtreeNote(note.id)?.lines ?? loaded.lines ?? []
+          this.sessions.set(note.id, new InlineEditSession(note.id, fullLines))
         }
         created = true
         onSessionReady?.(note.id)
@@ -200,7 +207,9 @@ export class InlineSessionManager {
     if (!session || !session.hopperVisibleIds) return
     if (session.isDirty || isSaveInFlight) return
 
-    const storeLines = noteStore.getNote(noteId)?.lines
+    // getSubtreeNote resolves both a root backing and a CHILD backing
+    // (hopper(branch(...))); getNote alone is root-only.
+    const storeLines = noteStore.getSubtreeNote(noteId)?.lines
     if (!storeLines) return
 
     // Nothing to do when the full note content AND the visible set both already

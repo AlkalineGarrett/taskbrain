@@ -413,6 +413,42 @@ class NoteRepositoryTest {
     }
 
     @Test
+    fun `saving a CHILD-rooted subtree keeps descendants at the ORIGINAL root, not the child id`() = runTest {
+        // Regression: an editable session rooted at a child branch (opened via the
+        // branch(...) builtin) saves with noteId = the child id. Descendants must
+        // keep rootNoteId = the ORIGINAL tree root; rooting them at the child would
+        // orphan them from the real root's incremental rebuild + descendant walks.
+        // Line 0 (the child) keeps its own parent/root — baseNoteData omits them.
+        val projx = NoteBranch(
+            id = "projx", userId = USER_ID, parentId = "w1", rootId = "w1",
+            selfLine = "☐ ProjX", children = listOf("task1"),
+        )
+        val task1 = NoteBranch(
+            id = "task1", userId = USER_ID, parentId = "projx", rootId = "w1",
+            selfLine = "☐ Task1", children = emptyList(),
+        )
+        every { NoteStore.getBranch("projx") } returns projx
+        every { NoteStore.getBranch("task1") } returns task1
+        every { NoteStore.getDescendantBranchIds("projx") } returns setOf("task1")
+        mockDocument("projx", projx)
+        val task1Ref = mockDocument("task1", task1)
+        val batch = mockBatch()
+
+        // Check Task1 so it's a genuine change and gets written (not skipped).
+        repository.saveNote(
+            "projx",
+            listOf(NoteLine("☐ ProjX", "projx"), NoteLine("\t☑ Task1", "task1")),
+            extraOpsBuilder = null, childrenBases = null,
+        ).getOrThrow()
+
+        val payload = slot<Map<String, Any?>>()
+        verify { batch.set(task1Ref, capture(payload), any<SetOptions>()) }
+        // THE FIX: original root 'w1', NOT the editor root 'projx'.
+        assertEquals("w1", payload.captured["rootNoteId"])
+        assertEquals("projx", payload.captured["parentNoteId"])
+    }
+
+    @Test
     fun `saveNote updates existing child notes`() = runTest {
         mockDocument("note_1", NoteBranch(children = listOf("child_1")))
         mockDocument("child_1", null)

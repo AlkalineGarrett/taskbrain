@@ -120,6 +120,7 @@ export const COMMAND_ADD_ALARM = 'Add alarm'
 // Show completed (Android: action_show_completed, completed_count)
 export const SHOW_COMPLETED = 'Show completed'
 export const COMPLETED_COUNT = '(%d completed)'
+export const MORE_COUNT = '(%d more)'
 
 // Inline editor
 export const EDITING_NOTE = 'Editing note'

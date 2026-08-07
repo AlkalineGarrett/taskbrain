@@ -1,5 +1,5 @@
 import type { Note, NoteLine } from "@/data/Note"
-import { firstLineOf } from '@/data/Note'
+import { firstLineOf, extractSubtree } from '@/data/Note'
 import { isLive } from '@/data/NoteState'
 import { isCheckedLine } from '@/data/checkbox'
 import type { DslValue, LambdaVal, ListVal, NoteVal, NumberVal, StringVal } from '../runtime/DslValue'
@@ -11,7 +11,7 @@ import { ExecutionException } from '../runtime/ExecutionException'
 import { findDirectives } from '../directives/DirectiveFinder'
 
 export function getNoteFunctions(): BuiltinFunction[] {
-  return [findFunction, noteByIdFunction, newFunction, maybeNewFunction, viewFunction, linkFunction, hopperFunction]
+  return [findFunction, noteByIdFunction, branchByIdFunction, newFunction, maybeNewFunction, viewFunction, linkFunction, hopperFunction]
 }
 
 /**
@@ -99,6 +99,31 @@ const noteByIdFunction: BuiltinFunction = {
     const note = env.getNoteById(id)
     if (!note || !isLive(note.state)) throw new ExecutionException(`Invalid note: ${id}`)
     return noteVal(note)
+  },
+}
+
+/**
+ * `branch(id: "<branchId>")` — resolve ANY branch (a root note OR a child deep
+ * in a note's tree) into a note projection rooted at that branch's subtree, with
+ * the branch's REAL parent/root preserved for save-back.
+ *
+ * `note(id:)` is conceptually root-only; `branch(id:)` is the general addresser.
+ * Composes with `view`/`hopper` unchanged — `hopper` just reads `note.lines`.
+ * See `extractSubtree` and `docs/hopper.md`.
+ */
+const branchByIdFunction: BuiltinFunction = {
+  name: 'branch',
+  schema: { named: [{ name: 'id', type: 'string' }] },
+  call: (bound, env) => {
+    const id = bound.nm<StringVal>('id')!.value
+    const notes = env.getNotes()
+    if (!notes) throw new ExecutionException(`Invalid branch: ${id}`)
+    for (const note of notes) {
+      if (!isLive(note.state)) continue
+      const subtree = extractSubtree(note, id)
+      if (subtree) return noteVal(subtree)
+    }
+    throw new ExecutionException(`Invalid branch: ${id}`)
   },
 }
 

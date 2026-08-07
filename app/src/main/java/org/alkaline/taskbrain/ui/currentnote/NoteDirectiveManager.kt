@@ -1040,6 +1040,13 @@ class NoteDirectiveManager(
                     .document(noteId)
                     .update(updates)
                     .await()
+                // Optimistic: merge the once[...] results into the local note now,
+                // so a re-eval before the echo hits the cache instead of re-running.
+                NoteStore.getBranch(noteId)?.let { branch ->
+                    @Suppress("UNCHECKED_CAST")
+                    val merged = branch.onceCache + (newEntries as Map<String, Map<String, Any>>)
+                    NoteStore.applyLocalWrite(listOf(branch.copy(onceCache = merged, updatedAt = null)))
+                }
                 Log.d(TAG, "Persisted ${newEntries.size} once cache entries for note $noteId")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to persist once cache entries", e)

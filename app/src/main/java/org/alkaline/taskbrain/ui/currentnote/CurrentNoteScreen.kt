@@ -751,7 +751,11 @@ fun CurrentNoteScreen(
                 headId
             }
             try {
-                clipboardManager.setText(AnnotatedString("note(id: \"$realId\")"))
+                // A per-LINE reference addresses a branch — the root note only for
+                // line 0, a CHILD branch for every body line. `note(id:)` is
+                // root-only (a child id yields "Invalid note"), so emit `branch(id:)`,
+                // the general branch addresser (≡ note() for a root). See docs/hopper.md.
+                clipboardManager.setText(AnnotatedString("branch(id: \"$realId\")"))
             } catch (t: Throwable) {
                 Toast.makeText(
                     statusBarContext,

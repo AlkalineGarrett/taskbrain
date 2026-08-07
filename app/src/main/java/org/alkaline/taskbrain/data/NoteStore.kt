@@ -215,6 +215,20 @@ object NoteStore {
         noteSink.applyDelta(notes)
     }
 
+    /**
+     * Apply a just-committed LOCAL write OPTIMISTICALLY — merge [branches] into the
+     * raw map and rebuild the affected roots, exactly as the Firestore echo would,
+     * so the acting client sees its own create / soft-delete / undelete WITHOUT the
+     * network round-trip (the local-first principle). Because the branches live in
+     * the map, the note survives a later full-pull (unlike a bare [addNote]), and
+     * the real echo (server `updatedAt`) reconciles idempotently via the
+     * rebuild's replace-by-id. Pass `updatedAt = null` on the branches so the
+     * rebuild isn't dedup-skipped. Cross-platform mirror: web NoteStore.applyLocalWrite.
+     */
+    fun applyLocalWrite(branches: List<NoteBranch>) {
+        noteSink.applyDelta(branches)
+    }
+
     /** Stop listening and clear all data (e.g., on logout). */
     fun clear() {
         pullEngine.clear()
@@ -378,6 +392,97 @@ object NoteStore {
      * conflation is the 581c5a1 bug; see the post-mortem.
      */
     fun getBranch(noteId: String): NoteBranch? = rawNotesLock.read { branches[noteId] }
+
+    /**
+     * The reconstructed subtree rooted at [branchId] as a standalone [Note] —
+     * works for ANY live branch, including a CHILD deep in a note's tree (unlike
+     * [getNote], which is root-only). Resolves the branch's original root via
+     * [getBranch], reconstructs THAT root's [Note] (so optimistic [updateNoteText]
+     * writes are reflected), then slices + re-roots the subtree via
+     * [Note.extractSubtree] (real parent/root preserved for save-back). Returns
+     * null if the branch is unknown/dead or its root isn't currently
+     * reconstructable. Backs the `branch(...)` builtin's editable sessions; see
+     * `docs/hopper.md`.
+     */
+    fun getSubtreeNote(branchId: String): Note? {
+        val branch = getBranch(branchId) ?: return null
+        if (!isLive(branch.state)) return null
+        val rootId = branch.rootId ?: branchId
+        return getNote(rootId)?.extractSubtree(branchId)
+    }
+
+    /**
+     * Optimistic post-save push of the editor's AUTHORITATIVE post-save lines into
+     * the reconstructed store, so readers see the final `.lines` (and tab-bearing
+     * `.text`) at the first emit — instead of the stale-`.lines` D6 gap that made
+     * consumers (hopper views) depend on the Firestore echo's reconstruction to
+     * catch up. The editor already holds these lines and this runs once per save
+     * (never per keystroke), so there's no reconstruction cost — D6's rationale
+     * doesn't apply here. The own-echo rebuild is content-identical, so readers
+     * observe ONE transition.
+     *
+     * [backingId] is the note the editor saved. It may be a root (main editor,
+     * normal embedded note, or `hopper(note(...))`) — the whole reconstructed note
+     * is replaced — or a CHILD subtree (`hopper(branch(...))`), in which case the
+     * lines are spliced back into their root (re-tabbed to root depth, the child's
+     * real parent restored) since the hopper builtin re-evaluates against roots.
+     *
+     * [lines] are TAB-BEARING NoteLines (depth encoded as leading tabs, matching
+     * reconstruction), built from the editor's own line states via
+     * [EditorState.toSavedLines]. No-op if the backing note's root isn't currently
+     * reconstructed. Cross-platform mirror: web NoteStore.pushSavedLines.
+     */
+    /** Number of leading tab characters (the reconstruction's depth encoding).
+     *  Mirror: web NoteStore.ts leadingTabCount. */
+    private fun leadingTabCount(content: String): Int {
+        var n = 0
+        while (n < content.length && content[n] == '\t') n++
+        return n
+    }
+
+    fun pushSavedLines(backingId: String, lines: List<NoteLine>) {
+        val rootId = getBranch(backingId)?.rootId ?: backingId
+        val rootNote = getNote(rootId) ?: return
+
+        if (rootId == backingId) {
+            updateNote(
+                rootId,
+                rootNote.copy(text = lines.joinToString("\n") { it.content }, lines = lines),
+                persist = false,
+            )
+            return
+        }
+
+        // Child backing: splice the subtree lines into the root's line list,
+        // replacing the old subtree span (backingId + its contiguous descendants).
+        val rootLines = rootNote.lines ?: return
+        val startIdx = rootLines.indexOfFirst { it.branchId == backingId }
+        if (startIdx < 0) return
+        val childTabs = leadingTabCount(rootLines[startIdx].content)
+        val realParent = rootLines[startIdx].parentBranchId
+        val subtreeIds = hashSetOf(backingId)
+        var endIdx = startIdx + 1
+        while (endIdx < rootLines.size && rootLines[endIdx].parentBranchId in subtreeIds) {
+            subtreeIds.add(rootLines[endIdx].branchId)
+            endIdx++
+        }
+        val spliced = lines.mapIndexed { i, l ->
+            val body = l.content.trimStart('\t')
+            val tabs = if (i == 0) childTabs
+            else leadingTabCount(l.content) + childTabs + 1
+            NoteLine(
+                "\t".repeat(tabs) + body,
+                l.branchId,
+                parentBranchId = if (i == 0) realParent else l.parentBranchId,
+            )
+        }
+        val newRootLines = rootLines.subList(0, startIdx) + spliced + rootLines.subList(endIdx, rootLines.size)
+        updateNote(
+            rootId,
+            rootNote.copy(text = newRootLines.joinToString("\n") { it.content }, lines = newRootLines),
+            persist = false,
+        )
+    }
 
     /**
      * Reconstruct a note's lines from the in-memory branch tree — the same walk

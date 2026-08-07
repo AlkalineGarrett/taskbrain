@@ -393,6 +393,44 @@ export class NoteRepository {
     }
   }
 
+  /**
+   * An in-memory `NoteBranch` for a just-committed create, to push into the store
+   * optimistically via `noteStore.applyLocalWrite` — so a new note appears in the
+   * list / opens WITHOUT waiting for the Firestore echo (local-first principle).
+   * `updatedAt: null` forces the rebuild; the real echo (server timestamp)
+   * reconciles idempotently.
+   */
+  private optimisticBranch(
+    id: string,
+    userId: string,
+    selfLine: string,
+    parentId: string | null,
+    rootId: string | null,
+    children: string[],
+  ): NoteBranch {
+    return {
+      id, userId, parentId, selfLine, createdAt: null, updatedAt: null,
+      tags: [], children, state: null, path: '', rootId, showCompleted: true,
+      onceCache: {}, childrenBase: null, deletionBatchId: null,
+    }
+  }
+
+  /**
+   * Optimistically reflect a just-committed state change (soft-delete / undelete)
+   * in the local store: flip the state on each affected branch and rebuild, so
+   * the note leaves/rejoins the list WITHOUT waiting for the Firestore echo
+   * (local-first principle). `updatedAt: null` forces the rebuild; the echo
+   * reconciles idempotently.
+   */
+  private optimisticStateFlip(ids: Iterable<string>, state: string | null, deletionBatchId: string | null): void {
+    const flipped: NoteBranch[] = []
+    for (const id of ids) {
+      const b = noteStore.getBranch(id)
+      if (b) flipped.push({ ...b, state, deletionBatchId, updatedAt: null })
+    }
+    if (flipped.length > 0) noteStore.applyLocalWrite(flipped)
+  }
+
   // ── Load operations ─────────────────────────────────────────────────
 
   /**
@@ -893,6 +931,17 @@ export class NoteRepository {
     // append it in the wrong spot. It stays a live orphan (survival above keeps it
     // from being soft-deleted) until its originator heals it.
     const existingRoot = noteStore.getBranch(noteId)
+    // When the editor root is itself a CHILD branch (a subtree opened via the
+    // `branch(...)` builtin), its descendants must keep the ORIGINAL tree's
+    // rootId — NOT adopt the child's id. rootId is load-bearing for incremental
+    // rebuild targeting and rootId-based descendant enumeration; rooting the
+    // subtree at the child would orphan it from the real root. A real root note
+    // (parentId == null, or a brand-new note with no existing doc) roots its
+    // descendants at its own id, exactly as before. Line 0's own parentId/rootId
+    // are preserved automatically — baseNoteData omits them and the write is a
+    // merge. See docs/hopper.md + the branch() builtin.
+    const effectiveRootId =
+      existingRoot?.parentId != null ? (existingRoot.rootId ?? noteId) : noteId
     const rootUnchanged =
       !hasCycle &&
       existingRoot != null &&
@@ -909,7 +958,7 @@ export class NoteRepository {
         existing != null &&
         existing.selfLine === newContent &&
         existing.parentId === newParentId &&
-        existing.rootId === noteId &&
+        existing.rootId === effectiveRootId &&
         stringArraysEqual(existing.children, mergedContained[i]!) &&
         existing.state == null
       ) {
@@ -975,7 +1024,7 @@ export class NoteRepository {
         const data: Record<string, unknown> = {
           content,
           parentNoteId: parentId,
-          rootNoteId: noteId,
+          rootNoteId: effectiveRootId,
           containedNotes: mergedContained[i]!,
           state: null, // Clear deleted state for reparented notes
           updatedAt: serverTimestamp(),
@@ -998,7 +1047,7 @@ export class NoteRepository {
             userId,
             content,
             parentNoteId: parentId,
-            rootNoteId: noteId,
+            rootNoteId: effectiveRootId,
             containedNotes: mergedContained[i]!,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
@@ -1288,6 +1337,7 @@ export class NoteRepository {
       const data = this.newNoteData(userId, '')
       const ref = await addDoc(this.notesRef, data)
       firestoreUsage.recordWrite('createNote', 'SET')
+      noteStore.applyLocalWrite([this.optimisticBranch(ref.id, userId, '', null, null, [])])
       void UserDocSignal.bump(this.db, userId, 'NOTES')
       return ref.id
     })
@@ -1315,6 +1365,7 @@ export class NoteRepository {
         const data = this.newNoteData(userId, firstLine)
         const ref = await addDoc(this.notesRef, data)
         firestoreUsage.recordWrite('createMultiLineNote', 'SET')
+        noteStore.applyLocalWrite([this.optimisticBranch(ref.id, userId, firstLine, null, null, [])])
         void UserDocSignal.bump(this.db, userId, 'NOTES')
         return ref.id
       }
@@ -1378,6 +1429,10 @@ export class NoteRepository {
       await batch.commit()
       // Root note + N descendants written in a single batch.
       firestoreUsage.recordWrite('createMultiLineNote', 'BATCH_COMMIT', nodes.length + 1)
+      noteStore.applyLocalWrite([
+        this.optimisticBranch(parentRef.id, userId, firstLine, null, null, rootChildren),
+        ...nodes.map((n) => this.optimisticBranch(n.ref.id, userId, n.content, n.parentId, parentRef.id, n.children)),
+      ])
       void UserDocSignal.bump(this.db, userId, 'NOTES')
       return parentRef.id
   }
@@ -1397,6 +1452,7 @@ export class NoteRepository {
       const batchId = newDeletionBatchId(DeletionSource.WHOLE_NOTE)
       const ops = this.buildStateChangeOps(idsToDelete, NoteState.DELETED, batchId)
       await this.commitInBatches('softDeleteNote', ops)
+      this.optimisticStateFlip(idsToDelete, NoteState.DELETED, batchId)
     })
   }
 
@@ -1492,6 +1548,7 @@ export class NoteRepository {
       }
       const ops = this.buildStateChangeOps(idsToRestore, null)
       await this.commitInBatches('undeleteNote', ops)
+      this.optimisticStateFlip(idsToRestore, null, null)
     })
   }
 
@@ -1507,6 +1564,7 @@ export class NoteRepository {
       if (branchIds.length === 0) return
       const ops = this.buildStateChangeOps(branchIds, null)
       await this.commitInBatches('restoreCutDeletedNotes', ops)
+      this.optimisticStateFlip(branchIds, null, null)
     })
   }
 
@@ -1520,6 +1578,11 @@ export class NoteRepository {
         updatedAt: serverTimestamp(),
       })
       firestoreUsage.recordWrite('updateShowCompleted', 'UPDATE')
+      // Optimistic: reflect the flag on the store's reconstructed note now, so a
+      // view directive embedding this note (which reads showCompleted from the
+      // store) doesn't lag the acting client's toggle by the echo.
+      const b = noteStore.getBranch(noteId)
+      if (b) noteStore.applyLocalWrite([{ ...b, showCompleted, updatedAt: null }])
       void UserDocSignal.bump(this.db, userId, 'NOTES')
     })
   }

@@ -233,11 +233,14 @@ class InlineEditState {
             if (viewSessions.containsKey(note.id)) continue
             if (note.synthesized) {
                 // Hopper (Phase 7 Step 3): editable session over the FULL backing
-                // note, filtered to the visible line ids. Skip if the full note
-                // couldn't be reconstructed (healed) — no editable session over a
-                // partial tree.
-                if (lines.isEmpty()) continue
-                newSessions += note.id to buildViewSession(note.id, lines, hopperVisibleIds(note))
+                // note, filtered to the visible line ids. The backing may be a
+                // CHILD subtree (hopper(branch(...))) — getSubtreeNote handles both
+                // root and child; fall back to the loaded lines only if the store
+                // is cold. Skip if neither yields a tree (healed) — no editable
+                // session over a partial tree.
+                val fullLines = NoteStore.getSubtreeNote(note.id)?.lines ?: lines
+                if (fullLines.isEmpty()) continue
+                newSessions += note.id to buildViewSession(note.id, fullLines, hopperVisibleIds(note))
             } else {
                 newSessions += note.id to buildViewSession(note.id, lines)
             }
@@ -281,15 +284,19 @@ class InlineEditState {
         for (note in notes) {
             if (viewSessions.containsKey(note.id)) continue
             if (note.synthesized) {
-                // Hopper (Phase 7 Step 3): build over the FULL backing note
-                // (getNote(id) = full note, since note.id is the backing id),
-                // filtered to the visible line ids. Skip if the full note isn't in
-                // the store yet — don't risk an editable session over the subset;
-                // ensureSessionsForNotes retries via loadNote.
-                val fullLines = NoteStore.getNote(note.id)?.lines ?: continue
+                // Hopper (Phase 7 Step 3): build over the FULL backing note,
+                // filtered to the visible line ids. getSubtreeNote resolves both a
+                // root backing (hopper(note(...))) and a CHILD backing
+                // (hopper(branch(...))). Skip if the full tree isn't in the store
+                // yet — don't risk an editable session over the subset;
+                // ensureSessionsForNotes retries.
+                val fullLines = NoteStore.getSubtreeNote(note.id)?.lines ?: continue
                 newSessions += note.id to buildViewSession(note.id, fullLines, hopperVisibleIds(note))
             } else {
-                val lines = linesOf(note) ?: continue
+                // A non-synthesized backing may still be a CHILD subtree
+                // (view(branch(...))): linesOf (root-only) returns null, so fall
+                // back to the subtree reconstruction before giving up.
+                val lines = linesOf(note) ?: NoteStore.getSubtreeNote(note.id)?.lines ?: continue
                 newSessions += note.id to buildViewSession(note.id, lines)
             }
         }

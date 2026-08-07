@@ -125,6 +125,7 @@
     <!-- Show Completed Strings -->
     <string name="action_show_completed">Show completed</string>
     <string name="completed_count">(%d completed)</string>
+    <string name="hopper_more_count">(%d more)</string>
 
     <!-- Alarm Config Dialog Strings -->
     <string name="alarm_show_upcoming">Show in Upcoming list</string>

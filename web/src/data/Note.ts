@@ -96,3 +96,62 @@ export function toEditorLines(lines: NoteLine[]): EditorLineInput[] {
 export function firstLineOf(content: string): string {
   return content.split('\n', 1)[0] ?? ''
 }
+
+/**
+ * Project the subtree rooted at `branchId` within `note` into a standalone
+ * `Note`, or null if `branchId` isn't a live line of this note's tree.
+ *
+ * The projection RE-ROOTS the subtree — its top line's `parentBranchId` becomes
+ * null so it renders and edits as a note in its own right (depth 0) — while the
+ * returned `Note` preserves the branch's REAL `parentId` (its parent in the full
+ * tree) and `rootId` (the original root). The save path reads those to graft the
+ * subtree back WITHOUT reparenting it to a root; see `docs/hopper.md` and the
+ * `branch()` builtin.
+ *
+ * Pure over `note.lines`: the subtree is the contiguous pre-order run of the
+ * branch line plus every descendant (a line is in-subtree iff its parent is).
+ * When `branchId` equals the note's own id it returns the whole note re-rooted
+ * (so `branch(id: <root>)` ≡ `note(id: <root>)`).
+ *
+ * Cross-platform mirror: app/.../data/Note.kt (Note.extractSubtree).
+ */
+export function extractSubtree(note: Note, branchId: string): Note | null {
+  const lines = note.lines
+  if (!lines) return branchId === note.id ? note : null
+  const startIdx = lines.findIndex((l) => l.branchId === branchId)
+  if (startIdx < 0) return null
+  const realParent = lines[startIdx]!.parentBranchId ?? null
+  // Collect the contiguous pre-order run: the branch line + every descendant.
+  const subtreeIds = new Set<string>([branchId])
+  const raw: NoteLine[] = [lines[startIdx]!]
+  for (let i = startIdx + 1; i < lines.length; i++) {
+    const line = lines[i]!
+    if (line.parentBranchId != null && subtreeIds.has(line.parentBranchId)) {
+      raw.push(line)
+      subtreeIds.add(line.branchId)
+    } else break
+  }
+  // Re-root (top line's parent → null) AND re-tab: recompute each line's
+  // leading-tab indent from its depth WITHIN the subtree, matching the
+  // reconstruction convention (tabs = max(0, depth - 1)). Without this the
+  // subtree keeps its old deeper indents and `text` disagrees with the editor's
+  // recomputed tab form — spuriously dirtying the session.
+  const depthByBranch = new Map<string, number>()
+  const sub: NoteLine[] = raw.map((line, idx) => {
+    const depth = idx === 0 ? 0 : depthByBranch.get(line.parentBranchId!)! + 1
+    depthByBranch.set(line.branchId, depth)
+    return {
+      ...line,
+      content: '\t'.repeat(Math.max(0, depth - 1)) + line.content.replace(/^\t+/, ''),
+      parentBranchId: idx === 0 ? null : line.parentBranchId,
+    }
+  })
+  return {
+    ...note,
+    id: branchId,
+    text: sub.map((l) => l.content).join('\n'),
+    lines: sub,
+    parentId: realParent,
+    rootId: note.rootId ?? note.id,
+  }
+}

@@ -3,6 +3,7 @@ package org.alkaline.taskbrain.dsl.builtins
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteLine
+import org.alkaline.taskbrain.data.extractSubtree
 import org.alkaline.taskbrain.data.firstLine
 import org.alkaline.taskbrain.data.isCheckedLine
 import org.alkaline.taskbrain.data.isLive
@@ -34,6 +35,7 @@ object NoteFunctions {
     fun register(registry: BuiltinRegistry) {
         registry.register(findFunction)
         registry.register(noteByIdFunction)
+        registry.register(branchByIdFunction)
         registry.register(newFunction)
         registry.register(maybeNewFunction)
         registry.register(viewFunction)
@@ -130,6 +132,31 @@ object NoteFunctions {
             throw ExecutionException("Invalid note: $id")
         }
         NoteVal(note)
+    }
+
+    /**
+     * `branch(id: "<branchId>")` — resolve ANY branch (a root note OR a child
+     * deep in a note's tree) into a note projection rooted at that branch's
+     * subtree, with the branch's REAL parent/root preserved for save-back.
+     *
+     * `note(id:)` is conceptually root-only; `branch(id:)` is the general
+     * addresser. Composes with `view`/`hopper` unchanged — `hopper` just reads
+     * `note.lines`. See [Note.extractSubtree] and `docs/hopper.md`.
+     */
+    private val branchByIdFunction = BuiltinFunction(
+        name = "branch",
+        schema = ArgSchema(named = listOf(
+            NamedSpec("id", ArgType.STRING),
+        )),
+    ) { bound, env ->
+        val id = bound.nmRequired<StringVal>("id").value
+        val notes = env.getNotes()
+            ?: throw ExecutionException("Invalid branch: $id")
+        val subtree = notes.asSequence()
+            .filter { isLive(it.state) }
+            .firstNotNullOfOrNull { it.extractSubtree(id) }
+            ?: throw ExecutionException("Invalid branch: $id")
+        NoteVal(subtree)
     }
 
     private val findFunction = BuiltinFunction(

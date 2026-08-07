@@ -58,3 +58,59 @@ data class Note(
  * here so upstream paths can't silently produce nulls.
  */
 fun Note.firstLine(): String = text.lineSequence().firstOrNull() ?: ""
+
+/**
+ * Project the subtree rooted at [branchId] within this note into a standalone
+ * [Note], or null if [branchId] isn't a live line of this note's tree.
+ *
+ * The projection RE-ROOTS the subtree — its top line's [NoteLine.parentBranchId]
+ * becomes null so it renders and edits as a note in its own right (depth 0) —
+ * while the returned [Note] preserves the branch's REAL [Note.parentId] (its
+ * parent in the full tree) and [Note.rootId] (the original root). The save path
+ * reads those to graft the subtree back WITHOUT reparenting it to a root; see
+ * `docs/hopper.md` and the `branch()` builtin.
+ *
+ * Pure over [Note.lines]: the subtree is the contiguous pre-order run of the
+ * branch line plus every descendant (a line is in-subtree iff its parent is).
+ * When [branchId] equals this note's own id it returns the whole note re-rooted
+ * (so `branch(id: <root>)` ≡ `note(id: <root>)`).
+ */
+fun Note.extractSubtree(branchId: String): Note? {
+    val lines = this.lines ?: return if (branchId == id) this else null
+    val startIdx = lines.indexOfFirst { it.branchId == branchId }
+    if (startIdx < 0) return null
+    val realParent = lines[startIdx].parentBranchId
+    // Collect the contiguous pre-order run: the branch line + every descendant.
+    val subtreeIds = hashSetOf(branchId)
+    val raw = ArrayList<NoteLine>()
+    raw.add(lines[startIdx])
+    for (i in startIdx + 1 until lines.size) {
+        val line = lines[i]
+        if (line.parentBranchId in subtreeIds) {
+            raw.add(line)
+            subtreeIds.add(line.branchId)
+        } else break
+    }
+    // Re-root (top line's parent → null) AND re-tab: recompute each line's
+    // leading-tab indent from its depth WITHIN the subtree, matching the
+    // reconstruction convention (tabs = max(0, depth - 1); see
+    // NoteReconstruction.renderChildrenOf). Without this the subtree would keep
+    // its old, deeper indents and Note.text would disagree with the editor's
+    // recomputed tab form — spuriously dirtying the session.
+    val depthByBranch = HashMap<String, Int>()
+    val sub = raw.mapIndexed { idx, line ->
+        val depth = if (idx == 0) 0 else depthByBranch.getValue(line.parentBranchId!!) + 1
+        depthByBranch[line.branchId] = depth
+        line.copy(
+            content = "\t".repeat(maxOf(0, depth - 1)) + line.content.trimStart('\t'),
+            parentBranchId = if (idx == 0) null else line.parentBranchId,
+        )
+    }
+    return copy(
+        id = branchId,
+        text = sub.joinToString("\n") { it.content },
+        lines = sub,
+        parentId = realParent,
+        rootId = rootId ?: id,
+    )
+}

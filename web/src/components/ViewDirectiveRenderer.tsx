@@ -12,7 +12,7 @@ import { useActiveEditor } from '@/editor/ActiveEditorContext'
 import { useEditorInteractions } from '@/editor/useEditorInteractions'
 import { useNavigateToNote } from '@/hooks/useNavigateToNote'
 import { ParentShowCompletedContext } from '@/editor/ParentShowCompletedContext'
-import { computeDisplayItemsFromHidden, toTabIndentedTexts } from '@/editor/CompletedLineUtils'
+import { computeDisplayItemsFromHidden, computeDisplayItemsForHopper, toTabIndentedTexts } from '@/editor/CompletedLineUtils'
 import { EditorLine } from './EditorLine'
 import { CompletedPlaceholderRow } from './CompletedPlaceholderRow'
 import { MdIcon } from './MdIcon'
@@ -277,7 +277,8 @@ function ViewNoteSection({
   const displayLines = preCreatedSession.editorState.lines
   const displayController = preCreatedSession.controller
   const displayState = preCreatedSession.editorState
-  const displayItems = computeDisplayItemsFromHidden(
+  const isHopper = preCreatedSession.hopperVisibleIds != null
+  const displayItems = (isHopper ? computeDisplayItemsForHopper : computeDisplayItemsFromHidden)(
     toTabIndentedTexts(displayLines),
     displayController.hiddenIndices,
   )
@@ -331,6 +332,7 @@ function ViewNoteSection({
             key={`ph-${i}`}
             count={item.count}
             indentLevel={item.indentLevel}
+            isHopper={isHopper}
             branchIdText={Array.from({ length: item.count }, (_, j) => displayLines[item.startIndex + j]?.branchIds ?? []).flat().join(', ')}
             isSelected={displayState.hasSelection && (() => {
               const [selFirst, selLast] = displayState.getSelectedLineRange()

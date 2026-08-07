@@ -377,7 +377,53 @@
           { "content": "☑ A", "branchId": "a", "parentBranchId": "n1" },
           { "content": "☑ B", "branchId": "b", "parentBranchId": "n1" }
         ] }] },
-      "expected": { "type": "note", "value": { "id": "n1", "userId": "conformance-user", "path": "tasks", "content": "Tasks", "createdAt": null, "updatedAt": null } } }
+      "expected": { "type": "note", "value": { "id": "n1", "userId": "conformance-user", "path": "tasks", "content": "Tasks", "createdAt": null, "updatedAt": null } } },
+
+    { "name": "branch(id: child) re-roots the subtree and re-tabs it to depth 0",
+      "directive": "[branch(id: \"c\")]",
+      "env": { "notes": [{ "id": "n1", "path": "tasks", "content": "Tasks\n☐ A\n☐ B\n☐ C\n\t☐ C1",
+        "lines": [
+          { "content": "Tasks", "branchId": "n1", "parentBranchId": null },
+          { "content": "☐ A", "branchId": "a", "parentBranchId": "n1" },
+          { "content": "☐ B", "branchId": "b", "parentBranchId": "n1" },
+          { "content": "☐ C", "branchId": "c", "parentBranchId": "n1" },
+          { "content": "\t☐ C1", "branchId": "c1", "parentBranchId": "c" }
+        ] }] },
+      "expected": { "type": "note", "value": { "id": "c", "userId": "conformance-user", "path": "tasks", "content": "☐ C\n☐ C1", "createdAt": null, "updatedAt": null } } },
+
+    { "name": "branch(id: root) returns the whole note unchanged",
+      "directive": "[branch(id: \"n1\")]",
+      "env": { "notes": [{ "id": "n1", "path": "tasks", "content": "Tasks\n☐ A\n☐ B\n☐ C\n\t☐ C1",
+        "lines": [
+          { "content": "Tasks", "branchId": "n1", "parentBranchId": null },
+          { "content": "☐ A", "branchId": "a", "parentBranchId": "n1" },
+          { "content": "☐ B", "branchId": "b", "parentBranchId": "n1" },
+          { "content": "☐ C", "branchId": "c", "parentBranchId": "n1" },
+          { "content": "\t☐ C1", "branchId": "c1", "parentBranchId": "c" }
+        ] }] },
+      "expected": { "type": "note", "value": { "id": "n1", "userId": "conformance-user", "path": "tasks", "content": "Tasks\n☐ A\n☐ B\n☐ C\n\t☐ C1", "createdAt": null, "updatedAt": null } } },
+
+    { "name": "branch(id: deep child) re-tabs a multi-level subtree relative to the new root",
+      "directive": "[branch(id: \"p\")]",
+      "env": { "notes": [{ "id": "r1", "path": "proj", "content": "Root\n☐ P\n\t☐ P1\n\t\t☐ P1a",
+        "lines": [
+          { "content": "Root", "branchId": "r1", "parentBranchId": null },
+          { "content": "☐ P", "branchId": "p", "parentBranchId": "r1" },
+          { "content": "\t☐ P1", "branchId": "p1", "parentBranchId": "p" },
+          { "content": "\t\t☐ P1a", "branchId": "p1a", "parentBranchId": "p1" }
+        ] }] },
+      "expected": { "type": "note", "value": { "id": "p", "userId": "conformance-user", "path": "proj", "content": "☐ P\n☐ P1\n\t☐ P1a", "createdAt": null, "updatedAt": null } } },
+
+    { "name": "hopper(branch(child), n: 1) shows the next unchecked task under a sub-note",
+      "directive": "[hopper(branch(id: \"projx\"), n: 1)]",
+      "env": { "notes": [{ "id": "w1", "path": "work", "content": "Work\n☐ ProjX\n\t☐ Task1\n\t☐ Task2",
+        "lines": [
+          { "content": "Work", "branchId": "w1", "parentBranchId": null },
+          { "content": "☐ ProjX", "branchId": "projx", "parentBranchId": "w1" },
+          { "content": "\t☐ Task1", "branchId": "task1", "parentBranchId": "projx" },
+          { "content": "\t☐ Task2", "branchId": "task2", "parentBranchId": "projx" }
+        ] }] },
+      "expected": { "type": "note", "value": { "id": "projx", "userId": "conformance-user", "path": "work", "content": "☐ ProjX\n☐ Task1", "createdAt": null, "updatedAt": null } } }
 
   ],
   "knownDivergent": [

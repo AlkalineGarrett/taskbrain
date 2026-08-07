@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 
-const { saveChildrenSpy, multiSaveSpy, updateNoteSpy, updateContentIfChangedSpy, getNoteByIdSpy, trackSaveSpy, getNoteLinesByIdSpy, enqueueSaveSpy, markNoteFixedSpy } = vi.hoisted(() => ({
+const { saveChildrenSpy, multiSaveSpy, updateNoteSpy, updateContentIfChangedSpy, pushSavedLinesSpy, getNoteByIdSpy, trackSaveSpy, getNoteLinesByIdSpy, enqueueSaveSpy, markNoteFixedSpy } = vi.hoisted(() => ({
   saveChildrenSpy: vi.fn(),
   multiSaveSpy: vi.fn(),
   updateNoteSpy: vi.fn(),
   updateContentIfChangedSpy: vi.fn(),
+  pushSavedLinesSpy: vi.fn(),
   getNoteByIdSpy: vi.fn(),
   trackSaveSpy: vi.fn(),
   getNoteLinesByIdSpy: vi.fn(),
@@ -30,8 +31,10 @@ vi.mock('@/data/NoteStore', () => ({
   noteStore: {
     updateNote: updateNoteSpy,
     updateNoteText: updateContentIfChangedSpy,
+    pushSavedLines: pushSavedLinesSpy,
     getNote: getNoteByIdSpy,
     getBranch: getNoteByIdSpy,
+    getSubtreeNote: () => undefined,
     snapshotChildrenBases: () => new Map(),
     trackSave: trackSaveSpy,
     getNoteLinesById: getNoteLinesByIdSpy,
@@ -199,9 +202,13 @@ describe('useSaveCoordinator', () => {
     const { result, invalidate } = setup({ sessionManager })
     await act(async () => { await result.current.saveAll() })
 
-    expect(updateContentIfChangedSpy).toHaveBeenCalledWith(
+    // Optimistic store update now pushes the editor's authoritative tab-bearing
+    // lines (all ids real), so readers see final `.lines` without the echo.
+    expect(pushSavedLinesSpy).toHaveBeenCalledWith(
       'viewX',
-      expect.stringContaining('changed'),
+      expect.arrayContaining([
+        expect.objectContaining({ content: expect.stringContaining('changed'), branchId: 'viewX' }),
+      ]),
     )
     // Multi-note path: saveNotes receives an items array containing
     // the dirty inline session, never the single-note saveNoteFromText.

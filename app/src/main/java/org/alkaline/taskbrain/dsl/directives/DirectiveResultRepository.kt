@@ -129,6 +129,13 @@ class DirectiveResultRepository(
             )
             resultsCollection(noteId).document(directiveHash).set(data).await()
             FirestoreUsage.recordWrite("saveDirectiveResult", FirestoreUsage.WriteType.SET)
+            // Local-first: reflect our own write in the cache NOW. The listener
+            // deliberately SKIPS the local (pending-writes) echo (see
+            // ensureListener), so without this the acting client's getResult()
+            // would read stale until the server-confirmed echo arrives (~1.5s).
+            synchronized(cacheLock) {
+                cache[noteId] = (cache[noteId] ?: emptyMap()) + (directiveHash to result)
+            }
             Unit
         }
     }.onFailure { Log.e(TAG, "Error saving directive result", it) }
@@ -166,6 +173,12 @@ class DirectiveResultRepository(
                 .update("collapsed", collapsed)
                 .await()
             FirestoreUsage.recordWrite("updateCollapsed", FirestoreUsage.WriteType.UPDATE)
+            // Local-first: reflect the collapse toggle in the cache now (see saveResult).
+            synchronized(cacheLock) {
+                cache[noteId]?.get(directiveHash)?.let { existing ->
+                    cache[noteId] = cache[noteId]!! + (directiveHash to existing.copy(collapsed = collapsed))
+                }
+            }
             Unit
         }
     }.onFailure { Log.e(TAG, "Error updating collapsed state", it) }
@@ -186,6 +199,8 @@ class DirectiveResultRepository(
             }
             batch.commit().await()
             FirestoreUsage.recordWrite("deleteAllResults", FirestoreUsage.WriteType.BATCH_COMMIT, snapshot.documents.size)
+            // Local-first: drop them from the cache now (see saveResult).
+            synchronized(cacheLock) { cache[noteId] = emptyMap() }
             Unit
         }
     }.onFailure { Log.e(TAG, "Error deleting directive results", it) }

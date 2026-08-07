@@ -7,6 +7,7 @@ import {
 } from 'firebase/firestore'
 import { onAuthStateChanged, type Auth } from 'firebase/auth'
 import type { Note } from './Note'
+import { extractSubtree } from './Note'
 import { noteFromFirestore, type NoteBranch } from './NoteBranch'
 import { isLive } from './NoteState'
 import { DeltaPullEngine, type DeltaPullSink } from './DeltaPullEngine'
@@ -25,6 +26,13 @@ import { getCachedUid } from '../firebase/authCache'
 /** Cap for waiting on the engine to surface a specific note. Mirrors the
  *  Android NoteStore constant; also reused by NoteRepository.loadNote. */
 const NOTE_STORE_AWAIT_MS = 1500
+
+/** Number of leading tab characters (the reconstruction's depth encoding). */
+function leadingTabCount(content: string): number {
+  let n = 0
+  while (n < content.length && content[n] === '\t') n++
+  return n
+}
 
 /**
  * Thrown when a code path that depends on a fully-loaded NoteStore runs before
@@ -285,6 +293,20 @@ export class NoteStore {
     this.noteSink.applyDelta(notes)
   }
 
+  /**
+   * Apply a just-committed LOCAL write OPTIMISTICALLY — merge [branches] into the
+   * raw map and rebuild the affected roots, exactly as the Firestore echo would,
+   * so the acting client sees its own create / soft-delete / undelete WITHOUT the
+   * network round-trip (the local-first principle; see the memory note). Because
+   * the branches live in the map, the note survives a later full-pull (unlike a
+   * bare `addNote`), and the real echo (server `updatedAt`) reconciles idempotently
+   * via `rebuildAffected`'s replace-by-id. Pass `updatedAt: null` on the branches
+   * so the rebuild isn't dedup-skipped.
+   */
+  applyLocalWrite(branches: NoteBranch[]): void {
+    this.noteSink.applyDelta(branches)
+  }
+
   /** Test seam: invoke applyFullPull directly (the cache-hydrate / full-repair
    *  path). Used to pin that a full pull notifies changed-note-id subscribers
    *  so view-directive recomputation fires at hydrate time. */
@@ -380,6 +402,59 @@ export class NoteStore {
     const existing = this.getNote(noteId)
     if (!existing || existing.text === text) return
     this.updateNote(noteId, { ...existing, text })
+  }
+
+  /**
+   * Optimistic post-save push of the editor's AUTHORITATIVE post-save lines into
+   * the reconstructed store, so readers see the final `.lines` (and tab-bearing
+   * `.text`) at the first emit — instead of the stale-`.lines` D6 gap that made
+   * consumers (hopper views) depend on the Firestore echo's reconstruction to
+   * catch up. Because the editor already holds these lines and this runs once per
+   * save (never per keystroke), there's no reconstruction cost — D6's rationale
+   * doesn't apply here. The subsequent own-echo rebuild is content-identical, so
+   * readers observe ONE transition.
+   *
+   * [backingId] is the note the editor saved. It may be a root (main editor,
+   * normal embedded note, or `hopper(note(...))`) — the whole reconstructed note
+   * is replaced — or a CHILD subtree (`hopper(branch(...))`), in which case the
+   * lines are spliced back into their root (re-tabbed to root depth, the child's
+   * real parent restored) since the hopper builtin re-evaluates against roots.
+   *
+   * [lines] are TAB-BEARING NoteLines (depth encoded as leading tabs, matching
+   * reconstruction), built from the editor's own line states at the save site.
+   * No-op if the backing note's root isn't currently reconstructed.
+   */
+  pushSavedLines(backingId: string, lines: NoteLine[]): void {
+    const rootId = this.getBranch(backingId)?.rootId ?? backingId
+    const rootNote = this.getNote(rootId)
+    if (!rootNote) return
+
+    if (rootId === backingId) {
+      this.updateNote(rootId, { ...rootNote, text: lines.map((l) => l.content).join('\n'), lines })
+      return
+    }
+
+    // Child backing: splice the subtree lines into the root's line list,
+    // replacing the old subtree span (backingId + its contiguous descendants).
+    const rootLines = rootNote.lines
+    if (!rootLines) return
+    const startIdx = rootLines.findIndex((l) => l.branchId === backingId)
+    if (startIdx < 0) return
+    const childTabs = leadingTabCount(rootLines[startIdx]!.content)
+    const realParent = rootLines[startIdx]!.parentBranchId ?? null
+    const subtreeIds = new Set<string>([backingId])
+    let endIdx = startIdx + 1
+    while (endIdx < rootLines.length) {
+      const p = rootLines[endIdx]!.parentBranchId
+      if (p != null && subtreeIds.has(p)) { subtreeIds.add(rootLines[endIdx]!.branchId); endIdx++ } else break
+    }
+    const spliced: NoteLine[] = lines.map((l, i) => {
+      const body = l.content.replace(/^\t+/, '')
+      const tabs = i === 0 ? childTabs : leadingTabCount(l.content) + childTabs + 1
+      return { content: '\t'.repeat(tabs) + body, branchId: l.branchId, parentBranchId: i === 0 ? realParent : (l.parentBranchId ?? null) }
+    })
+    const newRootLines = [...rootLines.slice(0, startIdx), ...spliced, ...rootLines.slice(endIdx)]
+    this.updateNote(rootId, { ...rootNote, text: newRootLines.map((l) => l.content).join('\n'), lines: newRootLines })
   }
 
   /**
@@ -509,6 +584,25 @@ export class NoteStore {
    */
   getNote(noteId: string): Note | undefined {
     return this.reconstructedNotes.find(n => n.id === noteId)
+  }
+
+  /**
+   * The reconstructed subtree rooted at `branchId` as a standalone `Note` —
+   * works for ANY live branch, including a CHILD deep in a note's tree (unlike
+   * `getNote`, which is root-only). Resolves the branch's original root via
+   * `getBranch`, reconstructs THAT root's `Note` (so optimistic `updateNoteText`
+   * writes are reflected), then slices + re-roots the subtree via
+   * `extractSubtree` (real parent/root preserved for save-back). Returns
+   * undefined if the branch is unknown/dead or its root isn't currently
+   * reconstructable. Backs the `branch(...)` builtin's editable sessions; see
+   * `docs/hopper.md`.
+   */
+  getSubtreeNote(branchId: string): Note | undefined {
+    const branch = this.getBranch(branchId)
+    if (!branch || !isLive(branch.state)) return undefined
+    const rootId = branch.rootId ?? branchId
+    const root = this.getNote(rootId)
+    return root ? (extractSubtree(root, branchId) ?? undefined) : undefined
   }
 
   /** All live (non-deleted) descendants of [rootId] keyed by their parentId. */

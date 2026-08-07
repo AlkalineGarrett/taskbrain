@@ -31,7 +31,6 @@ import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.text.TextStyle
 import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
-import org.alkaline.taskbrain.dsl.directives.DirectiveSegment
 import org.alkaline.taskbrain.dsl.ui.DirectiveEditRow
 import org.alkaline.taskbrain.ui.currentnote.EditorConfig
 import org.alkaline.taskbrain.ui.currentnote.EditorController
@@ -701,9 +700,12 @@ private fun EditorContent(
                         for (found in lineDirectives) {
                             val hashKey = DirectiveResult.hashDirective(found.sourceText)
                             val result = directiveResults[hashKey]
-                            val isViewDirective = result?.toValue() is org.alkaline.taskbrain.dsl.runtime.values.ViewVal
-                                || DirectiveSegment.Directive.isViewDirective(found.sourceText)
-                            if (result != null && !result.collapsed && !isViewDirective) {
+                            // Suppress the generic edit row only for a HEALTHY view
+                            // (it hosts its own row in ViewDirectiveInlineContent). A
+                            // broken view renders as the error overlay with no row, so
+                            // it must fall through here — see
+                            // DirectiveResult.shouldShowGenericEditRow.
+                            if (result != null && result.shouldShowGenericEditRow()) {
                                 key(hashKey) {
                                     DirectiveEditRow(
                                         initialText = found.sourceText,

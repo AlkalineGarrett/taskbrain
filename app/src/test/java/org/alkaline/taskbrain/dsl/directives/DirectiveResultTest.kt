@@ -2,6 +2,7 @@ package org.alkaline.taskbrain.dsl.directives
 
 import org.alkaline.taskbrain.dsl.runtime.values.NumberVal
 import org.alkaline.taskbrain.dsl.runtime.values.StringVal
+import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -104,6 +105,43 @@ class DirectiveResultTest {
 
         assertTrue(value is StringVal)
         assertEquals("hello", (value as StringVal).value)
+    }
+
+    // endregion
+
+    // region shouldShowGenericEditRow
+
+    // Regression: a BROKEN view directive (invalid note id → execution error, no
+    // ViewVal) used to be indistinguishable from a healthy view to the main
+    // editor's edit-row gate, which detected "view" off the source text and
+    // suppressed the generic edit row. The rich ViewDirectiveInlineContent only
+    // renders for a healthy ViewVal, so the broken view showed the red error
+    // overlay with NO edit row — tapping it expanded to a blank, uneditable gap
+    // and you couldn't fix the bad id. It must show the generic edit row.
+    @Test
+    fun `broken view directive when expanded shows the generic edit row`() {
+        val broken = DirectiveResult.failure("Invalid note: xaohhpvcpJWuWIWOcDdu", collapsed = false)
+        assertTrue(broken.shouldShowGenericEditRow())
+    }
+
+    @Test
+    fun `healthy expanded view directive suppresses the generic edit row`() {
+        // It hosts its own edit row inside ViewDirectiveInlineContent.
+        val healthyView = DirectiveResult.success(ViewVal(emptyList()), collapsed = false)
+        assertFalse(healthyView.shouldShowGenericEditRow())
+    }
+
+    @Test
+    fun `expanded computed directive shows the generic edit row`() {
+        val computed = DirectiveResult.success(NumberVal(42.0), collapsed = false)
+        assertTrue(computed.shouldShowGenericEditRow())
+    }
+
+    @Test
+    fun `collapsed directive never shows the generic edit row`() {
+        assertFalse(DirectiveResult.success(ViewVal(emptyList())).shouldShowGenericEditRow())
+        assertFalse(DirectiveResult.failure("Invalid note: bad").shouldShowGenericEditRow())
+        assertFalse(DirectiveResult.success(NumberVal(42.0)).shouldShowGenericEditRow())
     }
 
     // endregion

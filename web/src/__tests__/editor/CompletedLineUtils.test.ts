@@ -3,6 +3,7 @@ import {
   isCheckedCheckbox,
   computeHiddenIndices,
   computeDisplayItems,
+  computeDisplayItemsForHopper,
   sortCompletedToBottom,
   sortCompletedToBottomIndexed,
   nearestVisibleLine,
@@ -146,6 +147,43 @@ describe('computeDisplayItems', () => {
     ])
   })
 
+})
+
+describe('computeDisplayItemsForHopper', () => {
+  it('consolidates INTERSPERSED hidden items into ONE trailing placeholder (no mid-list split)', () => {
+    // label, then a visible task, a hidden checked sibling BETWEEN visibles,
+    // two more visible tasks, then two hidden deferred tasks. The per-run
+    // algorithm would emit a mid-list "(1 more)" + a trailing "(2 more)"; the
+    // hopper must show a single trailing "(3 more)".
+    const lines = ['Other', '\t☐ Corn', '\t☑ Done', '\t☐ Cheese', '\t☐ Chicken', '\t☐ Def1', '\t☐ Def2']
+    const hidden = new Set([2, 5, 6])
+    expect(computeDisplayItemsForHopper(lines, hidden)).toEqual([
+      { type: 'visible', realIndex: 0 },
+      { type: 'visible', realIndex: 1 },
+      { type: 'visible', realIndex: 3 },
+      { type: 'visible', realIndex: 4 },
+      { type: 'placeholder', count: 3, indentLevel: 1, startIndex: 2, endIndex: 6 },
+    ])
+  })
+
+  it('counts only top-level hidden items; deeper hidden descendants are subsumed', () => {
+    const lines = ['Other', '\t☐ A', '\t☑ B', '\t\t☑ B1']
+    const hidden = new Set([2, 3])
+    expect(computeDisplayItemsForHopper(lines, hidden)).toEqual([
+      { type: 'visible', realIndex: 0 },
+      { type: 'visible', realIndex: 1 },
+      { type: 'placeholder', count: 1, indentLevel: 1, startIndex: 2, endIndex: 3 },
+    ])
+  })
+
+  it('no placeholder when nothing is hidden', () => {
+    const lines = ['Other', '\t☐ A', '\t☐ B']
+    expect(computeDisplayItemsForHopper(lines, new Set())).toEqual([
+      { type: 'visible', realIndex: 0 },
+      { type: 'visible', realIndex: 1 },
+      { type: 'visible', realIndex: 2 },
+    ])
+  })
 })
 
 describe('sortCompletedToBottom', () => {

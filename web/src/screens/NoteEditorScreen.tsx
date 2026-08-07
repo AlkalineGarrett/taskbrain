@@ -320,7 +320,11 @@ export function NoteEditorScreen() {
       realId = new NoteRepository(getDb(), auth).allocateNewBranchId()
       state.replaceSentinelIds(new Map([[headId, realId]]))
     }
-    navigator.clipboard.writeText(`note(id: "${realId}")`).catch((e) => {
+    // A per-LINE reference addresses a branch — the root note only for line 0, a
+    // CHILD branch for every body line. `note(id:)` is root-only (a child id
+    // yields "Invalid note"), so emit `branch(id:)`, the general branch addresser
+    // (≡ note() for a root). See docs/hopper.md.
+    navigator.clipboard.writeText(`branch(id: "${realId}")`).catch((e) => {
       window.alert(`Copy failed: ${e instanceof Error ? e.message : String(e)}`)
     })
   }

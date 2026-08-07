@@ -799,6 +799,18 @@ class NoteRepository(
         // it in the wrong spot. Survival above keeps it from being soft-deleted.
 
         val existingRoot = NoteStore.getBranch(noteId)
+        // When the editor root is itself a CHILD branch (a subtree opened via the
+        // `branch(...)` builtin), its descendants must keep the ORIGINAL tree's
+        // rootId — NOT adopt the child's id. rootId is load-bearing for
+        // incremental rebuild targeting (`changedRoots`) and rootId-based
+        // descendant enumeration (`getDescendantBranchIds`); rooting the subtree
+        // at the child would orphan it from the real root. A real root note
+        // (parentId == null, or a brand-new note with no existing doc) roots its
+        // descendants at its own id, exactly as before. Line 0's own
+        // parentId/rootId are preserved automatically — baseNoteData omits them
+        // and the write is a merge. See docs/hopper.md + the branch() builtin.
+        val effectiveRootId =
+            if (existingRoot?.parentId != null) existingRoot.rootId ?: noteId else noteId
         val rootUnchanged = !hasCycle &&
             existingRoot != null &&
             existingRoot.selfLine == rootContent &&
@@ -833,7 +845,7 @@ class NoteRepository(
                 val unchanged = existingDescendant != null &&
                     existingDescendant.selfLine == content &&
                     existingDescendant.parentId == parentId &&
-                    existingDescendant.rootId == noteId &&
+                    existingDescendant.rootId == effectiveRootId &&
                     existingDescendant.children == mergedContained[i] &&
                     existingDescendant.state == null
                 if (unchanged) {
@@ -843,7 +855,7 @@ class NoteRepository(
                 val descData = HashMap<String, Any?>().apply {
                     put("content", content)
                     put("parentNoteId", parentId)
-                    put("rootNoteId", noteId)
+                    put("rootNoteId", effectiveRootId)
                     put("containedNotes", mergedContained[i])
                     put("state", null)
                     put("updatedAt", FieldValue.serverTimestamp())
@@ -865,7 +877,7 @@ class NoteRepository(
                         "userId" to userId,
                         "content" to content,
                         "parentNoteId" to parentId,
-                        "rootNoteId" to noteId,
+                        "rootNoteId" to effectiveRootId,
                         "containedNotes" to mergedContained[i],
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp(),
@@ -1016,11 +1028,38 @@ class NoteRepository(
     /**
      * Creates a new empty note.
      */
+    /**
+     * An in-memory [NoteBranch] for a just-committed create, to push into the
+     * store optimistically via [NoteStore.applyLocalWrite] — so a new note appears
+     * in the list / opens WITHOUT the Firestore echo (local-first principle).
+     * `updatedAt = null` forces the rebuild; the real echo reconciles.
+     */
+    private fun optimisticBranch(
+        id: String, userId: String, selfLine: String,
+        parentId: String?, rootId: String?, children: List<String>,
+    ): NoteBranch = NoteBranch(
+        id = id, userId = userId, selfLine = selfLine, parentId = parentId,
+        rootId = rootId, children = children, state = null, updatedAt = null,
+    )
+
+    /**
+     * Optimistically reflect a just-committed state change (soft-delete / undelete
+     * / cut-restore) in the local store: flip the state on each affected branch and
+     * rebuild, so the note leaves/rejoins the list WITHOUT the Firestore echo.
+     */
+    private fun optimisticStateFlip(ids: Iterable<String>, state: String?, deletionBatchId: String?) {
+        val flipped = ids.mapNotNull { id ->
+            NoteStore.getBranch(id)?.copy(state = state, deletionBatchId = deletionBatchId, updatedAt = null)
+        }
+        if (flipped.isNotEmpty()) NoteStore.applyLocalWrite(flipped)
+    }
+
     suspend fun createNote(): Result<String> = ioLogged("createNote") {
         val userId = requireUserId()
         val data = newNoteData(userId, "")
         val ref = notesCollection.add(data).await()
         FirestoreUsage.recordWrite("createNote", FirestoreUsage.WriteType.SET)
+        NoteStore.applyLocalWrite(listOf(optimisticBranch(ref.id, userId, "", null, null, emptyList())))
         UserDocSignal.bump(db, userId, UserDocSignal.Channel.NOTES)
         Log.d(TAG, "Note created with ID: ${ref.id}")
         ref.id
@@ -1046,6 +1085,7 @@ class NoteRepository(
             val data = newNoteData(userId, firstLine)
             val ref = notesCollection.add(data).await()
             FirestoreUsage.recordWrite("createMultiLineNote", FirestoreUsage.WriteType.SET)
+            NoteStore.applyLocalWrite(listOf(optimisticBranch(ref.id, userId, firstLine, null, null, emptyList())))
             UserDocSignal.bump(db, userId, UserDocSignal.Channel.NOTES)
             return ref.id
         }
@@ -1107,6 +1147,10 @@ class NoteRepository(
         batch.commit().await()
         // Root note + N descendants written in a single batch.
         FirestoreUsage.recordWrite("createMultiLineNote", FirestoreUsage.WriteType.BATCH_COMMIT, nodes.size + 1)
+        NoteStore.applyLocalWrite(
+            listOf(optimisticBranch(parentRef.id, userId, firstLine, null, null, rootChildren.toList())) +
+                nodes.map { optimisticBranch(it.ref.id, userId, it.content, it.parentId, parentRef.id, it.children.toList()) },
+        )
         UserDocSignal.bump(db, userId, UserDocSignal.Channel.NOTES)
         Log.d(TAG, "Multi-line note created with ID: ${parentRef.id}")
         return parentRef.id
@@ -1128,6 +1172,7 @@ class NoteRepository(
             "softDeleteNote",
             buildStateChangeOps(idsToDelete, NoteState.DELETED, batchId),
         )
+        optimisticStateFlip(idsToDelete, NoteState.DELETED, batchId)
     }
 
     /**
@@ -1175,6 +1220,7 @@ class NoteRepository(
             NoteStore.getAllDescendantIds(noteId) + noteId
         }
         commitInBatches("undeleteNote", buildStateChangeOps(idsToRestore, null))
+        optimisticStateFlip(idsToRestore, null, null)
     }
 
     /**
@@ -1187,6 +1233,7 @@ class NoteRepository(
         requireUserId()
         if (branchIds.isEmpty()) return@body
         commitInBatches("restoreCutDeletedNotes", buildStateChangeOps(branchIds, null))
+        optimisticStateFlip(branchIds, null, null)
     }
 
     // ── Utility operations ──────────────────────────────────────────────
@@ -1200,6 +1247,12 @@ class NoteRepository(
             ),
         ).await()
         FirestoreUsage.recordWrite("updateShowCompleted", FirestoreUsage.WriteType.UPDATE)
+        // Optimistic: reflect the flag on the store's reconstructed note now, so a
+        // view directive embedding this note (which reads showCompleted from the
+        // store) doesn't lag the acting client's toggle by the echo.
+        NoteStore.getBranch(noteId)?.let {
+            NoteStore.applyLocalWrite(listOf(it.copy(showCompleted = showCompleted, updatedAt = null)))
+        }
         UserDocSignal.bump(db, userId, UserDocSignal.Channel.NOTES)
     }
 

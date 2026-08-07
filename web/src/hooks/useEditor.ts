@@ -368,6 +368,9 @@ export function useEditor(noteId: string | undefined) {
     /** Joined text of the editor's current lines — used by the save
      *  coordinator for optimistic NoteStore updates. */
     text: string
+    /** Tab-bearing lines for the optimistic post-save push (`pushSavedLines`),
+     *  or null when a line still has a sentinel id (falls back to text-only). */
+    savedLines: NoteLine[] | null
     applyResult: (result: SaveResult) => void
   } => {
     controller.sortCompletedToBottom()
@@ -396,7 +399,7 @@ export function useEditor(noteId: string | undefined) {
       setRenderVersion((v) => v + 1)
     }
 
-    return { trackedLines: newTracked, childrenBases: childrenBases, deletionSources, text, applyResult }
+    return { trackedLines: newTracked, childrenBases: childrenBases, deletionSources, text, savedLines: editorState.toSavedLines(targetNoteId), applyResult }
   }, [editorState, controller])
 
   // Core save logic — accepts noteId to avoid stale closure bugs. Used by
