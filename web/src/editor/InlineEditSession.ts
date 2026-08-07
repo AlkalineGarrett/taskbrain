@@ -1,5 +1,6 @@
 import { toEditorLines, type NoteLine } from '@/data/Note'
 import { isSentinelBranchId } from '@/data/BranchIdSentinel'
+import { hopperVisibleBranchIds, hopperNFromVisible } from '@/data/HopperSelection'
 import { EditorState } from './EditorState'
 import { EditorController } from './EditorController'
 import { UndoManager } from './UndoManager'
@@ -34,6 +35,15 @@ export class InlineEditSession extends EditSession {
    */
   hopperVisibleIds?: Set<string>
 
+  /**
+   * The effective N for a hopper session — how many unchecked top-level items the
+   * window shows. Recovered from the initial visible set (see
+   * [hopperNFromVisible]) rather than threaded through the DSL value round-trip.
+   * Drives [recomputeHopperVisibleIds] so a local checkbox toggle re-derives the
+   * window from editor state alone. Undefined for non-hopper sessions.
+   */
+  private hopperN?: number
+
   constructor(noteId: string, lines: NoteLine[], hopperVisibleIds?: Set<string>) {
     // Build the editor state/controller as locals BEFORE super(...) — legal in
     // TS as long as `this` isn't touched. Route through toEditorLines (same as
@@ -53,8 +63,36 @@ export class InlineEditSession extends EditSession {
 
     this.undoManager = undoManager
     this.hopperVisibleIds = hopperVisibleIds
+    if (hopperVisibleIds) this.hopperN = hopperNFromVisible(lines, hopperVisibleIds)
     this.undoManager.setBaseline(this.editorState.lines, this.editorState.focusedLineIndex)
     this.updateHiddenIndices()
+  }
+
+  /** Adopt a fresh visible set from an external (other-client) backing change,
+   *  re-seeding [hopperN] so subsequent local re-derives track the new window. */
+  setHopperVisibleIds(visibleIds: Set<string>, backingLines: NoteLine[]): void {
+    this.hopperVisibleIds = visibleIds
+    this.hopperN = hopperNFromVisible(backingLines, visibleIds)
+  }
+
+  /**
+   * ADVANCE the hopper window: recompute [hopperVisibleIds] from THIS session's
+   * current editor state (root + first-[hopperN]-unchecked subtrees). Call this at
+   * SAVE, right after `sortCompletedToBottom` — the just-checked items drop out of
+   * the window and the next unchecked ones rise, editor-authoritatively (no save →
+   * store → directive re-eval round-trip). Do NOT call it on the toggle itself:
+   * the window stays frozen while the user checks items, so a checked line holds
+   * its slot (stays visible, no replacement pops in) until save. No-op for
+   * non-hopper sessions. See the local-first principle and docs/hopper.md.
+   */
+  recomputeHopperVisibleIds(): void {
+    if (this.hopperN == null) return
+    const editorLines: NoteLine[] = this.editorState.lines.map((l) => ({
+      content: l.text,
+      branchId: l.branchIds[0] ?? '',
+      parentBranchId: l.parentBranchId,
+    }))
+    this.hopperVisibleIds = hopperVisibleBranchIds(editorLines, this.hopperN)
   }
 
   /** Recompute hidden indices. When this session is rendered inside a parent
@@ -66,6 +104,9 @@ export class InlineEditSession extends EditSession {
     // unchecked subtrees). Supersedes the showCompleted filter — the hopper
     // already excludes checked items.
     if (this.hopperVisibleIds) {
+      // The window is FROZEN here — it advances only at save (via
+      // recomputeHopperVisibleIds), so checking a line keeps it visible in place
+      // (it's still in the visible set) rather than popping the next item in.
       const vis = this.hopperVisibleIds
       const hidden = new Set<number>()
       this.editorState.lines.forEach((l, i) => {

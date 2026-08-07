@@ -1,7 +1,7 @@
-import type { Note, NoteLine } from "@/data/Note"
+import type { Note } from "@/data/Note"
 import { firstLineOf, extractSubtree } from '@/data/Note'
 import { isLive } from '@/data/NoteState'
-import { isCheckedLine } from '@/data/checkbox'
+import { hopperVisibleBranchIds } from '@/data/HopperSelection'
 import type { DslValue, LambdaVal, ListVal, NoteVal, NumberVal, StringVal } from '../runtime/DslValue'
 import { linkVal, listVal, noteVal, numberVal, stringVal, viewVal } from '../runtime/DslValue'
 import { typeName } from '../runtime/DslValue'
@@ -49,31 +49,12 @@ function synthesizeHopper(note: Note, n: number): Note {
     return { ...note, text: rootContent, lines: [{ content: rootContent, branchId: note.id, parentBranchId: null }], synthesized: true }
   }
 
-  const root = lines[0]!
-  // Index children by their structural parent (document / pre-order preserved).
-  const childrenByParent = new Map<string, NoteLine[]>()
-  for (const l of lines) {
-    const p = l.parentBranchId ?? null
-    if (p == null) continue
-    const arr = childrenByParent.get(p)
-    if (arr) arr.push(l)
-    else childrenByParent.set(p, [l])
-  }
-
-  const directChildren = childrenByParent.get(root.branchId) ?? []
-  const unchecked = directChildren.filter((l) => !isCheckedLine(l.content))
-  const taken = unchecked.slice(0, Math.max(0, n))
-
-  // Each taken child brings its whole subtree (descendants regardless of their
-  // own checked state — only DIRECT children are filtered).
-  const subtree: NoteLine[] = []
-  const collect = (line: NoteLine): void => {
-    subtree.push(line)
-    for (const c of childrenByParent.get(line.branchId) ?? []) collect(c)
-  }
-  for (const child of taken) collect(child)
-
-  const synthLines = [root, ...subtree]
+  // The visible set (root + first-N-unchecked subtrees) is derived by the shared
+  // primitive the editable hopper session also uses, so synthesis and the
+  // session's local re-derive can't drift. Filtering the pre-order `lines` by the
+  // set preserves document order.
+  const visibleIds = hopperVisibleBranchIds(lines, n)
+  const synthLines = lines.filter((l) => visibleIds.has(l.branchId))
   return {
     ...note,
     text: synthLines.map((l) => l.content).join('\n'),

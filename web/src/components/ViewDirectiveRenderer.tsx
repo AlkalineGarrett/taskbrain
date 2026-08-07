@@ -278,6 +278,9 @@ function ViewNoteSection({
   const displayController = preCreatedSession.controller
   const displayState = preCreatedSession.editorState
   const isHopper = preCreatedSession.hopperVisibleIds != null
+  // A just-checked hopper line stays visible because the window is frozen until
+  // save (it's still in hopperVisibleIds → not hidden), so no recently-checked
+  // overlay is needed here; the window advances (dropping it) at save.
   const displayItems = (isHopper ? computeDisplayItemsForHopper : computeDisplayItemsFromHidden)(
     toTabIndentedTexts(displayLines),
     displayController.hiddenIndices,

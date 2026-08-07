@@ -16,6 +16,8 @@ import kotlinx.coroutines.coroutineScope
 import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteStore
+import org.alkaline.taskbrain.data.hopperNFromVisible
+import org.alkaline.taskbrain.data.hopperVisibleBranchIds
 import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
 
@@ -61,6 +63,50 @@ class InlineEditSession(
      * re-derive (Step 3b) recomposes the filter.
      */
     var hopperVisibleIds: Set<String>? by mutableStateOf(null)
+
+    /**
+     * The effective N for a hopper session — how many unchecked top-level items
+     * the window shows. Recovered from the initial visible set (see
+     * [hopperNFromVisible]) rather than threaded through the DSL value round-trip.
+     * Drives [recomputeHopperVisibleIds] so a local checkbox toggle re-derives the
+     * window from editor state alone. Null for non-hopper sessions.
+     */
+    private var hopperN: Int? = null
+
+    /** Adopt a fresh visible set from an external (other-client) backing change,
+     *  re-seeding [hopperN] so subsequent local re-derives track the new window. */
+    fun setHopperVisibleIds(visibleIds: Set<String>, backingLines: List<NoteLine>) {
+        hopperVisibleIds = visibleIds
+        hopperN = hopperNFromVisible(backingLines, visibleIds)
+    }
+
+    /** Seed the hopper window (N + visible set) at session construction. */
+    internal fun initHopper(visibleIds: Set<String>, backingLines: List<NoteLine>) {
+        hopperVisibleIds = visibleIds
+        hopperN = hopperNFromVisible(backingLines, visibleIds)
+    }
+
+    /**
+     * ADVANCE the hopper window: recompute [hopperVisibleIds] from THIS session's
+     * current editor state (root + first-[hopperN]-unchecked subtrees). Call this at
+     * SAVE, right after `sortCompletedToBottom` — the just-checked items drop out of
+     * the window and the next unchecked ones rise, editor-authoritatively (no save ->
+     * store -> directive re-eval round-trip). Do NOT call it on the toggle itself:
+     * the window stays frozen while the user checks items, so a checked line holds
+     * its slot (stays visible, no replacement pops in) until save. No-op for
+     * non-hopper sessions. See the local-first principle and docs/hopper.md.
+     */
+    fun recomputeHopperVisibleIds() {
+        val n = hopperN ?: return
+        val editorLines = editorState.lines.map {
+            NoteLine(
+                content = it.text,
+                branchId = it.branchIds.firstOrNull() ?: "",
+                parentBranchId = it.parentBranchId,
+            )
+        }
+        hopperVisibleIds = hopperVisibleBranchIds(editorLines, n)
+    }
 
     /**
      * Directive results for the viewed note's content.
@@ -343,7 +389,7 @@ class InlineEditState {
             noteId = noteId,
             editorState = editorState,
             controller = controller,
-        ).also { it.hopperVisibleIds = hopperVisibleIds }
+        ).also { if (hopperVisibleIds != null) it.initHopper(hopperVisibleIds, lines) }
     }
 
     /**

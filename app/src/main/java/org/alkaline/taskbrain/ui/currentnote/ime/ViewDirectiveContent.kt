@@ -256,7 +256,7 @@ private fun EditableViewNoteSection(
             val fullTabBearing = storeLines.joinToString("\n") { it.content }
             val sessionTabBearing = CompletedLineUtils.toTabIndentedTexts(session.editorState.lines).joinToString("\n")
             if (fullTabBearing == sessionTabBearing && newVisibleIds == currentVisible) return@LaunchedEffect
-            session.hopperVisibleIds = newVisibleIds
+            session.setHopperVisibleIds(newVisibleIds, storeLines)
             session.editorState.initFromNoteLines(storeLines, preserveCursor = true)
             session.resetBaseline(session.editorState.text)
             return@LaunchedEffect

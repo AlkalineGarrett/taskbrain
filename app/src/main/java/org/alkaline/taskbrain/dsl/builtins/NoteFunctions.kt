@@ -5,7 +5,7 @@ import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.extractSubtree
 import org.alkaline.taskbrain.data.firstLine
-import org.alkaline.taskbrain.data.isCheckedLine
+import org.alkaline.taskbrain.data.hopperVisibleBranchIds
 import org.alkaline.taskbrain.data.isLive
 import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
 import org.alkaline.taskbrain.dsl.runtime.ArgSchema
@@ -81,28 +81,12 @@ object NoteFunctions {
             )
         }
 
-        val root = lines[0]
-        // Index children by their structural parent (document / pre-order preserved).
-        val childrenByParent = LinkedHashMap<String, MutableList<NoteLine>>()
-        for (l in lines) {
-            val p = l.parentBranchId ?: continue
-            childrenByParent.getOrPut(p) { mutableListOf() }.add(l)
-        }
-
-        val directChildren = childrenByParent[root.branchId] ?: emptyList()
-        val unchecked = directChildren.filter { !isCheckedLine(it.content) }
-        val taken = unchecked.take(maxOf(0, n))
-
-        // Each taken child brings its whole subtree (descendants regardless of their
-        // own checked state — only DIRECT children are filtered).
-        val subtree = mutableListOf<NoteLine>()
-        fun collect(line: NoteLine) {
-            subtree.add(line)
-            childrenByParent[line.branchId]?.forEach { collect(it) }
-        }
-        taken.forEach { collect(it) }
-
-        val synthLines = listOf(root) + subtree
+        // The visible set (root + first-N-unchecked subtrees) is derived by the
+        // shared primitive the editable hopper session also uses, so synthesis and
+        // the session's local re-derive can't drift. Filtering the pre-order `lines`
+        // by the set preserves document order.
+        val visibleIds = hopperVisibleBranchIds(lines, n)
+        val synthLines = lines.filter { visibleIds.contains(it.branchId) }
         return note.copy(
             text = synthLines.joinToString("\n") { it.content },
             lines = synthLines,

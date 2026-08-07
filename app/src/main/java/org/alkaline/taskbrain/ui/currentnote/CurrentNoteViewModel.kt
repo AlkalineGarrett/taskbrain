@@ -1095,6 +1095,12 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         pushOptimisticLines(savedNoteId, mainSession?.editorState, content)
         for (session in dirtySessions) {
             session.controller.sortCompletedToBottom()
+            // Advance the hopper window in the SAME synchronous pass as the sort:
+            // the just-checked items drop out and the next unchecked rise as one
+            // transition, editor-authoritatively (no store round-trip). The window
+            // is frozen until here, so checking a line kept it visible in place.
+            // No-op for non-hopper sessions. See docs/hopper.md.
+            session.recomputeHopperVisibleIds()
             pushOptimisticLines(session.noteId, session.editorState, session.editorState.text)
         }
         // Per CLAUDE.md edit-session-lifecycle invariant: suppress directive

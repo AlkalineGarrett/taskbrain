@@ -219,7 +219,7 @@ export class InlineSessionManager {
       [...newVisibleIds].every((id) => session.hopperVisibleIds!.has(id))
     if (sameContent && sameVisible) return
 
-    session.hopperVisibleIds = newVisibleIds
+    session.setHopperVisibleIds(newVisibleIds, storeLines)
     session.reloadFrom(storeLines)
     session.updateHiddenIndices()
   }

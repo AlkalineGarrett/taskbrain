@@ -157,9 +157,10 @@ internal fun InlineNoteEditor(
     val lineTexts = CompletedLineUtils.toTabIndentedTexts(editorState.lines)
     // Hopper (Phase 7 Step 3): hide every line whose head branchId isn't in the
     // visible set (the label + first-N-unchecked subtrees). Supersedes the
-    // showCompleted filter — the hopper already excludes checked items. The
-    // recently-checked overlay below still applies so a just-checked item stays
-    // visible until save (then the re-derive drops it).
+    // showCompleted filter — the hopper already excludes checked items. The window
+    // is FROZEN here — it advances only at save (CurrentNoteViewModel.saveAll calls
+    // recomputeHopperVisibleIds), so checking a line keeps it visible in place
+    // until save rather than popping the next item in.
     val hopperVisibleIds = session.hopperVisibleIds
     val hiddenIndices = remember(lineTexts, parentShowCompleted, hopperVisibleIds) {
         when {
