@@ -56,6 +56,12 @@ sealed class DirectiveSegment {
                 // Alarm directives are trivial pure functions — render the icon
                 // even without a computed result to avoid flicker from key mismatches
                 if (isAlarmDirective(sourceText)) return ALARM_SYMBOL
+                // A broken note/branch reference (e.g. a hopper/view over a deleted
+                // note) renders a clean status label rather than the raw source
+                // text, which would look like the user typed it that way.
+                r?.error?.let {
+                    if (DirectiveResult.isInvalidReferenceError(it)) return DirectiveResult.INVALID_NOTE_DISPLAY
+                }
                 return sourceText
             }
 

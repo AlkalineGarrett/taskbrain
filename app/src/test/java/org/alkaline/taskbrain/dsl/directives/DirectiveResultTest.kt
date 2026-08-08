@@ -146,6 +146,61 @@ class DirectiveResultTest {
 
     // endregion
 
+    // region invalid-reference display cleanup
+
+    // A broken view/hopper over an unresolvable id surfaces "Invalid note: <id>"
+    // (or, once DirectiveFinder wraps it, "Execution error: Invalid note: <id>").
+    // The overlay/edit row must show a clean "[invalid note]", not the raw id.
+
+    @Test
+    fun `toDisplayString cleans an invalid-note reference to the friendly label`() {
+        val dr = DirectiveResult.failure("Invalid note: abc123")
+        assertEquals(DirectiveResult.INVALID_NOTE_DISPLAY, dr.toDisplayString())
+    }
+
+    @Test
+    fun `toDisplayString cleans an invalid-branch reference too`() {
+        val dr = DirectiveResult.failure("Invalid branch: child-xyz")
+        assertEquals(DirectiveResult.INVALID_NOTE_DISPLAY, dr.toDisplayString())
+    }
+
+    @Test
+    fun `toDisplayString cleans the doubly-prefixed wrapped invalid-note error`() {
+        val dr = DirectiveResult.failure("Execution error: Invalid note: abc123")
+        assertEquals(DirectiveResult.INVALID_NOTE_DISPLAY, dr.toDisplayString())
+    }
+
+    @Test
+    fun `toDisplayString passes other errors through with the Error prefix`() {
+        val dr = DirectiveResult.failure("bad input")
+        assertEquals("Error: bad input", dr.toDisplayString())
+    }
+
+    @Test
+    fun `displayError returns the friendly label for an unresolvable reference`() {
+        assertEquals(DirectiveResult.INVALID_NOTE_DISPLAY, DirectiveResult.failure("Invalid note: z").displayError)
+    }
+
+    @Test
+    fun `displayError passes other errors through unchanged`() {
+        assertEquals("bad input", DirectiveResult.failure("bad input").displayError)
+    }
+
+    @Test
+    fun `displayError is null when there is no error`() {
+        assertNull(DirectiveResult.success(NumberVal(1.0)).displayError)
+    }
+
+    @Test
+    fun `isInvalidReferenceError matches note and branch but not unrelated errors`() {
+        assertTrue(DirectiveResult.isInvalidReferenceError("Invalid note: x"))
+        assertTrue(DirectiveResult.isInvalidReferenceError("Invalid branch: y"))
+        assertTrue(DirectiveResult.isInvalidReferenceError("Execution error: Invalid note: x"))
+        assertFalse(DirectiveResult.isInvalidReferenceError("Circular view dependency: a"))
+    }
+
+    // endregion
+
     // region hashDirective
 
     @Test

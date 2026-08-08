@@ -8,6 +8,7 @@ import org.alkaline.taskbrain.data.firstLine
 import org.alkaline.taskbrain.data.hopperVisibleBranchIds
 import org.alkaline.taskbrain.data.isLive
 import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
+import org.alkaline.taskbrain.dsl.directives.DirectiveResult
 import org.alkaline.taskbrain.dsl.runtime.ArgSchema
 import org.alkaline.taskbrain.dsl.runtime.ArgType
 import org.alkaline.taskbrain.dsl.runtime.BuiltinFunction
@@ -113,7 +114,7 @@ object NoteFunctions {
         val id = bound.nmRequired<StringVal>("id").value
         val note = env.getNoteById(id)
         if (note == null || !isLive(note.state)) {
-            throw ExecutionException("Invalid note: $id")
+            throw ExecutionException("${DirectiveResult.INVALID_NOTE_ERROR} $id")
         }
         NoteVal(note)
     }
@@ -135,11 +136,11 @@ object NoteFunctions {
     ) { bound, env ->
         val id = bound.nmRequired<StringVal>("id").value
         val notes = env.getNotes()
-            ?: throw ExecutionException("Invalid branch: $id")
+            ?: throw ExecutionException("${DirectiveResult.INVALID_BRANCH_ERROR} $id")
         val subtree = notes.asSequence()
             .filter { isLive(it.state) }
             .firstNotNullOfOrNull { it.extractSubtree(id) }
-            ?: throw ExecutionException("Invalid branch: $id")
+            ?: throw ExecutionException("${DirectiveResult.INVALID_BRANCH_ERROR} $id")
         NoteVal(subtree)
     }
 

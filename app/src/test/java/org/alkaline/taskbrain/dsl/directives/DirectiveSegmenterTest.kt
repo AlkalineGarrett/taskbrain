@@ -99,6 +99,28 @@ class DirectiveSegmenterTest {
         assertEquals("[42]", segment.displayText) // Source text when not computed
     }
 
+    @Test
+    fun `broken view over an invalid note renders the friendly label, not raw source`() {
+        val broken = DirectiveSegment.Directive(
+            sourceText = "[view(hopper(note(id: \"gone\")))]",
+            key = "k",
+            result = DirectiveResult.failure("Invalid note: gone"),
+            range = 0..30,
+        )
+        assertEquals(DirectiveResult.INVALID_NOTE_DISPLAY, broken.displayText)
+    }
+
+    @Test
+    fun `a non-reference execution error still shows the raw source text`() {
+        val other = DirectiveSegment.Directive(
+            sourceText = "[1 +]",
+            key = "k",
+            result = DirectiveResult.failure("Parse error: unexpected end"),
+            range = 0..4,
+        )
+        assertEquals("[1 +]", other.displayText)
+    }
+
     // endregion
 
     // region hasDirectives tests

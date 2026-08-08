@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
+import { directiveResultDisplayError } from '@/dsl/directives/DirectiveResult'
 import { segmentLine, isViewSegment } from '@/dsl/directives/DirectiveSegmenter'
 import { useDirectiveEditing } from '@/editor/DirectiveEditingContext'
 import { DirectiveChip } from './DirectiveChip'
@@ -65,7 +66,7 @@ export function DirectiveLineContent({
   const editRow = editSegment?.kind === 'Directive' ? (
     <DirectiveEditRow
       initialSourceText={editSegment.sourceText}
-      errorMessage={editSegment.result?.error}
+      errorMessage={directiveResultDisplayError(editSegment.result)}
       onConfirm={(newText) => handleConfirm(editSegment.sourceText, newText)}
       onCancel={handleCancel}
       onRefresh={(text) => handleRefresh(editingKey!, text)}

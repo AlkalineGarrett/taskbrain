@@ -249,7 +249,7 @@ internal fun DirectiveAwareLineInput(
                 sourceText = viewDirectiveRange.sourceText,
                 textStyle = textStyle,
                 isDirectiveExpanded = isExpanded,
-                directiveError = viewResult?.error,
+                directiveError = viewResult?.displayError,
                 directiveWarning = viewResult?.warning?.displayMessage,
                 onNoteTap = { noteId, noteContent ->
                     onViewNoteTap?.invoke(viewDirectiveRange.key, noteId, noteContent)

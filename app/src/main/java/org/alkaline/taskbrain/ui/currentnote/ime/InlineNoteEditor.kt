@@ -353,7 +353,7 @@ internal fun InlineNoteEditor(
                             DirectiveEditRow(
                                 initialText = expandedDirectiveSourceText,
                                 textStyle = textStyle,
-                                errorMessage = result?.error,
+                                errorMessage = result?.displayError,
                                 warningMessage = result?.warning?.displayMessage,
                                 onRefresh = { currentText ->
                                     inlineEditState?.refreshDirective(expandedDirectiveKey, currentText)

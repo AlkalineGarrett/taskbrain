@@ -5,8 +5,11 @@ import {
   directiveResultWarning,
   directiveResultToDisplayString,
   directiveResultToValue,
+  directiveResultDisplayError,
+  isInvalidReferenceError,
   isComputed,
   DirectiveWarningType,
+  INVALID_NOTE_DISPLAY,
 } from '../../../dsl/directives/DirectiveResult'
 import type { DirectiveResult } from '../../../dsl/directives/DirectiveResult'
 import { numberVal, stringVal, booleanVal, listVal, UNDEFINED } from '../../../dsl/runtime/DslValue'
@@ -151,6 +154,49 @@ describe('directiveResultToDisplayString', () => {
   it('displays undefined value', () => {
     const dr = directiveResultSuccess(UNDEFINED)
     expect(directiveResultToDisplayString(dr)).toBe('undefined')
+  })
+
+  it('cleans an invalid-note reference to the friendly label (no raw id, no "Error:")', () => {
+    const dr = directiveResultFailure('Invalid note: abc123')
+    expect(directiveResultToDisplayString(dr)).toBe(INVALID_NOTE_DISPLAY)
+  })
+
+  it('cleans an invalid-branch reference too', () => {
+    const dr = directiveResultFailure('Invalid branch: child-xyz')
+    expect(directiveResultToDisplayString(dr)).toBe(INVALID_NOTE_DISPLAY)
+  })
+
+  it("cleans Android's doubly-prefixed invalid-note error", () => {
+    const dr = directiveResultFailure('Execution error: Invalid note: abc123')
+    expect(directiveResultToDisplayString(dr)).toBe(INVALID_NOTE_DISPLAY)
+  })
+})
+
+describe('isInvalidReferenceError', () => {
+  it('matches invalid note and invalid branch, plus a wrapped prefix', () => {
+    expect(isInvalidReferenceError('Invalid note: x')).toBe(true)
+    expect(isInvalidReferenceError('Invalid branch: y')).toBe(true)
+    expect(isInvalidReferenceError('Execution error: Invalid note: x')).toBe(true)
+  })
+
+  it('does not match unrelated errors', () => {
+    expect(isInvalidReferenceError('Circular view dependency: a → b')).toBe(false)
+    expect(isInvalidReferenceError('bad input')).toBe(false)
+  })
+})
+
+describe('directiveResultDisplayError', () => {
+  it('returns the friendly label for an unresolvable reference', () => {
+    expect(directiveResultDisplayError(directiveResultFailure('Invalid note: z'))).toBe(INVALID_NOTE_DISPLAY)
+  })
+
+  it('passes other errors through unchanged', () => {
+    expect(directiveResultDisplayError(directiveResultFailure('bad input'))).toBe('bad input')
+  })
+
+  it('returns null when there is no error', () => {
+    expect(directiveResultDisplayError(directiveResultSuccess(numberVal(1)))).toBeNull()
+    expect(directiveResultDisplayError(null)).toBeNull()
   })
 })
 

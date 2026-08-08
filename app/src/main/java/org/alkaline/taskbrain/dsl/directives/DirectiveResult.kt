@@ -56,7 +56,7 @@ data class DirectiveResult(
      */
     fun toDisplayString(fallback: String = "..."): String {
         return when {
-            error != null -> "Error: $error"
+            error != null -> if (isInvalidReferenceError(error)) INVALID_NOTE_DISPLAY else "Error: $error"
             warning != null -> "Warning: ${warning.displayMessage}"
             result != null -> toValue()?.toDisplayString() ?: "null"
             else -> fallback
@@ -66,6 +66,16 @@ data class DirectiveResult(
     /** True if this result has a computed value (not an error, not pending) */
     val isComputed: Boolean
         get() = result != null && error == null
+
+    /**
+     * Error text cleaned for display: an unresolvable note/branch reference
+     * collapses to the friendly [INVALID_NOTE_DISPLAY]; every other error passes
+     * through unchanged. Null when there is no error. Route the error overlay /
+     * edit row through this so a broken view/hopper shows `[invalid note]` rather
+     * than the raw `Execution error: Invalid note: <id>`.
+     */
+    val displayError: String?
+        get() = error?.let { if (isInvalidReferenceError(it)) INVALID_NOTE_DISPLAY else it }
 
     /**
      * Whether the generic [DirectiveEditRow] should be shown for this directive
@@ -92,6 +102,28 @@ data class DirectiveResult(
         get() = warning != null
 
     companion object {
+        /**
+         * Execution-error markers for an unresolvable note/branch reference.
+         * Produced by the `note()` / `branch()` builtins
+         * ([org.alkaline.taskbrain.dsl.builtins.NoteFunctions]) and recognized
+         * here so a broken view/hopper shows a clean [INVALID_NOTE_DISPLAY]
+         * instead of the raw (and, once `DirectiveFinder` wraps it, doubly
+         * prefixed) `Execution error: Invalid note: <id>`.
+         */
+        const val INVALID_NOTE_ERROR = "Invalid note:"
+        const val INVALID_BRANCH_ERROR = "Invalid branch:"
+
+        /**
+         * User-facing label for a broken note/branch reference. Parentheses, not
+         * brackets — brackets read as directive source the user typed, but this is
+         * a rendered status, not literal text.
+         */
+        const val INVALID_NOTE_DISPLAY = "(invalid note)"
+
+        /** True when an execution error is an unresolvable note/branch reference. */
+        fun isInvalidReferenceError(error: String): Boolean =
+            error.contains(INVALID_NOTE_ERROR) || error.contains(INVALID_BRANCH_ERROR)
+
         /**
          * Create a DirectiveResult from a successful execution.
          *

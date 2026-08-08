@@ -8,6 +8,7 @@ import { typeName } from '../runtime/DslValue'
 import type { BuiltinFunction } from '../runtime/BuiltinRegistry'
 import type { Environment } from '../runtime/Environment'
 import { ExecutionException } from '../runtime/ExecutionException'
+import { INVALID_NOTE_ERROR, INVALID_BRANCH_ERROR } from '../directives/DirectiveResult'
 import { findDirectives } from '../directives/DirectiveFinder'
 
 export function getNoteFunctions(): BuiltinFunction[] {
@@ -78,7 +79,7 @@ const noteByIdFunction: BuiltinFunction = {
   call: (bound, env) => {
     const id = bound.nm<StringVal>('id')!.value
     const note = env.getNoteById(id)
-    if (!note || !isLive(note.state)) throw new ExecutionException(`Invalid note: ${id}`)
+    if (!note || !isLive(note.state)) throw new ExecutionException(`${INVALID_NOTE_ERROR} ${id}`)
     return noteVal(note)
   },
 }
@@ -98,13 +99,13 @@ const branchByIdFunction: BuiltinFunction = {
   call: (bound, env) => {
     const id = bound.nm<StringVal>('id')!.value
     const notes = env.getNotes()
-    if (!notes) throw new ExecutionException(`Invalid branch: ${id}`)
+    if (!notes) throw new ExecutionException(`${INVALID_BRANCH_ERROR} ${id}`)
     for (const note of notes) {
       if (!isLive(note.state)) continue
       const subtree = extractSubtree(note, id)
       if (subtree) return noteVal(subtree)
     }
-    throw new ExecutionException(`Invalid branch: ${id}`)
+    throw new ExecutionException(`${INVALID_BRANCH_ERROR} ${id}`)
   },
 }
 

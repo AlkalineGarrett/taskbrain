@@ -710,7 +710,7 @@ private fun EditorContent(
                                     DirectiveEditRow(
                                         initialText = found.sourceText,
                                         textStyle = textStyle,
-                                        errorMessage = result.error,
+                                        errorMessage = result.displayError,
                                         warningMessage = result.warning?.displayMessage,
                                         onRefresh = { newText ->
                                             directiveCallbacks.onViewDirectiveRefresh?.invoke(index, hashKey, found.sourceText, newText)
