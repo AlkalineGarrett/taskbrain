@@ -16,7 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 
 /**
  * Ground-truth probe for the "delete-doesn't-slurp-children" question. It's the
- * evidence behind `docs/hopper-roadmap.md`'s "out of scope" statement: deleting a
+ * evidence behind `docs/archive/hopper-roadmap.md`'s "out of scope" statement: deleting a
  * parent line *promotes* its children (they reparent up to root on save) rather
  * than *orphaning* them in Firestore — a semantic gap, not data corruption.
  * (Background: `docs/archive/hierarchical-storage-audit.md`.)

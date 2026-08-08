@@ -1,110 +1,39 @@
 # Hopper directive
 
-Plan for the `hopper(<note-ref>, n: 1)` Mindl builtin that returns a synthesized note containing the first N unchecked direct children of a referenced note. `[view(hopper(...))]` is the user-facing form. Final phase in the sequence; relies on every previous phase landing first.
+> **Status: Complete (2026-08-08), both platforms — on-device verified.** This is the living design/reference for the shipped feature. Green on web (tsc + vitest + `HopperFlow` e2e) and Android (unit + instrumentation 70/70, root + child `HopperFlowTest`); the frozen-window single-beat save and `(invalid note)` render are confirmed on device. The original phase-7 implementation plan (scope, dependencies on prior phases, step-by-step, test plan) is archived at `docs/archive/hopper.md`; the full seven-phase roadmap is `docs/archive/hopper-roadmap.md`.
+
+`hopper(<note-ref>, n: 1)` is a Mindl builtin that returns a synthesized note containing the first N unchecked direct children of a referenced note, each with its full subtree. `[view(hopper(...))]` is the user-facing form.
 
 ## Why this exists
 
 For users who get overwhelmed by long to-do lists, seeing only the next actionable item per context (Work, Evening, Weekend, etc.) is cognitively easier. The hopper directive is a focused view onto the next-N items of a referenced note's children. Multiple hoppers compose into a "Today" dashboard note via several `[view(hopper(...))]` lines.
 
-The design is intentionally minimal in new UI. A hopper is a view-time transformation of an existing note. No new "hopper type" at the storage layer, no special screens. Everything falls out of existing primitives: note-as-list, auto-move-on-save, parent-checked-slurps-children, recycle (Phase 1), structural hierarchy (Phase 6), view directive composition (Phases 2–5).
+The design is intentionally minimal in new UI. A hopper is a view-time transformation of an existing note. No new "hopper type" at the storage layer, no special screens. Everything falls out of existing primitives: note-as-list, auto-move-on-save, parent-checked-slurps-children, recycle, structural hierarchy, view-directive composition.
 
-## Scope
+## Architecture as built
 
-**Changes:**
-- New Mindl builtin: `hopper(<note-ref>, n: 1)` returning a synthesized NoteVal whose lines are the first N unchecked direct children of the referenced note (with their full subtrees).
-- View rendering of synthesized notes: identical to normal notes, with operation passthrough — each rendered line carries the backing line id, so edits / checks / deletes / moves dispatch to real documents.
-- Boundary enforcement at the play-area edge: structural ops that would escape (move up of the top item, unindent past the play area's outer depth, cross-subtree re-parentings) are blocked.
-- Hopper-aware move-down: knows the visible set; disabled when no next-unchecked item exists.
-- Insert-after-stays-until-save: a line inserted after the top hopper item remains visible in the hopper view until save, then the hopper re-derives.
-- Empty states: "(nothing to do)" for 0 unchecked direct children; "(invalid note)" for unresolvable references.
-- Label rendering: the synthesized note's parent line *is* the referenced note's parent line, so labels come for free.
+The plan's original framing — a "synthesized note" carrying a synthesized flag propagated through every editor mutation path — was **not** what shipped. Two decisions collapsed most of that complexity:
 
-**Does not change:**
-- Underlying note storage. Synthesized notes are virtual; they share line ids with the backing note.
-- Auto-move-on-save, parent-checked-slurps-children — hopper inherits these.
-- Recycle behavior — the hopper exposes the per-line recycle from Phase 1 on the visible top item.
+**1. Filter-not-merge (the load-bearing correctness decision).** An editable hopper session holds the **full backing note** with a visibility filter, not a merged-down synthesized subset. Ordinary editor ops operate on the whole note, and save is a normal full-note write — so a save can never clobber the items the hopper was hiding, and no synthesized-flag has to thread through the mutation paths. The only hopper-specific piece at the editor layer is the label-line boundary (`EditorController.protectTopLine` / `moveCrossesTopBoundary`).
 
-## Dependencies
+**2. Editor-authoritative, frozen window.** The visible window is a snapshot: it is **frozen while the user is checking items** (a spurious check is locally recoverable) and recomputed **editor-authoritatively at save** (`recomputeHopperVisibleIds`) — advancing locally, with no store round-trip. An external re-derive path exists but is guarded by dirty / save-in-flight so it can't yank the window mid-edit. Combined with local-first note writes (`pushSavedLines`, see the [[local-first-no-network-roundtrip]] principle), the user never depends on the Firestore echo to see the window advance after their own save.
 
-This is the headline feature. Every prior phase contributes a piece:
+### Behavior
 
-- **Phase 1 (recycle).** Hopper exposes recycle on the visible top item via the general per-line primitive — no hopper-specific recycle code.
-- **Phase 2 (DSL parity + schema).** The `hopper` builtin uses the schema for its arg shape; scalar→list coercion lets `view(hopper(...))` work without explicit list wrapping.
-- **Phase 3 (line-id stability audit).** Hopper depends absolutely on backing line ids being stable through edit operations — synthesized note lines are pure references to backing ids. A silent id swap during editing would break the routing of edits back to the right backing line.
-- **Phase 4 (id-as-reference).** Authoring `view(hopper(note(id: "...")))` requires `note(id: ...)`. The copy-reference action shipped in Phase 4 is the canonical way to author hopper directives.
-- **Phase 5 (deep-link + link).** The hopper label is clickable and uses the navigation primitive to open the backing note. Some operations on the top item (move-up among checked siblings, structural ops across the boundary) aren't available in the hopper view; users navigate to the backing note via the label.
-- **Phase 6 (hierarchical storage).** Boundary checks (block unindent-out-the-top, block cross-subtree moves) rely on real subtree pointers. Without hierarchy, these checks require visual-depth-parsing of tab prefixes, which is brittle.
+- **The builtin.** `hopper(<note-ref>, n: 1)`: required positional arg (a NoteVal, coerced from `note(id: ...)` / `branch(id: ...)` or a single-element list via scalar→list); optional `n` (default 1). It reads the referenced note's direct children via the parent-pointer hierarchy, filters to unchecked actionable lines (same predicate as auto-move-on-save), takes the first N, and emits a note whose parent line **is** the referenced note's parent line — so the label comes for free — and whose children are the filtered subset with full subtrees. Every emitted line carries its real backing line id (reference, not copy).
+- **Boundary enforcement.** Ops that would push a line out of the play area are blocked: moving the label/top boundary, or landing a line at index 0 (`moveCrossesTopBoundary`). Reorder / indent / unindent *within* the visible play area is allowed, including inter-item moves for N>1 (the visible top items are siblings within the play area).
+- **Advance on save.** Checking the top item and saving advances the window to the next unchecked sibling. Insert-after the top stays visible until save, then the window re-derives — inherited from the existing "checked line stays visible until save, then auto-move shuffles" behavior, not reinvented.
+- **Empty / invalid states.** 0 unchecked direct children renders "(nothing to do)". An unresolvable reference renders a clean "(invalid note)" rather than the raw `note(id:)` exception text.
+- **Hopper of a hopper.** `hopper` composes under `view`, so `view`'s existing circular-dependency detection applies unchanged.
 
-## Implementation
+## Design decisions (originally open risks, now resolved)
 
-### Step 1 — `hopper` builtin
+- **Operation routing complexity.** Resolved by filter-not-merge (above): ordinary ops act on the full backing note; only `EditorController.protectTopLine` is hopper-specific.
+- **N>1 inter-item operations.** Resolved: inter-item reorder/indent within the visible play area is allowed; only crossing the top boundary is blocked (`moveCrossesTopBoundary`). Pinned by boundary tests on both platforms.
+- **Live sync of the backing note during an editing session.** Resolved as *snapshot until save, then advance locally* (the editor-authoritative frozen window above). No store round-trip; no read-your-own-write via the Firestore echo.
+- **Hopper of a hopper.** Resolved via `view`'s existing circular-dependency detection.
 
-- Schema: required positional arg (a NoteVal — coerced from `note(id: ...)` or a single-element list per the scalar→list rule); optional named `n: number` defaulting to 1.
-- Behavior:
-  - Read the referenced note's direct children (via Phase 6's parent-pointer hierarchy).
-  - Filter to unchecked actionable lines (same predicate used by auto-move-on-save to identify unchecked-checkable lines).
-  - Take the first N.
-  - Emit a synthesized NoteVal whose parent line is the referenced note's parent line and whose children are the filtered subset, each with its full subtree.
-- Each line in the synthesized note carries its real backing line id (no copy; reference). The synthesized parent line is also a reference to the referenced note's parent.
-
-### Step 2 — Synthesized note rendering in `view`
-
-- `view` renders a synthesized note identically to a normal note — same `EditorState` pattern, same line-by-id mutation semantics. Reference `docs/editor-controller-parity.md` and the embedded-editor parity memory (`feedback_embedded_editor_parity`).
-- A "synthesized" flag is metadata for editor ops to consult during boundary enforcement (Step 3) but isn't user-visible.
-
-### Step 3 — Boundary enforcement
-
-Editor ops on a synthesized note check whether the operation would push a line outside the play area:
-- **Block:** move-up of the top item; unindent of the top item; structural ops that would re-parent a line across the outer boundary (e.g., unindent a depth-1 sub-bullet enough times to escape the synthesized parent).
-- **Allow:** move-up / move-down / indent / unindent of *children* of the top item, as long as they stay within the play area; insert-before of the top (becomes new top); insert-after of the top (lands within, stays visible until save).
-- For N>1: inter-item reorder is allowed within the visible set; cross-item indent (making one top-level visible item a child of another) is also allowed, since the top items are siblings within the play area.
-
-### Step 4 — Hopper-aware move-down
-
-- Move-down on the visible top item identifies the next unchecked item in the backing note.
-- For N=1: there's no "next visible" — find the next unchecked sibling in the backing note, swap with it (the swap is committed on save; visually the previous top moves to position 2 of the backing children).
-- Disable the move-down action if no next-unchecked exists.
-
-### Step 5 — Empty states
-
-- `hopper(<ref>)` returns a synthesized note with 0 children when the backing note has 0 unchecked direct children. View rendering shows "(nothing to do)".
-- `hopper(<invalid id>)`: `note(id: ...)` already raises "Invalid note" per Phase 4; the view surfaces this as "(invalid note)" rather than the raw exception text.
-
-### Step 6 — Insert-after-stays-until-save
-
-- Insertion in a synthesized view goes through the normal editor flow: line appears in the visible play area, edits as usual.
-- On save: backing note is updated, auto-move-on-save fires for any newly-checked items, the synthesized note is re-derived. The previously-inserted-after line may or may not be visible in the post-save state depending on its position in the re-derived set.
-- This matches the existing user-visible behavior for checking a line: stays visible until save, then auto-move shuffles. The hopper inherits this property rather than reinventing it.
-
-### Step 7 — Tests
-
-- Unit: `hopper` filtering, take-N, synthesized note shape, label propagation.
-- Boundary ops: each blocked operation raises or is greyed out appropriately.
-- Insert-after retention through save cycle.
-- Move-down with no next-unchecked: action disabled.
-- Empty states render correctly ("(nothing to do)", "(invalid note)").
-- End-to-end: a "Today" note with multiple `[view(hopper(...))]` directives renders, accepts checks, re-derives on save.
-
-## Risks / open questions
-
-- **Operation routing complexity.** Every editor mutation needs to be aware of whether it's operating on a synthesized note and whether the operation crosses the boundary. The synthesized flag must propagate through every code path. Audit ops surface before implementation.
-- **N>1 inter-item operations.** User-confirmed that inter-item reorder / indent is allowed within the visible play area. Confirm the boundary check correctly distinguishes "moves between visible items" (allowed) from "moves outside the visible set" (blocked).
-- **Live sync of backing note during a hopper editing session.** If the backing note is modified by another client mid-session, the synthesized note's derivation diverges from current state until save. Decide: re-derive at session start and treat as a snapshot (matches "play area is a snapshot," simpler, sometimes-stale), or re-derive on every backing change (reactive but disorienting). Default recommendation: snapshot at session start, re-derive on save.
-- **Hopper of a hopper.** A backing note's children could include a line containing `[view(hopper(...))]`. The directive system handles arbitrary nesting today via circular-dependency detection in `view`. Confirm the same detection applies to `hopper`.
-
-## Test plan
-
-- Unit + integration as above.
-- Cross-platform parity for the builtin and rendering via the conformance harness from Phase 2.
-- Manual scenarios:
-  - Single-hopper note: check the top item, save, next item appears.
-  - Multi-hopper "Today" note: three hoppers across three contexts; check items across all three; verify labels.
-  - Empty hopper render shows "(nothing to do)" with the correct label.
-  - Invalid hopper render shows "(invalid note)".
-  - Insert-after the top, save, observe correct post-save layout.
-  - Hopper with N=3, exercise inter-item reorder and indent within the play area.
-
-## Addendum — `branch()`: hoppers (and views) over a CHILD sub-note (2026-08-07)
+## `branch()`: hoppers (and views) over a CHILD sub-note
 
 `note(id:)` is conceptually **root-only** — it resolves a top-level note. To target a
 sub-note (a child branch deep in a note's tree), use the general addresser:
@@ -134,5 +63,15 @@ sub-note (a child branch deep in a note's tree), use the general addresser:
   ROOT's reconstruction after an own-save (the hopper builtin re-evaluates against roots). For a
   child backing it splices the edited subtree back into the root (re-tabbed to root depth, child's
   real parent restored). Web needs no equivalent (no D6/own-echo gap there).
-- **Verified:** `extractSubtree` unit tests + 4 conformance cases; save-back corruption tests both
-  platforms; e2e `HopperFlow` (web) / `HopperFlowTest` (Android) each cover root AND child loops.
+
+## Code map
+
+- **Builtins:** `dsl/builtins/NoteFunctions` (`.kt` / `.ts`) — `hopper()`, `note()`, `branch()`.
+- **Subtree projection:** `Note.extractSubtree` in `data/Note.kt` / `data/Note.ts`.
+- **Store accessors:** `NoteStore.getSubtreeNote(branchId)` (root + child) vs `getNote` (root-only).
+- **Window selection:** `HopperSelection.kt` / `HopperSelection.ts` — the frozen window and `recomputeHopperVisibleIds`.
+- **Editor boundary:** `EditorController.protectTopLine` / `moveCrossesTopBoundary`.
+- **Save-back guard:** `NoteRepository.planSave` (child-rooted `rootId` inheritance).
+- **Android own-save re-derive:** `CurrentNoteViewModel.pushHopperReconstruction`.
+- **Session wiring / local-first push:** `InlineEditSession` (`pushSavedLines`), `ensureSessions*`.
+- **Tests:** e2e `HopperFlow` (web) / `HopperFlowTest` (Android), each covering root AND child loops; `extractSubtree` unit tests + conformance cases; child-rooted save-back corruption tests both platforms.

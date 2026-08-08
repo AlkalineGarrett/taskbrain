@@ -467,8 +467,8 @@ Identified/verified 2026-05-31. Each can land before — or independently of —
 
 ## Sources
 
-- Roadmap: `docs/hopper-roadmap.md`
-- Phase plan: `docs/hierarchical-storage.md`
+- Roadmap: `docs/archive/hopper-roadmap.md`
+- Phase plan: `docs/archive/hierarchical-storage.md`
 - Schema: `docs/note-types.md`, `docs/schema.md`, `web/src/data/NoteBranch.ts`, `app/src/main/java/.../data/NoteBranch.kt`
 - Line identity contract: `docs/line-id-stability-catalog.md`, `CLAUDE.md` "Line identity invariant"
 - Save flow today: `docs/save-robustness-architecture.md`
