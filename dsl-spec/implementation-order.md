@@ -4,31 +4,31 @@ Vertical slice approach: each milestone delivers end-to-end functionality (parse
 
 **Sprint targets:**
 ```
-[schedule daily_at parse_time "01:00", later[
+{schedule daily_at parse_time "01:00", later{
   maybe_new(path: iso8601 date, maybe_content: iso8601 date)
-]]
+}}
 
-[refresh view sort
+{refresh view sort
   find(path: pattern(digit*4 "-" digit*2 "-" digit*2)),
-  key: lambda[parse_date i.path],
+  key: lambda{parse_date i.path},
   order: desc
-]
+}
 ```
 
 ---
 
 ## Milestone 1: Literals
 
-`[1]`, `["hello"]`
+`{1}`, `{"hello"}`
 
-- Lexer: brackets, numbers, strings
+- Lexer: braces, numbers, strings
 - Parser: single-token directive
 - Executor: literal evaluation
 - Display: inline result, collapsed/expanded toggle
 
 ## Milestone 2: Function Calls
 
-`[date]`, `[iso8601 date]`
+`{date}`, `{iso8601 date}`
 
 - Lexer: identifiers
 - Parser: single identifier as no-arg function call
@@ -37,7 +37,7 @@ Vertical slice approach: each milestone delivers end-to-end functionality (parse
 
 ## Milestone 3: Parentheses and Named Arguments
 
-`[add(1, 2)]`, `[foo(bar: "baz")]`
+`{add(1, 2)}`, `{foo(bar: "baz")}`
 
 - Parser: parentheses grouping, comma-separated arguments
 - Parser: named arguments with colon
@@ -45,7 +45,7 @@ Vertical slice approach: each milestone delivers end-to-end functionality (parse
 
 ## Milestone 4: Patterns
 
-`[pattern(digit*4 "-" digit*2 "-" digit*2)]`
+`{pattern(digit*4 "-" digit*2 "-" digit*2)}`
 
 - Parser: pattern syntax within `pattern()`
 - Executor: character classes (`digit`, `letter`, `any`, etc.)
@@ -54,7 +54,7 @@ Vertical slice approach: each milestone delivers end-to-end functionality (parse
 
 ## Milestone 5: Find with Pattern
 
-`[find(path: pattern(digit*4 "-" digit*2 "-" digit*2))]`
+`{find(path: pattern(digit*4 "-" digit*2 "-" digit*2))}`
 
 - Executor: `find` with `path:` named argument
 - Executor: pattern matching against note paths
@@ -62,7 +62,7 @@ Vertical slice approach: each milestone delivers end-to-end functionality (parse
 
 ## Milestone 6: Note Properties
 
-`[.path]`, `[i.path]`, `[parse_date i.path]`
+`{.path}`, `{i.path}`, `{parse_date i.path}`
 
 - Parser: dot operator for property access
 - Executor: note property reads (`path`, `content`, `created`, `modified`, `viewed`)
@@ -70,22 +70,22 @@ Vertical slice approach: each milestone delivers end-to-end functionality (parse
 
 ## Milestone 7: Lambda
 
-`[lambda[parse_date i.path]]`
+`{lambda{parse_date i.path}}`
 
-- Parser: `lambda[...]` syntax
+- Parser: `lambda{...}` syntax
 - Executor: lambda type with implicit `i` parameter
-- Integration with `find(where: lambda[...])`
+- Integration with `find(where: lambda{...})`
 
 ## Milestone 8: Sort
 
-`[sort find(...), key: lambda[parse_date i.path], order: desc]`
+`{sort find(...), key: lambda{parse_date i.path}, order: desc}`
 
 - Executor: `sort` with `key:` and `order:` named arguments
 - Executor: `asc`/`desc` ordering
 
 ## Milestone 9: View
 
-`[view find(...)]`, `[view sort find(...), ...]`
+`{view find(...)}`, `{view sort find(...), ...}`
 
 - Executor: `view` function
 - UI: inline note content with dividers
@@ -93,7 +93,7 @@ Vertical slice approach: each milestone delivers end-to-end functionality (parse
 
 ## Milestone 10: Refresh ✓ Target 2
 
-`[refresh view sort find(path: pattern(...)), key: lambda[...], order: desc]`
+`{refresh view sort find(path: pattern(...)), key: lambda{...}, order: desc}`
 
 - Parser: `refresh` as top-level modifier
 - Dependency tracking via static analysis
@@ -101,25 +101,25 @@ Vertical slice approach: each milestone delivers end-to-end functionality (parse
 
 ## Milestone 11: Deferred Execution
 
-`[later date]`, `[later[iso8601 date]]`
+`{later date}`, `{later{iso8601 date}}`
 
 - Parser: `later` (single token)
-- Parser: `later[...]` (deferred scope)
+- Parser: `later{...}` (deferred scope)
 - Executor: deferred reference type
 - Executor: variable capture in deferred expressions
 
 ## Milestone 12: Note Mutation
 
-`[maybe_new(path: "x", maybe_content: "y")]`
+`{maybe_new(path: "x", maybe_content: "y")}`
 
-- Parser: current note property assignment `[.path: "value"]`
+- Parser: current note property assignment `{.path: "value"}`
 - Executor: `new`, `maybe_new`
 - Executor: `.append`
 - Error handling: duplicate path error
 
 ## Milestone 13: Schedule ✓ Target 1
 
-`[schedule daily_at parse_time "01:00", later[maybe_new(...)]]`
+`{schedule daily_at parse_time "01:00", later{maybe_new(...)}}`
 
 - Executor: `parse_time`
 - Executor: `daily_at`, `at` rules
@@ -134,14 +134,14 @@ Vertical slice approach: each milestone delivers end-to-end functionality (parse
 
 ### Variables and Conditionals
 
-`[x: 5; add(x, 3)]`, `[if(gt(1, 0), "yes", "no")]`
+`{x: 5; add(x, 3)}`, `{if(gt(1, 0), "yes", "no")}`
 
 - Parser: colon for variable definition, semicolon statement separation
 - Executor: variable scoping, comparison functions, `if`
 
 ### List Operations
 
-`[first(find(...))]`, `[list(1, 2, 3)]`
+`{first(find(...))}`, `{list(1, 2, 3)}`
 
 - Executor: `first`, `list`
 - Special values: `undefined`, `empty`
@@ -149,7 +149,7 @@ Vertical slice approach: each milestone delivers end-to-end functionality (parse
 
 ### Button
 
-`[button("Click me", later[...])]`
+`{button("Click me", later{...})}`
 
 - UI: button rendering, tap to execute
 - Button error state display
@@ -161,7 +161,7 @@ Vertical slice approach: each milestone delivers end-to-end functionality (parse
 - Schedule view (all active schedules)
 - Retry policy for failed schedule executions
 - Comments within directives
-- Bracket escaping
+- Brace escaping
 - Timezone support
 - `run` for immediate evaluation in deferred scope
-- `lambda(params)[...]` with named parameters
+- `lambda(params){...}` with named parameters

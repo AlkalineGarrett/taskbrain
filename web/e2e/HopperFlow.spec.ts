@@ -3,7 +3,7 @@ import { clearFirestore, gotoApp, seedMultiLineNote, unique, waitForNoteInStore,
 
 /**
  * End-to-end hopper loop (Phase 7). Seeds a context note with three unchecked
- * tasks, and a "Today" note with `[view(hopper(note(id: <ctx>)))]`. Opening
+ * tasks, and a "Today" note with `{view(hopper(note(id: <ctx>)))}`. Opening
  * Today renders the hopper: only the first unchecked task shows. Checking it and
  * saving re-derives the hopper — the checked task drops and the next rises.
  *
@@ -30,7 +30,7 @@ test.describe('HopperFlow', () => {
     await waitForNoteInStore(page, workId)
 
     const todayTitle = unique('today')
-    const todayId = await seedMultiLineNote(page, `${todayTitle}\n[view(hopper(note(id: "${workId}")))]`)
+    const todayId = await seedMultiLineNote(page, `${todayTitle}\n{view(hopper(note(id: "${workId}")))}`)
     await waitForNoteInStore(page, todayId)
 
     // Open Today.
@@ -78,7 +78,7 @@ test.describe('HopperFlow', () => {
     await waitForNoteInStore(page, workId)
 
     const todayTitle = unique('today')
-    const todayId = await seedMultiLineNote(page, `${todayTitle}\n[view(hopper(note(id: "${workId}"), n: 3))]`)
+    const todayId = await seedMultiLineNote(page, `${todayTitle}\n{view(hopper(note(id: "${workId}"), n: 3))}`)
     await waitForNoteInStore(page, todayId)
 
     await page.getByRole('button', { name: 'All notes' }).click()
@@ -114,7 +114,7 @@ test.describe('HopperFlow', () => {
     expect(projxId).toBeTruthy()
 
     const todayTitle = unique('today')
-    const todayId = await seedMultiLineNote(page, `${todayTitle}\n[view(hopper(branch(id: "${projxId}")))]`)
+    const todayId = await seedMultiLineNote(page, `${todayTitle}\n{view(hopper(branch(id: "${projxId}")))}`)
     await waitForNoteInStore(page, todayId)
 
     await page.getByRole('button', { name: 'All notes' }).click()

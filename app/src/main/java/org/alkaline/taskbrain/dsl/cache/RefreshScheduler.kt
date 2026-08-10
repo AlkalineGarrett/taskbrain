@@ -232,7 +232,7 @@ class RefreshAwareExecutor(
         val result = executor.execute(sourceText, notes, currentNote, noteOperations, viewStack)
 
         // If this is a refresh directive, analyze and register triggers
-        if (sourceText.contains("refresh[")) {
+        if (sourceText.contains("refresh{")) {
             registerRefreshTriggers(sourceText, currentNote?.id)
         }
 

@@ -18,9 +18,9 @@ Individual phase plans:
 A user with several contexts (Work, Evening, Weekend, ...) keeps each as a top-level note. Each context's tasks are direct children of that note. A "Today" note (or any other note) contains lines like:
 
 ```
-[view(hopper(note(id: "<work-id>")))]
-[view(hopper(note(id: "<evening-id>")))]
-[view(hopper(note(id: "<weekend-id>")))]
+{view(hopper(note(id: "<work-id>")))}
+{view(hopper(note(id: "<evening-id>")))}
+{view(hopper(note(id: "<weekend-id>")))}
 ```
 
 Each renders a focused view of only the next actionable item per context — with its full subtree, so sub-bullets are visible as task context. Checking the item slides it down on save and the next one rises. Recycle lets users defer without checking. Multi-context overwhelm reduces to one item per context.
@@ -43,7 +43,7 @@ No new "hopper type" at the storage layer. No special screens. No bespoke UI. Ev
 
 Hard dependencies (must land before):
 
-- Phase 4 requires Phase 2 (schema + scalar→list coercion makes `[view(note(id: ...))]` work without explicit list wrapping).
+- Phase 4 requires Phase 2 (schema + scalar→list coercion makes `{view(note(id: ...))}` work without explicit list wrapping).
 - Phase 4 requires Phase 3 (line ids become user-visible in directive source; the audit must verify the underlying invariant first).
 - Phase 5 requires Phase 4 (the `link` directive takes `note(id: ...)`; `view`'s label-click uses the navigation primitive).
 - Phase 7 requires Phases 1, 2, 3, 4, 5, and 6 — every prior phase contributes a piece.

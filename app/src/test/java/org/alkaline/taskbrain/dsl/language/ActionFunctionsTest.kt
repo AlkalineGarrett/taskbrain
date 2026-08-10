@@ -52,7 +52,7 @@ class ActionFunctionsTest {
 
     @Test
     fun `button with label and action creates ButtonVal`() {
-        val result = execute("[button(\"Click me\", [5])]")
+        val result = execute("{button(\"Click me\", {5})}")
 
         assertTrue(result is ButtonVal)
         val button = result as ButtonVal
@@ -62,7 +62,7 @@ class ActionFunctionsTest {
 
     @Test
     fun `button action is a lambda`() {
-        val result = execute("[button(\"Test\", [add(1, 2)])]")
+        val result = execute("{button(\"Test\", {add(1, 2)})}")
 
         assertTrue(result is ButtonVal)
         val button = result as ButtonVal
@@ -71,7 +71,7 @@ class ActionFunctionsTest {
 
     @Test
     fun `button displays correctly`() {
-        val result = execute("[button(\"Submit\", [5])]") as ButtonVal
+        val result = execute("{button(\"Submit\", {5})}") as ButtonVal
 
         assertEquals("[Button: Submit]", result.toDisplayString())
     }
@@ -81,7 +81,7 @@ class ActionFunctionsTest {
         val env = Environment()
         env.define("lbl", StringVal("Dynamic Label"))
 
-        val result = execute("[button(lbl, [5])]", env)
+        val result = execute("{button(lbl, {5})}", env)
 
         assertTrue(result is ButtonVal)
         assertEquals("Dynamic Label", (result as ButtonVal).label)
@@ -93,7 +93,7 @@ class ActionFunctionsTest {
         // calling with no args fails on 'label'. The schema's arity check fires
         // before per-arg type checks, so the missing-name is the natural assertion.
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[button()]")
+            execute("{button()}")
         }
         assertTrue(exception.message!!, exception.message!!.contains("missing 'label'"))
     }
@@ -101,7 +101,7 @@ class ActionFunctionsTest {
     @Test
     fun `button missing action throws error`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[button(\"Click\")]")
+            execute("{button(\"Click\")}")
         }
         assertTrue(exception.message!!.contains("action"))
     }
@@ -109,7 +109,7 @@ class ActionFunctionsTest {
     @Test
     fun `button with non-lambda action throws error`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[button(\"Click\", 5)]")
+            execute("{button(\"Click\", 5)}")
         }
         assertTrue(exception.message!!.contains("lambda"))
     }
@@ -120,7 +120,7 @@ class ActionFunctionsTest {
 
     @Test
     fun `schedule with daily frequency creates ScheduleVal`() {
-        val result = execute("[schedule(daily, [5])]")
+        val result = execute("{schedule(daily, {5})}")
 
         assertTrue(result is ScheduleVal)
         val schedule = result as ScheduleVal
@@ -130,7 +130,7 @@ class ActionFunctionsTest {
 
     @Test
     fun `schedule with hourly frequency creates ScheduleVal`() {
-        val result = execute("[schedule(hourly, [5])]")
+        val result = execute("{schedule(hourly, {5})}")
 
         assertTrue(result is ScheduleVal)
         assertEquals(ScheduleFrequency.HOURLY, (result as ScheduleVal).frequency)
@@ -138,7 +138,7 @@ class ActionFunctionsTest {
 
     @Test
     fun `schedule with weekly frequency creates ScheduleVal`() {
-        val result = execute("[schedule(weekly, [5])]")
+        val result = execute("{schedule(weekly, {5})}")
 
         assertTrue(result is ScheduleVal)
         assertEquals(ScheduleFrequency.WEEKLY, (result as ScheduleVal).frequency)
@@ -146,14 +146,14 @@ class ActionFunctionsTest {
 
     @Test
     fun `schedule displays correctly`() {
-        val result = execute("[schedule(daily, [5])]") as ScheduleVal
+        val result = execute("{schedule(daily, {5})}") as ScheduleVal
 
         assertEquals("[Schedule: daily]", result.toDisplayString())
     }
 
     @Test
     fun `schedule action is a lambda`() {
-        val result = execute("[schedule(daily, [add(i, 1)])]")
+        val result = execute("{schedule(daily, {add(i, 1)})}")
 
         assertTrue(result is ScheduleVal)
         val schedule = result as ScheduleVal
@@ -163,7 +163,7 @@ class ActionFunctionsTest {
     @Test
     fun `schedule missing frequency throws error`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[schedule([5])]")
+            execute("{schedule({5})}")
         }
         assertTrue(exception.message!!.contains("frequency") || exception.message!!.contains("schedule"))
     }
@@ -171,7 +171,7 @@ class ActionFunctionsTest {
     @Test
     fun `schedule with invalid frequency throws error`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[schedule(\"invalid\", [5])]")
+            execute("{schedule(\"invalid\", {5})}")
         }
         assertTrue(exception.message!!.contains("Unknown schedule frequency"))
     }
@@ -179,7 +179,7 @@ class ActionFunctionsTest {
     @Test
     fun `schedule with non-lambda action throws error`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[schedule(daily, 5)]")
+            execute("{schedule(daily, 5)}")
         }
         assertTrue(exception.message!!.contains("lambda"))
     }
@@ -190,7 +190,7 @@ class ActionFunctionsTest {
 
     @Test
     fun `daily constant returns daily identifier`() {
-        val result = execute("[daily]")
+        val result = execute("{daily}")
 
         assertTrue(result is StringVal)
         assertEquals("daily", (result as StringVal).value)
@@ -198,7 +198,7 @@ class ActionFunctionsTest {
 
     @Test
     fun `hourly constant returns hourly identifier`() {
-        val result = execute("[hourly]")
+        val result = execute("{hourly}")
 
         assertTrue(result is StringVal)
         assertEquals("hourly", (result as StringVal).value)
@@ -206,7 +206,7 @@ class ActionFunctionsTest {
 
     @Test
     fun `weekly constant returns weekly identifier`() {
-        val result = execute("[weekly]")
+        val result = execute("{weekly}")
 
         assertTrue(result is StringVal)
         assertEquals("weekly", (result as StringVal).value)
@@ -218,7 +218,7 @@ class ActionFunctionsTest {
 
     @Test
     fun `daily_at returns ScheduleVal with time`() {
-        val result = execute("[daily_at(\"09:00\")]")
+        val result = execute("{daily_at(\"09:00\")}")
 
         assertTrue(result is ScheduleVal)
         val schedule = result as ScheduleVal
@@ -228,7 +228,7 @@ class ActionFunctionsTest {
 
     @Test
     fun `weekly_at returns ScheduleVal with time`() {
-        val result = execute("[weekly_at(\"14:30\")]")
+        val result = execute("{weekly_at(\"14:30\")}")
 
         assertTrue(result is ScheduleVal)
         val schedule = result as ScheduleVal
@@ -238,7 +238,7 @@ class ActionFunctionsTest {
 
     @Test
     fun `schedule with daily_at creates ScheduleVal with time`() {
-        val result = execute("[schedule(daily_at(\"09:00\"), [5])]")
+        val result = execute("{schedule(daily_at(\"09:00\"), {5})}")
 
         assertTrue(result is ScheduleVal)
         val schedule = result as ScheduleVal
@@ -249,7 +249,7 @@ class ActionFunctionsTest {
 
     @Test
     fun `schedule with weekly_at creates ScheduleVal with time`() {
-        val result = execute("[schedule(weekly_at(\"08:30\"), [5])]")
+        val result = execute("{schedule(weekly_at(\"08:30\"), {5})}")
 
         assertTrue(result is ScheduleVal)
         val schedule = result as ScheduleVal
@@ -261,7 +261,7 @@ class ActionFunctionsTest {
     @Test
     fun `daily_at with single digit hour is valid`() {
         // Single-digit hours like "9:00" are valid (matches [01]?\d in regex)
-        val result = execute("[daily_at(\"9:00\")]")
+        val result = execute("{daily_at(\"9:00\")}")
         assertTrue(result is ScheduleVal)
         assertEquals("9:00", (result as ScheduleVal).atTime)
     }
@@ -269,7 +269,7 @@ class ActionFunctionsTest {
     @Test
     fun `daily_at with completely invalid time throws error`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[daily_at(\"25:00\")]")  // Invalid hour
+            execute("{daily_at(\"25:00\")}")  // Invalid hour
         }
         assertTrue(exception.message!!.contains("HH:mm format"))
     }
@@ -277,7 +277,7 @@ class ActionFunctionsTest {
     @Test
     fun `weekly_at with invalid time throws error`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[weekly_at(\"12:60\")]")  // Invalid minutes
+            execute("{weekly_at(\"12:60\")}")  // Invalid minutes
         }
         assertTrue(exception.message!!.contains("HH:mm format"))
     }
@@ -285,21 +285,21 @@ class ActionFunctionsTest {
     @Test
     fun `daily_at with no arguments throws error`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[daily_at()]")
+            execute("{daily_at()}")
         }
         assertTrue(exception.message!!.contains("time"))
     }
 
     @Test
     fun `schedule with daily_at displays time in description`() {
-        val result = execute("[schedule(daily_at(\"09:00\"), [5])]") as ScheduleVal
+        val result = execute("{schedule(daily_at(\"09:00\"), {5})}") as ScheduleVal
 
         assertEquals("[Schedule: daily at 09:00]", result.toDisplayString())
     }
 
     @Test
     fun `schedule without time has no atTime`() {
-        val result = execute("[schedule(daily, [5])]")
+        val result = execute("{schedule(daily, {5})}")
 
         assertTrue(result is ScheduleVal)
         assertNull((result as ScheduleVal).atTime)
@@ -312,28 +312,28 @@ class ActionFunctionsTest {
     @Test
     fun `button is idempotent even with non-idempotent action`() {
         // button wraps non-idempotent actions, making the whole expression idempotent
-        val directive = parse("[button(\"Create\", [new(path: \"test\")])]")
+        val directive = parse("{button(\"Create\", {new(path: \"test\")})}")
         val result = IdempotencyAnalyzer.analyze(directive.expression)
         assertTrue(result.isIdempotent)
     }
 
     @Test
     fun `schedule is idempotent even with non-idempotent action`() {
-        val directive = parse("[schedule(daily, [new(path: \"test\")])]")
+        val directive = parse("{schedule(daily, {new(path: \"test\")})}")
         val result = IdempotencyAnalyzer.analyze(directive.expression)
         assertTrue(result.isIdempotent)
     }
 
     @Test
     fun `button with append action is idempotent`() {
-        val directive = parse("[button(\"Done\", [.append(\" done\")])]")
+        val directive = parse("{button(\"Done\", {.append(\" done\")})}")
         val result = IdempotencyAnalyzer.analyze(directive.expression)
         assertTrue(result.isIdempotent)
     }
 
     @Test
     fun `bare new is not idempotent`() {
-        val directive = parse("[new(path: \"test\")]")
+        val directive = parse("{new(path: \"test\")}")
         val result = IdempotencyAnalyzer.analyze(directive.expression)
         assertFalse(result.isIdempotent)
         assertTrue(result.nonIdempotentReason!!.contains("button") || result.nonIdempotentReason!!.contains("schedule"))
@@ -341,7 +341,7 @@ class ActionFunctionsTest {
 
     @Test
     fun `bare append is not idempotent`() {
-        val directive = parse("[.append(\"text\")]")
+        val directive = parse("{.append(\"text\")}")
         val result = IdempotencyAnalyzer.analyze(directive.expression)
         assertFalse(result.isIdempotent)
         assertTrue(result.nonIdempotentReason!!.contains("button") || result.nonIdempotentReason!!.contains("schedule"))
@@ -353,19 +353,19 @@ class ActionFunctionsTest {
 
     @Test
     fun `button is not dynamic`() {
-        val directive = parse("[button(\"Test\", [5])]")
+        val directive = parse("{button(\"Test\", {5})}")
         assertFalse(DynamicCallAnalyzer.containsDynamicCalls(directive.expression))
     }
 
     @Test
     fun `schedule is not dynamic`() {
-        val directive = parse("[schedule(daily, [5])]")
+        val directive = parse("{schedule(daily, {5})}")
         assertFalse(DynamicCallAnalyzer.containsDynamicCalls(directive.expression))
     }
 
     @Test
     fun `button with dynamic action is dynamic`() {
-        val directive = parse("[button(\"Test\", [time])]")
+        val directive = parse("{button(\"Test\", {time})}")
         // The lambda body contains dynamic call, so the lambda is dynamic
         assertTrue(DynamicCallAnalyzer.containsDynamicCalls(directive.expression))
     }
@@ -376,7 +376,7 @@ class ActionFunctionsTest {
 
     @Test
     fun `alarm with id creates AlarmVal`() {
-        val result = execute("[alarm(\"f3GxY2abc\")]")
+        val result = execute("{alarm(\"f3GxY2abc\")}")
 
         assertTrue(result is AlarmVal)
         val alarm = result as AlarmVal
@@ -385,7 +385,7 @@ class ActionFunctionsTest {
 
     @Test
     fun `alarm displays as clock emoji`() {
-        val result = execute("[alarm(\"test123\")]") as AlarmVal
+        val result = execute("{alarm(\"test123\")}") as AlarmVal
 
         assertEquals("⏰", result.toDisplayString())
     }
@@ -395,7 +395,7 @@ class ActionFunctionsTest {
         val env = Environment()
         env.define("id", StringVal("dynamicId"))
 
-        val result = execute("[alarm(id)]", env)
+        val result = execute("{alarm(id)}", env)
 
         assertTrue(result is AlarmVal)
         assertEquals("dynamicId", (result as AlarmVal).alarmId)
@@ -404,7 +404,7 @@ class ActionFunctionsTest {
     @Test
     fun `alarm missing id throws error`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[alarm()]")
+            execute("{alarm()}")
         }
         assertTrue(exception.message!!.contains("id"))
     }
@@ -412,7 +412,7 @@ class ActionFunctionsTest {
     @Test
     fun `alarm with non-string id throws error`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[alarm(42)]")
+            execute("{alarm(42)}")
         }
         assertTrue(exception.message!!.contains("string"))
     }
@@ -429,14 +429,14 @@ class ActionFunctionsTest {
 
     @Test
     fun `alarm is idempotent`() {
-        val directive = parse("[alarm(\"test\")]")
+        val directive = parse("{alarm(\"test\")}")
         val result = IdempotencyAnalyzer.analyze(directive.expression)
         assertTrue(result.isIdempotent)
     }
 
     @Test
     fun `alarm is not dynamic`() {
-        val directive = parse("[alarm(\"test\")]")
+        val directive = parse("{alarm(\"test\")}")
         assertFalse(DynamicCallAnalyzer.containsDynamicCalls(directive.expression))
     }
 
@@ -446,21 +446,21 @@ class ActionFunctionsTest {
 
     @Test
     fun `button can be assigned to variable`() {
-        val result = execute("[b: button(\"Test\", [5]); b]")
+        val result = execute("{b: button(\"Test\", {5}); b}")
 
         assertTrue(result is ButtonVal)
     }
 
     @Test
     fun `schedule can be assigned to variable`() {
-        val result = execute("[s: schedule(daily, [5]); s]")
+        val result = execute("{s: schedule(daily, {5}); s}")
 
         assertTrue(result is ScheduleVal)
     }
 
     @Test
     fun `multiple buttons in statement list`() {
-        val result = execute("[button(\"A\", [1]); button(\"B\", [2])]")
+        val result = execute("{button(\"A\", {1}); button(\"B\", {2})}")
 
         // Last statement is returned
         assertTrue(result is ButtonVal)

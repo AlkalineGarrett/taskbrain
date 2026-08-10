@@ -121,12 +121,12 @@ object DependencyAnalyzer {
             }
 
             is OnceExpr -> {
-                // once[...] still has dependencies on what's inside
+                // once{...} still has dependencies on what's inside
                 analyzeExpression(expr.body, ctx)
             }
 
             is RefreshExpr -> {
-                // refresh[...] still has dependencies on what's inside
+                // refresh{...} still has dependencies on what's inside
                 analyzeExpression(expr.body, ctx)
             }
         }

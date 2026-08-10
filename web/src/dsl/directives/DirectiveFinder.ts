@@ -37,13 +37,13 @@ export function directiveHash(sourceText: string): string {
 }
 
 /**
- * Compute the result-map key for a directive. For directives containing once[...],
+ * Compute the result-map key for a directive. For directives containing once{...},
  * the key is scoped per-line ({lineBranchId}:{hash}) so different lines can hold
  * independent once values. For regular directives, the key is just the hash.
  */
 export function onceAwareKey(sourceText: string, lineBranchId?: string): string {
   const hash = directiveHash(sourceText)
-  if (lineBranchId && sourceText.includes('once[')) {
+  if (lineBranchId && sourceText.includes('once{')) {
     return `${lineBranchId}:${hash}`
   }
   return hash
@@ -61,16 +61,16 @@ export function startOffsetFromKey(key: string): number | undefined {
 
 /**
  * Find all directives in the given content.
- * Handles nested brackets for lambda syntax: [lambda[...]]
+ * Handles nested braces for lambda syntax: {lambda{...}}
  */
 export function findDirectives(content: string): FoundDirective[] {
   const directives: FoundDirective[] = []
   let i = 0
 
   while (i < content.length) {
-    if (content[i] === '[') {
-      // Escaped bracket [[ at top level → literal [, skip both
-      if (i + 1 < content.length && content[i + 1] === '[') {
+    if (content[i] === '{') {
+      // Escaped brace {{ at top level → literal {, skip both
+      if (i + 1 < content.length && content[i + 1] === '{') {
         i += 2
         continue
       }
@@ -79,10 +79,10 @@ export function findDirectives(content: string): FoundDirective[] {
       let depth = 1
       i++
 
-      // Inside a directive, brackets are tracked normally (no escaping)
+      // Inside a directive, braces are tracked normally (no escaping)
       while (i < content.length && depth > 0) {
-        if (content[i] === '[') depth++
-        else if (content[i] === ']') depth--
+        if (content[i] === '{') depth++
+        else if (content[i] === '}') depth--
         i++
       }
 
@@ -93,8 +93,8 @@ export function findDirectives(content: string): FoundDirective[] {
           endOffset: i,
         })
       }
-    } else if (content[i] === ']' && i + 1 < content.length && content[i + 1] === ']') {
-      // Escaped bracket ]] outside directive → literal ], skip both
+    } else if (content[i] === '}' && i + 1 < content.length && content[i + 1] === '}') {
+      // Escaped brace }} outside directive → literal }, skip both
       i += 2
     } else {
       i++

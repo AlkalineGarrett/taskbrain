@@ -23,7 +23,7 @@ import java.util.Date
 /**
  * Tests for note property access (Milestone 6).
  *
- * Tests the [.] syntax for current note reference and [.prop] for property access.
+ * Tests the {.} syntax for current note reference and {.prop} for property access.
  */
 class NotePropertiesTest {
 
@@ -110,31 +110,31 @@ class NotePropertiesTest {
 
     @Test
     fun `lexer tokenizes single dot`() {
-        val tokens = Lexer("[.]").tokenize()
+        val tokens = Lexer("{.}").tokenize()
 
         assertEquals(4, tokens.size)
-        assertEquals(TokenType.LBRACKET, tokens[0].type)
+        assertEquals(TokenType.LBRACE, tokens[0].type)
         assertEquals(TokenType.DOT, tokens[1].type)
-        assertEquals(TokenType.RBRACKET, tokens[2].type)
+        assertEquals(TokenType.RBRACE, tokens[2].type)
         assertEquals(TokenType.EOF, tokens[3].type)
     }
 
     @Test
     fun `lexer tokenizes dot with property`() {
-        val tokens = Lexer("[.path]").tokenize()
+        val tokens = Lexer("{.path}").tokenize()
 
         assertEquals(5, tokens.size)
-        assertEquals(TokenType.LBRACKET, tokens[0].type)
+        assertEquals(TokenType.LBRACE, tokens[0].type)
         assertEquals(TokenType.DOT, tokens[1].type)
         assertEquals(TokenType.IDENTIFIER, tokens[2].type)
         assertEquals("path", tokens[2].literal)
-        assertEquals(TokenType.RBRACKET, tokens[3].type)
+        assertEquals(TokenType.RBRACE, tokens[3].type)
         assertEquals(TokenType.EOF, tokens[4].type)
     }
 
     @Test
     fun `lexer still tokenizes double dot for ranges`() {
-        val tokens = Lexer("[pattern(digit*(0..))]").tokenize()
+        val tokens = Lexer("{pattern(digit*(0..))}").tokenize()
 
         val dotdotToken = tokens.find { it.type == TokenType.DOTDOT }
         assertNotNull("Should have DOTDOT token", dotdotToken)
@@ -146,14 +146,14 @@ class NotePropertiesTest {
 
     @Test
     fun `parser parses standalone dot as CurrentNoteRef`() {
-        val directive = parse("[.]")
+        val directive = parse("{.}")
 
         assertTrue(directive.expression is CurrentNoteRef)
     }
 
     @Test
     fun `parser parses dot with property as PropertyAccess`() {
-        val directive = parse("[.path]")
+        val directive = parse("{.path}")
 
         assertTrue(directive.expression is PropertyAccess)
         val propAccess = directive.expression as PropertyAccess
@@ -165,7 +165,7 @@ class NotePropertiesTest {
     fun `parser parses chained property access`() {
         // This would be something like find(...).path in the future
         // For now, test that expression.property works
-        val directive = parse("[find().path]")
+        val directive = parse("{find().path}")
 
         assertTrue(directive.expression is PropertyAccess)
         val propAccess = directive.expression as PropertyAccess
@@ -179,7 +179,7 @@ class NotePropertiesTest {
 
     @Test
     fun `current note ref returns NoteVal when note in environment`() {
-        val result = execute("[.]", currentNote = testNote)
+        val result = execute("{.}", currentNote = testNote)
 
         assertTrue(result is NoteVal)
         assertEquals(testNote.id, (result as NoteVal).note.id)
@@ -188,7 +188,7 @@ class NotePropertiesTest {
     @Test
     fun `current note ref throws when no note in environment`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[.]")
+            execute("{.}")
         }
         assertTrue(exception.message!!.contains("No current note"))
     }
@@ -199,7 +199,7 @@ class NotePropertiesTest {
 
     @Test
     fun `dot path returns note path`() {
-        val result = execute("[.path]", currentNote = testNote)
+        val result = execute("{.path}", currentNote = testNote)
 
         assertTrue(result is StringVal)
         assertEquals("journal/2026-01-25", (result as StringVal).value)
@@ -207,7 +207,7 @@ class NotePropertiesTest {
 
     @Test
     fun `dot id returns note id`() {
-        val result = execute("[.id]", currentNote = testNote)
+        val result = execute("{.id}", currentNote = testNote)
 
         assertTrue(result is StringVal)
         assertEquals("test-note-id", (result as StringVal).value)
@@ -215,7 +215,7 @@ class NotePropertiesTest {
 
     @Test
     fun `dot name returns first line of content`() {
-        val result = execute("[.name]", currentNote = testNote)
+        val result = execute("{.name}", currentNote = testNote)
 
         assertTrue(result is StringVal)
         assertEquals("My NoteBranch Title", (result as StringVal).value)
@@ -224,7 +224,7 @@ class NotePropertiesTest {
     @Test
     fun `dot name returns empty string when content empty`() {
         val emptyNote = testNote(id = "1", text = "")
-        val result = execute("[.name]", currentNote = emptyNote)
+        val result = execute("{.name}", currentNote = emptyNote)
 
         assertTrue(result is StringVal)
         assertEquals("", (result as StringVal).value)
@@ -236,7 +236,7 @@ class NotePropertiesTest {
 
     @Test
     fun `dot created returns creation datetime`() {
-        val result = execute("[.created]", currentNote = testNote)
+        val result = execute("{.created}", currentNote = testNote)
 
         assertTrue(result is DateTimeVal)
         val expectedDateTime = testNote.createdAt!!.toDate().toInstant()
@@ -246,7 +246,7 @@ class NotePropertiesTest {
 
     @Test
     fun `dot modified returns updated datetime`() {
-        val result = execute("[.modified]", currentNote = testNote)
+        val result = execute("{.modified}", currentNote = testNote)
 
         assertTrue(result is DateTimeVal)
         val expectedDateTime = testNote.updatedAt!!.toDate().toInstant()
@@ -257,7 +257,7 @@ class NotePropertiesTest {
     @Test
     fun `dot created throws when no created date`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[.created]", currentNote = noteWithoutDates)
+            execute("{.created}", currentNote = noteWithoutDates)
         }
         assertTrue(exception.message!!.contains("no created date"))
     }
@@ -265,7 +265,7 @@ class NotePropertiesTest {
     @Test
     fun `dot modified throws when no modified date`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[.modified]", currentNote = noteWithoutDates)
+            execute("{.modified}", currentNote = noteWithoutDates)
         }
         assertTrue(exception.message!!.contains("no modified date"))
     }
@@ -277,7 +277,7 @@ class NotePropertiesTest {
     @Test
     fun `unknown property throws ExecutionException`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[.unknownProp]", currentNote = testNote)
+            execute("{.unknownProp}", currentNote = testNote)
         }
         assertTrue(exception.message!!.contains("Unknown property"))
         assertTrue(exception.message!!.contains("unknownProp"))
@@ -296,7 +296,7 @@ class NotePropertiesTest {
 
         // Find returns a list, so we'd need first() to get a single note
         // For now, test that property access on a NoteVal works
-        val result = execute("[find(path: \"journal/2026-01-15\")]", notes = notes)
+        val result = execute("{find(path: \"journal/2026-01-15\")}", notes = notes)
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -315,7 +315,7 @@ class NotePropertiesTest {
     fun `property access on string throws`() {
         val exception = assertThrows(ExecutionException::class.java) {
             // qt returns a StringVal, not a NoteVal
-            execute("[qt.path]")
+            execute("{qt.path}")
         }
         assertTrue(exception.message!!.contains("Cannot access property"))
         assertTrue(exception.message!!.contains("string"))
@@ -326,8 +326,8 @@ class NotePropertiesTest {
         val exception = assertThrows(ExecutionException::class.java) {
             // Create an expression that tries to access property on a number
             // This requires special setup since we can't write [42.path] directly
-            val tokens = Lexer("[add(1, 2).path]").tokenize()
-            val directive = Parser(tokens, "[add(1, 2).path]").parseDirective()
+            val tokens = Lexer("{add(1, 2).path}").tokenize()
+            val directive = Parser(tokens, "{add(1, 2).path}").parseDirective()
             executor.execute(directive)
         }
         assertTrue(exception.message!!.contains("Cannot access property"))
@@ -340,13 +340,13 @@ class NotePropertiesTest {
 
     @Test
     fun `path property displays correctly`() {
-        val result = execute("[.path]", currentNote = testNote)
+        val result = execute("{.path}", currentNote = testNote)
         assertEquals("journal/2026-01-25", result.toDisplayString())
     }
 
     @Test
     fun `created property displays as ISO datetime`() {
-        val result = execute("[.created]", currentNote = testNote)
+        val result = execute("{.created}", currentNote = testNote)
         assertTrue(result.toDisplayString().matches(Regex("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}")))
     }
 
@@ -356,7 +356,7 @@ class NotePropertiesTest {
 
     @Test
     fun `dot up returns parent note`() {
-        val result = execute("[.up]", currentNote = childNote, notes = hierarchyNotes)
+        val result = execute("{.up}", currentNote = childNote, notes = hierarchyNotes)
 
         assertTrue(result is NoteVal)
         assertEquals("parent-id", (result as NoteVal).note.id)
@@ -364,14 +364,14 @@ class NotePropertiesTest {
 
     @Test
     fun `dot up returns undefined when no parent`() {
-        val result = execute("[.up]", currentNote = rootNote, notes = hierarchyNotes)
+        val result = execute("{.up}", currentNote = rootNote, notes = hierarchyNotes)
 
         assertTrue(result is UndefinedVal)
     }
 
     @Test
     fun `dot up dot path returns parent path`() {
-        val result = execute("[.up.path]", currentNote = childNote, notes = hierarchyNotes)
+        val result = execute("{.up.path}", currentNote = childNote, notes = hierarchyNotes)
 
         assertTrue(result is StringVal)
         assertEquals("parent", (result as StringVal).value)
@@ -379,7 +379,7 @@ class NotePropertiesTest {
 
     @Test
     fun `dot up chained returns grandparent`() {
-        val result = execute("[.up.up]", currentNote = grandchildNote, notes = hierarchyNotes)
+        val result = execute("{.up.up}", currentNote = grandchildNote, notes = hierarchyNotes)
 
         assertTrue(result is NoteVal)
         assertEquals("parent-id", (result as NoteVal).note.id)
@@ -391,7 +391,7 @@ class NotePropertiesTest {
 
     @Test
     fun `dot up parentheses returns parent note`() {
-        val result = execute("[.up()]", currentNote = childNote, notes = hierarchyNotes)
+        val result = execute("{.up()}", currentNote = childNote, notes = hierarchyNotes)
 
         assertTrue(result is NoteVal)
         assertEquals("parent-id", (result as NoteVal).note.id)
@@ -399,7 +399,7 @@ class NotePropertiesTest {
 
     @Test
     fun `dot up 0 returns current note`() {
-        val result = execute("[.up(0)]", currentNote = childNote, notes = hierarchyNotes)
+        val result = execute("{.up(0)}", currentNote = childNote, notes = hierarchyNotes)
 
         assertTrue(result is NoteVal)
         assertEquals("child-id", (result as NoteVal).note.id)
@@ -407,7 +407,7 @@ class NotePropertiesTest {
 
     @Test
     fun `dot up 1 returns parent note`() {
-        val result = execute("[.up(1)]", currentNote = childNote, notes = hierarchyNotes)
+        val result = execute("{.up(1)}", currentNote = childNote, notes = hierarchyNotes)
 
         assertTrue(result is NoteVal)
         assertEquals("parent-id", (result as NoteVal).note.id)
@@ -415,7 +415,7 @@ class NotePropertiesTest {
 
     @Test
     fun `dot up 2 returns grandparent note`() {
-        val result = execute("[.up(2)]", currentNote = grandchildNote, notes = hierarchyNotes)
+        val result = execute("{.up(2)}", currentNote = grandchildNote, notes = hierarchyNotes)
 
         assertTrue(result is NoteVal)
         assertEquals("parent-id", (result as NoteVal).note.id)
@@ -423,7 +423,7 @@ class NotePropertiesTest {
 
     @Test
     fun `dot up 3 returns great-grandparent note`() {
-        val result = execute("[.up(3)]", currentNote = grandchildNote, notes = hierarchyNotes)
+        val result = execute("{.up(3)}", currentNote = grandchildNote, notes = hierarchyNotes)
 
         assertTrue(result is NoteVal)
         assertEquals("root-id", (result as NoteVal).note.id)
@@ -431,14 +431,14 @@ class NotePropertiesTest {
 
     @Test
     fun `dot up exceeding hierarchy returns undefined`() {
-        val result = execute("[.up(4)]", currentNote = grandchildNote, notes = hierarchyNotes)
+        val result = execute("{.up(4)}", currentNote = grandchildNote, notes = hierarchyNotes)
 
         assertTrue(result is UndefinedVal)
     }
 
     @Test
     fun `dot up with variable levels`() {
-        val result = execute("[n: 2; .up(n)]", currentNote = grandchildNote, notes = hierarchyNotes)
+        val result = execute("{n: 2; .up(n)}", currentNote = grandchildNote, notes = hierarchyNotes)
 
         assertTrue(result is NoteVal)
         assertEquals("parent-id", (result as NoteVal).note.id)
@@ -450,7 +450,7 @@ class NotePropertiesTest {
 
     @Test
     fun `dot root returns root ancestor`() {
-        val result = execute("[.root]", currentNote = grandchildNote, notes = hierarchyNotes)
+        val result = execute("{.root}", currentNote = grandchildNote, notes = hierarchyNotes)
 
         assertTrue(result is NoteVal)
         assertEquals("root-id", (result as NoteVal).note.id)
@@ -458,7 +458,7 @@ class NotePropertiesTest {
 
     @Test
     fun `dot root on root note returns itself`() {
-        val result = execute("[.root]", currentNote = rootNote, notes = hierarchyNotes)
+        val result = execute("{.root}", currentNote = rootNote, notes = hierarchyNotes)
 
         assertTrue(result is NoteVal)
         assertEquals("root-id", (result as NoteVal).note.id)
@@ -466,7 +466,7 @@ class NotePropertiesTest {
 
     @Test
     fun `dot root dot path returns root path`() {
-        val result = execute("[.root.path]", currentNote = grandchildNote, notes = hierarchyNotes)
+        val result = execute("{.root.path}", currentNote = grandchildNote, notes = hierarchyNotes)
 
         assertTrue(result is StringVal)
         assertEquals("root", (result as StringVal).value)

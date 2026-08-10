@@ -151,7 +151,7 @@ export class NoteStatsRepository {
     return () => this.subscribers.delete(listener)
   }
 
-  /** Embedded `[view ...]` directive renders MUST NOT call this — only top-level note opens. */
+  /** Embedded `{view ...}` directive renders MUST NOT call this — only top-level note opens. */
   async recordView(noteId: string): Promise<void> {
     const userId = this.requireUserId()
     const today = todayLocalDate()

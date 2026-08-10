@@ -11,7 +11,7 @@ import java.time.LocalDateTime
  *
  * Minimal implementation with variables and scopes.
  * Adds note list for find() operations.
- * Adds current note for [.] reference and property access.
+ * Adds current note for {.} reference and property access.
  * Adds note operations for mutations and hierarchy navigation.
  * Adds view stack for circular dependency detection.
  */
@@ -53,7 +53,7 @@ class Environment private constructor(
      *
      * Propagates executor for lambda invocation.
      * Propagates view stack for circular dependency detection.
-     * Propagates onceCache for once[...] expression caching.
+     * Propagates onceCache for once{...} expression caching.
      * Propagates mockedTime for trigger verification.
      * Propagates cachedExecutor for transitive dependency tracking.
      */
@@ -84,7 +84,7 @@ class Environment private constructor(
     fun getNotes(): List<Note>? = context.notes ?: parent?.getNotes()
 
     /**
-     * Get the current note as a NoteVal for [.] reference.
+     * Get the current note as a NoteVal for {.} reference.
      * Searches up the parent chain if not set locally.
      */
     fun getCurrentNote(): NoteVal? = getCurrentNoteRaw()?.let { NoteVal(it) }
@@ -176,14 +176,14 @@ class Environment private constructor(
     // region OnceCache
 
     /**
-     * Get the once cache for caching once[...] expression results.
+     * Get the once cache for caching once{...} expression results.
      * Searches up the parent chain if not set locally.
      */
     fun getOnceCache(): OnceCache? = context.onceCache ?: parent?.getOnceCache()
 
     /**
      * Get the once cache, creating a default in-memory cache if none exists.
-     * This ensures once[...] expressions always have a cache available.
+     * This ensures once{...} expressions always have a cache available.
      */
     fun getOrCreateOnceCache(): OnceCache = getOnceCache() ?: InMemoryOnceCache()
 

@@ -31,16 +31,16 @@ Data flow follows MVVM: UI screens observe ViewModels, which interact with repos
 
 ### Mindl Directive Language
 
-Notes can contain inline directives in `[...]` brackets that execute on save. Mindl is a mobile-first DSL supporting variables, lambdas, and function composition.
+Notes can contain inline directives in `{...}` braces that execute on save. Mindl is a mobile-first DSL supporting variables, lambdas, and function composition.
 
 **Directive types:**
 
 | Type | Example | Description |
 |------|---------|-------------|
-| Computed | `[date]`, `[find(path: "journal/*")]` | Evaluate and display results inline |
-| View | `[view(find(tag: "active"))]` | Inline content from other notes with live editing |
-| Button | `[button("Archive", [move(to: "archive")])]` | Interactive clickable actions |
-| Schedule | `[daily_at("09:00", [refresh])]` | Recurring or one-time automated actions |
+| Computed | `{date}`, `{find(path: "journal/*")}` | Evaluate and display results inline |
+| View | `{view(find(tag: "active"))}` | Inline content from other notes with live editing |
+| Button | `{button("Archive", {move(to: "archive")})}` | Interactive clickable actions |
+| Schedule | `{daily_at("09:00", {refresh})}` | Recurring or one-time automated actions |
 | Control | `if`, `later`, `run` | Conditional logic and deferred execution |
 
 Directive results are cached in Firestore with dependency tracking for smart invalidation.

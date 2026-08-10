@@ -98,34 +98,34 @@ describe('extractDisplayText', () => {
   })
 
   it('removes alarm directive from display text', () => {
-    expect(extractDisplayText('Task [alarm("abc123")]')).toBe('Task')
+    expect(extractDisplayText('Task {alarm("abc123")}')).toBe('Task')
   })
 
   it('removes multiple alarm directives', () => {
-    expect(extractDisplayText('[alarm("a1")] Task [alarm("a2")]')).toBe('Task')
+    expect(extractDisplayText('{alarm("a1")} Task {alarm("a2")}')).toBe('Task')
   })
 
   it('returns (empty) for alarm-directive-only content', () => {
-    expect(extractDisplayText('[alarm("abc")]')).toBe('(empty)')
+    expect(extractDisplayText('{alarm("abc")}')).toBe('(empty)')
   })
 
   it('removes both alarm symbol and alarm directive', () => {
-    expect(extractDisplayText('⏰ Task [alarm("id1")]')).toBe('Task')
+    expect(extractDisplayText('⏰ Task {alarm("id1")}')).toBe('Task')
   })
 
   it('removes recurring alarm directive from display text', () => {
-    expect(extractDisplayText('Task [recurringAlarm("rec123")]')).toBe('Task')
+    expect(extractDisplayText('Task {recurringAlarm("rec123")}')).toBe('Task')
   })
 
   it('removes multiple recurring alarm directives', () => {
-    expect(extractDisplayText('[recurringAlarm("r1")] Task [recurringAlarm("r2")]')).toBe('Task')
+    expect(extractDisplayText('{recurringAlarm("r1")} Task {recurringAlarm("r2")}')).toBe('Task')
   })
 
   it('returns (empty) for recurringAlarm-directive-only content', () => {
-    expect(extractDisplayText('[recurringAlarm("abc")]')).toBe('(empty)')
+    expect(extractDisplayText('{recurringAlarm("abc")}')).toBe('(empty)')
   })
 
   it('removes mixed alarm and recurringAlarm directives', () => {
-    expect(extractDisplayText('[alarm("a1")] Task [recurringAlarm("r1")]')).toBe('Task')
+    expect(extractDisplayText('{alarm("a1")} Task {recurringAlarm("r1")}')).toBe('Task')
   })
 })

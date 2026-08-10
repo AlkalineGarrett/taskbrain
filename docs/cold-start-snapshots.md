@@ -31,7 +31,7 @@ independent of Firestore. `NoteSnapshotStore` writes one JSON file per note unde
 - the main note's `NoteLine[]` (content **+ branchIds** — identity-safe, the
   same shape the editor loads; never synthesized from text);
 - the computed directive results (keyed by directive hash), **including the
-  `[view]` result** — a serialized `ViewVal` carrying every embedded note's
+  `{view}` result** — a serialized `ViewVal` carrying every embedded note's
   rendered content, so the embedded view paints too;
 - the ids of every embedded note (for invalidation).
 
@@ -49,7 +49,7 @@ reconciles via `reconcileMainNoteAfterHydrate`.
 ### Bootstrap (`NoteDirectiveManager`)
 
 `computeDirectiveResults` runs at render time and normally returns nothing for a
-`[view]` when the store isn't loaded (`find()` needs the full note list). The
+`{view}` when the store isn't loaded (`find()` needs the full note list). The
 bootstrap map (`primeBootstrapResults`) lets it return the **persisted** view
 result while `notes == null`, so the embedded view paints. Once the store
 hydrates, the real execution path takes over and the bootstrap is ignored.

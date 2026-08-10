@@ -62,7 +62,7 @@ private val BackdropAlpha = 0.5f
  * - Slides in from top with fade animation
  *
  * @param visible Whether the overlay is visible
- * @param initialText The initial directive source text (e.g., "[view find(path: \"inbox\")]")
+ * @param initialText The initial directive source text (e.g., "{view find(path: \"inbox\")}")
  * @param textStyle The text style to use
  * @param errorMessage Optional error message to display (from failed execution)
  * @param warningMessage Optional warning message to display (from no-effect execution)

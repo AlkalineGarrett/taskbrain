@@ -12,20 +12,20 @@ function tokenTypes(source: string): TokenType[] {
 }
 
 describe('Lexer', () => {
-  describe('brackets', () => {
-    it('tokenizes left and right brackets', () => {
-      const tokens = tokenize('[]')
-      expect(tokens[0]!.type).toBe(TokenType.LBRACKET)
-      expect(tokens[1]!.type).toBe(TokenType.RBRACKET)
+  describe('braces', () => {
+    it('tokenizes left and right braces', () => {
+      const tokens = tokenize('{}')
+      expect(tokens[0]!.type).toBe(TokenType.LBRACE)
+      expect(tokens[1]!.type).toBe(TokenType.RBRACE)
       expect(tokens[2]!.type).toBe(TokenType.EOF)
     })
 
-    it('tokenizes nested brackets', () => {
-      expect(tokenTypes('[[]]')).toEqual([
-        TokenType.LBRACKET,
-        TokenType.LBRACKET,
-        TokenType.RBRACKET,
-        TokenType.RBRACKET,
+    it('tokenizes nested braces', () => {
+      expect(tokenTypes('{{}}')).toEqual([
+        TokenType.LBRACE,
+        TokenType.LBRACE,
+        TokenType.RBRACE,
+        TokenType.RBRACE,
         TokenType.EOF,
       ])
     })
@@ -135,10 +135,10 @@ describe('Lexer', () => {
     })
 
     it('tracks position of multiple tokens', () => {
-      const tokens = tokenize('[42]')
-      expect(tokens[0]!.position).toBe(0) // [
+      const tokens = tokenize('{42}')
+      expect(tokens[0]!.position).toBe(0) // {
       expect(tokens[1]!.position).toBe(1) // 42
-      expect(tokens[2]!.position).toBe(3) // ]
+      expect(tokens[2]!.position).toBe(3) // }
     })
 
     it('EOF position is at end of source', () => {

@@ -19,11 +19,11 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Tests for Phase 0c: once[...] execution block.
+ * Tests for Phase 0c: once{...} execution block.
  *
  * Tests:
- * - once[...] parsing
- * - once[...] caching behavior
+ * - once{...} parsing
+ * - once{...} caching behavior
  * - Bare temporal value validation
  * - Static analysis for OnceExpr
  */
@@ -47,11 +47,11 @@ class OnceExprTest {
         return Parser(tokens, source).parseDirective()
     }
 
-    // region once[...] parsing
+    // region once{...} parsing
 
     @Test
     fun `once keyword followed by bracket parses as OnceExpr`() {
-        val directive = parse("[once[5]]")
+        val directive = parse("{once{5}}")
 
         assertTrue(directive.expression is OnceExpr)
         val once = directive.expression as OnceExpr
@@ -60,7 +60,7 @@ class OnceExprTest {
 
     @Test
     fun `once with function call parses correctly`() {
-        val directive = parse("[once[datetime]]")
+        val directive = parse("{once{datetime}}")
 
         assertTrue(directive.expression is OnceExpr)
         val once = directive.expression as OnceExpr
@@ -70,7 +70,7 @@ class OnceExprTest {
 
     @Test
     fun `once with complex expression parses correctly`() {
-        val directive = parse("[once[add(1, 2)]]")
+        val directive = parse("{once{add(1, 2)}}")
 
         assertTrue(directive.expression is OnceExpr)
         val once = directive.expression as OnceExpr
@@ -80,7 +80,7 @@ class OnceExprTest {
 
     @Test
     fun `once with multi-statement body parses correctly`() {
-        val directive = parse("[once[x: 5; add(x, 1)]]")
+        val directive = parse("{once{x: 5; add(x, 1)}}")
 
         assertTrue(directive.expression is OnceExpr)
         val once = directive.expression as OnceExpr
@@ -89,11 +89,11 @@ class OnceExprTest {
 
     // endregion
 
-    // region once[...] evaluation
+    // region once{...} evaluation
 
     @Test
     fun `once with simple value returns the value`() {
-        val result = execute("[once[5]]")
+        val result = execute("{once{5}}")
 
         assertTrue(result is NumberVal)
         assertEquals(5.0, (result as NumberVal).value, 0.001)
@@ -101,7 +101,7 @@ class OnceExprTest {
 
     @Test
     fun `once with string returns the string`() {
-        val result = execute("[once[\"hello\"]]")
+        val result = execute("{once{\"hello\"}}")
 
         assertTrue(result is StringVal)
         assertEquals("hello", (result as StringVal).value)
@@ -109,7 +109,7 @@ class OnceExprTest {
 
     @Test
     fun `once with arithmetic evaluates correctly`() {
-        val result = execute("[once[add(3, 4)]]")
+        val result = execute("{once{add(3, 4)}}")
 
         assertTrue(result is NumberVal)
         assertEquals(7.0, (result as NumberVal).value, 0.001)
@@ -117,21 +117,21 @@ class OnceExprTest {
 
     @Test
     fun `once with datetime returns DateTimeVal`() {
-        val result = execute("[once[datetime]]")
+        val result = execute("{once{datetime}}")
 
         assertTrue(result is DateTimeVal)
     }
 
     @Test
     fun `once with date returns DateVal`() {
-        val result = execute("[once[date]]")
+        val result = execute("{once{date}}")
 
         assertTrue(result is DateVal)
     }
 
     @Test
     fun `once with time returns TimeVal`() {
-        val result = execute("[once[time]]")
+        val result = execute("{once{time}}")
 
         assertTrue(result is TimeVal)
     }
@@ -147,9 +147,9 @@ class OnceExprTest {
         val env = Environment(NoteContext(onceCache = cache))
 
         // Execute twice with same cache
-        val result1 = execute("[once[datetime]]", env)
+        val result1 = execute("{once{datetime}}", env)
         Thread.sleep(10) // Small delay to ensure time changes
-        val result2 = execute("[once[datetime]]", env)
+        val result2 = execute("{once{datetime}}", env)
 
         // Results should be the same (cached)
         assertEquals(result1, result2)
@@ -160,8 +160,8 @@ class OnceExprTest {
         val cache = InMemoryOnceCache()
         val env = Environment(NoteContext(onceCache = cache))
 
-        val result1 = execute("[once[add(1, 2)]]", env)
-        val result2 = execute("[once[add(2, 3)]]", env)
+        val result1 = execute("{once{add(1, 2)}}", env)
+        val result2 = execute("{once{add(2, 3)}}", env)
 
         // Different expressions should have different results
         assertEquals(3.0, (result1 as NumberVal).value, 0.001)
@@ -174,7 +174,7 @@ class OnceExprTest {
         val env = Environment()
 
         // Should still work (creates temporary cache)
-        val result = execute("[once[5]]", env)
+        val result = execute("{once{5}}", env)
 
         assertTrue(result is NumberVal)
         assertEquals(5.0, (result as NumberVal).value, 0.001)
@@ -187,54 +187,54 @@ class OnceExprTest {
     @Test
     fun `bare date without once throws error`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[date]")
+            execute("{date}")
         }
         assertTrue(exception.message!!.contains("Bare date value is not allowed"))
-        assertTrue(exception.message!!.contains("once[date]"))
+        assertTrue(exception.message!!.contains("once{date}"))
     }
 
     @Test
     fun `bare time without once throws error`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[time]")
+            execute("{time}")
         }
         assertTrue(exception.message!!.contains("Bare time value is not allowed"))
-        assertTrue(exception.message!!.contains("once[time]"))
+        assertTrue(exception.message!!.contains("once{time}"))
     }
 
     @Test
     fun `bare datetime without once throws error`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[datetime]")
+            execute("{datetime}")
         }
         assertTrue(exception.message!!.contains("Bare datetime value is not allowed"))
-        assertTrue(exception.message!!.contains("once[datetime]"))
+        assertTrue(exception.message!!.contains("once{datetime}"))
     }
 
     @Test
     fun `date wrapped in once does not throw error`() {
-        val result = execute("[once[date]]")
+        val result = execute("{once{date}}")
         assertTrue(result is DateVal)
     }
 
     @Test
     fun `time wrapped in once does not throw error`() {
-        val result = execute("[once[time]]")
+        val result = execute("{once{time}}")
         assertTrue(result is TimeVal)
     }
 
     @Test
     fun `datetime wrapped in once does not throw error`() {
-        val result = execute("[once[datetime]]")
+        val result = execute("{once{datetime}}")
         assertTrue(result is DateTimeVal)
     }
 
     @Test
     fun `non-temporal values without once are allowed`() {
         // These should not throw errors
-        execute("[5]")
-        execute("[\"hello\"]")
-        execute("[add(1, 2)]")
+        execute("{5}")
+        execute("{\"hello\"}")
+        execute("{add(1, 2)}")
     }
 
     // endregion
@@ -243,23 +243,23 @@ class OnceExprTest {
 
     @Test
     fun `once expression is NOT classified as dynamic`() {
-        val directive = parse("[once[datetime]]")
-        // once[...] is not dynamic because the result is cached
+        val directive = parse("{once{datetime}}")
+        // once{...} is not dynamic because the result is cached
         assertFalse(DynamicCallAnalyzer.containsDynamicCalls(directive.expression))
     }
 
     @Test
     fun `once expression is classified as idempotent`() {
-        val directive = parse("[once[datetime]]")
+        val directive = parse("{once{datetime}}")
         val result = IdempotencyAnalyzer.analyze(directive.expression)
         assertTrue(result.isIdempotent)
     }
 
     @Test
     fun `once with non-idempotent body is still idempotent`() {
-        // new() is non-idempotent, but once[new(...)] is idempotent
+        // new() is non-idempotent, but once{new(...)} is idempotent
         // because it only executes once
-        val directive = parse("[once[new(path: \"test\")]]")
+        val directive = parse("{once{new(path: \"test\")}}")
         val result = IdempotencyAnalyzer.analyze(directive.expression)
         assertTrue(result.isIdempotent)
     }
@@ -270,8 +270,8 @@ class OnceExprTest {
 
     @Test
     fun `once can be passed as function argument`() {
-        // once[...] returns a value, which can be used as an argument
-        val result = execute("[add(once[3], once[4])]")
+        // once{...} returns a value, which can be used as an argument
+        val result = execute("{add(once{3}, once{4})}")
 
         assertTrue(result is NumberVal)
         assertEquals(7.0, (result as NumberVal).value, 0.001)
@@ -279,7 +279,7 @@ class OnceExprTest {
 
     @Test
     fun `once can be assigned to variable`() {
-        val result = execute("[x: once[5]; add(x, 1)]")
+        val result = execute("{x: once{5}; add(x, 1)}")
 
         assertTrue(result is NumberVal)
         assertEquals(6.0, (result as NumberVal).value, 0.001)

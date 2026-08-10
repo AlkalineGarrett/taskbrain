@@ -113,7 +113,7 @@ test.describe('CancelledTaskFlow', () => {
     await waitForNoteInStore(page, workId)
 
     const todayTitle = unique('today')
-    const todayId = await seedMultiLineNote(page, `${todayTitle}\n[view(hopper(note(id: "${workId}"), n: 2))]`)
+    const todayId = await seedMultiLineNote(page, `${todayTitle}\n{view(hopper(note(id: "${workId}"), n: 2))}`)
     await waitForNoteInStore(page, todayId)
 
     await page.getByRole('button', { name: 'All notes' }).click()

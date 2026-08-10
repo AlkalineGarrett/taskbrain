@@ -80,7 +80,7 @@
   /* Directive view */
   --color-view-border: #B0BEC5;
   /* Dashed line drawn between consecutive embedded notes inside a single
-   * `[view find(...)]` directive — purple to visually separate them
+   * `{view find(...)}` directive — purple to visually separate them
    * from the surrounding non-view content. Mirrors Android's
    * `purple_200`. */
   --color-view-divider: #BB86FC;

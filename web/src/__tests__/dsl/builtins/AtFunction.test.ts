@@ -14,7 +14,7 @@ function execute(source: string, env?: Environment): DslValue {
 
 describe('at() function', () => {
   it('should create one-time schedule from datetime', () => {
-    const result = execute('[at(parse_datetime("2026-03-07 09:00"))]')
+    const result = execute('{at(parse_datetime("2026-03-07 09:00"))}')
     expect(result.kind).toBe('ScheduleVal')
     const sched = result as ScheduleVal
     expect(sched.frequency).toBe(ScheduleFrequency.ONCE)
@@ -23,27 +23,27 @@ describe('at() function', () => {
 
   it('should work with datetime constructor', () => {
     const env = Environment.create().withMockedTime(new Date(2026, 2, 7, 9, 0, 0))
-    const result = execute('[once[at(datetime(date, time))]]', env)
+    const result = execute('{once{at(datetime(date, time))}}', env)
     expect(result.kind).toBe('ScheduleVal')
     const sched = result as ScheduleVal
     expect(sched.frequency).toBe(ScheduleFrequency.ONCE)
   })
 
   it('should display one-time schedule', () => {
-    const result = execute('[at(parse_datetime("2026-03-07 09:00"))]')
+    const result = execute('{at(parse_datetime("2026-03-07 09:00"))}')
     expect(toDisplayString(result)).toBe('[Schedule: once at 2026-03-07T09:00:00]')
   })
 
   it('should throw for non-datetime argument', () => {
-    expect(() => execute('[at("2026-03-07")]')).toThrow()
+    expect(() => execute('{at("2026-03-07")}')).toThrow()
   })
 
   it('should throw for date argument', () => {
-    expect(() => execute('[at(parse_date("2026-03-07"))]')).toThrow()
+    expect(() => execute('{at(parse_date("2026-03-07"))}')).toThrow()
   })
 
   it('should work in schedule context', () => {
-    const result = execute('[schedule(at(parse_datetime("2026-03-07 09:00")), [add(1, 2)])]')
+    const result = execute('{schedule(at(parse_datetime("2026-03-07 09:00")), {add(1, 2)})}')
     expect(result.kind).toBe('ScheduleVal')
     const sched = result as ScheduleVal
     expect(sched.frequency).toBe(ScheduleFrequency.ONCE)

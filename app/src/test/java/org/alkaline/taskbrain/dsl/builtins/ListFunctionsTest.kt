@@ -91,7 +91,7 @@ class ListFunctionsTest {
     @Test
     fun `sort empty list returns empty list`() {
         // Use find with a pattern that won't match anything
-        val result = execute("[sort(find(path: \"nonexistent\"))]", notes = testNotes)
+        val result = execute("{sort(find(path: \"nonexistent\"))}", notes = testNotes)
 
         assertTrue(result is ListVal)
         assertTrue((result as ListVal).isEmpty())
@@ -99,7 +99,7 @@ class ListFunctionsTest {
 
     @Test
     fun `sort single item list returns same list`() {
-        val result = execute("[sort(find(path: \"tasks/inbox\"))]", notes = testNotes)
+        val result = execute("{sort(find(path: \"tasks/inbox\"))}", notes = testNotes)
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -109,7 +109,7 @@ class ListFunctionsTest {
 
     @Test
     fun `sort notes by default sorts by path`() {
-        val result = execute("[sort(find())]", notes = testNotes)
+        val result = execute("{sort(find())}", notes = testNotes)
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -127,7 +127,7 @@ class ListFunctionsTest {
     @Test
     fun `sort with key lambda extracts sort key`() {
         // Sort by path using key lambda (should give same result as default for notes)
-        val result = execute("[sort(find(), key: [i.path])]", notes = testNotes)
+        val result = execute("{sort(find(), key: {i.path})}", notes = testNotes)
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -139,7 +139,7 @@ class ListFunctionsTest {
 
     @Test
     fun `sort with key lambda sorting by name`() {
-        val result = execute("[sort(find(), key: [i.name])]", notes = testNotes)
+        val result = execute("{sort(find(), key: {i.name})}", notes = testNotes)
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -164,7 +164,7 @@ class ListFunctionsTest {
 
     @Test
     fun `sort with order desc reverses result`() {
-        val result = execute("[sort(find(), order: descending)]", notes = testNotes)
+        val result = execute("{sort(find(), order: descending)}", notes = testNotes)
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -177,7 +177,7 @@ class ListFunctionsTest {
 
     @Test
     fun `sort with order asc is default behavior`() {
-        val result = execute("[sort(find(), order: ascending)]", notes = testNotes)
+        val result = execute("{sort(find(), order: ascending)}", notes = testNotes)
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -189,7 +189,7 @@ class ListFunctionsTest {
 
     @Test
     fun `sort with key lambda and order desc`() {
-        val result = execute("[sort(find(), key: [i.path], order: descending)]", notes = testNotes)
+        val result = execute("{sort(find(), key: {i.path}, order: descending)}", notes = testNotes)
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -301,7 +301,7 @@ class ListFunctionsTest {
     @Test
     fun `sort with scalar auto-promotes to single-item list`() {
         // Scalar→list coercion: bare value is treated as a 1-item list.
-        val result = execute("[sort(42)]")
+        val result = execute("{sort(42)}")
         assertTrue(result is ListVal)
         val items = (result as ListVal).items
         assertEquals(1, items.size)
@@ -311,7 +311,7 @@ class ListFunctionsTest {
     @Test
     fun `sort with invalid order throws error`() {
         try {
-            execute("[sort(find(), order: \"invalid\")]", notes = testNotes)
+            execute("{sort(find(), order: \"invalid\")}", notes = testNotes)
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
             assertTrue(e.message?.contains("must be 'ascending' or 'descending'") == true)
@@ -321,7 +321,7 @@ class ListFunctionsTest {
     @Test
     fun `sort with non-string order throws error`() {
         try {
-            execute("[sort(find(), order: 42)]", notes = testNotes)
+            execute("{sort(find(), order: 42)}", notes = testNotes)
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
             assertTrue(e.message ?: "null", e.message?.contains("named argument 'order' must be a string") == true)
@@ -331,7 +331,7 @@ class ListFunctionsTest {
     @Test
     fun `sort with no arguments throws error`() {
         try {
-            execute("[sort()]", notes = testNotes)
+            execute("{sort()}", notes = testNotes)
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
             assertTrue(e.message ?: "null", e.message?.contains("missing 'list'") == true)
@@ -341,7 +341,7 @@ class ListFunctionsTest {
     @Test
     fun `sort with too many positional arguments throws error`() {
         try {
-            execute("[sort(find(), find())]", notes = testNotes)
+            execute("{sort(find(), find())}", notes = testNotes)
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
             assertTrue(e.message ?: "null", e.message?.contains("takes 1 positional argument") == true)
@@ -363,7 +363,7 @@ class ListFunctionsTest {
 
     @Test
     fun `first on non-empty list returns first item`() {
-        val result = execute("[first(sort(find()))]", notes = testNotes)
+        val result = execute("{first(sort(find()))}", notes = testNotes)
 
         assertTrue(result is NoteVal)
         assertEquals("2026-01-10", (result as NoteVal).note.path)
@@ -371,14 +371,14 @@ class ListFunctionsTest {
 
     @Test
     fun `first on empty list returns undefined`() {
-        val result = execute("[first(find(path: \"nonexistent\"))]", notes = testNotes)
+        val result = execute("{first(find(path: \"nonexistent\"))}", notes = testNotes)
 
         assertTrue(result is UndefinedVal)
     }
 
     @Test
     fun `first with sort descending returns last item`() {
-        val result = execute("[first(sort(find(), order: descending))]", notes = testNotes)
+        val result = execute("{first(sort(find(), order: descending))}", notes = testNotes)
 
         assertTrue(result is NoteVal)
         assertEquals("tasks/inbox", (result as NoteVal).note.path)
@@ -390,8 +390,8 @@ class ListFunctionsTest {
 
     @Test
     fun `first with scalar auto-promotes and returns it`() {
-        // Scalar→list coercion: first(42) is first([42]) → 42.
-        val result = execute("[first(42)]")
+        // Scalar→list coercion: first(42) is first({42}) → 42.
+        val result = execute("{first(42)}")
         assertTrue(result is NumberVal)
         assertEquals(42.0, (result as NumberVal).value, 0.0)
     }
@@ -399,7 +399,7 @@ class ListFunctionsTest {
     @Test
     fun `first with no arguments throws error`() {
         try {
-            execute("[first()]")
+            execute("{first()}")
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
             assertTrue(e.message ?: "null", e.message?.contains("missing 'list'") == true)
@@ -423,7 +423,7 @@ class ListFunctionsTest {
     fun `full example - sort find by path descending`() {
         // The target example from the spec (simplified without parse_date)
         val result = execute(
-            "[sort(find(), key: [i.path], order: descending)]",
+            "{sort(find(), key: {i.path}, order: descending)}",
             notes = testNotes
         )
 
@@ -438,7 +438,7 @@ class ListFunctionsTest {
     @Test
     fun `first combined with sort gets most recent`() {
         val result = execute(
-            "[first(sort(find(), key: [i.path], order: descending))]",
+            "{first(sort(find(), key: {i.path}, order: descending))}",
             notes = testNotes
         )
 
@@ -453,7 +453,7 @@ class ListFunctionsTest {
 
     @Test
     fun `list with no arguments creates empty list`() {
-        val result = execute("[list()]")
+        val result = execute("{list()}")
 
         assertTrue(result is ListVal)
         assertTrue((result as ListVal).isEmpty())
@@ -461,7 +461,7 @@ class ListFunctionsTest {
 
     @Test
     fun `list with numbers creates list of numbers`() {
-        val result = execute("[list(1, 2, 3)]")
+        val result = execute("{list(1, 2, 3)}")
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -473,7 +473,7 @@ class ListFunctionsTest {
 
     @Test
     fun `list with strings creates list of strings`() {
-        val result = execute("[list(\"a\", \"b\", \"c\")]")
+        val result = execute("{list(\"a\", \"b\", \"c\")}")
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -485,7 +485,7 @@ class ListFunctionsTest {
 
     @Test
     fun `list with mixed types creates mixed list`() {
-        val result = execute("[list(1, \"hello\", 3)]")
+        val result = execute("{list(1, \"hello\", 3)}")
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -497,7 +497,7 @@ class ListFunctionsTest {
 
     @Test
     fun `list with single item`() {
-        val result = execute("[list(42)]")
+        val result = execute("{list(42)}")
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -516,7 +516,7 @@ class ListFunctionsTest {
 
     @Test
     fun `ascending constant returns string`() {
-        val result = execute("[ascending]")
+        val result = execute("{ascending}")
 
         assertTrue(result is StringVal)
         assertEquals("ascending", (result as StringVal).value)
@@ -524,7 +524,7 @@ class ListFunctionsTest {
 
     @Test
     fun `descending constant returns string`() {
-        val result = execute("[descending]")
+        val result = execute("{descending}")
 
         assertTrue(result is StringVal)
         assertEquals("descending", (result as StringVal).value)
@@ -546,7 +546,7 @@ class ListFunctionsTest {
 
     @Test
     fun `sort list of numbers ascending`() {
-        val result = execute("[sort(list(3, 1, 4, 1, 5, 9, 2, 6))]")
+        val result = execute("{sort(list(3, 1, 4, 1, 5, 9, 2, 6))}")
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -556,7 +556,7 @@ class ListFunctionsTest {
 
     @Test
     fun `sort list of numbers descending`() {
-        val result = execute("[sort(list(3, 1, 4, 1, 5), order: descending)]")
+        val result = execute("{sort(list(3, 1, 4, 1, 5), order: descending)}")
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -566,7 +566,7 @@ class ListFunctionsTest {
 
     @Test
     fun `sort list of strings`() {
-        val result = execute("[sort(list(\"banana\", \"apple\", \"cherry\"))]")
+        val result = execute("{sort(list(\"banana\", \"apple\", \"cherry\"))}")
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -576,7 +576,7 @@ class ListFunctionsTest {
 
     @Test
     fun `first of sorted list`() {
-        val result = execute("[first(sort(list(3, 1, 4, 1, 5)))]")
+        val result = execute("{first(sort(list(3, 1, 4, 1, 5)))}")
 
         assertTrue(result is NumberVal)
         assertEquals(1.0, (result as NumberVal).value, 0.001)
@@ -584,7 +584,7 @@ class ListFunctionsTest {
 
     @Test
     fun `first of sorted list descending gets max`() {
-        val result = execute("[first(sort(list(3, 1, 4, 1, 5), order: descending))]")
+        val result = execute("{first(sort(list(3, 1, 4, 1, 5), order: descending))}")
 
         assertTrue(result is NumberVal)
         assertEquals(5.0, (result as NumberVal).value, 0.001)

@@ -97,7 +97,7 @@ class PatternTest {
 
     @Test
     fun `parses simple character class pattern`() {
-        val directive = parse("[pattern(digit)]")
+        val directive = parse("{pattern(digit)}")
         assertTrue(directive.expression is PatternExpr)
         val pattern = directive.expression as PatternExpr
         assertEquals(1, pattern.elements.size)
@@ -117,7 +117,7 @@ class PatternTest {
         )
 
         classes.zip(expectedTypes).forEach { (name, expectedType) ->
-            val directive = parse("[pattern($name)]")
+            val directive = parse("{pattern($name)}")
             val pattern = directive.expression as PatternExpr
             val charClass = pattern.elements[0] as CharClass
             assertEquals("Failed for $name", expectedType, charClass.type)
@@ -126,7 +126,7 @@ class PatternTest {
 
     @Test
     fun `parses pattern literal`() {
-        val directive = parse("[pattern(\"-\")]")
+        val directive = parse("{pattern(\"-\")}")
         val pattern = directive.expression as PatternExpr
         assertEquals(1, pattern.elements.size)
         assertTrue(pattern.elements[0] is PatternLiteral)
@@ -135,7 +135,7 @@ class PatternTest {
 
     @Test
     fun `parses exact quantifier`() {
-        val directive = parse("[pattern(digit*4)]")
+        val directive = parse("{pattern(digit*4)}")
         val pattern = directive.expression as PatternExpr
         assertEquals(1, pattern.elements.size)
         assertTrue(pattern.elements[0] is Quantified)
@@ -147,7 +147,7 @@ class PatternTest {
 
     @Test
     fun `parses any quantifier`() {
-        val directive = parse("[pattern(letter*any)]")
+        val directive = parse("{pattern(letter*any)}")
         val pattern = directive.expression as PatternExpr
         val quantified = pattern.elements[0] as Quantified
         assertTrue(quantified.quantifier is Quantifier.Any)
@@ -155,7 +155,7 @@ class PatternTest {
 
     @Test
     fun `parses range quantifier with max`() {
-        val directive = parse("[pattern(digit*(0..5))]")
+        val directive = parse("{pattern(digit*(0..5))}")
         val pattern = directive.expression as PatternExpr
         val quantified = pattern.elements[0] as Quantified
         assertTrue(quantified.quantifier is Quantifier.Range)
@@ -166,7 +166,7 @@ class PatternTest {
 
     @Test
     fun `parses range quantifier without max`() {
-        val directive = parse("[pattern(letter*(1..))]")
+        val directive = parse("{pattern(letter*(1..))}")
         val pattern = directive.expression as PatternExpr
         val quantified = pattern.elements[0] as Quantified
         assertTrue(quantified.quantifier is Quantifier.Range)
@@ -177,7 +177,7 @@ class PatternTest {
 
     @Test
     fun `parses complex ISO date pattern`() {
-        val directive = parse("[pattern(digit*4 \"-\" digit*2 \"-\" digit*2)]")
+        val directive = parse("{pattern(digit*4 \"-\" digit*2 \"-\" digit*2)}")
         val pattern = directive.expression as PatternExpr
         assertEquals(5, pattern.elements.size)
 
@@ -207,7 +207,7 @@ class PatternTest {
     @Test
     fun `rejects unknown character class`() {
         val exception = assertThrows(ParseException::class.java) {
-            parse("[pattern(unknown)]")
+            parse("{pattern(unknown)}")
         }
         assertTrue(exception.message!!.contains("Unknown pattern character class"))
     }
@@ -215,7 +215,7 @@ class PatternTest {
     @Test
     fun `rejects empty pattern`() {
         val exception = assertThrows(ParseException::class.java) {
-            parse("[pattern()]")
+            parse("{pattern()}")
         }
         assertTrue(exception.message!!.contains("Pattern cannot be empty"))
     }
@@ -223,7 +223,7 @@ class PatternTest {
     @Test
     fun `rejects invalid quantifier identifier`() {
         val exception = assertThrows(ParseException::class.java) {
-            parse("[pattern(digit*foo)]")
+            parse("{pattern(digit*foo)}")
         }
         assertTrue(exception.message!!.contains("Expected quantifier"))
     }
@@ -231,7 +231,7 @@ class PatternTest {
     @Test
     fun `rejects range with max less than min`() {
         val exception = assertThrows(ParseException::class.java) {
-            parse("[pattern(digit*(5..3))]")
+            parse("{pattern(digit*(5..3))}")
         }
         assertTrue(exception.message!!.contains("must be >= minimum"))
     }
@@ -242,19 +242,19 @@ class PatternTest {
 
     @Test
     fun `evaluates pattern to PatternVal`() {
-        val result = execute("[pattern(digit*4)]")
+        val result = execute("{pattern(digit*4)}")
         assertTrue(result is PatternVal)
     }
 
     @Test
     fun `pattern has correct regex`() {
-        val result = execute("[pattern(digit*4)]") as PatternVal
+        val result = execute("{pattern(digit*4)}") as PatternVal
         assertEquals("\\d{4}", result.compiledRegex.pattern)
     }
 
     @Test
     fun `ISO date pattern matches correct format`() {
-        val result = execute("[pattern(digit*4 \"-\" digit*2 \"-\" digit*2)]") as PatternVal
+        val result = execute("{pattern(digit*4 \"-\" digit*2 \"-\" digit*2)}") as PatternVal
 
         assertTrue(result.matches("2026-01-15"))
         assertTrue(result.matches("1999-12-31"))
@@ -263,7 +263,7 @@ class PatternTest {
 
     @Test
     fun `ISO date pattern rejects incorrect format`() {
-        val result = execute("[pattern(digit*4 \"-\" digit*2 \"-\" digit*2)]") as PatternVal
+        val result = execute("{pattern(digit*4 \"-\" digit*2 \"-\" digit*2)}") as PatternVal
 
         assertFalse(result.matches("26-01-15"))      // Year too short
         assertFalse(result.matches("2026-1-15"))    // Month too short
@@ -274,7 +274,7 @@ class PatternTest {
 
     @Test
     fun `letter pattern matches correctly`() {
-        val result = execute("[pattern(letter*3)]") as PatternVal
+        val result = execute("{pattern(letter*3)}") as PatternVal
 
         assertTrue(result.matches("abc"))
         assertTrue(result.matches("XYZ"))
@@ -286,7 +286,7 @@ class PatternTest {
 
     @Test
     fun `any quantifier matches zero or more`() {
-        val result = execute("[pattern(digit*any)]") as PatternVal
+        val result = execute("{pattern(digit*any)}") as PatternVal
 
         assertTrue(result.matches(""))
         assertTrue(result.matches("1"))
@@ -296,7 +296,7 @@ class PatternTest {
 
     @Test
     fun `range quantifier with bounds`() {
-        val result = execute("[pattern(letter*(2..4))]") as PatternVal
+        val result = execute("{pattern(letter*(2..4))}") as PatternVal
 
         assertFalse(result.matches("a"))         // Too few
         assertTrue(result.matches("ab"))         // Min
@@ -307,7 +307,7 @@ class PatternTest {
 
     @Test
     fun `range quantifier unbounded`() {
-        val result = execute("[pattern(digit*(1..))]") as PatternVal
+        val result = execute("{pattern(digit*(1..))}") as PatternVal
 
         assertFalse(result.matches(""))          // Too few
         assertTrue(result.matches("1"))          // Min
@@ -316,7 +316,7 @@ class PatternTest {
 
     @Test
     fun `space character class`() {
-        val result = execute("[pattern(space*any)]") as PatternVal
+        val result = execute("{pattern(space*any)}") as PatternVal
 
         assertTrue(result.matches(""))
         assertTrue(result.matches(" "))
@@ -327,7 +327,7 @@ class PatternTest {
 
     @Test
     fun `punct character class`() {
-        val result = execute("[pattern(punct)]") as PatternVal
+        val result = execute("{pattern(punct)}") as PatternVal
 
         assertTrue(result.matches("."))
         assertTrue(result.matches(","))
@@ -339,7 +339,7 @@ class PatternTest {
 
     @Test
     fun `any character class`() {
-        val result = execute("[pattern(any*3)]") as PatternVal
+        val result = execute("{pattern(any*3)}") as PatternVal
 
         assertTrue(result.matches("abc"))
         assertTrue(result.matches("123"))
@@ -351,7 +351,7 @@ class PatternTest {
     @Test
     fun `pattern literal with special regex chars`() {
         // Test that special regex characters are escaped
-        val result = execute("[pattern(\"[test]\")]") as PatternVal
+        val result = execute("{pattern(\"[test]\")}") as PatternVal
 
         assertTrue(result.matches("[test]"))
         assertFalse(result.matches("test"))
@@ -360,7 +360,7 @@ class PatternTest {
     @Test
     fun `complex pattern with mixed elements`() {
         // Pattern: any letters, then a space, then 3 digits
-        val result = execute("[pattern(letter*(1..) space digit*3)]") as PatternVal
+        val result = execute("{pattern(letter*(1..) space digit*3)}") as PatternVal
 
         assertTrue(result.matches("hello 123"))
         assertTrue(result.matches("a 000"))
@@ -375,7 +375,7 @@ class PatternTest {
 
     @Test
     fun `pattern serializes and deserializes`() {
-        val original = execute("[pattern(digit*4 \"-\" digit*2)]") as PatternVal
+        val original = execute("{pattern(digit*4 \"-\" digit*2)}") as PatternVal
         val serialized = original.serialize()
         val deserialized = DslValue.deserialize(serialized)
 
@@ -386,7 +386,7 @@ class PatternTest {
 
     @Test
     fun `deserialized pattern matches correctly`() {
-        val original = execute("[pattern(digit*4)]") as PatternVal
+        val original = execute("{pattern(digit*4)}") as PatternVal
         val serialized = original.serialize()
         val restored = DslValue.deserialize(serialized) as PatternVal
 
@@ -396,7 +396,7 @@ class PatternTest {
 
     @Test
     fun `pattern display string shows regex`() {
-        val result = execute("[pattern(digit*4)]") as PatternVal
+        val result = execute("{pattern(digit*4)}") as PatternVal
         assertEquals("pattern(\\d{4})", result.toDisplayString())
     }
 
@@ -406,7 +406,7 @@ class PatternTest {
 
     @Test
     fun `pattern is classified as static`() {
-        val directive = parse("[pattern(digit*4)]")
+        val directive = parse("{pattern(digit*4)}")
         assertFalse(DynamicCallAnalyzer.containsDynamicCalls(directive.expression))
     }
 
@@ -416,7 +416,7 @@ class PatternTest {
 
     @Test
     fun `matches returns true for matching string`() {
-        val result = execute("[matches(\"2026-01-15\", pattern(digit*4 \"-\" digit*2 \"-\" digit*2))]")
+        val result = execute("{matches(\"2026-01-15\", pattern(digit*4 \"-\" digit*2 \"-\" digit*2))}")
 
         assertTrue(result is BooleanVal)
         assertTrue((result as BooleanVal).value)
@@ -424,7 +424,7 @@ class PatternTest {
 
     @Test
     fun `matches returns false for non-matching string`() {
-        val result = execute("[matches(\"not-a-date\", pattern(digit*4 \"-\" digit*2 \"-\" digit*2))]")
+        val result = execute("{matches(\"not-a-date\", pattern(digit*4 \"-\" digit*2 \"-\" digit*2))}")
 
         assertTrue(result is BooleanVal)
         assertFalse((result as BooleanVal).value)
@@ -432,22 +432,22 @@ class PatternTest {
 
     @Test
     fun `matches with simple patterns`() {
-        assertTrue((execute("[matches(\"abc\", pattern(letter*3))]") as BooleanVal).value)
-        assertFalse((execute("[matches(\"ab1\", pattern(letter*3))]") as BooleanVal).value)
-        assertTrue((execute("[matches(\"123\", pattern(digit*(1..)))]") as BooleanVal).value)
-        assertFalse((execute("[matches(\"\", pattern(digit*(1..)))]") as BooleanVal).value)
+        assertTrue((execute("{matches(\"abc\", pattern(letter*3))}") as BooleanVal).value)
+        assertFalse((execute("{matches(\"ab1\", pattern(letter*3))}") as BooleanVal).value)
+        assertTrue((execute("{matches(\"123\", pattern(digit*(1..)))}") as BooleanVal).value)
+        assertFalse((execute("{matches(\"\", pattern(digit*(1..)))}") as BooleanVal).value)
     }
 
     @Test
     fun `matches with empty string`() {
-        assertTrue((execute("[matches(\"\", pattern(digit*any))]") as BooleanVal).value)
-        assertFalse((execute("[matches(\"\", pattern(digit*(1..)))]") as BooleanVal).value)
+        assertTrue((execute("{matches(\"\", pattern(digit*any))}") as BooleanVal).value)
+        assertFalse((execute("{matches(\"\", pattern(digit*(1..)))}") as BooleanVal).value)
     }
 
     @Test
     fun `matches requires string as first argument`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[matches(123, pattern(digit*3))]")
+            execute("{matches(123, pattern(digit*3))}")
         }
         assertTrue(exception.message!!, exception.message!!.contains("argument 'string' must be a string"))
     }
@@ -455,7 +455,7 @@ class PatternTest {
     @Test
     fun `matches requires pattern as second argument`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[matches(\"test\", \"test\")]")
+            execute("{matches(\"test\", \"test\")}")
         }
         assertTrue(exception.message!!, exception.message!!.contains("argument 'pattern' must be a pattern"))
     }
@@ -463,7 +463,7 @@ class PatternTest {
     @Test
     fun `matches requires exactly 2 arguments`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[matches(\"test\")]")
+            execute("{matches(\"test\")}")
         }
         assertTrue(exception.message!!, exception.message!!.contains("missing 'pattern'"))
     }

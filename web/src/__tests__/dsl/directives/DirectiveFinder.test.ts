@@ -41,18 +41,18 @@ describe('startOffsetFromKey', () => {
 
 describe('findDirectives', () => {
   it('finds single directive', () => {
-    const result = findDirectives('hello [world] there')
+    const result = findDirectives('hello {world} there')
     expect(result).toHaveLength(1)
-    expect(result[0]!.sourceText).toBe('[world]')
+    expect(result[0]!.sourceText).toBe('{world}')
     expect(result[0]!.startOffset).toBe(6)
     expect(result[0]!.endOffset).toBe(13)
   })
 
   it('finds multiple directives', () => {
-    const result = findDirectives('[foo] and [bar]')
+    const result = findDirectives('{foo} and {bar}')
     expect(result).toHaveLength(2)
-    expect(result[0]!.sourceText).toBe('[foo]')
-    expect(result[1]!.sourceText).toBe('[bar]')
+    expect(result[0]!.sourceText).toBe('{foo}')
+    expect(result[1]!.sourceText).toBe('{bar}')
   })
 
   it('returns empty for no directives', () => {
@@ -65,22 +65,22 @@ describe('findDirectives', () => {
     expect(result).toHaveLength(0)
   })
 
-  it('handles nested brackets for bracket body syntax', () => {
-    const result = findDirectives('[once[inner]]')
+  it('handles nested braces for brace body syntax', () => {
+    const result = findDirectives('{once{inner}}')
     expect(result).toHaveLength(1)
-    expect(result[0]!.sourceText).toBe('[once[inner]]')
+    expect(result[0]!.sourceText).toBe('{once{inner}}')
     expect(result[0]!.startOffset).toBe(0)
     expect(result[0]!.endOffset).toBe(13)
   })
 
-  it('handles deeply nested brackets', () => {
-    const result = findDirectives('[a[b[c]]]')
+  it('handles deeply nested braces', () => {
+    const result = findDirectives('{a{b{c}}}')
     expect(result).toHaveLength(1)
-    expect(result[0]!.sourceText).toBe('[a[b[c]]]')
+    expect(result[0]!.sourceText).toBe('{a{b{c}}}')
   })
 
   it('tracks correct offsets', () => {
-    const result = findDirectives('abc [dir1] def [dir2]')
+    const result = findDirectives('abc {dir1} def {dir2}')
     expect(result).toHaveLength(2)
     expect(result[0]!.startOffset).toBe(4)
     expect(result[0]!.endOffset).toBe(10)
@@ -89,76 +89,76 @@ describe('findDirectives', () => {
   })
 
   it('handles directive at start of line', () => {
-    const result = findDirectives('[start] rest')
+    const result = findDirectives('{start} rest')
     expect(result).toHaveLength(1)
     expect(result[0]!.startOffset).toBe(0)
   })
 
   it('handles directive at end of line', () => {
-    const result = findDirectives('rest [end]')
+    const result = findDirectives('rest {end}')
     expect(result).toHaveLength(1)
     expect(result[0]!.endOffset).toBe(10)
   })
 
   it('handles adjacent directives', () => {
-    const result = findDirectives('[first][second]')
+    const result = findDirectives('{first}{second}')
     expect(result).toHaveLength(2)
-    expect(result[0]!.sourceText).toBe('[first]')
-    expect(result[1]!.sourceText).toBe('[second]')
+    expect(result[0]!.sourceText).toBe('{first}')
+    expect(result[1]!.sourceText).toBe('{second}')
   })
 
-  it('ignores unclosed bracket', () => {
-    const result = findDirectives('[unclosed')
+  it('ignores unclosed brace', () => {
+    const result = findDirectives('{unclosed')
     expect(result).toHaveLength(0)
   })
 
   it('handles multiple directives on same line with text between', () => {
-    const result = findDirectives('text [a] more [b] end')
+    const result = findDirectives('text {a} more {b} end')
     expect(result).toHaveLength(2)
-    expect(result[0]!.sourceText).toBe('[a]')
+    expect(result[0]!.sourceText).toBe('{a}')
     expect(result[0]!.startOffset).toBe(5)
-    expect(result[1]!.sourceText).toBe('[b]')
+    expect(result[1]!.sourceText).toBe('{b}')
     expect(result[1]!.startOffset).toBe(14)
   })
 
-  it('handles directives spanning bracket patterns', () => {
-    const result = findDirectives('[outer [inner] more]')
+  it('handles directives spanning brace patterns', () => {
+    const result = findDirectives('{outer {inner} more}')
     expect(result).toHaveLength(1)
-    expect(result[0]!.sourceText).toBe('[outer [inner] more]')
+    expect(result[0]!.sourceText).toBe('{outer {inner} more}')
   })
 })
 
 describe('containsDirectives', () => {
   it('returns true when content has directives', () => {
-    expect(containsDirectives('[hello]')).toBe(true)
-    expect(containsDirectives('before [dir] after')).toBe(true)
+    expect(containsDirectives('{hello}')).toBe(true)
+    expect(containsDirectives('before {dir} after')).toBe(true)
   })
 
   it('returns false when content has no directives', () => {
-    expect(containsDirectives('no brackets here')).toBe(false)
+    expect(containsDirectives('no braces here')).toBe(false)
     expect(containsDirectives('')).toBe(false)
   })
 
-  it('returns false for unclosed brackets', () => {
-    expect(containsDirectives('[unclosed')).toBe(false)
+  it('returns false for unclosed braces', () => {
+    expect(containsDirectives('{unclosed')).toBe(false)
   })
 })
 
 describe('hashDirective', () => {
   it('produces consistent hash for same input', async () => {
-    const hash1 = await hashDirective('[test]')
-    const hash2 = await hashDirective('[test]')
+    const hash1 = await hashDirective('{test}')
+    const hash2 = await hashDirective('{test}')
     expect(hash1).toBe(hash2)
   })
 
   it('produces different hash for different input', async () => {
-    const hash1 = await hashDirective('[test1]')
-    const hash2 = await hashDirective('[test2]')
+    const hash1 = await hashDirective('{test1}')
+    const hash2 = await hashDirective('{test2}')
     expect(hash1).not.toBe(hash2)
   })
 
   it('returns hex string', async () => {
-    const hash = await hashDirective('[test]')
+    const hash = await hashDirective('{test}')
     expect(hash).toMatch(/^[0-9a-f]+$/)
     expect(hash.length).toBe(64) // SHA-256 = 32 bytes = 64 hex chars
   })
@@ -166,7 +166,7 @@ describe('hashDirective', () => {
 
 describe('executeDirective', () => {
   it('executes number directive successfully', () => {
-    const result = executeDirective('[42]', [], null)
+    const result = executeDirective('{42}', [], null)
     expect(result.error).toBeNull()
     expect(result.result).not.toBeNull()
     const val = directiveResultToValue(result)
@@ -174,37 +174,37 @@ describe('executeDirective', () => {
   })
 
   it('executes string directive successfully', () => {
-    const result = executeDirective('["hello"]', [], null)
+    const result = executeDirective('{"hello"}', [], null)
     expect(result.error).toBeNull()
     const val = directiveResultToValue(result)
     expect(val).toEqual(stringVal('hello'))
   })
 
   it('returns error for invalid directive', () => {
-    const result = executeDirective('[invalid@syntax]', [], null)
+    const result = executeDirective('{invalid@syntax}', [], null)
     expect(result.error).not.toBeNull()
     expect(result.error).toContain('error')
   })
 
   it('returns error for empty directive', () => {
-    const result = executeDirective('[]', [], null)
+    const result = executeDirective('{}', [], null)
     expect(result.error).not.toBeNull()
   })
 
   it('returns error for unclosed string', () => {
-    const result = executeDirective('["unclosed]', [], null)
+    const result = executeDirective('{"unclosed}', [], null)
     expect(result.error).not.toBeNull()
   })
 })
 
 describe('executeAllDirectives', () => {
   it('returns results for all directives', () => {
-    const { results } = executeAllDirectives('First [42] second ["hello"]', [], null)
+    const { results } = executeAllDirectives('First {42} second {"hello"}', [], null)
     expect(results.size).toBe(2)
   })
 
   it('handles mixed success and error', () => {
-    const { results } = executeAllDirectives('[42] and [invalid@]', [], null)
+    const { results } = executeAllDirectives('{42} and {invalid@}', [], null)
     expect(results.size).toBe(2)
 
     const values = [...results.values()]
@@ -224,19 +224,19 @@ describe('executeAllDirectives', () => {
 
 describe('no-effect warnings', () => {
   it('implicit lambda at top level returns warning', () => {
-    const result = executeDirective('[[i]]', [], null)
+    const result = executeDirective('{{i}}', [], null)
     expect(result.error).toBeNull()
     expect(result.warning).toBe(DirectiveWarningType.NO_EFFECT_LAMBDA)
   })
 
   it('implicit lambda with body at top level returns warning', () => {
-    const result = executeDirective('[[i.path]]', [], null)
+    const result = executeDirective('{{i.path}}', [], null)
     expect(result.error).toBeNull()
     expect(result.warning).toBe(DirectiveWarningType.NO_EFFECT_LAMBDA)
   })
 
   it('pattern at top level returns warning', () => {
-    const result = executeDirective('[pattern(digit*4)]', [], null)
+    const result = executeDirective('{pattern(digit*4)}', [], null)
     expect(result.error).toBeNull()
     expect(result.warning).toBe(DirectiveWarningType.NO_EFFECT_PATTERN)
   })

@@ -10,8 +10,8 @@ function expr(source: string): Expression {
 
 describe('Lambda expressions', () => {
   describe('parsing', () => {
-    it('parses implicit lambda with bracket body', () => {
-      const e = expr('[[42]]')
+    it('parses implicit lambda with brace body', () => {
+      const e = expr('{{42}}')
       expect(e.kind).toBe('LambdaExpr')
       if (e.kind === 'LambdaExpr') {
         expect(e.params).toEqual(['i'])
@@ -20,7 +20,7 @@ describe('Lambda expressions', () => {
     })
 
     it('implicit lambda body contains the expression', () => {
-      const e = expr('[["hello"]]')
+      const e = expr('{{"hello"}}')
       expect(e.kind).toBe('LambdaExpr')
       if (e.kind === 'LambdaExpr') {
         expect(e.body.kind).toBe('StringLiteral')
@@ -31,7 +31,7 @@ describe('Lambda expressions', () => {
     })
 
     it('implicit lambda with function call body', () => {
-      const e = expr('[[foo]]')
+      const e = expr('{{foo}}')
       expect(e.kind).toBe('LambdaExpr')
       if (e.kind === 'LambdaExpr') {
         expect(e.body.kind).toBe('CallExpr')
@@ -44,7 +44,7 @@ describe('Lambda expressions', () => {
 
   describe('invocation', () => {
     it('parses implicit lambda invocation with parentheses', () => {
-      const e = expr('[[42]()]')
+      const e = expr('{{42}()}')
       expect(e.kind).toBe('LambdaInvocation')
       if (e.kind === 'LambdaInvocation') {
         expect(e.lambda.kind).toBe('LambdaExpr')
@@ -53,7 +53,7 @@ describe('Lambda expressions', () => {
     })
 
     it('parses implicit lambda invocation with arguments', () => {
-      const e = expr('[[i](10)]')
+      const e = expr('{{i}(10)}')
       expect(e.kind).toBe('LambdaInvocation')
       if (e.kind === 'LambdaInvocation') {
         expect(e.args).toHaveLength(1)
@@ -63,7 +63,7 @@ describe('Lambda expressions', () => {
 
   describe('find with lambdas', () => {
     it('parses find with lambda argument as implicit lambda', () => {
-      const e = expr('[find[i]]')
+      const e = expr('{find{i}}')
       expect(e.kind).toBe('CallExpr')
       if (e.kind === 'CallExpr') {
         expect(e.name).toBe('find')

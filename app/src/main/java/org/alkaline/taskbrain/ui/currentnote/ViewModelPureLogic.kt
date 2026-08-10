@@ -49,7 +49,7 @@ internal suspend fun findAlarmBranchIdUpdates(
 // ==================== Alarm ID extraction ====================
 
 /**
- * Extracted alarm IDs from both [alarm("id")] and [recurringAlarm("id")] directives.
+ * Extracted alarm IDs from both {alarm("id")} and {recurringAlarm("id")} directives.
  */
 internal data class ExtractedAlarmIds(
     val alarmIds: List<String>,
@@ -150,7 +150,7 @@ internal fun selectCurrentInstance(instances: List<Alarm>, now: Date = Date()): 
 /**
  * Computes [SymbolOverlay] list for alarm directives in a line.
  * Returns one overlay per directive, in left-to-right order.
- * Handles both [alarm("id")] and [recurringAlarm("id")] directives.
+ * Handles both {alarm("id")} and {recurringAlarm("id")} directives.
  */
 internal fun computeSymbolOverlays(
     lineContent: String,

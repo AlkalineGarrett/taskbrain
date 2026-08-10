@@ -15,9 +15,9 @@ vi.mock('../../../dsl/directives/DirectiveExecutor', () => ({
 // Import after mock so the mock is wired in
 import { CachedDirectiveExecutor } from '../../../dsl/cache/CachedDirectiveExecutor'
 
-// Valid DSL expressions (must include brackets for parseDirective)
-const READ_DIRECTIVE = '["hello"]'
-const MUTATING_DIRECTIVE = '[.path: "new/path"]'
+// Valid DSL expressions (must include braces for parseDirective)
+const READ_DIRECTIVE = '{"hello"}'
+const MUTATING_DIRECTIVE = '{.path: "new/path"}'
 
 function makeNote(id: string, content = 'Content', path = `path/${id}`): Note {
   return {

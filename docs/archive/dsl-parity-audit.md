@@ -16,8 +16,8 @@ Status: 2026-05-12. Three audit passes — builtins, runtime values, parser/lang
 
 - Arguments-binder helper shape — same semantics, idiomatic per language.
 - Lexer/parser, expression node types, `DynamicCallAnalyzer`, `IdempotencyAnalyzer` — all identical, 14 expression nodes match 1:1. (Source: agent 3.)
-- Token types, pattern syntax (`digit`/`letter`/`space`/`punct`/`any`, exact / range / `*any` quantifiers), lambda forms (`[body]` and `(a, b)[body]`), `once[...]` and `refresh[...]`, identifier rules, error message format. (Source: agent 3.)
-- Strings have no escape sequences on either side (deliberate "mobile-friendly design" per Android lexer comment). `\[`/`\]` are not a thing. (Source: agent 3.)
+- Token types, pattern syntax (`digit`/`letter`/`space`/`punct`/`any`, exact / range / `*any` quantifiers), lambda forms (`{body}` and `(a, b){body}`), `once{...}` and `refresh{...}`, identifier rules, error message format. (Source: agent 3.)
+- Strings have no escape sequences on either side (deliberate "mobile-friendly design" per Android lexer comment). `\{`/`\}` are not a thing. (Source: agent 3.)
 - All 14 runtime value types (`UndefinedVal`, `NumberVal`, `StringVal`, `BooleanVal`, `DateVal`, `TimeVal`, `DateTimeVal`, `PatternVal`, `NoteVal`, `ListVal`, `ViewVal`, `LambdaVal`, `ButtonVal`, `ScheduleVal`, `AlarmVal`) present on both sides. (Source: agent 2 + spot-check.)
 - All 15 non-note value methods (`.eq/.ne/.gt/.lt/.gte/.lte`, `.and/.or`, `.startsWith/.endsWith/.contains`, `.plus(...)` on date/time/datetime) identical. (Source: agent 2.)
 - `NoteVal` methods (`.up(n?)`, `.append(text)`) and 7 read properties (`id`, `path`, `name`, `created`, `modified`, `up`, `root`) plus 2 write properties (`path`, `name`) identical. (Source: agent 2.)
@@ -47,17 +47,17 @@ Per the plan doc's instruction: default direction is "Android catches up to web,
 | Temporal type representation | **Keep as-is on both** | ✅ Done 2026-05-13 (step 1 commit). Android `DateVal`/`TimeVal`/`DateTimeVal` now wrap ISO strings matching the web shape; conformance harness reconciles output shape. |
 | Scalar→list coercion | **Centralize in schema binder (steps 2 & 3)** | ✅ Done 2026-05-13. Active on web (`view`, `sort`, `first`) and Android (same three). Per `project_dsl_scalar_to_list_coercion` memory. |
 | Async/await in web Executor | **Resolved 2026-05-13 (step 1)** | Web Executor now tracks async builtin promises via `env.trackMutation`; errors surface in `env.getMutationErrors()` and callers can `await env.awaitMutations()`. |
-| Cache layer | **Audit completed 2026-05-13. See "Cache layer audit" below.** | One real gap (`refresh[]` time-trigger scheduler missing on web). One stylistic difference (hash algorithm) flagged as a non-issue. EditSessionManager API mismatch is minor. |
+| Cache layer | **Audit completed 2026-05-13. See "Cache layer audit" below.** | One real gap (`refresh{}` time-trigger scheduler missing on web). One stylistic difference (hash algorithm) flagged as a non-issue. EditSessionManager API mismatch is minor. |
 
 ## Cache layer audit (2026-05-13)
 
 Side-by-side of `web/src/dsl/cache/` vs `app/src/main/java/org/alkaline/taskbrain/dsl/cache/`. The exploratory agent flagged three items as "BLOCKING for conformance"; verification reclassified them.
 
-**`refresh[]` time-trigger scheduler — real gap, behavioral.**
+**`refresh{}` time-trigger scheduler — real gap, behavioral.**
 - Android: `RefreshScheduler.kt` polls every 60s, invalidates cache when a registered `TimeTrigger` fires; `RefreshTriggerAnalyzer.kt` walks the AST extracting `time.gt(...)` / `date.eq(...)` thresholds to know when to re-fire. Wired from `NoteDirectiveManager.kt:75` and registered at `:229` and `:352`.
 - Web: `evaluateRefresh` at `web/src/dsl/runtime/Executor.ts:113-115` is a pass-through — `return this.evaluate(expr.body, env)`. No analyzer, no scheduler, no time-driven invalidation anywhere in `web/src/dsl/`, `web/src/hooks/`, or `web/src/data/`.
-- User-visible consequence: `refresh[if(time.gt("12:00"), "afternoon", "morning")]` on web returns whatever it evaluated to on initial load and never updates as the clock passes 12:00. On Android it re-fires at 12:00. The web pass-through is a partial implementation that masquerades as parity.
-- Decision: documented as a known gap in [`cross-platform-non-parity.md`](../cross-platform-non-parity.md). Conformance harness (step 6) should mark `refresh[]` test cases as known-divergent rather than asserting equality.
+- User-visible consequence: `refresh{if(time.gt("12:00"), "afternoon", "morning")}` on web returns whatever it evaluated to on initial load and never updates as the clock passes 12:00. On Android it re-fires at 12:00. The web pass-through is a partial implementation that masquerades as parity.
+- Decision: documented as a known gap in [`cross-platform-non-parity.md`](../cross-platform-non-parity.md). Conformance harness (step 6) should mark `refresh{}` test cases as known-divergent rather than asserting equality.
 
 **Hash algorithm divergence — not a parity issue, internal.**
 - Web `ContentHasher.ts` / `MetadataHasher.ts` use a fast DJB2-style string hash → 8-char hex. Android uses `Sha256Hasher.hash(...)`.

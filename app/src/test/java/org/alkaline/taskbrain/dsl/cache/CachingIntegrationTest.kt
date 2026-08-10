@@ -50,7 +50,7 @@ class CachingIntegrationTest {
         val currentNote = testNotes.find { it.id == "current" }
 
         val result = executor.execute(
-            sourceText = "[add(1, 2)]",
+            sourceText = "{add(1, 2)}",
             notes = testNotes,
             currentNote = currentNote
         )
@@ -65,7 +65,7 @@ class CachingIntegrationTest {
 
         // First execution - cache miss
         val result1 = executor.execute(
-            sourceText = "[add(1, 2)]",
+            sourceText = "{add(1, 2)}",
             notes = testNotes,
             currentNote = currentNote
         )
@@ -73,7 +73,7 @@ class CachingIntegrationTest {
 
         // Second execution - cache hit
         val result2 = executor.execute(
-            sourceText = "[add(1, 2)]",
+            sourceText = "{add(1, 2)}",
             notes = testNotes,
             currentNote = currentNote
         )
@@ -85,12 +85,12 @@ class CachingIntegrationTest {
     fun `different directives have separate cache entries`() {
         val currentNote = testNotes.find { it.id == "current" }
 
-        executor.execute("[add(1, 2)]", testNotes, currentNote)
-        executor.execute("[add(3, 4)]", testNotes, currentNote)
+        executor.execute("{add(1, 2)}", testNotes, currentNote)
+        executor.execute("{add(3, 4)}", testNotes, currentNote)
 
         // Both should be cached
-        val result1 = executor.execute("[add(1, 2)]", testNotes, currentNote)
-        val result2 = executor.execute("[add(3, 4)]", testNotes, currentNote)
+        val result1 = executor.execute("{add(1, 2)}", testNotes, currentNote)
+        val result2 = executor.execute("{add(3, 4)}", testNotes, currentNote)
 
         assertTrue(result1.cacheHit)
         assertTrue(result2.cacheHit)
@@ -106,7 +106,7 @@ class CachingIntegrationTest {
 
         // First execution
         executor.execute(
-            sourceText = "[find(path: \"inbox/note1\")]",
+            sourceText = "{find(path: \"inbox/note1\")}",
             notes = testNotes,
             currentNote = currentNote
         )
@@ -119,7 +119,7 @@ class CachingIntegrationTest {
 
         // Second execution with modified notes should detect staleness
         val result = executor.execute(
-            sourceText = "[find(path: \"inbox/note1\")]",
+            sourceText = "{find(path: \"inbox/note1\")}",
             notes = modifiedNotes,
             currentNote = currentNote
         )
@@ -138,7 +138,7 @@ class CachingIntegrationTest {
         val currentNote = testNotes.find { it.id == "note-1" }
 
         val result = executor.execute(
-            sourceText = "[find(path: pattern(\"inbox/\" any*(1..)))]",
+            sourceText = "{find(path: pattern(\"inbox/\" any*(1..)))}",
             notes = testNotes,
             currentNote = currentNote
         )
@@ -160,13 +160,13 @@ class CachingIntegrationTest {
         val currentNote = testNotes.find { it.id == "current" }
 
         // Cache a result using a self-referencing directive (per-note cache)
-        executor.execute("[.path]", testNotes, currentNote)
+        executor.execute("{.path}", testNotes, currentNote)
 
         // Invalidate for the current note
         executor.invalidateForChangedNotes(setOf("current"))
 
         // Next execution should be cache miss
-        val result = executor.execute("[.path]", testNotes, currentNote)
+        val result = executor.execute("{.path}", testNotes, currentNote)
         assertFalse(result.cacheHit)
     }
 
@@ -175,15 +175,15 @@ class CachingIntegrationTest {
         val currentNote = testNotes.find { it.id == "current" }
 
         // Cache multiple results
-        executor.execute("[add(1, 2)]", testNotes, currentNote)
-        executor.execute("[add(3, 4)]", testNotes, currentNote)
+        executor.execute("{add(1, 2)}", testNotes, currentNote)
+        executor.execute("{add(3, 4)}", testNotes, currentNote)
 
         // Clear all
         executor.clearAll()
 
         // Both should be cache misses
-        assertFalse(executor.execute("[add(1, 2)]", testNotes, currentNote).cacheHit)
-        assertFalse(executor.execute("[add(3, 4)]", testNotes, currentNote).cacheHit)
+        assertFalse(executor.execute("{add(1, 2)}", testNotes, currentNote).cacheHit)
+        assertFalse(executor.execute("{add(3, 4)}", testNotes, currentNote).cacheHit)
     }
 
     // endregion
@@ -196,7 +196,7 @@ class CachingIntegrationTest {
         val editedNote = testNotes.find { it.id == "note-1" }
 
         // Cache a result using self-referencing directive (per-note cache)
-        executor.execute("[.path]", testNotes, currentNote)
+        executor.execute("{.path}", testNotes, currentNote)
 
         // Start edit session (editing note-1 from current note's view)
         editSessionManager.startEditSession(
@@ -208,13 +208,13 @@ class CachingIntegrationTest {
         executor.invalidateForChangedNotes(setOf("current"))
 
         // Should still be cached (suppressed)
-        assertTrue(executor.execute("[.path]", testNotes, currentNote).cacheHit)
+        assertTrue(executor.execute("{.path}", testNotes, currentNote).cacheHit)
 
         // End edit session
         editSessionManager.endEditSession()
 
         // Now should be invalidated
-        assertFalse(executor.execute("[.path]", testNotes, currentNote).cacheHit)
+        assertFalse(executor.execute("{.path}", testNotes, currentNote).cacheHit)
     }
 
     @Test
@@ -223,8 +223,8 @@ class CachingIntegrationTest {
         val otherNote = testNotes.find { it.id == "note-2" }
 
         // Cache results for both notes
-        executor.execute("[add(1, 2)]", testNotes, currentNote)
-        executor.execute("[add(1, 2)]", testNotes, otherNote)
+        executor.execute("{add(1, 2)}", testNotes, currentNote)
+        executor.execute("{add(1, 2)}", testNotes, otherNote)
 
         // Start edit session for current note
         editSessionManager.startEditSession(
@@ -236,7 +236,7 @@ class CachingIntegrationTest {
         executor.invalidateForChangedNotes(setOf("note-2"))
 
         // Current note should still be cached (suppressed)
-        assertTrue(executor.execute("[add(1, 2)]", testNotes, currentNote).cacheHit)
+        assertTrue(executor.execute("{add(1, 2)}", testNotes, currentNote).cacheHit)
     }
 
     // endregion
@@ -248,12 +248,12 @@ class CachingIntegrationTest {
         val currentNote = testNotes.find { it.id == "current" }
 
         // First execution - parse error
-        val result1 = executor.execute("[invalid syntax", testNotes, currentNote)
+        val result1 = executor.execute("{invalid syntax", testNotes, currentNote)
         assertFalse(result1.result.isComputed)  // Has error
 
         // Second execution should NOT be a cache hit for unparseable directives
         // because we can't generate a cache key
-        val result2 = executor.execute("[invalid syntax", testNotes, currentNote)
+        val result2 = executor.execute("{invalid syntax", testNotes, currentNote)
         assertFalse(result2.cacheHit)
     }
 
@@ -262,11 +262,11 @@ class CachingIntegrationTest {
         val currentNote = testNotes.find { it.id == "current" }
 
         // First execution - type error (add with strings)
-        val result1 = executor.execute("[add(\"a\", \"b\")]", testNotes, currentNote)
+        val result1 = executor.execute("{add(\"a\", \"b\")}", testNotes, currentNote)
         assertFalse(result1.cacheHit)
 
         // The error should be cached
-        val result2 = executor.execute("[add(\"a\", \"b\")]", testNotes, currentNote)
+        val result2 = executor.execute("{add(\"a\", \"b\")}", testNotes, currentNote)
         assertTrue(result2.cacheHit)
         assertFalse(result2.result.isComputed)  // Has error
     }
@@ -330,7 +330,7 @@ class CachingIntegrationTest {
         val currentNote = testNotes.find { it.id == "current" }
 
         val result = executor.execute(
-            sourceText = "[find(path: \"inbox/note1\")]",
+            sourceText = "{find(path: \"inbox/note1\")}",
             notes = testNotes,
             currentNote = currentNote
         )
@@ -347,12 +347,12 @@ class CachingIntegrationTest {
     fun `view directive tracks viewed note IDs as dependencies`() {
         // Create notes where one contains a view directive
         val viewedNote =
-            testNote(id = "viewed", text = "Viewed content with [add(1, 2)]", path = "viewed")
+            testNote(id = "viewed", text = "Viewed content with {add(1, 2)}", path = "viewed")
         val hostNote = testNote(id = "host", text = "Host note", path = "host")
         val notes = listOf(viewedNote, hostNote)
 
         val result = executor.execute(
-            sourceText = "[view find(path: \"viewed\")]",
+            sourceText = "{view find(path: \"viewed\")}",
             notes = notes,
             currentNote = hostNote
         )
@@ -378,7 +378,7 @@ class CachingIntegrationTest {
 
         // First execution - cache the view result
         val result1 = executor.execute(
-            sourceText = "[view find(path: \"viewed\")]",
+            sourceText = "{view find(path: \"viewed\")}",
             notes = originalNotes,
             currentNote = hostNote
         )
@@ -398,7 +398,7 @@ class CachingIntegrationTest {
 
         // Second execution with modified content should detect staleness
         val result2 = executor.execute(
-            sourceText = "[view find(path: \"viewed\")]",
+            sourceText = "{view find(path: \"viewed\")}",
             notes = modifiedNotes,
             currentNote = hostNote
         )
@@ -419,7 +419,7 @@ class CachingIntegrationTest {
         val notes = listOf(note1, note2, hostNote)
 
         val result = executor.execute(
-            sourceText = "[view find(path: pattern(\"inbox/\" any*(1..)))]",
+            sourceText = "{view find(path: pattern(\"inbox/\" any*(1..)))}",
             notes = notes,
             currentNote = hostNote
         )
@@ -441,7 +441,7 @@ class CachingIntegrationTest {
         // Create a viewed note with a directive that has its own dependencies
         val viewedNote = testNote(
             id = "viewed",
-            text = "Viewed note with [find(path: \"other\")]",
+            text = "Viewed note with {find(path: \"other\")}",
             path = "viewed"
         )
         val otherNote = testNote(id = "other", text = "Other note", path = "other")
@@ -449,7 +449,7 @@ class CachingIntegrationTest {
         val notes = listOf(viewedNote, otherNote, hostNote)
 
         val result = executor.execute(
-            sourceText = "[view find(path: \"viewed\")]",
+            sourceText = "{view find(path: \"viewed\")}",
             notes = notes,
             currentNote = hostNote
         )
@@ -476,7 +476,7 @@ class CachingIntegrationTest {
         val executor = CachedDirectiveExecutorFactory.createInMemoryOnly()
         val currentNote = testNotes.find { it.id == "current" }
 
-        val result = executor.execute("[add(1, 2)]", testNotes, currentNote)
+        val result = executor.execute("{add(1, 2)}", testNotes, currentNote)
         assertTrue(result.result.isComputed)
     }
 
@@ -485,7 +485,7 @@ class CachingIntegrationTest {
         val executor = CachedDirectiveExecutorFactory.createWithEditSupport()
         val currentNote = testNotes.find { it.id == "current" }
 
-        val result = executor.execute("[add(1, 2)]", testNotes, currentNote)
+        val result = executor.execute("{add(1, 2)}", testNotes, currentNote)
         assertTrue(result.result.isComputed)
     }
 
@@ -497,7 +497,7 @@ class CachingIntegrationTest {
      * Test 5.1: Inline editing -> save -> view refresh flow
      *
      * Simulates the complete flow:
-     * 1. Host note A has [view find(path: "B")]
+     * 1. Host note A has {view find(path: "B")}
      * 2. NoteBranch B has content "Original"
      * 3. Execute directives on A - view shows "Original"
      * 4. Start inline edit session (editing B from A's view)
@@ -515,7 +515,7 @@ class CachingIntegrationTest {
 
         // Step 1: Execute view directive on A - caches result
         val result1 = executor.execute(
-            sourceText = "[view find(path: \"B\")]",
+            sourceText = "{view find(path: \"B\")}",
             notes = originalNotes,
             currentNote = noteA
         )
@@ -534,7 +534,7 @@ class CachingIntegrationTest {
 
         // Step 4: Verify cache is still valid (suppressed)
         val resultDuringEdit = executor.execute(
-            sourceText = "[view find(path: \"B\")]",
+            sourceText = "{view find(path: \"B\")}",
             notes = originalNotes,
             currentNote = noteA
         )
@@ -554,7 +554,7 @@ class CachingIntegrationTest {
         // 1. Pending invalidation was applied when session ended
         // 2. Content hash changed
         val result2 = executor.execute(
-            sourceText = "[view find(path: \"B\")]",
+            sourceText = "{view find(path: \"B\")}",
             notes = modifiedNotes,
             currentNote = noteA
         )
@@ -575,13 +575,13 @@ class CachingIntegrationTest {
     @Test
     fun `nested directive dependencies propagate to parent view - path change`() {
         // NoteBranch B has a directive that depends on its own path
-        val noteB = testNote(id = "B", text = "My path: [.path]", path = "original/path")
+        val noteB = testNote(id = "B", text = "My path: {.path}", path = "original/path")
         val noteA = testNote(id = "A", text = "Dashboard", path = "A")
         val originalNotes = listOf(noteA, noteB)
 
         // Execute view on A - this should track B's content
         val result1 = executor.execute(
-            sourceText = "[view find(path: pattern(\"original/\" any*(1..)))]",
+            sourceText = "{view find(path: pattern(\"original/\" any*(1..)))}",
             notes = originalNotes,
             currentNote = noteA
         )
@@ -593,15 +593,15 @@ class CachingIntegrationTest {
             result1.dependencies.firstLineNotes.contains("B")
         )
 
-        // Change B's content (which changes the [.path] output)
+        // Change B's content (which changes the {.path} output)
         val modifiedNotes = listOf(
             noteA,
-            noteB.copy(text = "My path changed: [.path]")
+            noteB.copy(text = "My path changed: {.path}")
         )
 
         // Execute again - should detect staleness because B's content changed
         val result2 = executor.execute(
-            sourceText = "[view find(path: pattern(\"original/\" any*(1..)))]",
+            sourceText = "{view find(path: pattern(\"original/\" any*(1..)))}",
             notes = modifiedNotes,
             currentNote = noteA
         )
@@ -627,7 +627,7 @@ class CachingIntegrationTest {
 
         // Execute and cache
         val result1 = executor.execute(
-            sourceText = "[view find(path: \"B\")]",
+            sourceText = "{view find(path: \"B\")}",
             notes = v1Notes,
             currentNote = noteA
         )
@@ -638,7 +638,7 @@ class CachingIntegrationTest {
 
         // Second execution - should be cached
         val result2 = executor.execute(
-            sourceText = "[view find(path: \"B\")]",
+            sourceText = "{view find(path: \"B\")}",
             notes = v1Notes,
             currentNote = noteA
         )
@@ -656,7 +656,7 @@ class CachingIntegrationTest {
 
         // Execute with fresh data after invalidation
         val result3 = executor.execute(
-            sourceText = "[view find(path: \"B\")]",
+            sourceText = "{view find(path: \"B\")}",
             notes = v2Notes,
             currentNote = noteA
         )
@@ -684,7 +684,7 @@ class CachingIntegrationTest {
 
         // Execute and cache
         val result1 = executor.execute(
-            sourceText = "[view find(path: \"B\")]",
+            sourceText = "{view find(path: \"B\")}",
             notes = v1Notes,
             currentNote = noteA
         )
@@ -705,7 +705,7 @@ class CachingIntegrationTest {
 
         // Execute with new data - staleness should be detected
         val result2 = executor.execute(
-            sourceText = "[view find(path: \"B\")]",
+            sourceText = "{view find(path: \"B\")}",
             notes = v2Notes,
             currentNote = noteA
         )
@@ -734,7 +734,7 @@ class CachingIntegrationTest {
         val notes = listOf(noteA, noteB)
 
         // Cache a result
-        executor.execute("[view find(path: \"B\")]", notes, noteA)
+        executor.execute("{view find(path: \"B\")}", notes, noteA)
 
         // Start edit session
         editSessionManager.startEditSession(editedNoteId = "B", originatingNoteId = "A")
@@ -750,7 +750,7 @@ class CachingIntegrationTest {
         assertEquals(0, editSessionManager.pendingInvalidationCount())
 
         // Cache should still be valid (not invalidated)
-        val result = executor.execute("[view find(path: \"B\")]", notes, noteA)
+        val result = executor.execute("{view find(path: \"B\")}", notes, noteA)
         assertTrue("Cache should still be valid after abort", result.cacheHit)
     }
 

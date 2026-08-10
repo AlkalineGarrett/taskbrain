@@ -17,7 +17,7 @@ export function DirectiveEditRow({
   onCancel,
   onRefresh,
 }: DirectiveEditRowProps) {
-  // Strip brackets for editing
+  // Strip braces for editing
   const inner = initialSourceText.slice(1, -1)
   const [text, setText] = useState(inner)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -28,11 +28,11 @@ export function DirectiveEditRow({
   }, [])
 
   const handleConfirm = useCallback(() => {
-    onConfirm(`[${text}]`)
+    onConfirm(`{${text}}`)
   }, [text, onConfirm])
 
   const handleRefresh = useCallback(() => {
-    onRefresh(`[${text}]`)
+    onRefresh(`{${text}}`)
   }, [text, onRefresh])
 
   const handleKeyDown = useCallback(

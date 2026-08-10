@@ -22,8 +22,8 @@ Directives determine their dependencies through **AST analysis** of their code. 
 ### Example: Lambda Reference Dependencies
 
 ```
-Note X: [[gt(i.modified, add_days(date, neg(7)))]]  // Directive "myFilter"
-Note Y: [view find(where: myFilter)]                    // References myFilter
+Note X: {{gt(i.modified, add_days(date, neg(7)))}}  // Directive "myFilter"
+Note Y: {view find(where: myFilter)}                    // References myFilter
 ```
 
 - Directive "myFilter" analyzes its AST → depends on `FIELD_MODIFIED`
@@ -46,50 +46,50 @@ Lambdas passed dynamically (not determinable until runtime) are out of scope for
 
 ### Execution Blocks and Implicit Lambdas
 
-`[...]` meaning depends on context:
+`{...}` meaning depends on context:
 - **Top-level:** Directive (executes immediately)
 - **As argument:** Deferred block / lambda (executes when called/triggered)
 
 | Wrapper | Meaning | Example |
 |---------|---------|---------|
-| `once[...]` | Compute once, cache forever (snapshot) | `[once[datetime]]` |
-| `refresh[...]` | Recompute at analyzed trigger times | `[refresh[if(time.gt("12:00"), X, Y)]]` |
-| `button(label, [...])` | Execute on user click | `[button("Create", [new(path:"inbox")])]` |
-| `schedule(when, [...])` | Execute on schedule | `[schedule(daily, [new(path:date)])]` |
+| `once{...}` | Compute once, cache forever (snapshot) | `{once{datetime}}` |
+| `refresh{...}` | Recompute at analyzed trigger times | `{refresh{if(time.gt("12:00"), X, Y)}}` |
+| `button(label, {...})` | Execute on user click | `{button("Create", {new(path:"inbox")})}` |
+| `schedule(when, {...})` | Execute on schedule | `{schedule(daily, {new(path:date)})}` |
 
-**Lambdas:** The `lambda` keyword is replaced by `[...]` in all contexts:
+**Lambdas:** The `lambda` keyword is replaced by `{...}` in all contexts:
 
 ```
 // Old syntax (deprecated)
-[find(where: lambda[i.path.startsWith("inbox")])]
+{find(where: lambda{i.path.startsWith("inbox")})}
 
-// New syntax - [...] in argument position is implicitly a deferred block
-[find(where: [i.path.startsWith("inbox")])]
+// New syntax - {...} in argument position is implicitly a deferred block
+{find(where: {i.path.startsWith("inbox")})}
 ```
 
-The inner `[...]` is implicitly a deferred block that receives `i` as its parameter.
+The inner `{...}` is implicitly a deferred block that receives `i` as its parameter.
 
-### `[...]` as Regular AST Node
+### `{...}` as Regular AST Node
 
-The deferred block `[...]` is a regular AST node, not special syntax. This has implications:
+The deferred block `{...}` is a regular AST node, not special syntax. This has implications:
 
 **Parentheses equivalence:** Functions accepting a single deferred block can use either syntax:
 ```
-[once[date]]        # Block syntax
-[once([date])]      # Parentheses syntax - equivalent
+{once{date}}        # Block syntax
+{once({date})}      # Parentheses syntax - equivalent
 ```
 
 Both produce the same AST and should hash to the same cache key.
 
-**Immediate invocation:** Since `[...]` creates a callable lambda, it can be invoked immediately:
+**Immediate invocation:** Since `{...}` creates a callable lambda, it can be invoked immediately:
 ```
-[[i.path](.)]       # Create lambda with parameter i, call with current note
-[.path]             # Equivalent - direct property access
+{{i.path}(.)}       # Create lambda with parameter i, call with current note
+{.path}             # Equivalent - direct property access
 ```
 
 **Implications for caching:**
 - AST analysis normalizes equivalent forms before hashing
-- `once[date]` and `once([date])` share the same cache entry
+- `once{date}` and `once({date})` share the same cache entry
 - Immediately-invoked lambdas are analyzed as if inlined (their dependencies are the lambda body's dependencies evaluated in the call context)
 
 ### Trigger Analysis: Backtrace + Verify
@@ -109,7 +109,7 @@ For `refresh` directives, the system finds flip points using backtrace analysis:
 
 **Example:**
 ```
-[refresh[if(time.plus(minutes:10).gt("12:00"), X, Y)]]
+{refresh{if(time.plus(minutes:10).gt("12:00"), X, Y)}}
 ```
 
 | Step | Action |
@@ -124,7 +124,7 @@ For `refresh` directives, the system finds flip points using backtrace analysis:
 
 **Example with variables:**
 ```
-[refresh[start: "09:00"; end: "17:00"; if(time.gt(start).and(time.lt(end)), "Working", "Off")]]
+{refresh{start: "09:00"; end: "17:00"; if(time.gt(start).and(time.lt(end)), "Working", "Off")}}
 ```
 
 | Step | Action |
@@ -136,7 +136,7 @@ For `refresh` directives, the system finds flip points using backtrace analysis:
 
 **Example where literal doesn't cause flip (OR logic):**
 ```
-[refresh[if(time.gt("09:00").or(time.gt("12:00")), X, Y)]]
+{refresh{if(time.gt("09:00").or(time.gt("12:00")), X, Y)}}
 ```
 
 | Candidate | Before | After | Flip? |
@@ -168,17 +168,17 @@ For `refresh` directives, the system finds flip points using backtrace analysis:
 - **Maximum refresh frequency:** Hourly (no sub-hour periodic refresh)
 - **Intra-hour triggers allowed:** Via specific time comparisons (e.g., trigger at 14:30)
 - **Live/constant refresh:** Disallowed (no "every minute" or "always")
-- **Bare time values are errors:** `[datetime]`, `[time]`, `[date]` without `once[...]` or `refresh[...]` → error
-- **Functions returning time values:** If a function returns date/time/datetime, result must be wrapped in `once[...]` or `refresh[...]` → error otherwise
+- **Bare time values are errors:** `{datetime}`, `{time}`, `{date}` without `once{...}` or `refresh{...}` → error
+- **Functions returning time values:** If a function returns date/time/datetime, result must be wrapped in `once{...}` or `refresh{...}` → error otherwise
 
 ```
-[datetime]                              // ERROR: must use once[...] or refresh[...]
-[once[datetime]]                        // OK: snapshot
-[refresh[datetime]]                     // ERROR: no comparison to analyze triggers from
-[refresh[if(time.gt("12:00"), X, Y)]]   // OK: trigger at 12:00
+{datetime}                              // ERROR: must use once{...} or refresh{...}
+{once{datetime}}                        // OK: snapshot
+{refresh{datetime}}                     // ERROR: no comparison to analyze triggers from
+{refresh{if(time.gt("12:00"), X, Y)}}   // OK: trigger at 12:00
 
-[my_time_func()]                        // ERROR if returns time/date/datetime
-[once[my_time_func()]]                  // OK: snapshot the result
+{my_time_func()}                        // ERROR if returns time/date/datetime
+{once{my_time_func()}}                  // OK: snapshot the result
 ```
 
 ## Dependency Types in Detail
@@ -203,9 +203,9 @@ These track which metadata fields were accessed in query predicates.
 | Dependency Type | Example usage | Hash scope |
 |----------------|---------------|------------|
 | `FIELD_PATH` | `find(path: ...)`, `note.path` | All notes |
-| `FIELD_MODIFIED` | `find(where: [gt(i.modified, ...)])` | All notes |
-| `FIELD_CREATED` | `find(where: [gt(i.created, ...)])` | All notes |
-| `FIELD_VIEWED` | `find(where: [gt(i.viewed, ...)])` | All notes |
+| `FIELD_MODIFIED` | `find(where: {gt(i.modified, ...)})` | All notes |
+| `FIELD_CREATED` | `find(where: {gt(i.created, ...)})` | All notes |
+| `FIELD_VIEWED` | `find(where: {gt(i.viewed, ...)})` | All notes |
 
 **Hash strategy:** On-demand, lazy, field-level hashing.
 - Computed fresh on each staleness check (on note open, on save)
@@ -312,7 +312,7 @@ When rendering a note's content, dependencies from nested views are collected an
 | `find(...)` | `NOTE_EXISTENCE` |
 | `find(path: ...)` | `FIELD_PATH` |
 | `find(name: ...)` | `FIRST_LINE` for all matching notes |
-| `find(where: [...])` | Analyze lambda body for field access |
+| `find(where: {...})` | Analyze lambda body for field access |
 | `view(notes)` | Content deps for viewed notes + transitive deps |
 
 **Current note exclusion:** The note containing a directive never appears in its own find() results. This prevents accidental infinite loops.
@@ -451,7 +451,7 @@ fun isStale(
 
 ```
 Note A: "My Dashboard"
-├── [view find(path: "inbox")]
+├── {view find(path: "inbox")}
 │   └── renders Note B: "Buy groceries"
 │   └── renders Note C: "Call mom"
 ```
@@ -531,10 +531,10 @@ On session end:
 Mutating functions (`new`, `maybe_new`) at the top level of a directive require explicit user interaction:
 
 ```
-[new(path: "inbox/todo")]                           // ERROR: mutation requires button or schedule
-[once[new(path: "inbox/todo")]]                     // ERROR: mutation requires button or schedule
-[button("Create", [new(path: "inbox/todo")])]       // OK: user clicks button to execute
-[schedule(daily, [new(path: "inbox/todo")])]        // OK: runs on schedule
+{new(path: "inbox/todo")}                           // ERROR: mutation requires button or schedule
+{once{new(path: "inbox/todo")}}                     // ERROR: mutation requires button or schedule
+{button("Create", {new(path: "inbox/todo")})}       // OK: user clicks button to execute
+{schedule(daily, {new(path: "inbox/todo")})}        // OK: runs on schedule
 ```
 
 ### Nested Idempotent Mutations
@@ -542,7 +542,7 @@ Mutating functions (`new`, `maybe_new`) at the top level of a directive require 
 Idempotent mutations inside an executed directive CAN be cached:
 
 ```
-[button("Setup", [let note = maybe_new(path: "config"); note.name])]
+{button("Setup", {let note = maybe_new(path: "config"); note.name})}
 ```
 
 When the button is clicked, `maybe_new` executes and the result is cached. Subsequent clicks return the cached result.
@@ -561,10 +561,10 @@ Directives can contain multiple statements separated by semicolons. If ANY state
 
 ```
 // ERROR: bare mutation in second statement
-[notes: find(path: "inbox"); first(notes).append("done")]
+{notes: find(path: "inbox"); first(notes).append("done")}
 
 // OK: mutation inside button
-[button("Process", [notes: find(path: "inbox"); first(notes).append("done")])]
+{button("Process", {notes: find(path: "inbox"); first(notes).append("done")})}
 ```
 
 ### Caching Implications
@@ -572,7 +572,7 @@ Directives can contain multiple statements separated by semicolons. If ANY state
 Dependencies of a multi-statement directive are the **union** of all statements' dependencies:
 
 ```
-[a: find(path: "inbox"); b: find(where: [i.modified.gt("2026-01-01")]); list(a, b)]
+{a: find(path: "inbox"); b: find(where: {i.modified.gt("2026-01-01")}); list(a, b)}
 ```
 
 Dependencies: `NOTE_EXISTENCE` + `FIELD_PATH` + `FIELD_MODIFIED`. Staleness is checked against all of them.

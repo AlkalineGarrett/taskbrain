@@ -47,11 +47,11 @@ Path: `/notes/{branchId}` (`{noteId}` is also accurate for root branches — eve
   - Notes are composed recursively.
   - Empty lines don't have their own note. They are indicated by an empty string in the containedNotes array.
 - **showCompleted**: Per-note toggle controlling whether checked checkbox lines are visible in the editor. Defaults to `true` (all visible). When `false`, checked lines and their subtrees are hidden behind a "(N completed)" placeholder. Only meaningful on root notes.
-- **onceCache**: Persistent cache for `once[...]` expression results. Keys are normalized AST strings (from AstNormalizer), values are serialized DslValues. Enables cross-client consistency: the first client to evaluate `once[datetime]` caches the result, and all subsequent evaluations (including on other devices) return the same value.
+- **onceCache**: Persistent cache for `once{...}` expression results. Keys are normalized AST strings (from AstNormalizer), values are serialized DslValues. Enables cross-client consistency: the first client to evaluate `once{datetime}` caches the result, and all subsequent evaluations (including on other devices) return the same value.
 - **rootNoteId**: Set on all non-root notes to enable `where('rootNoteId', '==', rootId)` single-query loading. Null for root notes. During tree save, all descendants get this set to the root note's ID. Old-format notes without this field are migrated lazily on save.
 - **path**: Unique identifier for the note, used by DSL `find(path: ...)` for pattern matching.
   - URL-safe characters only: alphanumeric, `-`, `_`, `/` (for hierarchy).
-  - Can be set via DSL: `[.path: "journal/2026-01-25"]`
+  - Can be set via DSL: `{.path: "journal/2026-01-25"}`
 - **state**: Lifecycle marker. `null` (or `"active"`) = live, visible in reconstruction and queries. `"deleted"` = soft-deleted, excluded from reconstruction. `"cut-delete"` = doc was cut from its parent and is parked awaiting paste; excluded from reconstruction but can be reclaimed by a paste that knows the doc's id (preserves identity through cut/paste across save boundaries). Use `isLive(state)` from `NoteState.kt` / `NoteState.ts` to test for the live state — never compare strings directly.
 - **version**: Advisory monotonic counter. Each save reads the current value from NoteStore and writes `version + 1`. Listeners maintain `lastAppliedVersion[noteId]` per session and drop incoming echoes whose `version <= lastAppliedVersion`. Not enforced via Firestore transactions — concurrent writes from two clients can both produce the same version, in which case Firestore's last-write-wins applies. The version is purely a *receiver-side* gate against stale or out-of-order arrivals.
 - **lastWriterOpId**: Identity stamp set by the save batch. The save adds `opId` to its in-flight set before committing; the listener checks each echo's `lastWriterOpId` against that set. Match → our own echo (raw cache update only, no editor reload). No match → external change. Replaces the earlier heuristic stack of `dirty`/`saving`/content-equality guards.
@@ -88,7 +88,7 @@ Path: `/users/{userId}/noteStats/{noteId}`
 ```
 
 ### Field Explanations
-- These fields live in a per-user subcollection (not on the note doc) so view tracking writes don't echo through the notes collection listener and don't trigger any directive cache invalidation. Embedded `[view ...]` directive renders do NOT count as views — only top-level note opens (after a 1.5s dwell) do.
+- These fields live in a per-user subcollection (not on the note doc) so view tracking writes don't echo through the notes collection listener and don't trigger any directive cache invalidation. Embedded `{view ...}` directive renders do NOT count as views — only top-level note opens (after a 1.5s dwell) do.
 - **`recordView` is a single non-transactional merge-write** (no read needed). The map write `viewedDays.{today}: true` is idempotent — multiple opens on the same day collapse to one entry. `daysViewed`, `firstViewedAt`, and the recency-decayed score are all derived at read time:
   - `daysViewed = Object.keys(viewedDays).length`
   - `firstViewedAt = min(viewedDays.keys())` (lexicographic min on `YYYY-MM-DD`)

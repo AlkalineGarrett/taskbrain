@@ -84,7 +84,7 @@ class NoteStatsRepository(
         }
     }
 
-    /** Embedded `[view ...]` directive renders MUST NOT call this — only top-level note opens. */
+    /** Embedded `{view ...}` directive renders MUST NOT call this — only top-level note opens. */
     suspend fun recordView(noteId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()

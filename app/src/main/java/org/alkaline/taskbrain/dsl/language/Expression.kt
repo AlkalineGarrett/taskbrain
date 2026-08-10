@@ -48,7 +48,7 @@ data class NamedArg(
  * 1. Space-separated: identifiers nest right-to-left
  *    - [a b c] parses as CallExpr("a", [CallExpr("b", [CallExpr("c", [])])])
  * 2. Parenthesized: explicit argument lists with optional named args
- *    - [add(1, 2)] parses as CallExpr("add", [NumberLiteral(1), NumberLiteral(2)])
+ *    - {add(1, 2)} parses as CallExpr("add", [NumberLiteral(1), NumberLiteral(2)])
  *    - [foo(bar: "baz")] parses with named arg
  *
  * Named arguments come after positional arguments in the namedArgs list.
@@ -62,7 +62,7 @@ data class CallExpr(
 
 /**
  * A complete directive enclosed in brackets.
- * Example: [42], ["hello"], [date]
+ * Example: {42}, {"hello"}, {date}
  */
 data class Directive(
     val expression: Expression,
@@ -76,13 +76,13 @@ data class Directive(
 
 /**
  * Reference to the current note.
- * Example: [.] refers to the note containing the directive
+ * Example: {.} refers to the note containing the directive
  */
 data class CurrentNoteRef(override val position: Int) : Expression()
 
 /**
  * Property access on an expression result.
- * Example: [.path] (property on current note), [find(...).path] (property on result)
+ * Example: {.path} (property on current note), {find(...).path} (property on result)
  */
 data class PropertyAccess(
     val target: Expression,
@@ -97,7 +97,7 @@ data class PropertyAccess(
 /**
  * An assignment expression.
  * Used for variable definitions and property assignments.
- * Example: [x: 5], [.path: "foo"], [note.path: "bar"]
+ * Example: {x: 5}, {.path: "foo"}, {note.path: "bar"}
  */
 data class Assignment(
     val target: Expression,
@@ -108,7 +108,7 @@ data class Assignment(
 /**
  * A list of statements separated by semicolons.
  * Returns the value of the last statement.
- * Example: [x: 5; y: 10; add(x, y)]
+ * Example: {x: 5; y: 10; add(x, y)}
  */
 data class StatementList(
     val statements: List<Expression>,
@@ -117,7 +117,7 @@ data class StatementList(
 
 /**
  * A variable reference.
- * Example: [x] where x was previously defined as [x: 5]
+ * Example: {x} where x was previously defined as {x: 5}
  */
 data class VariableRef(
     val name: String,
@@ -126,7 +126,7 @@ data class VariableRef(
 
 /**
  * A method call on an expression.
- * Example: [.append("text")], [note.append("text")]
+ * Example: {.append("text")}, {note.append("text")}
  */
 data class MethodCall(
     val target: Expression,
@@ -217,7 +217,7 @@ data class PatternExpr(
 /**
  * A lambda expression with implicit parameter binding.
  * Example: [[i.path]] creates a lambda with param "i" and body "i.path"
- * Example: [[add(i, 1)]] creates a lambda with param "i"
+ * Example: {{add(i, 1)}} creates a lambda with param "i"
  */
 data class LambdaExpr(
     val params: List<String>,  // Parameter names (e.g., ["i"] for implicit form)
@@ -228,7 +228,7 @@ data class LambdaExpr(
 /**
  * Immediate invocation of a lambda expression.
  * Example: [[i.path](.)] invokes the lambda with the current note
- * Example: [[add(i, 1)](5)] invokes the lambda with argument 5
+ * Example: {{add(i, 1)}(5)} invokes the lambda with argument 5
  */
 data class LambdaInvocation(
     val lambda: LambdaExpr,
@@ -244,7 +244,7 @@ data class LambdaInvocation(
 /**
  * A once execution block that evaluates its body once and caches the result.
  * The cached result persists until the directive text changes.
- * Example: [once[datetime]] - captures the datetime at first evaluation
+ * Example: {once{datetime}} - captures the datetime at first evaluation
  */
 data class OnceExpr(
     val body: Expression,
@@ -254,7 +254,7 @@ data class OnceExpr(
 /**
  * A refresh execution block that re-evaluates at analyzed trigger times.
  * The trigger times are determined by analyzing time comparisons in the body.
- * Example: [refresh[if(time.gt("12:00"), X, Y)]] - re-evaluates at 12:00
+ * Example: {refresh{if(time.gt("12:00"), X, Y)}} - re-evaluates at 12:00
  */
 data class RefreshExpr(
     val body: Expression,

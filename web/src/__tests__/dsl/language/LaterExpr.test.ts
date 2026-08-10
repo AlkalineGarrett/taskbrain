@@ -10,7 +10,7 @@ function expr(source: string): Expression {
 
 describe('later keyword', () => {
   it('later creates implicit lambda from next primary', () => {
-    const e = expr('[later foo]')
+    const e = expr('{later foo}')
     // "later foo" => the 'later' consumes 'foo' as the body of a LambdaExpr
     // Then the outer parseCallChain does NOT see a CallExpr (it sees LambdaExpr),
     // so there is no nested call chain wrapping
@@ -24,8 +24,8 @@ describe('later keyword', () => {
     }
   })
 
-  it('later with bracket block creates deferred block', () => {
-    const e = expr('[later[42]]')
+  it('later with brace block creates deferred block', () => {
+    const e = expr('{later{42}}')
     expect(e.kind).toBe('LambdaExpr')
     if (e.kind === 'LambdaExpr') {
       expect(e.params).toEqual(['i'])
@@ -34,7 +34,7 @@ describe('later keyword', () => {
   })
 
   it('later wraps number literal in lambda', () => {
-    const e = expr('[later 42]')
+    const e = expr('{later 42}')
     expect(e.kind).toBe('LambdaExpr')
     if (e.kind === 'LambdaExpr') {
       expect(e.params).toEqual(['i'])
@@ -46,7 +46,7 @@ describe('later keyword', () => {
   })
 
   it('later wraps string literal in lambda', () => {
-    const e = expr('[later "hello"]')
+    const e = expr('{later "hello"}')
     expect(e.kind).toBe('LambdaExpr')
     if (e.kind === 'LambdaExpr') {
       expect(e.params).toEqual(['i'])

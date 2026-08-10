@@ -9,8 +9,8 @@ package org.alkaline.taskbrain.dsl.language
  */
 enum class TokenType {
     // Delimiters
-    LBRACKET,    // [
-    RBRACKET,    // ]
+    LBRACE,      // {
+    RBRACE,      // }
     LPAREN,      // (
     RPAREN,      // )
     COMMA,       // ,

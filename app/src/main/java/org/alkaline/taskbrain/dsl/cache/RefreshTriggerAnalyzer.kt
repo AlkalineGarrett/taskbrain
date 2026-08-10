@@ -36,7 +36,7 @@ import java.time.format.DateTimeParseException
  *
  * Example:
  * ```
- * refresh[if(time.plus(minutes:10).gt("12:00"), X, Y)]
+ * refresh{if(time.plus(minutes:10).gt("12:00"), X, Y)}
  * ```
  * - Find literal: "12:00"
  * - Backtrace path: time → .plus(minutes:10) → .gt("12:00")
@@ -64,8 +64,8 @@ object RefreshTriggerAnalyzer {
 
         if (comparisons.isEmpty()) {
             return RefreshAnalysis.error(
-                "refresh[...] requires time comparisons to determine triggers. " +
-                "Use once[...] for one-time evaluation instead."
+                "refresh{...} requires time comparisons to determine triggers. " +
+                "Use once{...} for one-time evaluation instead."
             )
         }
 
@@ -174,7 +174,7 @@ object RefreshTriggerAnalyzer {
             }
 
             is OnceExpr -> {
-                // Don't analyze inside once[...] - it's cached
+                // Don't analyze inside once{...} - it's cached
             }
 
             is RefreshExpr -> {

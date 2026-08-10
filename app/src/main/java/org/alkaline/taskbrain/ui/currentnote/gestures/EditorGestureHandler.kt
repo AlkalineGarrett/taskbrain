@@ -90,7 +90,7 @@ internal fun findLineIndexAtY(
  * Converts a screen position to a global character offset in the editor text.
  *
  * When directives are present, the displayed text may differ from the source text
- * (e.g., "[date]" displays as "Jan 25, 2026"). This function handles the mapping
+ * (e.g., "{date}" displays as "Jan 25, 2026"). This function handles the mapping
  * from display coordinates to source coordinates.
  */
 internal fun positionToGlobalOffset(

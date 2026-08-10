@@ -28,11 +28,11 @@ export function containsDynamicCalls(expr: Expression): boolean {
       )
 
     case 'OnceExpr':
-      // once[...] is NOT dynamic - it caches the result permanently
+      // once{...} is NOT dynamic - it caches the result permanently
       return false
 
     case 'RefreshExpr':
-      // refresh[...] IS dynamic
+      // refresh{...} IS dynamic
       return true
 
     case 'Assignment':

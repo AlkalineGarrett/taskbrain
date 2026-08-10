@@ -20,33 +20,33 @@ class DirectiveFinderTest {
 
     @Test
     fun `finds single directive in content`() {
-        val content = "Some text [42] more text"
+        val content = "Some text {42} more text"
         val directives = DirectiveFinder.findDirectives(content)
 
         assertEquals(1, directives.size)
-        assertEquals("[42]", directives[0].sourceText)
+        assertEquals("{42}", directives[0].sourceText)
         assertEquals(10, directives[0].startOffset)
         assertEquals(14, directives[0].endOffset)
     }
 
     @Test
     fun `finds multiple directives in content`() {
-        val content = "[1] and [2] and [3]"
+        val content = "{1} and {2} and {3}"
         val directives = DirectiveFinder.findDirectives(content)
 
         assertEquals(3, directives.size)
-        assertEquals("[1]", directives[0].sourceText)
-        assertEquals("[2]", directives[1].sourceText)
-        assertEquals("[3]", directives[2].sourceText)
+        assertEquals("{1}", directives[0].sourceText)
+        assertEquals("{2}", directives[1].sourceText)
+        assertEquals("{3}", directives[2].sourceText)
     }
 
     @Test
     fun `finds string directive`() {
-        val content = "Result: [\"hello\"]"
+        val content = "Result: {\"hello\"}"
         val directives = DirectiveFinder.findDirectives(content)
 
         assertEquals(1, directives.size)
-        assertEquals("[\"hello\"]", directives[0].sourceText)
+        assertEquals("{\"hello\"}", directives[0].sourceText)
     }
 
     @Test
@@ -59,7 +59,7 @@ class DirectiveFinderTest {
 
     @Test
     fun `containsDirectives returns true when directives exist`() {
-        assertTrue(DirectiveFinder.containsDirectives("Has [42] directive"))
+        assertTrue(DirectiveFinder.containsDirectives("Has {42} directive"))
     }
 
     @Test
@@ -69,7 +69,7 @@ class DirectiveFinderTest {
 
     @Test
     fun `finds directive at start of content`() {
-        val content = "[42] at start"
+        val content = "{42} at start"
         val directives = DirectiveFinder.findDirectives(content)
 
         assertEquals(1, directives.size)
@@ -78,7 +78,7 @@ class DirectiveFinderTest {
 
     @Test
     fun `finds directive at end of content`() {
-        val content = "at end [42]"
+        val content = "at end {42}"
         val directives = DirectiveFinder.findDirectives(content)
 
         assertEquals(1, directives.size)
@@ -98,18 +98,18 @@ class DirectiveFinderTest {
 
     @Test
     fun `finds directive with nested brackets`() {
-        val content = "Test [[i]] here"
+        val content = "Test {{i}} here"
         val directives = DirectiveFinder.findDirectives(content)
 
         assertEquals(1, directives.size)
-        assertEquals("[[i]]", directives[0].sourceText)
+        assertEquals("{{i}}", directives[0].sourceText)
         assertEquals(5, directives[0].startOffset)
         assertEquals(10, directives[0].endOffset)
     }
 
     @Test
     fun `finds directive with deeply nested brackets`() {
-        val content = "[[matches(i.path, pattern(digit*4))]]"
+        val content = "{{matches(i.path, pattern(digit*4))}}"
         val directives = DirectiveFinder.findDirectives(content)
 
         assertEquals(1, directives.size)
@@ -118,28 +118,28 @@ class DirectiveFinderTest {
 
     @Test
     fun `finds multiple directives with nested brackets`() {
-        val content = "[[i.path]] and [[i.name]]"
+        val content = "{{i.path}} and {{i.name}}"
         val directives = DirectiveFinder.findDirectives(content)
 
         assertEquals(2, directives.size)
-        assertEquals("[[i.path]]", directives[0].sourceText)
-        assertEquals("[[i.name]]", directives[1].sourceText)
+        assertEquals("{{i.path}}", directives[0].sourceText)
+        assertEquals("{{i.name}}", directives[1].sourceText)
     }
 
     @Test
     fun `finds mixed nested and simple directives`() {
-        val content = "[42] then [[i]] then [\"hello\"]"
+        val content = "{42} then {{i}} then {\"hello\"}"
         val directives = DirectiveFinder.findDirectives(content)
 
         assertEquals(3, directives.size)
-        assertEquals("[42]", directives[0].sourceText)
-        assertEquals("[[i]]", directives[1].sourceText)
-        assertEquals("[\"hello\"]", directives[2].sourceText)
+        assertEquals("{42}", directives[0].sourceText)
+        assertEquals("{{i}}", directives[1].sourceText)
+        assertEquals("{\"hello\"}", directives[2].sourceText)
     }
 
     @Test
     fun `handles unmatched opening bracket`() {
-        val content = "Test [unclosed"
+        val content = "Test {unclosed"
         val directives = DirectiveFinder.findDirectives(content)
 
         assertTrue(directives.isEmpty())
@@ -147,7 +147,7 @@ class DirectiveFinderTest {
 
     @Test
     fun `handles unmatched nested bracket`() {
-        val content = "Test [[unclosed]"
+        val content = "Test {{unclosed}"
         val directives = DirectiveFinder.findDirectives(content)
 
         // The outer bracket is unmatched, so no directive found
@@ -160,7 +160,7 @@ class DirectiveFinderTest {
 
     @Test
     fun `executes number directive successfully`() {
-        val execResult = DirectiveFinder.executeDirective("[42]")
+        val execResult = DirectiveFinder.executeDirective("{42}")
 
         assertNull(execResult.result.error)
         assertNotNull(execResult.result.result)
@@ -169,7 +169,7 @@ class DirectiveFinderTest {
 
     @Test
     fun `executes string directive successfully`() {
-        val execResult = DirectiveFinder.executeDirective("[\"hello\"]")
+        val execResult = DirectiveFinder.executeDirective("{\"hello\"}")
 
         assertNull(execResult.result.error)
         assertEquals("hello", (execResult.result.toValue() as StringVal).value)
@@ -177,7 +177,7 @@ class DirectiveFinderTest {
 
     @Test
     fun `returns error for invalid directive`() {
-        val execResult = DirectiveFinder.executeDirective("[invalid@syntax]")
+        val execResult = DirectiveFinder.executeDirective("{invalid@syntax}")
 
         assertNotNull(execResult.result.error)
         assertTrue(execResult.result.error!!.contains("error"))
@@ -185,14 +185,14 @@ class DirectiveFinderTest {
 
     @Test
     fun `returns error for empty directive`() {
-        val execResult = DirectiveFinder.executeDirective("[]")
+        val execResult = DirectiveFinder.executeDirective("{}")
 
         assertNotNull(execResult.result.error)
     }
 
     @Test
     fun `returns error for unclosed string`() {
-        val execResult = DirectiveFinder.executeDirective("[\"unclosed]")
+        val execResult = DirectiveFinder.executeDirective("{\"unclosed}")
 
         assertNotNull(execResult.result.error)
         assertTrue(execResult.result.error!!.contains("Lexer error"))
@@ -204,7 +204,7 @@ class DirectiveFinderTest {
 
     @Test
     fun `executeAllDirectives returns results for all directives`() {
-        val content = "First [42] second [\"hello\"]"
+        val content = "First {42} second {\"hello\"}"
         val results = DirectiveFinder.executeAllDirectives(content, TEST_LINE_ID)
 
         assertEquals(2, results.size)
@@ -212,7 +212,7 @@ class DirectiveFinderTest {
 
     @Test
     fun `executeAllDirectives handles mixed success and error`() {
-        val content = "[42] and [invalid@]"
+        val content = "{42} and {invalid@}"
         val results = DirectiveFinder.executeAllDirectives(content, TEST_LINE_ID)
 
         assertEquals(2, results.size)
@@ -239,7 +239,7 @@ class DirectiveFinderTest {
 
     @Test
     fun `lambda at top level returns warning`() {
-        val execResult = DirectiveFinder.executeDirective("[[i]]")
+        val execResult = DirectiveFinder.executeDirective("{{i}}")
 
         assertNull(execResult.result.error)
         assertNotNull(execResult.result.warning)
@@ -249,7 +249,7 @@ class DirectiveFinderTest {
 
     @Test
     fun `lambda with body at top level returns warning`() {
-        val execResult = DirectiveFinder.executeDirective("[[i.path]]")
+        val execResult = DirectiveFinder.executeDirective("{{i.path}}")
 
         assertNull(execResult.result.error)
         assertEquals(DirectiveWarningType.NO_EFFECT_LAMBDA, execResult.result.warning)
@@ -257,7 +257,7 @@ class DirectiveFinderTest {
 
     @Test
     fun `pattern at top level returns warning`() {
-        val execResult = DirectiveFinder.executeDirective("[pattern(digit*4)]")
+        val execResult = DirectiveFinder.executeDirective("{pattern(digit*4)}")
 
         assertNull(execResult.result.error)
         assertNotNull(execResult.result.warning)
@@ -284,7 +284,7 @@ class DirectiveFinderTest {
 
     @Test
     fun `same directive text produces same hash`() {
-        val content = "[42] and [42]"
+        val content = "{42} and {42}"
         val directives = DirectiveFinder.findDirectives(content)
 
         assertEquals(2, directives.size)
@@ -293,7 +293,7 @@ class DirectiveFinderTest {
 
     @Test
     fun `different directive text produces different hash`() {
-        val content = "[42] and [43]"
+        val content = "{42} and {43}"
         val directives = DirectiveFinder.findDirectives(content)
 
         assertEquals(2, directives.size)
@@ -302,7 +302,7 @@ class DirectiveFinderTest {
 
     @Test
     fun `hash returns hex string`() {
-        val directive = DirectiveFinder.findDirectives("[test]")[0]
+        val directive = DirectiveFinder.findDirectives("{test}")[0]
         val hash = directive.hash()
         assertTrue(hash.matches(Regex("^[0-9a-f]+$")))
     }

@@ -9,12 +9,12 @@ class AlarmSymbolUtilsTest {
 
     @Test
     fun `alarmDirective creates correct directive string`() {
-        assertEquals("[alarm(\"abc123\")]", AlarmSymbolUtils.alarmDirective("abc123"))
+        assertEquals("{alarm(\"abc123\")}", AlarmSymbolUtils.alarmDirective("abc123"))
     }
 
     @Test
     fun `alarmDirective handles special characters in ID`() {
-        assertEquals("[alarm(\"f3GxY2abc\")]", AlarmSymbolUtils.alarmDirective("f3GxY2abc"))
+        assertEquals("{alarm(\"f3GxY2abc\")}", AlarmSymbolUtils.alarmDirective("f3GxY2abc"))
     }
 
     // endregion
@@ -28,12 +28,12 @@ class AlarmSymbolUtilsTest {
 
     @Test
     fun `stripAlarmMarkers removes alarm directive`() {
-        assertEquals("Buy groceries ", AlarmSymbolUtils.stripAlarmMarkers("Buy groceries [alarm(\"abc\")]"))
+        assertEquals("Buy groceries ", AlarmSymbolUtils.stripAlarmMarkers("Buy groceries {alarm(\"abc\")}"))
     }
 
     @Test
     fun `stripAlarmMarkers removes both`() {
-        assertEquals("Buy  groceries ", AlarmSymbolUtils.stripAlarmMarkers("Buy ⏰ groceries [alarm(\"abc\")]"))
+        assertEquals("Buy  groceries ", AlarmSymbolUtils.stripAlarmMarkers("Buy ⏰ groceries {alarm(\"abc\")}"))
     }
 
     @Test
@@ -43,7 +43,7 @@ class AlarmSymbolUtilsTest {
 
     @Test
     fun `stripAlarmMarkers handles multiple directives`() {
-        assertEquals("A  B", AlarmSymbolUtils.stripAlarmMarkers("A [alarm(\"x\")] B[alarm(\"y\")]"))
+        assertEquals("A  B", AlarmSymbolUtils.stripAlarmMarkers("A {alarm(\"x\")} B{alarm(\"y\")}"))
     }
 
     // endregion

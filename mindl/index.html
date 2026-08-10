@@ -256,9 +256,9 @@
                     <li>Uses only common punctuation: <code>.</code> <code>(</code> <code>)</code> <code>,</code> <code>:</code> <code>"</code></li>
                     <li>Parentheses are often optional
                     <ul>
-                        <li>Zero-argument functions: <code>[date]</code> instead of <code>[date()]</code></li>
-                        <li>Single-argument functions: <code>[neg 5]</code> instead of <code>[neg(5)]</code></li>
-                        <li>Chained calls: <code>[neg add(2, 3)]</code> instead of <code>[neg(add(2, 3))]</code></li>
+                        <li>Zero-argument functions: <code>{date}</code> instead of <code>{date()}</code></li>
+                        <li>Single-argument functions: <code>{neg 5}</code> instead of <code>{neg(5)}</code></li>
+                        <li>Chained calls: <code>{neg add(2, 3)}</code> instead of <code>{neg(add(2, 3))}</code></li>
                     </ul>
                 </ul>
             </li>
@@ -269,42 +269,42 @@
         <h2>Quick Start</h2>
 
         <h3>Your First Directive</h3>
-        <p>Directives are expressions wrapped in square brackets. They execute when evaluated by the host application.</p>
+        <p>Directives are expressions wrapped in curly braces. They execute when evaluated by the host application.</p>
 
-        <pre><code>[<span class="function">date</span>]</code></pre>
+        <pre><code>{<span class="function">date</span>}</code></pre>
         <p>This displays today's date.</p>
 
         <h3>Right-to-Left Nesting</h3>
         <p>Space-separated tokens nest from right to left:</p>
 
         <pre><code><span class="comment"># Single token - just call the function</span>
-[<span class="function">date</span>]                     <span class="comment"># Returns today's date</span>
+{<span class="function">date</span>}                     <span class="comment"># Returns today's date</span>
 
 <span class="comment"># Two tokens - pass second as argument to first</span>
-[<span class="function">neg</span> <span class="number">5</span>]                    <span class="comment"># Returns -5</span>
+{<span class="function">neg</span> <span class="number">5</span>}                    <span class="comment"># Returns -5</span>
 
 <span class="comment"># Three tokens - nest right-to-left</span>
-[<span class="function">neg</span> <span class="function">add</span>(<span class="number">2</span>, <span class="number">3</span>)]            <span class="comment"># add(2,3)=5, then neg(5)=-5</span></code></pre>
+{<span class="function">neg</span> <span class="function">add</span>(<span class="number">2</span>, <span class="number">3</span>)}            <span class="comment"># add(2,3)=5, then neg(5)=-5</span></code></pre>
 
         <h3>Variables and Assignment</h3>
         <p>Use the colon operator to define variables:</p>
 
-        <pre><code>[x: <span class="number">5</span>; y: <span class="number">10</span>; <span class="function">add</span>(x, y)]   <span class="comment"># Returns 15</span></code></pre>
+        <pre><code>{x: <span class="number">5</span>; y: <span class="number">10</span>; <span class="function">add</span>(x, y)}   <span class="comment"># Returns 15</span></code></pre>
 
         <h3>Context References</h3>
         <p>The dot <code>.</code> refers to the current context object. In a note-taking app the current note exposes these properties:</p>
 
-        <pre><code>[.id]                      <span class="comment"># This note's stable id</span>
-[.path]                    <span class="comment"># Get this note's path</span>
-[.name]                    <span class="comment"># Get this note's name (first line of content)</span>
-[.created]                 <span class="comment"># DateTime when the note was created</span>
-[.modified]                <span class="comment"># DateTime of the last modification</span>
-[.up.name]                 <span class="comment"># Get parent note's name</span>
-[.root.path]               <span class="comment"># Get root ancestor's path</span>
+        <pre><code>{.id}                      <span class="comment"># This note's stable id</span>
+{.path}                    <span class="comment"># Get this note's path</span>
+{.name}                    <span class="comment"># Get this note's name (first line of content)</span>
+{.created}                 <span class="comment"># DateTime when the note was created</span>
+{.modified}                <span class="comment"># DateTime of the last modification</span>
+{.up.name}                 <span class="comment"># Get parent note's name</span>
+{.root.path}               <span class="comment"># Get root ancestor's path</span>
 
-[.path: <span class="string">"journal/today"</span>]   <span class="comment"># Set this note's path</span>
-[.name: <span class="string">"New title"</span>]         <span class="comment"># Replace the first line of content</span>
-[.append(<span class="string">"more text"</span>)]      <span class="comment"># Append text (method call &mdash; parentheses required)</span></code></pre>
+{.path: <span class="string">"journal/today"</span>}   <span class="comment"># Set this note's path</span>
+{.name: <span class="string">"New title"</span>}         <span class="comment"># Replace the first line of content</span>
+{.append(<span class="string">"more text"</span>)}      <span class="comment"># Append text (method call &mdash; parentheses required)</span></code></pre>
 
         <p>Methods on a note (such as <code>.append</code>) always use parenthesized call syntax; only zero-argument property reads use the bare-identifier form.</p>
 
@@ -353,7 +353,7 @@
             </tr>
             <tr>
                 <td><code>Lambda</code></td>
-                <td><code>[add(i, 1)]</code></td>
+                <td><code>{add(i, 1)}</code></td>
                 <td>Anonymous function (see Lambdas below)</td>
             </tr>
             <tr>
@@ -431,14 +431,14 @@
 <span class="function">first</span>(myList)                                  <span class="comment"># First item, or undefined</span>
 <span class="function">sort</span>(myList)                                   <span class="comment"># Natural ascending sort</span>
 <span class="function">sort</span>(myList, order: descending)                <span class="comment"># Sort descending</span>
-<span class="function">sort</span>(myList, key: [i.path], order: ascending)  <span class="comment"># Sort by a key lambda</span></code></pre>
+<span class="function">sort</span>(myList, key: {i.path}, order: ascending)  <span class="comment"># Sort by a key lambda</span></code></pre>
 
         <p><code>sort</code> takes exactly one positional argument (the list) plus the optional named arguments <code>key</code> (a lambda) and <code>order</code> (<code>ascending</code> or <code>descending</code>; ascending by default).</p>
 
         <h3>Notes</h3>
         <pre><code><span class="function">find</span>(path: <span class="string">"inbox"</span>)                       <span class="comment"># Find by exact path</span>
 <span class="function">find</span>(name: <span class="string">"Today"</span>)                       <span class="comment"># Find by exact name (first line)</span>
-<span class="function">find</span>(where: [<span class="function">after</span>(i.modified, <span class="function">date</span>)])  <span class="comment"># Custom lambda filter</span>
+<span class="function">find</span>(where: {<span class="function">after</span>(i.modified, <span class="function">date</span>)})  <span class="comment"># Custom lambda filter</span>
 <span class="function">note</span>(id: <span class="string">"abc123"</span>)                        <span class="comment"># Resolve a single note by its stable id</span>
 <span class="function">new</span>(path: <span class="string">"journal/today"</span>, content: <span class="string">""</span>)   <span class="comment"># Create a note (errors if path exists)</span>
 <span class="function">maybe_new</span>(path: <span class="function">date</span>, maybe_content: <span class="string">""</span>)  <span class="comment"># Get-or-create at path</span>
@@ -458,16 +458,16 @@
         <p>Frequency helpers for <code>schedule</code>: <code>daily</code>, <code>hourly</code>, <code>weekly</code>, <code>daily_at("HH:mm")</code>, <code>weekly_at("HH:mm")</code>, <code>at(<i>datetime</i>)</code>. The two <code>_at</code> helpers also accept <code>precise: <i>boolean</i></code>.</p>
 
         <h2>Lambdas</h2>
-        <p>Anonymous functions are written as bracketed expressions. A bare <code>[body]</code> defines a single-argument lambda whose parameter is implicitly named <code>i</code>. For more than one parameter, prefix the body with a parenthesized parameter list.</p>
+        <p>Anonymous functions are written as braced expressions. A bare <code>{body}</code> defines a single-argument lambda whose parameter is implicitly named <code>i</code>. For more than one parameter, prefix the body with a parenthesized parameter list.</p>
 
         <pre><code><span class="comment"># Single-argument lambda with implicit 'i'</span>
-[f: [<span class="function">mul</span>(i, <span class="number">2</span>)]; f(<span class="number">5</span>)]                       <span class="comment"># Returns 10</span>
+{f: {<span class="function">mul</span>(i, <span class="number">2</span>)}; f(<span class="number">5</span>)}                       <span class="comment"># Returns 10</span>
 
 <span class="comment"># Multi-argument lambda</span>
-[compare: (a, b)[<span class="function">gt</span>(a, b)]; compare(<span class="number">10</span>, <span class="number">5</span>)]         <span class="comment"># Returns true</span>
+{compare: (a, b){<span class="function">gt</span>(a, b)}; compare(<span class="number">10</span>, <span class="number">5</span>)}         <span class="comment"># Returns true</span>
 
 <span class="comment"># Passed inline as a named argument</span>
-[<span class="function">sort</span>(<span class="function">list</span>(<span class="number">3</span>, <span class="number">1</span>, <span class="number">2</span>), key: [<span class="function">neg</span>(i)])]              <span class="comment"># Returns list(3, 2, 1)</span></code></pre>
+{<span class="function">sort</span>(<span class="function">list</span>(<span class="number">3</span>, <span class="number">1</span>, <span class="number">2</span>), key: {<span class="function">neg</span>(i)})}              <span class="comment"># Returns list(3, 2, 1)</span></code></pre>
 
         <div class="tip">
             <strong>Tip:</strong> Lambdas are commonly used for <code>sort</code> keys and <code>find</code> filters. They also appear as the second argument to <code>button</code> and <code>schedule</code>, where they act as deferred action bodies.
@@ -477,17 +477,17 @@
         <p>The <code>find</code> function searches the host application's notes. Each named filter is optional; with no filters it returns every live note (except the one the directive is running inside). Filters compose as a logical AND.</p>
 
         <pre><code><span class="comment"># All live notes (excluding the current one)</span>
-[<span class="function">find</span>()]
+{<span class="function">find</span>()}
 
 <span class="comment"># Find by exact path or name (string equality)</span>
-[<span class="function">find</span>(path: <span class="string">"inbox"</span>)]
-[<span class="function">find</span>(name: <span class="string">"Today"</span>)]
+{<span class="function">find</span>(path: <span class="string">"inbox"</span>)}
+{<span class="function">find</span>(name: <span class="string">"Today"</span>)}
 
 <span class="comment"># Find by pattern (path or name)</span>
-[<span class="function">find</span>(path: <span class="function">pattern</span>(digit*<span class="number">4</span> <span class="string">"-"</span> digit*<span class="number">2</span> <span class="string">"-"</span> digit*<span class="number">2</span>))]
+{<span class="function">find</span>(path: <span class="function">pattern</span>(digit*<span class="number">4</span> <span class="string">"-"</span> digit*<span class="number">2</span> <span class="string">"-"</span> digit*<span class="number">2</span>))}
 
 <span class="comment"># Find with a custom lambda filter (modified in the last week)</span>
-[<span class="function">find</span>(where: [<span class="function">after</span>(i.modified, <span class="function">add_days</span>(<span class="function">date</span>, -<span class="number">7</span>))])]</code></pre>
+{<span class="function">find</span>(where: {<span class="function">after</span>(i.modified, <span class="function">add_days</span>(<span class="function">date</span>, -<span class="number">7</span>))})}</code></pre>
 
         <p><code>find</code> returns a <code>List</code> of notes; the <code>where</code> lambda must return a boolean.</p>
 
@@ -496,7 +496,7 @@
 
         <pre><code><span class="comment"># Embed another note's rendered content. view() takes a list of notes,</span>
 <span class="comment"># but accepts a single note via scalar-to-list coercion.</span>
-[<span class="function">view</span>(<span class="function">note</span>(id: <span class="string">"a3f9c821"</span>))]
+{<span class="function">view</span>(<span class="function">note</span>(id: <span class="string">"a3f9c821"</span>))}
 
 <span class="comment"># Raises "Invalid note: a3f9c821" if the id is unknown or soft-deleted.</span></code></pre>
 
@@ -508,7 +508,7 @@
         <p><code>link(<i>note</i>)</code> produces a clickable label rendered as the target's first line. Clicking it opens that note &mdash; if the target is a descendant within a larger top-level note, the host scrolls to the matching line. Use it for cross-note references that should be a tap away without embedding the target's content.</p>
 
         <pre><code><span class="comment"># Clickable inline reference; renders as the target's first-line text.</span>
-[<span class="function">link</span>(<span class="function">note</span>(id: <span class="string">"a3f9c821"</span>))]
+{<span class="function">link</span>(<span class="function">note</span>(id: <span class="string">"a3f9c821"</span>))}
 
 <span class="comment"># Raises "Invalid note: &lt;id&gt;" if the target or its root is missing or soft-deleted.</span></code></pre>
 
@@ -545,47 +545,47 @@
         <div class="example-section">
             <h4>Daily at a specific time</h4>
             <p>Append today's date every morning at 6 AM:</p>
-            <pre><code>[<span class="function">schedule</span>(<span class="function">daily_at</span>(<span class="string">"06:00"</span>), <span class="keyword">later</span>[.append(<span class="function">date</span>)])]</code></pre>
+            <pre><code>{<span class="function">schedule</span>(<span class="function">daily_at</span>(<span class="string">"06:00"</span>), <span class="keyword">later</span>{.append(<span class="function">date</span>)})}</code></pre>
         </div>
 
         <div class="example-section">
             <h4>One-time reminder</h4>
             <p>Schedule a one-time action for 9 AM on a specific date:</p>
-            <pre><code>[<span class="function">schedule</span>(<span class="function">at</span>(<span class="function">parse_datetime</span>(<span class="string">"2026-01-15 09:00"</span>)), <span class="keyword">later</span>[.append(<span class="string">"Don't forget!"</span>)])]</code></pre>
+            <pre><code>{<span class="function">schedule</span>(<span class="function">at</span>(<span class="function">parse_datetime</span>(<span class="string">"2026-01-15 09:00"</span>)), <span class="keyword">later</span>{.append(<span class="string">"Don't forget!"</span>)})}</code></pre>
         </div>
 
         <h2>Deferred Execution</h2>
         <p>Use <code>later</code> to defer evaluation until execution time. It wraps the next expression in a single-argument implicit-<code>i</code> lambda. Two forms exist:</p>
         <ul>
             <li><code>later <i>expr</i></code> &mdash; wraps a single primary expression (number, string, identifier, or parenthesized call).</li>
-            <li><code>later[<i>expr</i>]</code> &mdash; wraps a multi-token body in brackets.</li>
+            <li><code>later{<i>expr</i>}</code> &mdash; wraps a multi-token body in braces.</li>
         </ul>
 
         <pre><code><span class="comment"># Without 'later' - date is captured NOW</span>
-[x: <span class="function">date</span>]                    <span class="comment"># x = today's date, fixed</span>
+{x: <span class="function">date</span>}                    <span class="comment"># x = today's date, fixed</span>
 
 <span class="comment"># With 'later' - date is captured when run</span>
-[x: <span class="keyword">later</span> <span class="function">date</span>]              <span class="comment"># x = deferred lambda; evaluates later</span>
+{x: <span class="keyword">later</span> <span class="function">date</span>}              <span class="comment"># x = deferred lambda; evaluates later</span>
 
 <span class="comment"># Block form, for multi-token bodies</span>
-[<span class="keyword">later</span>[.append(<span class="function">date</span>)]]         <span class="comment"># Action passed to schedule/button</span></code></pre>
+{<span class="keyword">later</span>{.append(<span class="function">date</span>)}}         <span class="comment"># Action passed to schedule/button</span></code></pre>
 
         <h2>Interactive Buttons</h2>
-        <p>The <code>button</code> function takes a label string and an action lambda. The action runs each time the button is tapped &mdash; so any time-dependent values inside it should be wrapped in <code>later</code> (or written directly as a deferred bracket block) to be evaluated at click time, not when the button is rendered.</p>
+        <p>The <code>button</code> function takes a label string and an action lambda. The action runs each time the button is tapped &mdash; so any time-dependent values inside it should be wrapped in <code>later</code> (or written directly as a deferred brace block) to be evaluated at click time, not when the button is rendered.</p>
 
-        <pre><code>[<span class="function">button</span>(<span class="string">"Create Today's Entry"</span>, <span class="keyword">later</span>[<span class="function">new</span>(path: <span class="function">date</span>, content: <span class="function">string</span>(<span class="string">"# "</span> <span class="function">date</span>))])]</code></pre>
+        <pre><code>{<span class="function">button</span>(<span class="string">"Create Today's Entry"</span>, <span class="keyword">later</span>{<span class="function">new</span>(path: <span class="function">date</span>, content: <span class="function">string</span>(<span class="string">"# "</span> <span class="function">date</span>))})}</code></pre>
 
         <h2>Dynamic Views</h2>
-        <p>The <code>view</code> function inlines a list of notes' rendered content into the current note. Wrapping it in <code>refresh[...]</code> tells the host application to re-evaluate the view when its inputs change.</p>
+        <p>The <code>view</code> function inlines a list of notes' rendered content into the current note. Wrapping it in <code>refresh{...}</code> tells the host application to re-evaluate the view when its inputs change.</p>
 
         <pre><code><span class="comment"># Show all entries with date-based paths, most recent first</span>
-[<span class="keyword">refresh</span>[<span class="function">view</span>(<span class="function">sort</span>(
+{<span class="keyword">refresh</span>{<span class="function">view</span>(<span class="function">sort</span>(
     <span class="function">find</span>(path: <span class="function">pattern</span>(digit*<span class="number">4</span> <span class="string">"-"</span> digit*<span class="number">2</span> <span class="string">"-"</span> digit*<span class="number">2</span>)),
-    key: [<span class="function">parse_date</span>(i.path)],
+    key: {<span class="function">parse_date</span>(i.path)},
     order: descending
-))]]</code></pre>
+))}}</code></pre>
 
-        <p><code>refresh</code> always requires a bracketed body: <code>refresh[<i>expr</i>]</code>. The view skips the note the directive is running inside, and a circular view dependency is reported as an execution error.</p>
+        <p><code>refresh</code> always requires a braced body: <code>refresh{<i>expr</i>}</code>. The view skips the note the directive is running inside, and a circular view dependency is reported as an execution error.</p>
 
         <h2>Patterns</h2>
         <p>String matching using word-based syntax instead of regex symbols:</p>
@@ -657,25 +657,25 @@
             <h4>Use Case: Daily Journal in a Notes App</h4>
             <p>Combine scheduling, buttons, and dynamic views to build an automated journal system:</p>
             <pre><code><span class="comment"># Automatically create today's entry shortly after midnight</span>
-[<span class="function">schedule</span>(<span class="function">daily_at</span>(<span class="string">"00:01"</span>), <span class="keyword">later</span>[
+{<span class="function">schedule</span>(<span class="function">daily_at</span>(<span class="string">"00:01"</span>), <span class="keyword">later</span>{
     <span class="function">maybe_new</span>(path: <span class="function">date</span>, maybe_content: <span class="function">string</span>(<span class="string">"# "</span> <span class="function">date</span>))
-])]
+})}
 
 <span class="comment"># Button to manually create today's entry</span>
-[<span class="function">button</span>(<span class="string">"New Entry"</span>, <span class="keyword">later</span>[<span class="function">new</span>(path: <span class="function">date</span>, content: <span class="function">string</span>(<span class="string">"# "</span> <span class="function">date</span>))])]
+{<span class="function">button</span>(<span class="string">"New Entry"</span>, <span class="keyword">later</span>{<span class="function">new</span>(path: <span class="function">date</span>, content: <span class="function">string</span>(<span class="string">"# "</span> <span class="function">date</span>))})}
 
 <span class="comment"># View all entries, newest first</span>
-[<span class="keyword">refresh</span>[<span class="function">view</span>(<span class="function">sort</span>(
+{<span class="keyword">refresh</span>{<span class="function">view</span>(<span class="function">sort</span>(
     <span class="function">find</span>(path: <span class="function">pattern</span>(digit*<span class="number">4</span> <span class="string">"-"</span> digit*<span class="number">2</span> <span class="string">"-"</span> digit*<span class="number">2</span>)),
-    key: [<span class="function">parse_date</span>(i.path)],
+    key: {<span class="function">parse_date</span>(i.path)},
     order: descending
-))]]</code></pre>
+))}}</code></pre>
         </div>
 
-        <h2>Escaping Brackets</h2>
-        <p>Doubled brackets are not parsed as directives. The directive scanner skips any <code>[[</code> or <code>]]</code> pair, so literal bracketed text can sit alongside real directives without being mistaken for one. The doubled characters are preserved verbatim in the displayed text &mdash; there is no <code>[[</code>-to-<code>[</code> rewrite step.</p>
-        <pre><code>Not a directive: [[just text]] but this is: [<span class="function">date</span>]
-<span class="comment"># Displays: Not a directive: [[just text]] but this is: 2026-05-12</span></code></pre>
+        <h2>Escaping Braces</h2>
+        <p>Doubled braces are not parsed as directives. The directive scanner skips any <code>{{</code> or <code>}}</code> pair, so literal braced text can sit alongside real directives without being mistaken for one. The doubled characters are preserved verbatim in the displayed text &mdash; there is no <code>{{</code>-to-<code>{</code> rewrite step.</p>
+        <pre><code>Not a directive: {{just text}} but this is: {<span class="function">date</span>}
+<span class="comment"># Displays: Not a directive: {{just text}} but this is: 2026-05-12</span></code></pre>
 
     </div>
 

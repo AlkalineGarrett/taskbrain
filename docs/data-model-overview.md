@@ -77,13 +77,13 @@ A child note belongs to exactly one root tree. Lines cannot be children of multi
 Notes reference other notes via inline directives parsed by regex:
 
 ```
-[view("Shopping List")]       -- embeds another note's content inline
-[alarm("abc123")]             -- links to an alarm document
-[recurringAlarm("xyz789")]    -- links to a recurring alarm
-[once(...)]                   -- cached computed directive
+{view("Shopping List")}       -- embeds another note's content inline
+{alarm("abc123")}             -- links to an alarm document
+{recurringAlarm("xyz789")}    -- links to a recurring alarm
+{once(...)}                   -- cached computed directive
 ```
 
-`[view(...)]` directives resolve at runtime to the referenced notes, rendered as editable embedded editors. This is the only cross-root linking mechanism — it is a runtime reference, not a stored foreign key.
+`{view(...)}` directives resolve at runtime to the referenced notes, rendered as editable embedded editors. This is the only cross-root linking mechanism — it is a runtime reference, not a stored foreign key.
 
 ## Storage Layer — Firestore
 
@@ -101,7 +101,7 @@ No SQLite or local database. Firestore is the sole persistence layer. Firestore'
 
 ## Alarm/Task System
 
-Alarms are separate documents linked to note lines by `noteId`. The link from note content to alarm is the directive string `[alarm("id")]` embedded in the line text.
+Alarms are separate documents linked to note lines by `noteId`. The link from note content to alarm is the directive string `{alarm("id")}` embedded in the line text.
 
 ```kotlin
 data class Alarm(
@@ -145,6 +145,6 @@ Web uses the identical pattern via `onSnapshot()`.
 
 1. **NoteStore (data layer):** Always reflects Firestore truth. No filtering — processes every snapshot, emits `changedNoteIds`.
 2. **Editor (UI layer):** Guards against reloading during active edits (`dirty` flag) and detects content-equal echoes.
-3. **Directive cache:** Invalidates per-changed-note, then bumps a global generation counter to catch cross-note staleness (e.g., a `[view]` of a note that changed).
+3. **Directive cache:** Invalidates per-changed-note, then bumps a global generation counter to catch cross-note staleness (e.g., a `{view}` of a note that changed).
 
 There is no custom sync protocol. Firestore handles conflict resolution (last-write-wins per document), offline queueing, and real-time push to both clients.

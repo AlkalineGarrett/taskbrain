@@ -205,23 +205,23 @@ class DirectiveResultTest {
 
     @Test
     fun `hashDirective produces consistent hash`() {
-        val hash1 = DirectiveResult.hashDirective("[42]")
-        val hash2 = DirectiveResult.hashDirective("[42]")
+        val hash1 = DirectiveResult.hashDirective("{42}")
+        val hash2 = DirectiveResult.hashDirective("{42}")
 
         assertEquals(hash1, hash2)
     }
 
     @Test
     fun `hashDirective produces different hashes for different input`() {
-        val hash1 = DirectiveResult.hashDirective("[42]")
-        val hash2 = DirectiveResult.hashDirective("[43]")
+        val hash1 = DirectiveResult.hashDirective("{42}")
+        val hash2 = DirectiveResult.hashDirective("{43}")
 
         assertNotEquals(hash1, hash2)
     }
 
     @Test
     fun `hashDirective produces 16 character hex string`() {
-        val hash = DirectiveResult.hashDirective("[42]")
+        val hash = DirectiveResult.hashDirective("{42}")
 
         assertEquals(16, hash.length)
         assertTrue(hash.all { it in '0'..'9' || it in 'a'..'f' })
@@ -235,7 +235,7 @@ class DirectiveResultTest {
 
     @Test
     fun `hashDirective handles unicode`() {
-        val hash = DirectiveResult.hashDirective("[\"日本語\"]")
+        val hash = DirectiveResult.hashDirective("{\"日本語\"}")
         assertEquals(16, hash.length)
     }
 

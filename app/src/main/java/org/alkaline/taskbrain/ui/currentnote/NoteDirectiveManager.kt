@@ -89,7 +89,7 @@ class NoteDirectiveManager(
     // Cold-start bootstrap results, keyed noteId -> (directiveHash -> result),
     // primed from the on-disk NoteSnapshot before the note store hydrates.
     // computeDirectiveResults serves these ONLY while notes aren't loaded — so a
-    // persisted `[view]` result can paint immediately. Once the store hydrates,
+    // persisted `{view}` result can paint immediately. Once the store hydrates,
     // the real execution path takes over and reconciles; these are then ignored.
     private val bootstrapResults = mutableMapOf<String, Map<String, DirectiveResult>>()
 
@@ -175,7 +175,7 @@ class NoteDirectiveManager(
      * Two invalidation mechanisms work together:
      * - [invalidateForChangedNotes]: eagerly clears cache entries for the changed notes themselves
      * - [bumpDirectiveCacheGeneration]: forces [computeDirectiveResults] to re-run, where the
-     *   StalenessChecker detects cross-note staleness (e.g., note A's [view B] directive
+     *   StalenessChecker detects cross-note staleness (e.g., note A's {view B} directive
      *   is stale because note B changed). This lazy validation handles dependencies that
      *   per-note clearing cannot reach.
      *
@@ -234,7 +234,7 @@ class NoteDirectiveManager(
                 for (directive in DirectiveFinder.findDirectives(line)) {
                     // Once-directives are handled by computeDirectiveResults with
                     // per-line PersistableOnceCache — skip in the post-save path.
-                    if (directive.sourceText.contains("once[")) continue
+                    if (directive.sourceText.contains("once{")) continue
 
                     val cachedResult = cachedDirectiveExecutor.execute(
                         directive.sourceText, notes, currentNote, noteOperations
@@ -327,7 +327,7 @@ class NoteDirectiveManager(
         for (sourceText in directiveTexts) {
             // Once-directives are handled by computeDirectiveResults with per-line
             // PersistableOnceCache — don't prime or re-execute them here.
-            if (sourceText.contains("once[")) continue
+            if (sourceText.contains("once{")) continue
 
             val textHash = DirectiveResult.hashDirective(sourceText)
             val cached = cachedByHash[textHash]
@@ -408,7 +408,7 @@ class NoteDirectiveManager(
         for ((lineIndex, line) in lines.withIndex()) {
             val lineBranchId = lineBranchIds.getOrNull(lineIndex)
             for (directive in DirectiveFinder.findDirectives(line)) {
-                val isOnceDirective = directive.sourceText.contains("once[")
+                val isOnceDirective = directive.sourceText.contains("once{")
                 val key = onceAwareKey(directive.sourceText, lineBranchId)
                 if (hashResults.containsKey(key)) continue
 
@@ -432,7 +432,7 @@ class NoteDirectiveManager(
                 } else {
                     // Notes not loaded yet (cold start). Serve a bootstrap result
                     // persisted from a prior session if we have one — this is what
-                    // lets a [view] paint from the on-disk snapshot before the
+                    // lets a {view} paint from the on-disk snapshot before the
                     // full note store hydrates. Otherwise only alarm directives
                     // (trivial pure functions) resolve; everything else waits for
                     // the hydrate + generation bump to reconcile.
@@ -984,11 +984,11 @@ class NoteDirectiveManager(
     }
 
     /**
-     * Register refresh triggers for a directive if it contains refresh[...].
+     * Register refresh triggers for a directive if it contains refresh{...}.
      * This enables automatic cache invalidation at computed trigger times.
      */
     private fun registerRefreshTriggersIfNeeded(sourceText: String, noteId: String?) {
-        if (!sourceText.contains("refresh[")) return
+        if (!sourceText.contains("refresh{")) return
 
         try {
             val tokens = Lexer(sourceText).tokenize()
@@ -1040,7 +1040,7 @@ class NoteDirectiveManager(
                     .document(noteId)
                     .update(updates)
                     .await()
-                // Optimistic: merge the once[...] results into the local note now,
+                // Optimistic: merge the once{...} results into the local note now,
                 // so a re-eval before the echo hits the cache instead of re-running.
                 NoteStore.getBranch(noteId)?.let { branch ->
                     @Suppress("UNCHECKED_CAST")

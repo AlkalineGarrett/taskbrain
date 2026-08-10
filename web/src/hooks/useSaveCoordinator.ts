@@ -119,7 +119,7 @@ export function useSaveCoordinator({
     try {
       await updateDoc(doc(getDb(), 'notes', noteId), updates)
       firestoreUsage.recordWrite('flushOnceCacheEntries', 'UPDATE')
-      // Optimistic: merge the once[...] results into the local note now, so a
+      // Optimistic: merge the once{...} results into the local note now, so a
       // re-eval before the echo hits the cache instead of re-running.
       const b = noteStore.getBranch(noteId)
       if (b) noteStore.applyLocalWrite([{ ...b, onceCache: { ...b.onceCache, ...pendingOnceCacheEntries }, updatedAt: null }])

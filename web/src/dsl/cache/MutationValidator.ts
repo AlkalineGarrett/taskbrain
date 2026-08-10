@@ -91,7 +91,7 @@ function validateCallExpr(expr: Expression & { kind: 'CallExpr' }, ctx: Validati
     return { kind: 'BareMutation', mutationType: `${expr.name}()`, suggestion: 'Wrap in button() or schedule() to execute.' }
   }
   if (TIME_FUNCTIONS.has(expr.name) && !ctx.insideTimeWrapper) {
-    return { kind: 'BareTimeValue', functionName: `${expr.name}()`, suggestion: 'Wrap in once[...] to cache or refresh[...] to update periodically.' }
+    return { kind: 'BareTimeValue', functionName: `${expr.name}()`, suggestion: 'Wrap in once{...} to cache or refresh{...} to update periodically.' }
   }
 
   if (ACTION_WRAPPER_FUNCTIONS.has(expr.name)) {

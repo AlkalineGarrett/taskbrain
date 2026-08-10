@@ -11,14 +11,14 @@ function expr(source: string): Expression {
 describe('NoteBranch property access', () => {
   describe('current note reference', () => {
     it('dot alone is CurrentNoteRef', () => {
-      const e = expr('[.]')
+      const e = expr('{.}')
       expect(e.kind).toBe('CurrentNoteRef')
     })
   })
 
   describe('property access', () => {
     it('parses .path property', () => {
-      const e = expr('[.path]')
+      const e = expr('{.path}')
       expect(e.kind).toBe('PropertyAccess')
       if (e.kind === 'PropertyAccess') {
         expect(e.target.kind).toBe('CurrentNoteRef')
@@ -27,7 +27,7 @@ describe('NoteBranch property access', () => {
     })
 
     it('parses .name property', () => {
-      const e = expr('[.name]')
+      const e = expr('{.name}')
       expect(e.kind).toBe('PropertyAccess')
       if (e.kind === 'PropertyAccess') {
         expect(e.target.kind).toBe('CurrentNoteRef')
@@ -36,7 +36,7 @@ describe('NoteBranch property access', () => {
     })
 
     it('parses .created property', () => {
-      const e = expr('[.created]')
+      const e = expr('{.created}')
       expect(e.kind).toBe('PropertyAccess')
       if (e.kind === 'PropertyAccess') {
         expect(e.target.kind).toBe('CurrentNoteRef')
@@ -45,7 +45,7 @@ describe('NoteBranch property access', () => {
     })
 
     it('parses .modified property', () => {
-      const e = expr('[.modified]')
+      const e = expr('{.modified}')
       expect(e.kind).toBe('PropertyAccess')
       if (e.kind === 'PropertyAccess') {
         expect(e.target.kind).toBe('CurrentNoteRef')
@@ -54,7 +54,7 @@ describe('NoteBranch property access', () => {
     })
 
     it('parses .viewed property', () => {
-      const e = expr('[.viewed]')
+      const e = expr('{.viewed}')
       expect(e.kind).toBe('PropertyAccess')
       if (e.kind === 'PropertyAccess') {
         expect(e.target.kind).toBe('CurrentNoteRef')
@@ -65,7 +65,7 @@ describe('NoteBranch property access', () => {
 
   describe('hierarchy', () => {
     it('parses .up as property access', () => {
-      const e = expr('[.up]')
+      const e = expr('{.up}')
       expect(e.kind).toBe('PropertyAccess')
       if (e.kind === 'PropertyAccess') {
         expect(e.target.kind).toBe('CurrentNoteRef')
@@ -74,7 +74,7 @@ describe('NoteBranch property access', () => {
     })
 
     it('parses .root as property access', () => {
-      const e = expr('[.root]')
+      const e = expr('{.root}')
       expect(e.kind).toBe('PropertyAccess')
       if (e.kind === 'PropertyAccess') {
         expect(e.target.kind).toBe('CurrentNoteRef')
@@ -83,7 +83,7 @@ describe('NoteBranch property access', () => {
     })
 
     it('parses chained hierarchy .up.name', () => {
-      const e = expr('[.up.name]')
+      const e = expr('{.up.name}')
       expect(e.kind).toBe('PropertyAccess')
       if (e.kind === 'PropertyAccess') {
         expect(e.property).toBe('name')
@@ -96,7 +96,7 @@ describe('NoteBranch property access', () => {
     })
 
     it('parses .root.path', () => {
-      const e = expr('[.root.path]')
+      const e = expr('{.root.path}')
       expect(e.kind).toBe('PropertyAccess')
       if (e.kind === 'PropertyAccess') {
         expect(e.property).toBe('path')
@@ -111,7 +111,7 @@ describe('NoteBranch property access', () => {
 
   describe('method calls on current note', () => {
     it('parses method call on current note', () => {
-      const e = expr('[.find("test")]')
+      const e = expr('{.find("test")}')
       expect(e.kind).toBe('MethodCall')
       if (e.kind === 'MethodCall') {
         expect(e.target.kind).toBe('CurrentNoteRef')

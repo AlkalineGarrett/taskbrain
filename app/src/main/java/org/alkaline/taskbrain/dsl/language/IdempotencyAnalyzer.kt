@@ -10,7 +10,7 @@ package org.alkaline.taskbrain.dsl.language
  * - Propagation: A StatementList is non-idempotent if any statement is non-idempotent
  *
  * Mutation safety rules:
- * - Property assignments (.path, .name) must be wrapped in once[...] to prevent
+ * - Property assignments (.path, .name) must be wrapped in once{...} to prevent
  *   unintended re-execution when cache becomes stale due to user edits
  *
  * Non-idempotent directives at top-level will show an error suggesting
@@ -211,7 +211,7 @@ object IdempotencyAnalyzer {
 
     private fun analyzeAssignment(expr: Assignment): AnalysisResult {
         // Property assignments to idempotent properties are allowed
-        // Example: [.path: "foo"] or [.name: "bar"]
+        // Example: {.path: "foo"} or {.name: "bar"}
         if (expr.target is PropertyAccess) {
             val propAccess = expr.target
             if (propAccess.property in IDEMPOTENT_PROPERTIES) {
@@ -223,7 +223,7 @@ object IdempotencyAnalyzer {
         }
 
         // Variable assignments - check if the value is idempotent
-        // Example: [x: new(path: "foo")] - non-idempotent because of new()
+        // Example: {x: new(path: "foo")} - non-idempotent because of new()
         return analyze(expr.value)
     }
 
@@ -242,8 +242,8 @@ object IdempotencyAnalyzer {
      * Check if an expression contains unwrapped mutations.
      *
      * Mutations (property assignments like .name: "x" or .path: "y") must be
-     * wrapped in once[...] to prevent unintended re-execution when cache becomes
-     * stale due to user edits. Without once[], a mutation like [.root.name: "foo"]
+     * wrapped in once{...} to prevent unintended re-execution when cache becomes
+     * stale due to user edits. Without once{}, a mutation like {.root.name: "foo"}
      * would overwrite user edits to the note's first line.
      *
      * @param expr The top-level expression to check
@@ -254,15 +254,15 @@ object IdempotencyAnalyzer {
             // OnceExpr wraps mutations safely - don't check inside
             is OnceExpr -> AnalysisResult.IDEMPOTENT
 
-            // Assignment to a note property requires once[] wrapper
+            // Assignment to a note property requires once{} wrapper
             is Assignment -> {
                 if (expr.target is PropertyAccess) {
                     val propAccess = expr.target
                     if (propAccess.property in IDEMPOTENT_PROPERTIES) {
                         val targetPath = formatPropertyPath(propAccess)
                         return AnalysisResult.nonIdempotent(
-                            "Property assignment $targetPath: requires once[] wrapper. " +
-                            "Use: once[${formatAssignment(expr)}] to prevent unintended re-execution."
+                            "Property assignment $targetPath: requires once{} wrapper. " +
+                            "Use: once{${formatAssignment(expr)}} to prevent unintended re-execution."
                         )
                     }
                 }

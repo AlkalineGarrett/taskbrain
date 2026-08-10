@@ -44,7 +44,7 @@ class LaterExprTest {
 
     @Test
     fun `later followed by number parses as LambdaExpr`() {
-        val directive = parse("[later 5]")
+        val directive = parse("{later 5}")
 
         assertTrue(directive.expression is LambdaExpr)
         val lambda = directive.expression as LambdaExpr
@@ -54,7 +54,7 @@ class LaterExprTest {
 
     @Test
     fun `later followed by string parses as LambdaExpr`() {
-        val directive = parse("[later \"hello\"]")
+        val directive = parse("{later \"hello\"}")
 
         assertTrue(directive.expression is LambdaExpr)
         val lambda = directive.expression as LambdaExpr
@@ -63,7 +63,7 @@ class LaterExprTest {
 
     @Test
     fun `later followed by identifier parses as LambdaExpr`() {
-        val directive = parse("[later foo]")
+        val directive = parse("{later foo}")
 
         assertTrue(directive.expression is LambdaExpr)
         val lambda = directive.expression as LambdaExpr
@@ -73,7 +73,7 @@ class LaterExprTest {
 
     @Test
     fun `later followed by function call with parens parses correctly`() {
-        val directive = parse("[later add(1, 2)]")
+        val directive = parse("{later add(1, 2)}")
 
         assertTrue(directive.expression is LambdaExpr)
         val lambda = directive.expression as LambdaExpr
@@ -90,8 +90,8 @@ class LaterExprTest {
     @Test
     fun `later bracket parses same as just bracket`() {
         // later[5] should be equivalent to [5]
-        val laterDirective = parse("[later[5]]")
-        val bracketDirective = parse("[[5]]")
+        val laterDirective = parse("{later{5}}")
+        val bracketDirective = parse("{{5}}")
 
         // Both should produce LambdaExpr
         assertTrue(laterDirective.expression is LambdaExpr)
@@ -108,7 +108,7 @@ class LaterExprTest {
 
     @Test
     fun `later bracket with complex expression parses correctly`() {
-        val directive = parse("[later[add(1, 2)]]")
+        val directive = parse("{later{add(1, 2)}}")
 
         assertTrue(directive.expression is LambdaExpr)
         val lambda = directive.expression as LambdaExpr
@@ -118,7 +118,7 @@ class LaterExprTest {
 
     @Test
     fun `later bracket can reference i parameter`() {
-        val directive = parse("[later[add(i, 1)]]")
+        val directive = parse("{later{add(i, 1)}}")
 
         assertTrue(directive.expression is LambdaExpr)
         val lambda = directive.expression as LambdaExpr
@@ -133,15 +133,15 @@ class LaterExprTest {
     @Test
     fun `later expr and bracket expr produce same value when invoked`() {
         // later 5 and [5] should both produce lambdas that return 5
-        val laterResult = execute("[later 5]")
-        val bracketResult = execute("[[5]]")
+        val laterResult = execute("{later 5}")
+        val bracketResult = execute("{{5}}")
 
         assertTrue(laterResult is LambdaVal)
         assertTrue(bracketResult is LambdaVal)
 
         // Invoke both via assignment
-        val laterInvoked = execute("[f: later 5; f(0)]")
-        val bracketInvoked = execute("[f: [5]; f(0)]")
+        val laterInvoked = execute("{f: later 5; f(0)}")
+        val bracketInvoked = execute("{f: {5}; f(0)}")
 
         assertTrue(laterInvoked is NumberVal)
         assertTrue(bracketInvoked is NumberVal)
@@ -152,7 +152,7 @@ class LaterExprTest {
     @Test
     fun `later expr uses i as implicit parameter`() {
         // later add(i, 1) should work like [add(i, 1)]
-        val result = execute("[f: later add(i, 1); f(5)]")
+        val result = execute("{f: later add(i, 1); f(5)}")
 
         assertTrue(result is NumberVal)
         assertEquals(6.0, (result as NumberVal).value, 0.001)
@@ -164,14 +164,14 @@ class LaterExprTest {
 
     @Test
     fun `later returns a lambda value`() {
-        val result = execute("[later 5]")
+        val result = execute("{later 5}")
 
         assertTrue(result is LambdaVal)
     }
 
     @Test
     fun `later lambda can be invoked`() {
-        val result = execute("[f: later 5; f(0)]")
+        val result = execute("{f: later 5; f(0)}")
 
         assertTrue(result is NumberVal)
         assertEquals(5.0, (result as NumberVal).value, 0.001)
@@ -179,7 +179,7 @@ class LaterExprTest {
 
     @Test
     fun `later lambda receives argument as i`() {
-        val result = execute("[f: later i; f(42)]")
+        val result = execute("{f: later i; f(42)}")
 
         assertTrue(result is NumberVal)
         assertEquals(42.0, (result as NumberVal).value, 0.001)
@@ -187,7 +187,7 @@ class LaterExprTest {
 
     @Test
     fun `later with calculation uses i`() {
-        val result = execute("[f: later add(i, 10); f(5)]")
+        val result = execute("{f: later add(i, 10); f(5)}")
 
         assertTrue(result is NumberVal)
         assertEquals(15.0, (result as NumberVal).value, 0.001)
@@ -199,7 +199,7 @@ class LaterExprTest {
 
     @Test
     fun `later can be assigned to variable`() {
-        val result = execute("[f: later add(i, 1); f(5)]")
+        val result = execute("{f: later add(i, 1); f(5)}")
 
         assertTrue(result is NumberVal)
         assertEquals(6.0, (result as NumberVal).value, 0.001)
@@ -207,7 +207,7 @@ class LaterExprTest {
 
     @Test
     fun `later can be used multiple times`() {
-        val result = execute("[f: later add(i, 1); g: later add(i, 10); add(f(5), g(2))]")
+        val result = execute("{f: later add(i, 1); g: later add(i, 10); add(f(5), g(2))}")
 
         assertTrue(result is NumberVal)
         // f(5) = 6, g(2) = 12, sum = 18
@@ -216,7 +216,7 @@ class LaterExprTest {
 
     @Test
     fun `later bracket assigned to variable`() {
-        val result = execute("[f: later[add(i, 1)]; f(5)]")
+        val result = execute("{f: later{add(i, 1)}; f(5)}")
 
         assertTrue(result is NumberVal)
         assertEquals(6.0, (result as NumberVal).value, 0.001)
@@ -228,19 +228,19 @@ class LaterExprTest {
 
     @Test
     fun `later expression is static when body is static`() {
-        val directive = parse("[later 5]")
+        val directive = parse("{later 5}")
         assertFalse(DynamicCallAnalyzer.containsDynamicCalls(directive.expression))
     }
 
     @Test
     fun `later expression is dynamic when body contains dynamic call`() {
-        val directive = parse("[later time]")
+        val directive = parse("{later time}")
         assertTrue(DynamicCallAnalyzer.containsDynamicCalls(directive.expression))
     }
 
     @Test
     fun `later expression is idempotent`() {
-        val directive = parse("[later add(i, 1)]")
+        val directive = parse("{later add(i, 1)}")
         val result = IdempotencyAnalyzer.analyze(directive.expression)
         assertTrue(result.isIdempotent)
     }
@@ -252,7 +252,7 @@ class LaterExprTest {
     @Test
     fun `later with current note reference`() {
         // later . should work
-        val directive = parse("[later .]")
+        val directive = parse("{later .}")
 
         assertTrue(directive.expression is LambdaExpr)
     }
@@ -260,7 +260,7 @@ class LaterExprTest {
     @Test
     fun `nested later expressions`() {
         // later later 5 - outer later takes inner later as primary
-        val directive = parse("[later later 5]")
+        val directive = parse("{later later 5}")
 
         assertTrue(directive.expression is LambdaExpr)
         // The body should be another LambdaExpr (from inner later)
@@ -277,7 +277,7 @@ class LaterExprTest {
             env
         ))
 
-        val result = execute("[apply(later add(i, 1))]", env)
+        val result = execute("{apply(later add(i, 1))}", env)
 
         assertTrue(result is NumberVal)
         assertEquals(11.0, (result as NumberVal).value, 0.001)

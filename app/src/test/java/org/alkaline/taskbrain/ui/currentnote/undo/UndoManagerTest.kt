@@ -1822,51 +1822,51 @@ class UndoManagerTest {
         // When a directive is edited via confirmDirectiveEdit(), it should create
         // an undo point that allows restoring the original directive text.
 
-        // Setup: line with a directive "[42]"
-        editorState.initFromText("some text [42] more text")
+        // Setup: line with a directive "{42}"
+        editorState.initFromText("some text {42} more text")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
         controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
-        // Edit the directive from "[42]" to "[99]"
-        // "[42]" starts at position 10, ends at position 14
+        // Edit the directive from "{42}" to "{99}"
+        // "{42}" starts at position 10, ends at position 14
         controller.confirmDirectiveEdit(
             lineId = controller.state.lines[0].effectiveId,
             startOffset = 10,
             endOffset = 14,
-            newText = "[99]"
+            newText = "{99}"
         )
 
         // Content should be updated
-        assertEquals("some text [99] more text", editorState.lines[0].text)
+        assertEquals("some text {99} more text", editorState.lines[0].text)
 
         // Should be able to undo
         assertTrue("Should be able to undo after directive edit", controller.canUndo)
 
         val snapshot = controller.undo()
         assertNotNull(snapshot)
-        assertEquals(listOf("some text [42] more text"), snapshot!!.lineContents)
+        assertEquals(listOf("some text {42} more text"), snapshot!!.lineContents)
     }
 
     @Test
     fun `directive edit undo restores original content`() {
         // After undoing a directive edit, the original directive text should be restored
 
-        editorState.initFromText("result: [100]")
+        editorState.initFromText("result: {100}")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
         controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
-        // Edit "[100]" to "[999]" (starts at 8, ends at 13)
-        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 8, 13, "[999]")
-        assertEquals("result: [999]", editorState.lines[0].text)
+        // Edit "{100}" to "{999}" (starts at 8, ends at 13)
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 8, 13, "{999}")
+        assertEquals("result: {999}", editorState.lines[0].text)
 
         // Undo
         val snapshot = controller.undo()
-        assertEquals(listOf("result: [100]"), snapshot!!.lineContents)
+        assertEquals(listOf("result: {100}"), snapshot!!.lineContents)
 
         // editorState should be restored via controller
-        assertEquals("result: [100]", editorState.lines[0].text)
+        assertEquals("result: {100}", editorState.lines[0].text)
     }
 
     @Test
@@ -1874,26 +1874,26 @@ class UndoManagerTest {
         // Each confirmDirectiveEdit() call should create its own undo step,
         // unlike indent commands which are grouped.
 
-        editorState.initFromText("values: [1] and [2]")
+        editorState.initFromText("values: {1} and {2}")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
         controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
-        // Edit first directive "[1]" -> "[10]" (starts at 8, ends at 11)
-        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 8, 11, "[10]")
-        assertEquals("values: [10] and [2]", editorState.lines[0].text)
+        // Edit first directive "{1}" -> "{10}" (starts at 8, ends at 11)
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 8, 11, "{10}")
+        assertEquals("values: {10} and {2}", editorState.lines[0].text)
 
-        // Edit second directive "[2]" -> "[20]" (now starts at 17, ends at 20)
-        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 17, 20, "[20]")
-        assertEquals("values: [10] and [20]", editorState.lines[0].text)
+        // Edit second directive "{2}" -> "{20}" (now starts at 17, ends at 20)
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 17, 20, "{20}")
+        assertEquals("values: {10} and {20}", editorState.lines[0].text)
 
-        // First undo: should restore "[2]"
+        // First undo: should restore "{2}"
         val snapshot1 = controller.undo()
-        assertEquals(listOf("values: [10] and [2]"), snapshot1!!.lineContents)
+        assertEquals(listOf("values: {10} and {2}"), snapshot1!!.lineContents)
 
-        // Second undo: should restore "[1]"
+        // Second undo: should restore "{1}"
         val snapshot2 = controller.undo()
-        assertEquals(listOf("values: [1] and [2]"), snapshot2!!.lineContents)
+        assertEquals(listOf("values: {1} and {2}"), snapshot2!!.lineContents)
     }
 
     @Test
@@ -1922,30 +1922,30 @@ class UndoManagerTest {
 
     @Test
     fun `directive edit with negative start offset does nothing`() {
-        editorState.initFromText("[42]")
+        editorState.initFromText("{42}")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
         controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Try with negative start
-        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, -1, 4, "[99]")
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, -1, 4, "{99}")
 
         // Content should not change
-        assertEquals("[42]", editorState.lines[0].text)
+        assertEquals("{42}", editorState.lines[0].text)
     }
 
     @Test
     fun `directive edit with start greater than end does nothing`() {
-        editorState.initFromText("[42]")
+        editorState.initFromText("{42}")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
         controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Try with start > end
-        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 3, 1, "[99]")
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 3, 1, "{99}")
 
         // Content should not change
-        assertEquals("[42]", editorState.lines[0].text)
+        assertEquals("{42}", editorState.lines[0].text)
     }
 
     @Test
@@ -1956,7 +1956,7 @@ class UndoManagerTest {
         controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Try to edit line that doesn't exist
-        controller.confirmDirectiveEdit("no-such-line-id", 0, 4, "[99]")
+        controller.confirmDirectiveEdit("no-such-line-id", 0, 4, "{99}")
 
         // Content should not change
         assertEquals("only one line", editorState.lines[0].text)
@@ -1964,49 +1964,49 @@ class UndoManagerTest {
 
     @Test
     fun `directive edit redo restores edited content`() {
-        editorState.initFromText("test [42] here")
+        editorState.initFromText("test {42} here")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
         controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
-        // Edit "[42]" -> "[99]"
-        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 5, 9, "[99]")
-        assertEquals("test [99] here", editorState.lines[0].text)
+        // Edit "{42}" -> "{99}"
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 5, 9, "{99}")
+        assertEquals("test {99} here", editorState.lines[0].text)
 
         // Undo
         controller.undo()
-        assertEquals("test [42] here", editorState.lines[0].text)
+        assertEquals("test {42} here", editorState.lines[0].text)
 
         // Redo
         assertTrue(controller.canRedo)
         val snapshot = controller.redo()
-        assertEquals(listOf("test [99] here"), snapshot!!.lineContents)
-        assertEquals("test [99] here", editorState.lines[0].text)
+        assertEquals(listOf("test {99} here"), snapshot!!.lineContents)
+        assertEquals("test {99} here", editorState.lines[0].text)
     }
 
     @Test
     fun `directive edit after typing creates two undo steps`() {
         // Typing before a directive edit should be a separate undo step
 
-        editorState.initFromText("[42]")
+        editorState.initFromText("{42}")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
         controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Type some text before the directive
-        controller.updateLineContent(controller.state.lines[0].effectiveId, "prefix [42]", 7)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "prefix {42}", 7)
 
         // Now edit the directive
-        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 7, 11, "[99]")
-        assertEquals("prefix [99]", editorState.lines[0].text)
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 7, 11, "{99}")
+        assertEquals("prefix {99}", editorState.lines[0].text)
 
-        // First undo: restores directive to [42]
+        // First undo: restores directive to {42}
         val snapshot1 = controller.undo()
-        assertEquals(listOf("prefix [42]"), snapshot1!!.lineContents)
+        assertEquals(listOf("prefix {42}"), snapshot1!!.lineContents)
 
         // Second undo: restores to original (before typing)
         val snapshot2 = controller.undo()
-        assertEquals(listOf("[42]"), snapshot2!!.lineContents)
+        assertEquals(listOf("{42}"), snapshot2!!.lineContents)
     }
 
     @Test
@@ -2019,16 +2019,16 @@ class UndoManagerTest {
         controller.undoManager.setBaseline(editorState)
         controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
-        // User types, adding " [42]"
-        controller.updateLineContent(controller.state.lines[0].effectiveId, "start [42]", 10)
+        // User types, adding " {42}"
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "start {42}", 10)
 
         // User edits the directive
-        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 6, 10, "[100]")
-        assertEquals("start [100]", editorState.lines[0].text)
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 6, 10, "{100}")
+        assertEquals("start {100}", editorState.lines[0].text)
 
-        // First undo: restores [42] (the directive edit)
+        // First undo: restores {42} (the directive edit)
         val snapshot1 = controller.undo()
-        assertEquals(listOf("start [42]"), snapshot1!!.lineContents)
+        assertEquals(listOf("start {42}"), snapshot1!!.lineContents)
 
         // Second undo: restores original (the typing)
         val snapshot2 = controller.undo()
@@ -2042,25 +2042,25 @@ class UndoManagerTest {
     fun `directive edit on line with prefix preserves prefix`() {
         // Directive edits work on content (without prefix), so prefixes should be preserved
 
-        editorState.initFromText("• item [42] text")
+        editorState.initFromText("• item {42} text")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
         controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
-        // Edit "[42]" in content - note that the line has prefix "• "
-        // Full text is "• item [42] text", content is "item [42] text"
-        // "[42]" is at content position 5-9
-        val contentOffset = editorState.lines[0].content.indexOf("[42]")
-        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, contentOffset, contentOffset + 4, "[99]")
+        // Edit "{42}" in content - note that the line has prefix "• "
+        // Full text is "• item {42} text", content is "item {42} text"
+        // "{42}" is at content position 5-9
+        val contentOffset = editorState.lines[0].content.indexOf("{42}")
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, contentOffset, contentOffset + 4, "{99}")
 
         // Check that prefix is preserved
-        assertEquals("• item [99] text", editorState.lines[0].text)
+        assertEquals("• item {99} text", editorState.lines[0].text)
         assertEquals("• ", editorState.lines[0].prefix)
-        assertEquals("item [99] text", editorState.lines[0].content)
+        assertEquals("item {99} text", editorState.lines[0].content)
 
         // Undo should also preserve prefix
         val snapshot = controller.undo()
-        assertEquals(listOf("• item [42] text"), snapshot!!.lineContents)
+        assertEquals(listOf("• item {42} text"), snapshot!!.lineContents)
     }
 
     @Test
@@ -2076,18 +2076,18 @@ class UndoManagerTest {
         controller.undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         // Type some changes
-        controller.updateLineContent(controller.state.lines[0].effectiveId, "original [42]", 13)
+        controller.updateLineContent(controller.state.lines[0].effectiveId, "original {42}", 13)
 
         // "Edit" directive to same value (user didn't change it)
         // This still captures state before the no-op, creating an undo point
-        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 9, 13, "[42]")
-        assertEquals("original [42]", editorState.lines[0].text)
+        controller.confirmDirectiveEdit(controller.state.lines[0].effectiveId, 9, 13, "{42}")
+        assertEquals("original {42}", editorState.lines[0].text)
 
         // First undo: restores to before the directive edit attempt
         // (which had the same content, so this is effectively a no-op restore)
         assertTrue(controller.canUndo)
         val snapshot1 = controller.undo()
-        assertEquals(listOf("original [42]"), snapshot1!!.lineContents)
+        assertEquals(listOf("original {42}"), snapshot1!!.lineContents)
 
         // Second undo: restores to before the typing
         assertTrue(controller.canUndo)

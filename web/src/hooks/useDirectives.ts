@@ -43,7 +43,7 @@ export function useDirectives({ noteId, editorState, notes, currentNote, noteOpe
   // Two invalidation mechanisms work together on external changes:
   // - invalidateForChangedNotes: eagerly clears cache entries for the changed notes
   // - generation bump: forces useMemo to re-run, where StalenessChecker detects
-  //   cross-note staleness (e.g., note A's [view B] is stale because B changed).
+  //   cross-note staleness (e.g., note A's {view B} is stale because B changed).
   // The generation bump MUST be unconditional — per-note clearing only handles
   // direct entries; cross-note dependencies rely on staleness checks at lookup time.
   useEffect(() => {
@@ -73,7 +73,7 @@ export function useDirectives({ noteId, editorState, notes, currentNote, noteOpe
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
       const lineBranchId = editorState.lines[lineIndex]?.branchIds[0]
       for (const directive of findDirectives(lines[lineIndex]!)) {
-        const isOnceDirective = directive.sourceText.includes('once[')
+        const isOnceDirective = directive.sourceText.includes('once{')
         const key = onceAwareKey(directive.sourceText, lineBranchId)
         if (hashResults.has(key)) continue
 

@@ -90,7 +90,7 @@ class NoteAlarmManager(
 
     /**
      * Loads all alarms referenced by alarm directives in the current note's lines.
-     * Handles both [alarm("id")] and [recurringAlarm("id")] directives.
+     * Handles both {alarm("id")} and {recurringAlarm("id")} directives.
      * For recurring directives, fetches the RecurringAlarm → currentAlarmId → alarm instance.
      *
      * Uses a persistent cache so previously-fetched alarm data renders immediately

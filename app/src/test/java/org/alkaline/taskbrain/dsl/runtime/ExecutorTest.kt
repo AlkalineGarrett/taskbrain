@@ -42,7 +42,7 @@ class ExecutorTest {
 
     @Test
     fun `evaluates integer to NumberVal`() {
-        val result = execute("[42]")
+        val result = execute("{42}")
 
         assertTrue(result is NumberVal)
         assertEquals(42.0, (result as NumberVal).value, 0.0)
@@ -50,7 +50,7 @@ class ExecutorTest {
 
     @Test
     fun `evaluates decimal to NumberVal`() {
-        val result = execute("[3.14]")
+        val result = execute("{3.14}")
 
         assertTrue(result is NumberVal)
         assertEquals(3.14, (result as NumberVal).value, 0.0)
@@ -58,7 +58,7 @@ class ExecutorTest {
 
     @Test
     fun `evaluates zero`() {
-        val result = execute("[0]")
+        val result = execute("{0}")
 
         assertTrue(result is NumberVal)
         assertEquals(0.0, (result as NumberVal).value, 0.0)
@@ -70,7 +70,7 @@ class ExecutorTest {
 
     @Test
     fun `evaluates string to StringVal`() {
-        val result = execute("[\"hello\"]")
+        val result = execute("{\"hello\"}")
 
         assertTrue(result is StringVal)
         assertEquals("hello", (result as StringVal).value)
@@ -78,7 +78,7 @@ class ExecutorTest {
 
     @Test
     fun `evaluates empty string`() {
-        val result = execute("[\"\"]")
+        val result = execute("{\"\"}")
 
         assertTrue(result is StringVal)
         assertEquals("", (result as StringVal).value)
@@ -86,7 +86,7 @@ class ExecutorTest {
 
     @Test
     fun `evaluates string with special characters`() {
-        val result = execute("[\"hello-world_123\"]")
+        val result = execute("{\"hello-world_123\"}")
 
         assertTrue(result is StringVal)
         assertEquals("hello-world_123", (result as StringVal).value)
@@ -98,19 +98,19 @@ class ExecutorTest {
 
     @Test
     fun `integer displays without decimal`() {
-        val result = execute("[42]")
+        val result = execute("{42}")
         assertEquals("42", result.toDisplayString())
     }
 
     @Test
     fun `decimal displays with decimal point`() {
-        val result = execute("[3.14]")
+        val result = execute("{3.14}")
         assertEquals("3.14", result.toDisplayString())
     }
 
     @Test
     fun `string displays its value`() {
-        val result = execute("[\"hello\"]")
+        val result = execute("{\"hello\"}")
         assertEquals("hello", result.toDisplayString())
     }
 
@@ -188,7 +188,7 @@ class ExecutorTest {
     @Test
     fun `end-to-end number parse execute serialize deserialize`() {
         // Parse and execute
-        val result = execute("[42]")
+        val result = execute("{42}")
 
         // Serialize
         val serialized = result.serialize()
@@ -205,7 +205,7 @@ class ExecutorTest {
     @Test
     fun `end-to-end string parse execute serialize deserialize`() {
         // Parse and execute
-        val result = execute("[\"hello world\"]")
+        val result = execute("{\"hello world\"}")
 
         // Serialize
         val serialized = result.serialize()
@@ -225,8 +225,8 @@ class ExecutorTest {
 
     @Test
     fun `date returns today's date`() {
-        // Phase 0c: bare temporal values require once[...] wrapper
-        val result = execute("[once[date]]")
+        // Phase 0c: bare temporal values require once{...} wrapper
+        val result = execute("{once{date}}")
 
         assertTrue(result is DateVal)
         assertEquals(LocalDate.now(), (result as DateVal).toLocalDate())
@@ -235,8 +235,8 @@ class ExecutorTest {
     @Test
     fun `datetime returns current datetime`() {
         val before = LocalDateTime.now().withNano(0)
-        // Phase 0c: bare temporal values require once[...] wrapper
-        val result = execute("[once[datetime]]")
+        // Phase 0c: bare temporal values require once{...} wrapper
+        val result = execute("{once{datetime}}")
         val after = LocalDateTime.now().withNano(0)
 
         assertTrue(result is DateTimeVal)
@@ -247,8 +247,8 @@ class ExecutorTest {
     @Test
     fun `time returns current time`() {
         val before = LocalTime.now()
-        // Phase 0c: bare temporal values require once[...] wrapper
-        val result = execute("[once[time]]")
+        // Phase 0c: bare temporal values require once{...} wrapper
+        val result = execute("{once{time}}")
         val after = LocalTime.now()
 
         assertTrue(result is TimeVal)
@@ -263,7 +263,7 @@ class ExecutorTest {
 
     @Test
     fun `qt returns quote character`() {
-        val result = execute("[qt]")
+        val result = execute("{qt}")
 
         assertTrue(result is StringVal)
         assertEquals("\"", (result as StringVal).value)
@@ -271,7 +271,7 @@ class ExecutorTest {
 
     @Test
     fun `nl returns newline character`() {
-        val result = execute("[nl]")
+        val result = execute("{nl}")
 
         assertTrue(result is StringVal)
         assertEquals("\n", (result as StringVal).value)
@@ -279,7 +279,7 @@ class ExecutorTest {
 
     @Test
     fun `tab returns tab character`() {
-        val result = execute("[tab]")
+        val result = execute("{tab}")
 
         assertTrue(result is StringVal)
         assertEquals("\t", (result as StringVal).value)
@@ -287,7 +287,7 @@ class ExecutorTest {
 
     @Test
     fun `ret returns carriage return character`() {
-        val result = execute("[ret]")
+        val result = execute("{ret}")
 
         assertTrue(result is StringVal)
         assertEquals("\r", (result as StringVal).value)
@@ -300,7 +300,7 @@ class ExecutorTest {
     @Test
     fun `throws on unknown function`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[unknown_func]")
+            execute("{unknown_func}")
         }
         assertTrue(exception.message!!.contains("Unknown function"))
         assertTrue(exception.message!!.contains("unknown_func"))
@@ -309,7 +309,7 @@ class ExecutorTest {
     @Test
     fun `throws when date called with arguments`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[date 42]")
+            execute("{date 42}")
         }
         assertTrue(exception.message!!, exception.message!!.contains("takes 0 positional arguments"))
     }
@@ -317,7 +317,7 @@ class ExecutorTest {
     @Test
     fun `or type error names 'or' not 'and'`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[or(1, 2)]")
+            execute("{or(1, 2)}")
         }
         val message = exception.message!!
         assertTrue("error should name 'or', got: $message", message.contains("'or'"))
@@ -327,7 +327,7 @@ class ExecutorTest {
     @Test
     fun `and type error still names 'and'`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[and(1, 2)]")
+            execute("{and(1, 2)}")
         }
         val message = exception.message!!
         assertTrue("error should name 'and', got: $message", message.contains("'and'"))
@@ -390,8 +390,8 @@ class ExecutorTest {
     fun `end-to-end datetime`() {
         // Parse and execute
         val before = LocalDateTime.now().withNano(0)
-        // Phase 0c: bare temporal values require once[...] wrapper
-        val result = execute("[once[datetime]]")
+        // Phase 0c: bare temporal values require once{...} wrapper
+        val result = execute("{once{datetime}}")
         val after = LocalDateTime.now().withNano(0)
 
         // Serialize
@@ -437,31 +437,31 @@ class ExecutorTest {
 
     @Test
     fun `expression with date contains dynamic calls`() {
-        val directive = parse("[date]")
+        val directive = parse("{date}")
         assertTrue(DynamicCallAnalyzer.containsDynamicCalls(directive.expression))
     }
 
     @Test
     fun `expression with datetime contains dynamic calls`() {
-        val directive = parse("[datetime]")
+        val directive = parse("{datetime}")
         assertTrue(DynamicCallAnalyzer.containsDynamicCalls(directive.expression))
     }
 
     @Test
     fun `expression with only static functions has no dynamic calls`() {
-        val directive = parse("[qt]")
+        val directive = parse("{qt}")
         assertFalse(DynamicCallAnalyzer.containsDynamicCalls(directive.expression))
     }
 
     @Test
     fun `literal expression has no dynamic calls`() {
-        val directive = parse("[42]")
+        val directive = parse("{42}")
         assertFalse(DynamicCallAnalyzer.containsDynamicCalls(directive.expression))
     }
 
     @Test
     fun `string literal has no dynamic calls`() {
-        val directive = parse("[\"hello\"]")
+        val directive = parse("{\"hello\"}")
         assertFalse(DynamicCallAnalyzer.containsDynamicCalls(directive.expression))
     }
 
@@ -476,7 +476,7 @@ class ExecutorTest {
 
     @Test
     fun `add returns sum of two numbers`() {
-        val result = execute("[add(1, 2)]")
+        val result = execute("{add(1, 2)}")
 
         assertTrue(result is NumberVal)
         assertEquals(3.0, (result as NumberVal).value, 0.0)
@@ -484,7 +484,7 @@ class ExecutorTest {
 
     @Test
     fun `add works with decimals`() {
-        val result = execute("[add(1.5, 2.5)]")
+        val result = execute("{add(1.5, 2.5)}")
 
         assertTrue(result is NumberVal)
         assertEquals(4.0, (result as NumberVal).value, 0.0)
@@ -492,7 +492,7 @@ class ExecutorTest {
 
     @Test
     fun `sub returns difference`() {
-        val result = execute("[sub(5, 3)]")
+        val result = execute("{sub(5, 3)}")
 
         assertTrue(result is NumberVal)
         assertEquals(2.0, (result as NumberVal).value, 0.0)
@@ -500,7 +500,7 @@ class ExecutorTest {
 
     @Test
     fun `sub can produce negative result`() {
-        val result = execute("[sub(3, 5)]")
+        val result = execute("{sub(3, 5)}")
 
         assertTrue(result is NumberVal)
         assertEquals(-2.0, (result as NumberVal).value, 0.0)
@@ -508,7 +508,7 @@ class ExecutorTest {
 
     @Test
     fun `mul returns product`() {
-        val result = execute("[mul(3, 4)]")
+        val result = execute("{mul(3, 4)}")
 
         assertTrue(result is NumberVal)
         assertEquals(12.0, (result as NumberVal).value, 0.0)
@@ -516,7 +516,7 @@ class ExecutorTest {
 
     @Test
     fun `div returns quotient`() {
-        val result = execute("[div(10, 4)]")
+        val result = execute("{div(10, 4)}")
 
         assertTrue(result is NumberVal)
         assertEquals(2.5, (result as NumberVal).value, 0.0)
@@ -525,14 +525,14 @@ class ExecutorTest {
     @Test
     fun `div throws on division by zero`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[div(10, 0)]")
+            execute("{div(10, 0)}")
         }
         assertTrue(exception.message!!.contains("Division by zero"))
     }
 
     @Test
     fun `mod returns remainder`() {
-        val result = execute("[mod(10, 3)]")
+        val result = execute("{mod(10, 3)}")
 
         assertTrue(result is NumberVal)
         assertEquals(1.0, (result as NumberVal).value, 0.0)
@@ -541,7 +541,7 @@ class ExecutorTest {
     @Test
     fun `mod throws on modulo by zero`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[mod(10, 0)]")
+            execute("{mod(10, 0)}")
         }
         assertTrue(exception.message!!.contains("Modulo by zero"))
     }
@@ -552,7 +552,7 @@ class ExecutorTest {
 
     @Test
     fun `nested arithmetic calls`() {
-        val result = execute("[add(mul(2, 3), 4)]")
+        val result = execute("{add(mul(2, 3), 4)}")
 
         assertTrue(result is NumberVal)
         assertEquals(10.0, (result as NumberVal).value, 0.0)
@@ -560,7 +560,7 @@ class ExecutorTest {
 
     @Test
     fun `deeply nested calls`() {
-        val result = execute("[add(mul(2, 3), sub(10, 5))]")
+        val result = execute("{add(mul(2, 3), sub(10, 5))}")
 
         assertTrue(result is NumberVal)
         assertEquals(11.0, (result as NumberVal).value, 0.0)
@@ -569,7 +569,7 @@ class ExecutorTest {
     @Test
     fun `triple nested calls`() {
         // (2 * 3) + (10 - (4 / 2)) = 6 + (10 - 2) = 6 + 8 = 14
-        val result = execute("[add(mul(2, 3), sub(10, div(4, 2)))]")
+        val result = execute("{add(mul(2, 3), sub(10, div(4, 2)))}")
 
         assertTrue(result is NumberVal)
         assertEquals(14.0, (result as NumberVal).value, 0.0)
@@ -582,7 +582,7 @@ class ExecutorTest {
     @Test
     fun `parses named arguments`() {
         // Create a simple test function that accepts named arguments
-        val directive = parse("[test(foo: 42)]")
+        val directive = parse("{test(foo: 42)}")
         val expr = directive.expression as CallExpr
 
         assertEquals("test", expr.name)
@@ -595,7 +595,7 @@ class ExecutorTest {
 
     @Test
     fun `parses mixed positional and named arguments`() {
-        val directive = parse("[test(1, 2, foo: 3)]")
+        val directive = parse("{test(1, 2, foo: 3)}")
         val expr = directive.expression as CallExpr
 
         assertEquals("test", expr.name)
@@ -610,7 +610,7 @@ class ExecutorTest {
 
     @Test
     fun `parses multiple named arguments`() {
-        val directive = parse("[test(a: 1, b: 2, c: 3)]")
+        val directive = parse("{test(a: 1, b: 2, c: 3)}")
         val expr = directive.expression as CallExpr
 
         assertEquals("test", expr.name)
@@ -625,7 +625,7 @@ class ExecutorTest {
     @Test
     fun `positional argument after named throws parse error`() {
         val exception = assertThrows(ParseException::class.java) {
-            parse("[test(foo: 1, 2)]")
+            parse("{test(foo: 1, 2)}")
         }
         assertTrue(exception.message!!.contains("Positional argument cannot follow named argument"))
     }
@@ -637,7 +637,7 @@ class ExecutorTest {
     @Test
     fun `add with wrong arity throws`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[add(1)]")
+            execute("{add(1)}")
         }
         assertTrue(exception.message!!, exception.message!!.contains("missing 'b'"))
     }
@@ -645,7 +645,7 @@ class ExecutorTest {
     @Test
     fun `add with non-number throws`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[add(1, \"hello\")]")
+            execute("{add(1, \"hello\")}")
         }
         assertTrue(exception.message!!.contains("must be a number"))
     }
@@ -663,14 +663,14 @@ class ExecutorTest {
 
     @Test
     fun `first wraps scalar in single-item list`() {
-        val result = execute("[first(42)]")
+        val result = execute("{first(42)}")
         assertTrue(result is NumberVal)
         assertEquals(42.0, (result as NumberVal).value, 0.0)
     }
 
     @Test
     fun `sort accepts a bare scalar`() {
-        val result = execute("[sort(7)]")
+        val result = execute("{sort(7)}")
         assertTrue(result is org.alkaline.taskbrain.dsl.runtime.values.ListVal)
         val items = (result as org.alkaline.taskbrain.dsl.runtime.values.ListVal).items
         assertEquals(1, items.size)
@@ -685,8 +685,8 @@ class ExecutorTest {
 
     @Test
     fun `empty parentheses work for zero-arg functions`() {
-        // Phase 0c: bare temporal values require once[...] wrapper
-        val result = execute("[once[date()]]")
+        // Phase 0c: bare temporal values require once{...} wrapper
+        val result = execute("{once{date()}}")
 
         assertTrue(result is DateVal)
         assertEquals(LocalDate.now(), (result as DateVal).toLocalDate())

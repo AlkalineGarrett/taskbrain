@@ -14,7 +14,7 @@ Mindl (Mobile INput Development Language) is a domain-specific language for exec
 
 - **Intuitive binding**: Easy to understand what binds to what.
 
-- **Brackets for execution**: `[...]` denotes executable directives.
+- **Braces for execution**: `{...}` denotes executable directives.
 
 ---
 
@@ -30,27 +30,27 @@ Mindl (Mobile INput Development Language) is a domain-specific language for exec
 
 **Strings have no escape sequences** (mobile-friendly design). All characters between quotes are literal. To include special characters like quotes or newlines, use the `string()` function with character constants (`qt`, `nl`, `tab`, `ret`). See [String Operations](#string-operations).
 
-### Escaping Literal Brackets
+### Escaping Literal Braces
 
-- `[[` produces a literal `[`
-- `]]` produces a literal `]`
+- `{{` produces a literal `{`
+- `}}` produces a literal `}`
 
 ### Directive Structure
 
-Directives are enclosed in square brackets: `[...]`
+Directives are enclosed in curly braces: `{...}`
 
-- Directives may span multiple lines (ends at closing `]`)
-- Multi-line directives: lines before closing `]` should be indented for readability
-- Multiple directives allowed per line: `text [dir1] more text [dir2]`
-- **Directive identity**: Each directive is identified by its position (line number + character offset), not just its text. This means multiple identical directives (e.g., two `[date]` on different lines) are tracked and cached independently.
+- Directives may span multiple lines (ends at closing `}`)
+- Multi-line directives: lines before closing `}` should be indented for readability
+- Multiple directives allowed per line: `text {dir1} more text {dir2}`
+- **Directive identity**: Each directive is identified by its position (line number + character offset), not just its text. This means multiple identical directives (e.g., two `{date}` on different lines) are tracked and cached independently.
 
 ### Comments
 
 Hash comments are supported within directives:
 ```
-[x: 5  # this assigns 5 to x
+{x: 5  # this assigns 5 to x
  y: 10 # this assigns 10 to y
- add(x, y)]
+ add(x, y)}
 ```
 Everything after `#` to end of line is ignored.
 
@@ -60,30 +60,30 @@ Space-separated tokens nest right-to-left as function calls:
 
 | Syntax | Equivalent | Meaning |
 |--------|------------|---------|
-| `[a]` | `[a()]` | Execute `a` (no-arg function) or read `a` (variable) |
-| `[a b]` | `[a(b)]` | Call `a` with argument `b` |
-| `[a b c]` | `[a(b(c))]` | Call `b` with `c`, pass result to `a` |
-| `[a b c d]` | `[a(b(c(d)))]` | Unlimited nesting depth |
+| `{a}` | `{a()}` | Execute `a` (no-arg function) or read `a` (variable) |
+| `{a b}` | `{a(b)}` | Call `a` with argument `b` |
+| `{a b c}` | `{a(b(c))}` | Call `b` with `c`, pass result to `a` |
+| `{a b c d}` | `{a(b(c(d)))}` | Unlimited nesting depth |
 
 ### Parentheses for Explicit Grouping
 
 Parentheses override the default nesting:
 
 ```
-[a(b, c)]        # Call a with two arguments: b and c
-[a(b(c, d))]     # Call b with c and d, pass result to a
-[a(b c, d)]      # Space-nesting inside parens: a(b(c), d)
+{a(b, c)}        # Call a with two arguments: b and c
+{a(b(c, d))}     # Call b with c and d, pass result to a
+{a(b c, d)}      # Space-nesting inside parens: a(b(c), d)
 ```
 
 **Rule**: If a function takes 2+ arguments, parentheses are required.
 
-Space-separated nesting still applies inside parentheses: `[a(b c, d)]` means `a(b(c), d)`.
+Space-separated nesting still applies inside parentheses: `{a(b c, d)}` means `a(b(c), d)`.
 
 ### Invalid Syntax
 
 ```
-[a, b]           # Invalid: comma separates args, not calls
-[a b c, d]       # Invalid: ambiguous binding with mixed syntax
+{a, b}           # Invalid: comma separates args, not calls
+{a b c, d}       # Invalid: ambiguous binding with mixed syntax
 ```
 
 ### The Colon Operator (Context-Dependent)
@@ -92,26 +92,26 @@ The colon `:` has two meanings based on context. Whitespace around `:` is allowe
 
 **Variable definition** (standalone):
 ```
-[x: 5]                    # Define local variable x = 5
-[.path: "2026-01-01"]     # Set current note's path property
-[obj.prop: value]         # Set property on object
+{x: 5}                    # Define local variable x = 5
+{.path: "2026-01-01"}     # Set current note's path property
+{obj.prop: value}         # Set property on object
 ```
 
 **Named argument** (after function name):
 ```
-[fcn param1:arg1]                    # Call fcn with named param
-[fcn param1: arg1]                   # Space after colon is allowed
-[fcn(param1:arg1, param2:arg2)]      # Multiple named params
+{fcn param1:arg1}                    # Call fcn with named param
+{fcn param1: arg1}                   # Space after colon is allowed
+{fcn(param1:arg1, param2:arg2)}      # Multiple named params
 ```
 
 ### Statement Separation
 
 Semicolon separates multiple statements within a directive:
 ```
-[x: 5; y: 10; add(x, y)]    # Define x, define y, return sum
+{x: 5; y: 10; add(x, y)}    # Define x, define y, return sum
 ```
 
-**Variable scope**: Local variables exist only within their enclosing `[...]` directive.
+**Variable scope**: Local variables exist only within their enclosing `{...}` directive.
 
 ### Reserved Words
 
@@ -122,34 +122,34 @@ All built-in function and constant names are reserved and cannot be used as vari
 The dot operator provides access to notes in the hierarchy relative to the directive's location.
 
 **Current line (the note containing the directive):**
-- `[.]` refers to the current line's note
-- `[.prop]` reads a property from the current line
-- `[.prop: value]` writes a property to the current line
+- `{.}` refers to the current line's note
+- `{.prop}` reads a property from the current line
+- `{.prop: value}` writes a property to the current line
 
 **General property access:**
-- `[obj.prop]` reads a property from any object
+- `{obj.prop}` reads a property from any object
 
 **Note hierarchy members:**
 
 Notes have two members for hierarchy navigation: `up` and `root`. These follow standard member access syntax (not special syntax).
 
 `up` - Navigate to ancestor notes:
-- 0-arg form: `[.up]` or `[.up()]` returns the parent note (1 level up)
-- 1-arg form: `[.up(n)]` returns the ancestor n levels up
-- `[.up 0]`, `[.up(0)]` are equivalent to `[.]` (current line)
-- `[.up]`, `[.up()]`, `[.up 1]`, `[.up(1)]` all return the parent
-- `[.up.up]`, `[.up 2]`, `[.up(2)]` all return the grandparent
-- Chainable: `[.up.up.up]` goes 3 levels up
+- 0-arg form: `{.up}` or `{.up()}` returns the parent note (1 level up)
+- 1-arg form: `{.up(n)}` returns the ancestor n levels up
+- `{.up 0}`, `{.up(0)}` are equivalent to `{.}` (current line)
+- `{.up}`, `{.up()}`, `{.up 1}`, `{.up(1)}` all return the parent
+- `{.up.up}`, `{.up 2}`, `{.up(2)}` all return the grandparent
+- Chainable: `{.up.up.up}` goes 3 levels up
 
 `root` - Navigate to root ancestor:
-- `[.root]` returns the root ancestor (top-level note with no parent)
+- `{.root}` returns the root ancestor (top-level note with no parent)
 - On a top-level note, `.root` returns that note (equivalent to `.`)
 
 **Examples:**
-- `[.up.path]` reads the parent note's path
-- `[.root.name]` reads the root note's name (first line)
-- `[.up(2).append("text")]` appends to the grandparent note
-- `[n: 2; .up(n).path]` uses a variable for the level
+- `{.up.path}` reads the parent note's path
+- `{.root.name}` reads the root note's name (first line)
+- `{.up(2).append("text")}` appends to the grandparent note
+- `{n: 2; .up(n).path}` uses a variable for the level
 
 **Boundary behavior:**
 - If `.up(n)` exceeds the hierarchy depth, it returns `undefined` (similar to `first` on an empty list)
@@ -173,7 +173,7 @@ Notes have two members for hierarchy navigation: `up` and `root`. These follow s
 - **List**: Ordered collection created with `list(a, b, c, ...)`
 - **Note**: A note object with properties
 - **Deferred Reference**: An unevaluated expression (from `later`)
-- **Lambda**: A function with implicit parameter `i` (from `[...]` in expression context)
+- **Lambda**: A function with implicit parameter `i` (from `{...}` in expression context)
 - **Pattern**: A matching pattern (from `pattern(...)`)
 
 ### Special Values
@@ -203,20 +203,20 @@ Notes have the following properties:
 | `up` | Note | read | Parent note; 0-arg returns parent, 1-arg `up(n)` returns ancestor n levels up; returns `undefined` if ancestor doesn't exist |
 | `root` | Note | read | Root ancestor (top-level note with no parent) |
 
-**Path character restrictions**: Paths are URL-safe only—alphanumeric characters, `-`, `_`, and `/` (for hierarchy). No spaces, brackets, or quotes.
+**Path character restrictions**: Paths are URL-safe only—alphanumeric characters, `-`, `_`, and `/` (for hierarchy). No spaces, braces, or quotes.
 
-**Current note reference**: The dot operator `[.]` always refers to the note containing the directive (the current line), even when that note's content is displayed via `view` in another note.
+**Current note reference**: The dot operator `{.}` always refers to the note containing the directive (the current line), even when that note's content is displayed via `view` in another note.
 
 Examples:
 ```
-[.path]                    # Read current line's path
-[.path: "journal/2026"]    # Set current line's path
-[.name]                    # Read current line's name (first line)
-[.name: "New Title"]       # Set current line's name
-[.modified]                # Read current line's last modified date
-[.up.path]                 # Read parent note's path
-[.root.name]               # Read root note's name
-[.up.append("child note")] # Append to parent note
+{.path}                    # Read current line's path
+{.path: "journal/2026"}    # Set current line's path
+{.name}                    # Read current line's name (first line)
+{.name: "New Title"}       # Set current line's name
+{.modified}                # Read current line's last modified date
+{.up.path}                 # Read parent note's path
+{.root.name}               # Read root note's name
+{.up.append("child note")} # Append to parent note
 ```
 
 ---
@@ -228,7 +228,7 @@ Examples:
 When a function receives a deferred value as input, it automatically returns a deferred result. This allows natural composition:
 
 ```
-[format later date]        # Returns deferred string (formatted date)
+{format later date}        # Returns deferred string (formatted date)
 ```
 
 The `format` function sees a deferred date, so it returns a deferred string that will format the date when eventually evaluated.
@@ -238,7 +238,7 @@ The `format` function sees a deferred date, so it returns a deferred string that
 Variables are captured at definition time. In a deferred expression, captured variables retain their values (which may themselves be deferred):
 
 ```
-[x: later date; schedule(daily_at("9:00"), later x)]
+{x: later date; schedule(daily_at("9:00"), later x)}
 # x captures a deferred date; when schedule runs, x resolves to that day's date
 ```
 
@@ -247,99 +247,99 @@ Variables are captured at definition time. In a deferred expression, captured va
 `later` creates a deferred reference to the next token only:
 
 ```
-[later x]                  # Defer evaluation of x
-[later fcn]                # Defer the function call fcn
+{later x}                  # Defer evaluation of x
+{later fcn}                # Defer the function call fcn
 ```
 
-### `[...]` as Deferred Block
+### `{...}` as Deferred Block
 
-When `[...]` appears in an argument position (to `button`, `schedule`, `find(where:)`, etc.), it creates a deferred block:
+When `{...}` appears in an argument position (to `button`, `schedule`, `find(where:)`, etc.), it creates a deferred block:
 
 ```
-[button("Click me", [.append date])]     # Deferred - executes on click
-[schedule(daily, [.append date])]        # Deferred - executes on schedule
-[find(where: [i.modified.gt(date)])]     # Lambda - executes per item
+{button("Click me", {.append date})}     # Deferred - executes on click
+{schedule(daily, {.append date})}        # Deferred - executes on schedule
+{find(where: {i.modified.gt(date)})}     # Lambda - executes per item
 ```
 
-**Equivalence with `later`:** `later expr` and `[expr]` are equivalent for deferring execution, except the bracket syntax allows multiple statements separated by semicolons:
+**Equivalence with `later`:** `later expr` and `{expr}` are equivalent for deferring execution, except the brace syntax allows multiple statements separated by semicolons:
 
 ```
 # These are equivalent for single expressions:
-[button("Go", later .append("done"))]
-[button("Go", [.append("done")])]
+{button("Go", later .append("done"))}
+{button("Go", {.append("done")})}
 
-# Bracket syntax allows multiple statements:
-[button("Setup", [x: "prefix"; .append(string(x " done"))])]
+# Brace syntax allows multiple statements:
+{button("Setup", {x: "prefix"; .append(string(x " done"))})}
 ```
 
-**Note**: `later[...]` is redundant since the brackets already create a deferred scope. Prefer `[...]` alone.
+**Note**: `later{...}` is redundant since the braces already create a deferred scope. Prefer `{...}` alone.
 
-### `[...]` as AST Node
+### `{...}` as AST Node
 
-The `[...]` deferred block is a regular AST node, just like any other expression. This means:
+The `{...}` deferred block is a regular AST node, just like any other expression. This means:
 
 **Parentheses are interchangeable** for functions taking a single deferred block:
 ```
-[once[date]]        # Block syntax
-[once([date])]      # Parentheses syntax - equivalent
-[refresh[expr]]     # Block syntax
-[refresh([expr])]   # Parentheses syntax - equivalent
+{once{date}}        # Block syntax
+{once({date})}      # Parentheses syntax - equivalent
+{refresh{expr}}     # Block syntax
+{refresh({expr})}   # Parentheses syntax - equivalent
 ```
 
-**Immediate invocation** is possible since `[...]` creates a callable lambda:
+**Immediate invocation** is possible since `{...}` creates a callable lambda:
 ```
-[[i.path](.)]       # Create lambda, immediately call with current note
-[.path]             # Equivalent - direct property access
+{{i.path}(.)}       # Create lambda, immediately call with current note
+{.path}             # Equivalent - direct property access
 
-[[add(i, 1)](5)]    # Create lambda, call with 5 → returns 6
-[add(5, 1)]         # Equivalent
+{{add(i, 1)}(5)}    # Create lambda, call with 5 → returns 6
+{add(5, 1)}         # Equivalent
 
-[[x: i.path; string("Path: " x)](.)]    # Multi-statement lambda, immediately invoked
+{{x: i.path; string("Path: " x)}(.)}    # Multi-statement lambda, immediately invoked
 ```
 
-This is rarely needed but follows naturally from `[...]` being a first-class value.
+This is rarely needed but follows naturally from `{...}` being a first-class value.
 
 ### `run` - Force Evaluation in Deferred Scope
 
 Use `run` to evaluate the next token immediately within a deferred block:
 
 ```
-[button("Append today", [.append run date])]    # date evaluates NOW; .append executes on click
-[schedule(daily, [.append run date])]           # date captured at save time, not execution time
+{button("Append today", {.append run date})}    # date evaluates NOW; .append executes on click
+{schedule(daily, {.append run date})}           # date captured at save time, not execution time
 ```
 
 **Note**: `run` evaluates only the next token. `run a b` evaluates `a`; `b` remains deferred.
 
-### `[...]` - Lambda with Implicit Parameter
+### `{...}` - Lambda with Implicit Parameter
 
 Creates a single-argument function where `i` is the implicit parameter:
 
 ```
-[[i.modified.gt(add_days(date, neg(1)))]]    # Lambda checking if modified after yesterday
-[[parse_date(i.path)]]                       # Lambda extracting date from path
+{{i.modified.gt(add_days(date, neg(1)))}}    # Lambda checking if modified after yesterday
+{{parse_date(i.path)}}                       # Lambda extracting date from path
 ```
 
 **Note**: The implicit parameter `i` is available when no explicit parameters are declared.
 
-**Legacy syntax**: `lambda[...]` is still supported but redundant. Prefer `[...]`.
+**Legacy syntax**: `lambda{...}` is still supported but redundant. Prefer `{...}`.
 
-### Implicit Lambda Shorthand: `[...]` in Argument Position
+### Implicit Lambda Shorthand: `{...}` in Argument Position
 
-When `[...]` appears as a function argument, it is implicitly a lambda with parameter `i`. This provides a more concise syntax:
+When `{...}` appears as a function argument, it is implicitly a lambda with parameter `i`. This provides a more concise syntax:
 
 ```
 # These are equivalent:
-[find(where: lambda[i.modified.gt(add_days(date, neg(1)))])]
-[find(where: [i.modified.gt(add_days(date, neg(1)))])]
+{find(where: lambda{i.modified.gt(add_days(date, neg(1)))})}
+{find(where: {i.modified.gt(add_days(date, neg(1)))})}
 
 # More examples:
-[sort(notes, key: [parse_date(i.path)])]           # Implicit lambda for sort key
-[find(where: [i.path.startsWith("inbox")])]        # Filter by path prefix
+{sort(notes, key: {parse_date(i.path)})}           # Implicit lambda for sort key
+{find(where: {i.path.startsWith("inbox")})}        # Filter by path prefix
 ```
 
-The bracket syntax also allows multiple statements separated by semicolons:
+The brace syntax also allows multiple statements separated by semicolons:
 ```
-[find(where: [x: add_days(date, neg(7)); i.modified.gt(x)])]
+{find(where: {x: add_days(date, neg(7)); i.modified.gt(x)})}
 ```
 
 ### Lambda Invocation
@@ -347,25 +347,25 @@ The bracket syntax also allows multiple statements separated by semicolons:
 Lambdas are invoked like builtins - a bare identifier calls the function:
 
 ```
-[f: [add(i, 1)]; f(5)]     # Calls f with i=5, returns 6
-[f: [mul(i, 2)]; f(10)]    # Calls f with i=10, returns 20
+{f: {add(i, 1)}; f(5)}     # Calls f with i=5, returns 6
+{f: {mul(i, 2)}; f(10)}    # Calls f with i=10, returns 20
 ```
 
 **Invocation semantics** (consistent with builtins):
-- `[f]` where f is a lambda → tries to call with 0 args → **error** (lambda requires 1 argument)
-- `[f(x)]` → calls lambda with `i` bound to `x`
-- `[later f]` → returns the lambda without calling (for passing to other functions)
+- `{f}` where f is a lambda → tries to call with 0 args → **error** (lambda requires 1 argument)
+- `{f(x)}` → calls lambda with `i` bound to `x`
+- `{later f}` → returns the lambda without calling (for passing to other functions)
 
 **Chained calls**:
 ```
-[f: [mul(i, 2)]; g: [add(i, 10)]; f(g(5))]    # g(5)=15, f(15)=30
+{f: {mul(i, 2)}; g: {add(i, 10)}; f(g(5))}    # g(5)=15, f(15)=30
 ```
 
 **Errors**:
 ```
-[f: [i]; f]           # Error: lambda requires 1 argument
-[f: [i]; f(1, 2)]     # Error: lambda requires 1 argument, got 2
-[x: 5; x(10)]         # Error: Cannot call number as a function
+{f: {i}; f}           # Error: lambda requires 1 argument
+{f: {i}; f(1, 2)}     # Error: lambda requires 1 argument, got 2
+{x: 5; x(10)}         # Error: Cannot call number as a function
 ```
 
 ### Multi-Argument Lambdas
@@ -373,8 +373,8 @@ Lambdas are invoked like builtins - a bare identifier calls the function:
 For lambdas with multiple or named parameters, use explicit parameter declaration:
 
 ```
-[(a, b)[a.modified.gt(b.modified)]]                    # Compare two notes by modified date
-[(note, threshold)[note.viewed.gt(threshold)]]         # Check if viewed after threshold
+{(a, b){a.modified.gt(b.modified)}}                    # Compare two notes by modified date
+{(note, threshold){note.viewed.gt(threshold)}}         # Check if viewed after threshold
 ```
 
 The implicit `i` parameter is not available when explicit parameters are declared.
@@ -384,9 +384,9 @@ The implicit `i` parameter is not available when explicit parameters are declare
 Schedules a one-time or recurring execution:
 
 ```
-[schedule(daily, [.append date])]                              # Daily at midnight
-[schedule(daily_at("9:00"), [.append date])]                   # Daily at 9 AM
-[schedule(at(datetime(date, "14:30")), [.append "Reminder!"])] # One-time at specific datetime
+{schedule(daily, {.append date})}                              # Daily at midnight
+{schedule(daily_at("9:00"), {.append date})}                   # Daily at 9 AM
+{schedule(at(datetime(date, "14:30")), {.append "Reminder!"})} # One-time at specific datetime
 ```
 
 - **Parameter 1**: Schedule rule - either an identifier (`daily`) or a function call (`daily_at("9:00")`, `at(datetime)`)
@@ -406,13 +406,13 @@ Schedules a one-time or recurring execution:
 
 **Schedule view**: A global screen shows all active schedules across notes. Individual notes with schedules also show an indicator; tapping reveals that note's schedule status.
 
-### `once[...]` - Snapshot Execution
+### `once{...}` - Snapshot Execution
 
 Evaluates the expression once and caches the result forever (until the directive text changes):
 
 ```
-[once[datetime]]                          # Captures the datetime when first executed
-[once[string("Created: " datetime)]]      # Snapshot with formatting
+{once{datetime}}                          # Captures the datetime when first executed
+{once{string("Created: " datetime)}}      # Snapshot with formatting
 ```
 
 Use `once` for time-dependent values that should capture a moment in time rather than update:
@@ -420,20 +420,20 @@ Use `once` for time-dependent values that should capture a moment in time rather
 - "As of" dates
 - Initial values that shouldn't change
 
-**Constraint**: Bare time values (`[datetime]`, `[time]`, `[date]`) without `once[...]` or `refresh[...]` are errors. This prevents ambiguity about whether the value should update.
+**Constraint**: Bare time values (`{datetime}`, `{time}`, `{date}`) without `once{...}` or `refresh{...}` are errors. This prevents ambiguity about whether the value should update.
 
 ```
-[datetime]                    # ERROR: must use once[...] or refresh[...]
-[once[datetime]]              # OK: snapshot
-[refresh[...time...]]         # OK: if time is used in a comparison (see refresh)
+{datetime}                    # ERROR: must use once{...} or refresh{...}
+{once{datetime}}              # OK: snapshot
+{refresh{...time...}}         # OK: if time is used in a comparison (see refresh)
 ```
 
-### `refresh[...]` - Reactive Re-execution
+### `refresh{...}` - Reactive Re-execution
 
 Re-executes when underlying data changes or at analyzed time triggers:
 
 ```
-[refresh[view find(path: pattern(digit*4 "-" digit*2 "-" digit*2))]]
+{refresh{view find(path: pattern(digit*4 "-" digit*2 "-" digit*2))}}
 ```
 
 **Dependency tracking**: Static analysis at parse time identifies `find` patterns and note references. When any matching note changes, the directive re-executes on next view.
@@ -441,8 +441,8 @@ Re-executes when underlying data changes or at analyzed time triggers:
 **Time-based triggers**: When `refresh` contains time comparisons, the system analyzes the expression to find trigger points:
 
 ```
-[refresh[if(time.gt("12:00"), "Afternoon", "Morning")]]    # Triggers at 12:00 daily
-[refresh[if(date.gt("2026-06-01"), "Summer", "Not yet")]]  # Triggers once on June 1
+{refresh{if(time.gt("12:00"), "Afternoon", "Morning")}}    # Triggers at 12:00 daily
+{refresh{if(date.gt("2026-06-01"), "Summer", "Not yet")}}  # Triggers once on June 1
 ```
 
 **Re-execution timing**: Refresh directives re-execute when the note is viewed, not immediately when dependencies change.
@@ -497,8 +497,8 @@ For improved readability, comparison and logical functions can also be called as
 
 Methods can be chained for complex expressions:
 ```
-[time.gt("09:00").and(time.lt("17:00"))]    # Equivalent to: and(gt(time, "09:00"), lt(time, "17:00"))
-[date.gte("2026-01-01").and(date.lt("2026-02-01"))]
+{time.gt("09:00").and(time.lt("17:00"))}    # Equivalent to: and(gt(time, "09:00"), lt(time, "17:00"))
+{date.gte("2026-01-01").and(date.lt("2026-02-01"))}
 ```
 
 ### Date/Time
@@ -527,16 +527,16 @@ Methods can be chained for complex expressions:
 
 Examples:
 ```
-[date.plus(days: 7)]                      # One week from today
-[date.plus(days: neg(1))]                 # Yesterday (equivalent to add_days(date, neg(1)))
-[time.plus(minutes: 30)]                  # 30 minutes from now
-[datetime.plus(days: 1, hours: 2)]        # Tomorrow + 2 hours
+{date.plus(days: 7)}                      # One week from today
+{date.plus(days: neg(1))}                 # Yesterday (equivalent to add_days(date, neg(1)))
+{time.plus(minutes: 30)}                  # 30 minutes from now
+{datetime.plus(days: 1, hours: 2)}        # Tomorrow + 2 hours
 ```
 
 **Timezone**: All date/time functions use device local timezone by default. Use optional `tz:` parameter for different timezone:
 ```
-[date(tz: "America/New_York")]
-[datetime(tz: "UTC")]
+{date(tz: "America/New_York")}
+{datetime(tz: "UTC")}
 ```
 
 **Note**: Relative dates are derived via arithmetic, not constants:
@@ -563,8 +563,8 @@ Examples:
 | `str.contains(substring)` | True if string contains substring |
 
 ```
-[.path.startsWith("inbox")]               # Check if path starts with "inbox"
-[.name.contains("TODO")]                  # Check if name contains "TODO"
+{.path.startsWith("inbox")}               # Check if path starts with "inbox"
+{.name.contains("TODO")}                  # Check if name contains "TODO"
 ```
 
 **`string(...)`** - Concatenation:
@@ -572,7 +572,7 @@ Examples:
 Inside `string()`, tokens are concatenated. Function calls require explicit parentheses:
 
 ```
-[string("Hello " name ", today is " date)]
+{string("Hello " name ", today is " date)}
 # Concatenates: "Hello " + name + ", today is " + date
 ```
 
@@ -588,13 +588,13 @@ Inside `string()`, tokens are concatenated. Function calls require explicit pare
 Examples:
 
 ```
-[string("He said " qt "hello" qt " to me")]
+{string("He said " qt "hello" qt " to me")}
 # Produces: He said "hello" to me
 
-[string("Line 1" nl "Line 2")]
+{string("Line 1" nl "Line 2")}
 # Produces two lines of text
 
-[string("Col1" tab "Col2" tab "Col3")]
+{string("Col1" tab "Col2" tab "Col3")}
 # Produces tab-separated columns
 ```
 
@@ -627,7 +627,7 @@ Examples:
 ### Conditionals
 
 ```
-[if(condition, then_expr, else_expr)]
+{if(condition, then_expr, else_expr)}
 ```
 
 ### Null Handling
@@ -657,12 +657,12 @@ Searches for notes matching criteria.
 
 **Examples:**
 ```
-[find(path: "2026-01-15")]                                    # Exact path match
-[find(path: pattern(digit*4 "-" digit*2 "-" digit*2))]        # All ISO date paths
-[find(name: "Shopping List")]                                 # Exact name match
-[find(name: pattern("Meeting" any*(0..)))]                    # Names starting with "Meeting"
-[find(where: [i.modified.gt(add_days(date, neg(1)))])]        # Modified after yesterday
-[find(path: pattern("journal/" any*(1..)), where: [i.created.lt(add_days(date, neg(7)))])]
+{find(path: "2026-01-15")}                                    # Exact path match
+{find(path: pattern(digit*4 "-" digit*2 "-" digit*2))}        # All ISO date paths
+{find(name: "Shopping List")}                                 # Exact name match
+{find(name: pattern("Meeting" any*(0..)))}                    # Names starting with "Meeting"
+{find(where: {i.modified.gt(add_days(date, neg(1)))})}        # Modified after yesterday
+{find(path: pattern("journal/" any*(1..)), where: {i.created.lt(add_days(date, neg(7)))})}
 ```
 
 ---
@@ -674,7 +674,7 @@ Mobile-friendly pattern syntax for matching strings.
 ### Syntax
 
 ```
-[pattern(digit*4 "-" digit*2 "-" digit*2)]    # Matches "2026-01-15"
+{pattern(digit*4 "-" digit*2 "-" digit*2)}    # Matches "2026-01-15"
 ```
 
 ### Character Classes
@@ -691,7 +691,7 @@ Mobile-friendly pattern syntax for matching strings.
 
 Literal strings must be in quotes:
 ```
-[pattern(digit*4 "-" digit*2)]    # "-" is a literal dash
+{pattern(digit*4 "-" digit*2)}    # "-" is a literal dash
 ```
 
 Spaces outside quotes are token separators (not semantic).
@@ -720,7 +720,7 @@ Spaces outside quotes are token separators (not semantic).
 Creates a tappable button that executes an action:
 
 ```
-[button("Add today's date", [.append date])]
+{button("Add today's date", {.append date})}
 ```
 
 - **Parameter 1**: Label text (string)
@@ -737,7 +737,7 @@ Creates a tappable button that executes an action:
 Dynamically fetches and inlines content from other notes:
 
 ```
-[view sort(find(path: pattern(digit*4 "-" digit*2 "-" digit*2)), key: [parse_date(i.path)], order: descending)]
+{view sort(find(path: pattern(digit*4 "-" digit*2 "-" digit*2)), key: {parse_date(i.path)}, order: descending)}
 ```
 
 - **Parameter**: List of notes to display (use `sort()` if ordering is needed)
@@ -809,11 +809,11 @@ Some values cannot be meaningfully displayed or stored as top-level directive re
 
 | Value Type | Warning Message |
 |------------|-----------------|
-| Lambda (`[...]` at top level) | "Uncalled lambda has no effect" |
+| Lambda (`{...}` at top level) | "Uncalled lambda has no effect" |
 | `pattern(...)` | "Unused pattern has no effect" |
 
 **Resolution**: These values are meant to be passed to functions:
-- Lambdas → `find(where: [...])`, `sort(key: [...])`
+- Lambdas → `find(where: {...})`, `sort(key: {...})`
 - Patterns → `find(path: pattern(...))`, `matches(str, pattern(...))`
 
 ### Parse Errors
@@ -844,66 +844,66 @@ A navigation button at the bottom lists execution errors across all notes.
 
 ### Set Note Path
 ```
-[.path: "2026-01-01"]
+{.path: "2026-01-01"}
 ```
 Sets the current note's path to "2026-01-01".
 
 ### Daily Date Append
 ```
-[schedule(daily_at("06:00"), [.append date])]
+{schedule(daily_at("06:00"), {.append date})}
 ```
 Every day at 6 AM, append the current date to the end of the note.
 
 ### Daily Note Creation
 ```
-[schedule(daily_at("00:01"), [
+{schedule(daily_at("00:01"), {
   maybe_new(path: date, maybe_content: string("# " date))
-])]
+})}
 ```
 Every day just after midnight, ensure a note exists for that day's date.
 
 ### One-Time Reminder
 ```
-[schedule(at(datetime(add_days(date, 1), "09:00")), [.append "Don't forget!"])]
+{schedule(at(datetime(add_days(date, 1), "09:00")), {.append "Don't forget!"})}
 ```
 Schedule a one-time reminder for 9 AM tomorrow.
 
 ### Dynamic Journal View
 ```
-[refresh[view sort(
+{refresh{view sort(
   find(path: pattern(digit*4 "-" digit*2 "-" digit*2)),
-  key: [parse_date(i.path)],
+  key: {parse_date(i.path)},
   order: descending
-)]]
+)}}
 ```
 Show all notes with ISO date paths, ordered most recent first. Refresh when any matching note changes.
 
 ### Quick Action Button
 ```
-[button("New Journal Entry", [new(path: date, content: string("# " date))])]
+{button("New Journal Entry", {new(path: date, content: string("# " date))})}
 ```
 A button that creates a new journal note for today when tapped.
 
 ### Conditional Append
 ```
-[if(eq(.path, "inbox"), .append("Processed"), .append("Skipped"))]
+{if(eq(.path, "inbox"), .append("Processed"), .append("Skipped"))}
 ```
 Append "Processed" if this note's path is "inbox", otherwise append "Skipped".
 
 ### Note Hierarchy Navigation
 ```
-[.path]           # Current line's path
-[.up.path]        # Parent note's path
-[.up.up.path]     # Grandparent note's path
-[.root.path]      # Root note's path (top-level ancestor)
-[.up.append(string("Child: " .path))]  # Append current line's path to parent
-[n: 2; .up(n).path]  # Go up n levels using a variable
+{.path}           # Current line's path
+{.up.path}        # Parent note's path
+{.up.up.path}     # Grandparent note's path
+{.root.path}      # Root note's path (top-level ancestor)
+{.up.append(string("Child: " .path))}  # Append current line's path to parent
+{n: 2; .up(n).path}  # Go up n levels using a variable
 ```
 Access properties and methods on notes at different levels of the hierarchy.
 
 ### Safe Single Note Lookup
 ```
-[target: maybe(first(find(path: "inbox")));
- if(target, target.append("New item"), .append("Inbox not found"))]
+{target: maybe(first(find(path: "inbox")));
+ if(target, target.append("New item"), .append("Inbox not found"))}
 ```
 Find the inbox note and append to it, or show a message if not found.

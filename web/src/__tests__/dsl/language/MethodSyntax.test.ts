@@ -10,7 +10,7 @@ function expr(source: string): Expression {
 
 describe('Method-style syntax', () => {
   it('parses method call with gt', () => {
-    const e = expr('[foo.gt(10)]')
+    const e = expr('{foo.gt(10)}')
     expect(e.kind).toBe('MethodCall')
     if (e.kind === 'MethodCall') {
       expect(e.methodName).toBe('gt')
@@ -24,7 +24,7 @@ describe('Method-style syntax', () => {
   })
 
   it('parses method call with startsWith', () => {
-    const e = expr('[foo.startsWith("bar")]')
+    const e = expr('{foo.startsWith("bar")}')
     expect(e.kind).toBe('MethodCall')
     if (e.kind === 'MethodCall') {
       expect(e.methodName).toBe('startsWith')
@@ -34,7 +34,7 @@ describe('Method-style syntax', () => {
   })
 
   it('parses method call with plus', () => {
-    const e = expr('[foo.plus(1)]')
+    const e = expr('{foo.plus(1)}')
     expect(e.kind).toBe('MethodCall')
     if (e.kind === 'MethodCall') {
       expect(e.methodName).toBe('plus')
@@ -43,7 +43,7 @@ describe('Method-style syntax', () => {
   })
 
   it('parses chained method calls', () => {
-    const e = expr('[foo.bar().baz()]')
+    const e = expr('{foo.bar().baz()}')
     expect(e.kind).toBe('MethodCall')
     if (e.kind === 'MethodCall') {
       expect(e.methodName).toBe('baz')
@@ -55,7 +55,7 @@ describe('Method-style syntax', () => {
   })
 
   it('parses method call without args', () => {
-    const e = expr('[foo.bar()]')
+    const e = expr('{foo.bar()}')
     expect(e.kind).toBe('MethodCall')
     if (e.kind === 'MethodCall') {
       expect(e.methodName).toBe('bar')
@@ -64,7 +64,7 @@ describe('Method-style syntax', () => {
   })
 
   it('parses property access (no parens) as PropertyAccess', () => {
-    const e = expr('[foo.bar]')
+    const e = expr('{foo.bar}')
     expect(e.kind).toBe('PropertyAccess')
     if (e.kind === 'PropertyAccess') {
       expect(e.property).toBe('bar')

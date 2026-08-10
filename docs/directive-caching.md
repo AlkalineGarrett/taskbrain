@@ -7,7 +7,7 @@ This document defines the intended caching behavior for directive results across
 Every cached directive result is keyed by two components:
 
 - **Parent note ID**: The note that contains the directive
-- **Directive hash**: FNV-1a 64-bit hash of the directive source text (including brackets)
+- **Directive hash**: FNV-1a 64-bit hash of the directive source text (including braces)
 
 The composite key is `(parentNoteId, directiveHash)`. Two identical directives in the same note share one cache entry. The same directive text in different notes has separate cache entries.
 
@@ -121,7 +121,7 @@ Web loses all cached results on page reload. All directives re-execute on every 
 
 ## Flash Prevention
 
-Neither platform should show raw directive source text (e.g., `[view(find(...))]`) during navigation. The mechanisms:
+Neither platform should show raw directive source text (e.g., `{view(find(...))}`) during navigation. The mechanisms:
 
 ### Web
 
@@ -138,7 +138,7 @@ Neither platform should show raw directive source text (e.g., `[view(find(...))]
 
 ## Mutating Directives
 
-Directives that modify notes (e.g., `[.root.name: "x"]`) receive special handling:
+Directives that modify notes (e.g., `{.root.name: "x"}`) receive special handling:
 
 - **Never re-executed due to staleness** — once executed, the cached result is used indefinitely
 - This prevents user edits from being overwritten by the original mutation value

@@ -96,43 +96,43 @@ function createMockNoteOperations(notes: Note[] = []): NoteOperations {
 describe('NoteMutation', () => {
   describe('variable assignment', () => {
     it('should assign simple value', () => {
-      const result = execute('[x: 42; x]')
+      const result = execute('{x: 42; x}')
       expect(result.kind).toBe('NumberVal')
       expect((result as NumberVal).value).toBe(42)
     })
 
     it('should assign string value', () => {
-      const result = execute('[x: "hello"; x]')
+      const result = execute('{x: "hello"; x}')
       expect(result.kind).toBe('StringVal')
       expect((result as StringVal).value).toBe('hello')
     })
 
     it('should assign variable referencing another variable', () => {
-      const result = execute('[x: 10; y: x; y]')
+      const result = execute('{x: 10; y: x; y}')
       expect(result.kind).toBe('NumberVal')
       expect((result as NumberVal).value).toBe(10)
     })
 
     it('should handle multiple variable assignments', () => {
-      const result = execute('[a: 1; b: 2; add(a, b)]')
+      const result = execute('{a: 1; b: 2; add(a, b)}')
       expect(result.kind).toBe('NumberVal')
       expect((result as NumberVal).value).toBe(3)
     })
 
     it('should throw on undefined variable', () => {
-      expect(() => execute('[undefined_var]')).toThrow()
+      expect(() => execute('{undefined_var}')).toThrow()
     })
   })
 
   describe('semicolons', () => {
     it('should execute statements separated by semicolons', () => {
-      const result = execute('[x: 1; y: 2; add(x, y)]')
+      const result = execute('{x: 1; y: 2; add(x, y)}')
       expect(result.kind).toBe('NumberVal')
       expect((result as NumberVal).value).toBe(3)
     })
 
     it('should return last statement value', () => {
-      const result = execute('[1; 2; 3]')
+      const result = execute('{1; 2; 3}')
       expect(result.kind).toBe('NumberVal')
       expect((result as NumberVal).value).toBe(3)
     })
@@ -146,7 +146,7 @@ describe('NoteMutation', () => {
 
       // setProperty is async but the executor fires-and-forgets it;
       // we just verify the mock was called.
-      execute('[.path: "new/path"]', env)
+      execute('{.path: "new/path"}', env)
 
       expect(ops.updatePath).toHaveBeenCalledWith('n1', 'new/path')
     })
@@ -158,7 +158,7 @@ describe('NoteMutation', () => {
       const ops = createMockNoteOperations([note])
       const env = Environment.withAll([note], note, ops)
 
-      execute('[.name: "New Name"]', env)
+      execute('{.name: "New Name"}', env)
 
       expect(ops.getNoteById).toHaveBeenCalledWith('n1')
     })
@@ -170,7 +170,7 @@ describe('NoteMutation', () => {
       const ops = createMockNoteOperations([note])
       const env = Environment.withAll([note], note, ops)
 
-      execute('[.append("Added line")]', env)
+      execute('{.append("Added line")}', env)
 
       expect(ops.appendToNote).toHaveBeenCalledWith('n1', 'Added line')
     })
@@ -182,7 +182,7 @@ describe('NoteMutation', () => {
       const env = Environment.withNoteOperations(ops)
 
       // new() is async, so the executor returns a Promise as a DslValue
-      await executeAsync('[new(path: "test/new")]', env)
+      await executeAsync('{new(path: "test/new")}', env)
 
       expect(ops.noteExistsAtPath).toHaveBeenCalledWith('test/new')
       expect(ops.createNote).toHaveBeenCalledWith('test/new', '')
@@ -192,7 +192,7 @@ describe('NoteMutation', () => {
       const ops = createMockNoteOperations([])
       const env = Environment.withNoteOperations(ops)
 
-      await executeAsync('[new(path: "test/new", content: "Hello")]', env)
+      await executeAsync('{new(path: "test/new", content: "Hello")}', env)
 
       expect(ops.createNote).toHaveBeenCalledWith('test/new', 'Hello')
     })
@@ -202,7 +202,7 @@ describe('NoteMutation', () => {
       const ops = createMockNoteOperations([existing])
       const env = Environment.withNoteOperations(ops)
 
-      await expect(executeAsync('[new(path: "test/existing")]', env)).rejects.toThrow()
+      await expect(executeAsync('{new(path: "test/existing")}', env)).rejects.toThrow()
     })
 
     it('should reject without path argument', async () => {
@@ -210,7 +210,7 @@ describe('NoteMutation', () => {
       const env = Environment.withNoteOperations(ops)
 
       // new() is async; missing path throws inside the async fn, resulting in rejection
-      await expect(executeAsync('[new()]', env)).rejects.toThrow(/path/)
+      await expect(executeAsync('{new()}', env)).rejects.toThrow(/path/)
     })
   })
 
@@ -219,7 +219,7 @@ describe('NoteMutation', () => {
       const ops = createMockNoteOperations([])
       const env = Environment.withNoteOperations(ops)
 
-      await executeAsync('[maybe_new(path: "test/new")]', env)
+      await executeAsync('{maybe_new(path: "test/new")}', env)
 
       expect(ops.findByPath).toHaveBeenCalledWith('test/new')
       expect(ops.createNote).toHaveBeenCalledWith('test/new', '')
@@ -230,7 +230,7 @@ describe('NoteMutation', () => {
       const ops = createMockNoteOperations([existing])
       const env = Environment.withNoteOperations(ops)
 
-      await executeAsync('[maybe_new(path: "test/existing")]', env)
+      await executeAsync('{maybe_new(path: "test/existing")}', env)
 
       // The sync directive result is UndefinedVal under async tracking. The
       // important assertion is the side effect: findByPath was called and
@@ -243,25 +243,25 @@ describe('NoteMutation', () => {
       const ops = createMockNoteOperations([])
       const env = Environment.withNoteOperations(ops)
 
-      await expect(executeAsync('[maybe_new()]', env)).rejects.toThrow(/path/)
+      await expect(executeAsync('{maybe_new()}', env)).rejects.toThrow(/path/)
     })
   })
 
   describe('combined functionality', () => {
     it('should assign variable and use it in expression', () => {
-      const result = execute('[x: 5; y: 3; mul(x, y)]')
+      const result = execute('{x: 5; y: 3; mul(x, y)}')
       expect(result.kind).toBe('NumberVal')
       expect((result as NumberVal).value).toBe(15)
     })
 
     it('should assign computed value to variable', () => {
-      const result = execute('[x: add(2, 3); mul(x, x)]')
+      const result = execute('{x: add(2, 3); mul(x, x)}')
       expect(result.kind).toBe('NumberVal')
       expect((result as NumberVal).value).toBe(25)
     })
 
     it('should chain variable assignments', () => {
-      const result = execute('[a: 1; b: add(a, 1); c: add(b, 1); c]')
+      const result = execute('{a: 1; b: add(a, 1); c: add(b, 1); c}')
       expect(result.kind).toBe('NumberVal')
       expect((result as NumberVal).value).toBe(3)
     })
@@ -270,7 +270,7 @@ describe('NoteMutation', () => {
       const note = makeNote({ id: 'n1', path: 'tasks/daily', text: 'My Task' })
       const env = Environment.withNotesAndCurrentNote([note], note)
 
-      const result = execute('[n: .; n.path]', env)
+      const result = execute('{n: .; n.path}', env)
       expect(result.kind).toBe('StringVal')
       expect((result as StringVal).value).toBe('tasks/daily')
     })
@@ -279,7 +279,7 @@ describe('NoteMutation', () => {
       const note = makeNote({ id: 'n1', path: 'test', text: 'Note Title\nBody' })
       const env = Environment.withNotesAndCurrentNote([note], note)
 
-      const result = execute('[.name]', env)
+      const result = execute('{.name}', env)
       expect(result.kind).toBe('StringVal')
       expect((result as StringVal).value).toBe('Note Title')
     })
@@ -288,7 +288,7 @@ describe('NoteMutation', () => {
       const note = makeNote({ id: 'n1', path: 'test', text: 'Content' })
       const env = Environment.withNotesAndCurrentNote([note], note)
 
-      const result = execute('[.id]', env)
+      const result = execute('{.id}', env)
       expect(result.kind).toBe('StringVal')
       expect((result as StringVal).value).toBe('n1')
     })
@@ -306,7 +306,7 @@ describe('executeButtonAction', () => {
     const ops = createMockNoteOperations([current])
 
     const { mutations, awaitMutations } = executeButtonAction(
-      '[button("go", [.append("moar")])]', [current], current, ops,
+      '{button("go", {.append("moar")})}', [current], current, ops,
     )
 
     expect(ops.appendToNote).not.toHaveBeenCalled()
@@ -322,7 +322,7 @@ describe('executeButtonAction', () => {
     const ops = createMockNoteOperations([current, other])
 
     const { awaitMutations } = executeButtonAction(
-      '[button("go", [note(id: "other").append("moar")])]', [current, other], current, ops,
+      '{button("go", {note(id: "other").append("moar")})}', [current, other], current, ops,
     )
     await awaitMutations()
 
@@ -330,7 +330,7 @@ describe('executeButtonAction', () => {
   })
 
   it('yields no mutations for a non-button directive', () => {
-    const { mutations } = executeButtonAction('[1 + 1]', [], null)
+    const { mutations } = executeButtonAction('{1 + 1}', [], null)
     expect(mutations).toEqual([])
   })
 })

@@ -2,7 +2,7 @@
 
 > **Status: COMPLETE (2026-08-08), both platforms. Archived.** This is the original phase-7 implementation plan, retained for scope and rationale — not a to-do list. The living design/reference for the shipped feature is `docs/hopper.md`; it carries the architecture as-built (which diverged from the step-by-step below where the filter-not-merge and editor-authoritative-window decisions landed) and the `branch()` addendum.
 
-Plan for the `hopper(<note-ref>, n: 1)` Mindl builtin that returns a synthesized note containing the first N unchecked direct children of a referenced note. `[view(hopper(...))]` is the user-facing form. Final phase in the sequence; relied on every previous phase landing first.
+Plan for the `hopper(<note-ref>, n: 1)` Mindl builtin that returns a synthesized note containing the first N unchecked direct children of a referenced note. `{view(hopper(...))}` is the user-facing form. Final phase in the sequence; relied on every previous phase landing first.
 
 ## Scope
 
@@ -81,7 +81,7 @@ Editor ops on a synthesized note check whether the operation would push a line o
 - Insert-after retention through save cycle.
 - Move-down with no next-unchecked: action disabled.
 - Empty states render correctly ("(nothing to do)", "(invalid note)").
-- End-to-end: a "Today" note with multiple `[view(hopper(...))]` directives renders, accepts checks, re-derives on save.
+- End-to-end: a "Today" note with multiple `{view(hopper(...))}` directives renders, accepts checks, re-derives on save.
 
 ## Test plan
 

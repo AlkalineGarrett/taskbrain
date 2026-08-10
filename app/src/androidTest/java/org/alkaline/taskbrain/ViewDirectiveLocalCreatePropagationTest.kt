@@ -22,13 +22,13 @@ import java.util.UUID
 
 /**
  * End-to-end pin for the live-sync contract: a top-level note created
- * locally on the device shows up in a `[view find(...)]` directive that
+ * locally on the device shows up in a `{view find(...)}` directive that
  * lives in another, already-open note. The data-layer mirror of this is
  * `NoteStoreOwnEchoIncrementalTest`; this version drives the actual UI
  * through Compose against the Firebase emulator.
  *
  * Test shape:
- *   1. Seed the host note (with the `[view find(...)]` directive on its
+ *   1. Seed the host note (with the `{view find(...)}` directive on its
  *      second line) and one pre-existing match `B` via direct Firestore
  *      writes — same path a second client's writes would take.
  *   2. Open the host through the UI; assert `B`'s name renders inside
@@ -70,7 +70,7 @@ class ViewDirectiveLocalCreatePropagationTest {
             writeAsOtherClient(
                 noteId = directiveLineId,
                 userId = uid,
-                content = "[view find(name: pattern(\"marker-$ts-\" any*(0..)))]",
+                content = "{view find(name: pattern(\"marker-$ts-\" any*(0..)))}",
                 parentId = hostId,
                 rootId = hostId,
             )

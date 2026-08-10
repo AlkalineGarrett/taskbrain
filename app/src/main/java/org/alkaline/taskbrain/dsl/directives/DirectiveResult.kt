@@ -84,7 +84,7 @@ data class DirectiveResult(
      * A HEALTHY view directive hosts its OWN edit row inside
      * `ViewDirectiveInlineContent`, so the generic row is suppressed for it to
      * avoid a duplicate. Every other expanded directive needs the generic row —
-     * INCLUDING a BROKEN view (e.g. `[view(hopper(note(id: "bad")))]` whose id
+     * INCLUDING a BROKEN view (e.g. `{view(hopper(note(id: "bad")))}` whose id
      * doesn't resolve): it has `error` set and no `ViewVal`, so it renders as the
      * red error overlay, which has NO edit row. The old gate detected "view" off
      * the source text alone and wrongly suppressed the generic row for broken

@@ -9,9 +9,9 @@ function expr(source: string): Expression {
 }
 
 describe('Implicit lambda expressions', () => {
-  it('parses bracket body after identifier as implicit lambda arg', () => {
-    // foo[expr] => CallExpr(foo, [LambdaExpr(body=expr)])
-    const e = expr('[foo[42]]')
+  it('parses brace body after identifier as implicit lambda arg', () => {
+    // foo{expr} => CallExpr(foo, [LambdaExpr(body=expr)])
+    const e = expr('{foo{42}}')
     expect(e.kind).toBe('CallExpr')
     if (e.kind === 'CallExpr') {
       expect(e.name).toBe('foo')
@@ -26,7 +26,7 @@ describe('Implicit lambda expressions', () => {
   })
 
   it('implicit lambda has default param i', () => {
-    const e = expr('[filter[i.gt(0)]]')
+    const e = expr('{filter{i.gt(0)}}')
     expect(e.kind).toBe('CallExpr')
     if (e.kind === 'CallExpr') {
       expect(e.args).toHaveLength(1)
@@ -40,7 +40,7 @@ describe('Implicit lambda expressions', () => {
 
   describe('multi-arg lambda', () => {
     it('parses multi-arg lambda with two params', () => {
-      const e = expr('[(a,b)[a]]')
+      const e = expr('{(a,b){a}}')
       expect(e.kind).toBe('LambdaExpr')
       if (e.kind === 'LambdaExpr') {
         expect(e.params).toEqual(['a', 'b'])
@@ -52,7 +52,7 @@ describe('Implicit lambda expressions', () => {
     })
 
     it('parses multi-arg lambda with three params', () => {
-      const e = expr('[(x,y,z)[x]]')
+      const e = expr('{(x,y,z){x}}')
       expect(e.kind).toBe('LambdaExpr')
       if (e.kind === 'LambdaExpr') {
         expect(e.params).toEqual(['x', 'y', 'z'])
@@ -62,7 +62,7 @@ describe('Implicit lambda expressions', () => {
 
   describe('immediate invocation', () => {
     it('lambda invocation with parens after implicit lambda', () => {
-      const e = expr('[[42]()]')
+      const e = expr('{{42}()}')
       expect(e.kind).toBe('LambdaInvocation')
       if (e.kind === 'LambdaInvocation') {
         expect(e.lambda.kind).toBe('LambdaExpr')
@@ -71,7 +71,7 @@ describe('Implicit lambda expressions', () => {
     })
 
     it('multi-arg lambda invocation', () => {
-      const e = expr('[(a,b)[a](1, 2)]')
+      const e = expr('{(a,b){a}(1, 2)}')
       expect(e.kind).toBe('LambdaInvocation')
       if (e.kind === 'LambdaInvocation') {
         expect(e.lambda.kind).toBe('LambdaExpr')

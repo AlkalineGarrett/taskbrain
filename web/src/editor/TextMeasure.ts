@@ -280,7 +280,7 @@ function chipDisplayLength(segment: DirectiveSegmentType): number {
  * back to a character offset in the source content (with raw directive syntax).
  *
  * Display text has rendered chip text (e.g., "⏰" for alarms), while source has
- * the directive syntax (e.g., "[alarm(id)]"). This walks through segments to convert.
+ * the directive syntax (e.g., "{alarm(id)}"). This walks through segments to convert.
  */
 export function mapDisplayOffsetToSource(
   displayOffset: number,

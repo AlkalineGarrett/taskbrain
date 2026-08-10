@@ -143,33 +143,33 @@ class InlineEditSessionTest {
     @Test
     fun `toggleDirectiveExpanded expands directive`() {
         val session = createSession()
-        session.toggleDirectiveExpanded("0:5", "[find()]")
+        session.toggleDirectiveExpanded("0:5", "{find()}")
         assertEquals("0:5", session.expandedDirectiveKey)
-        assertEquals("[find()]", session.expandedDirectiveSourceText)
+        assertEquals("{find()}", session.expandedDirectiveSourceText)
     }
 
     @Test
     fun `toggleDirectiveExpanded collapses already expanded directive`() {
         val session = createSession()
-        session.toggleDirectiveExpanded("0:5", "[find()]")
-        session.toggleDirectiveExpanded("0:5", "[find()]")
+        session.toggleDirectiveExpanded("0:5", "{find()}")
+        session.toggleDirectiveExpanded("0:5", "{find()}")
         assertNull(session.expandedDirectiveKey)
     }
 
     @Test
     fun `toggleDirectiveExpanded switches to different directive`() {
         val session = createSession()
-        session.toggleDirectiveExpanded("0:5", "[find()]")
-        session.toggleDirectiveExpanded("1:0", "[view()]")
+        session.toggleDirectiveExpanded("0:5", "{find()}")
+        session.toggleDirectiveExpanded("1:0", "{view()}")
         assertEquals("1:0", session.expandedDirectiveKey)
-        assertEquals("[view()]", session.expandedDirectiveSourceText)
+        assertEquals("{view()}", session.expandedDirectiveSourceText)
     }
 
     @Test
     fun `isDirectiveExpanded returns correct state`() {
         val session = createSession()
         assertFalse(session.isDirectiveExpanded("0:5"))
-        session.toggleDirectiveExpanded("0:5", "[find()]")
+        session.toggleDirectiveExpanded("0:5", "{find()}")
         assertTrue(session.isDirectiveExpanded("0:5"))
         assertFalse(session.isDirectiveExpanded("1:0"))
     }
@@ -177,7 +177,7 @@ class InlineEditSessionTest {
     @Test
     fun `collapseDirective sets isCollapsingDirective flag`() {
         val session = createSession()
-        session.toggleDirectiveExpanded("0:5", "[find()]")
+        session.toggleDirectiveExpanded("0:5", "{find()}")
         session.collapseDirective()
         assertTrue(session.isCollapsingDirective)
         assertNull(session.expandedDirectiveKey)

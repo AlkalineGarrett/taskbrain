@@ -36,7 +36,7 @@ data class NoteBranch(
     var rootId: String? = null,
     /** Whether completed (checked) lines are shown. Per-note toggle, defaults to true. */
     val showCompleted: Boolean = true,
-    /** Persistent cache for once[...] expression results. Keys are normalized AST strings, values are serialized DslValues. */
+    /** Persistent cache for once{...} expression results. Keys are normalized AST strings, values are serialized DslValues. */
     val onceCache: Map<String, Map<String, Any>> = emptyMap(),
     /**
      * Snapshot of `children` as the saving client read it before applying

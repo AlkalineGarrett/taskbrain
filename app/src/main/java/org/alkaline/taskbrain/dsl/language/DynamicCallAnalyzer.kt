@@ -41,12 +41,12 @@ object DynamicCallAnalyzer {
                     expr.namedArgs.any { containsDynamicCalls(it.value) }
             }
             is OnceExpr -> {
-                // once[...] is NOT dynamic - it caches the result permanently
+                // once{...} is NOT dynamic - it caches the result permanently
                 // Even if the body contains dynamic calls, the result is static after first evaluation
                 false
             }
             is RefreshExpr -> {
-                // refresh[...] IS dynamic - it re-evaluates at trigger times
+                // refresh{...} IS dynamic - it re-evaluates at trigger times
                 // The body's dynamic status doesn't matter; the wrapper makes it dynamic
                 true
             }

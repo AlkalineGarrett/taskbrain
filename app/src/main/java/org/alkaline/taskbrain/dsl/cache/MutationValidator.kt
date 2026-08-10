@@ -25,7 +25,7 @@ import org.alkaline.taskbrain.dsl.language.VariableRef
  * 1. **Bare mutations** - `new`, `maybe_new`, `.append` at top level require
  *    explicit triggers (`button()` or `schedule()`)
  * 2. **Bare time values** - `date`, `time`, `datetime` function calls require
- *    `once[...]` or `refresh[...]` wrapper to control caching behavior
+ *    `once{...}` or `refresh{...}` wrapper to control caching behavior
  *
  * This is different from IdempotencyAnalyzer:
  * - IdempotencyAnalyzer: Can this be safely cached? (repeated calls = same result)
@@ -70,7 +70,7 @@ object MutationValidator {
     private data class ValidationContext(
         /** Inside button() or schedule() - mutations allowed */
         val insideActionWrapper: Boolean = false,
-        /** Inside once[] or refresh[] - time values allowed */
+        /** Inside once{} or refresh{} - time values allowed */
         val insideTimeWrapper: Boolean = false
     )
 
@@ -200,7 +200,7 @@ object MutationValidator {
         if (expr.name in TIME_FUNCTIONS && !context.insideTimeWrapper) {
             return ValidationResult.BareTimeValue(
                 functionName = "${expr.name}()",
-                suggestion = "Wrap in once[...] to cache or refresh[...] to update periodically."
+                suggestion = "Wrap in once{...} to cache or refresh{...} to update periodically."
             )
         }
 

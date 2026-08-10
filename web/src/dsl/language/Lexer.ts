@@ -28,8 +28,8 @@ export class Lexer {
   private scanToken(): void {
     const c = this.advance()
     switch (c) {
-      case '[': this.addToken(TokenType.LBRACKET); break
-      case ']': this.addToken(TokenType.RBRACKET); break
+      case '{': this.addToken(TokenType.LBRACE); break
+      case '}': this.addToken(TokenType.RBRACE); break
       case '(': this.addToken(TokenType.LPAREN); break
       case ')': this.addToken(TokenType.RPAREN); break
       case ',': this.addToken(TokenType.COMMA); break

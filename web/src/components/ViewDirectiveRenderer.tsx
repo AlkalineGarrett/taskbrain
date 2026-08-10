@@ -35,7 +35,7 @@ interface ViewDirectiveRendererProps {
 }
 
 /**
- * Renders the embedded notes from a `[view find(...)]` directive as flat
+ * Renders the embedded notes from a `{view find(...)}` directive as flat
  * siblings of the parent's directive line — direct grid items of the
  * editor's column grid (via `ViewNoteSection`'s subgrid). The container
  * `<div display: contents>` exists only to group sessions for ensureSessions

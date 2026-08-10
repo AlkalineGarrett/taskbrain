@@ -35,39 +35,39 @@ function executeList(source: string, env?: Environment): ListVal {
 describe('ListFunctions', () => {
   describe('sort', () => {
     it('should sort empty list', () => {
-      const result = executeList('[sort(list())]')
+      const result = executeList('{sort(list())}')
       expect(result.items).toHaveLength(0)
     })
 
     it('should sort single element list', () => {
-      const result = executeList('[sort(list(1))]')
+      const result = executeList('{sort(list(1))}')
       expect(result.items).toHaveLength(1)
       expect(toDisplayString(result.items[0]!)).toBe('1')
     })
 
     it('should sort multiple numbers ascending', () => {
-      const result = executeList('[sort(list(3, 1, 2))]')
+      const result = executeList('{sort(list(3, 1, 2))}')
       expect(result.items.map(toDisplayString)).toEqual(['1', '2', '3'])
     })
 
     it('should sort multiple numbers descending', () => {
-      const result = executeList('[sort(list(3, 1, 2), order: descending)]')
+      const result = executeList('{sort(list(3, 1, 2), order: descending)}')
       expect(result.items.map(toDisplayString)).toEqual(['3', '2', '1'])
     })
 
     it('should sort with key lambda', () => {
-      const result = executeList('[sort(list(3, 1, 2), key: [neg(i)])]')
+      const result = executeList('{sort(list(3, 1, 2), key: {neg(i)})}')
       // neg reverses the sign, so sorting by neg gives descending order
       expect(result.items.map(toDisplayString)).toEqual(['3', '2', '1'])
     })
 
     it('should sort strings alphabetically', () => {
-      const result = executeList('[sort(list("banana", "apple", "cherry"))]')
+      const result = executeList('{sort(list("banana", "apple", "cherry"))}')
       expect(result.items.map(toDisplayString)).toEqual(['apple', 'banana', 'cherry'])
     })
 
     it('should sort with ascending order explicitly', () => {
-      const result = executeList('[sort(list(3, 1, 2), order: ascending)]')
+      const result = executeList('{sort(list(3, 1, 2), order: ascending)}')
       expect(result.items.map(toDisplayString)).toEqual(['1', '2', '3'])
     })
   })
@@ -124,18 +124,18 @@ describe('ListFunctions', () => {
 
   describe('first', () => {
     it('should return first element of non-empty list', () => {
-      const result = execute('[first(list(10, 20, 30))]')
+      const result = execute('{first(list(10, 20, 30))}')
       expect(result.kind).toBe('NumberVal')
       expect(toDisplayString(result)).toBe('10')
     })
 
     it('should return undefined for empty list', () => {
-      const result = execute('[first(list())]')
+      const result = execute('{first(list())}')
       expect(result.kind).toBe('UndefinedVal')
     })
 
     it('should work with sort - first of sorted list', () => {
-      const result = execute('[first(sort(list(3, 1, 2)))]')
+      const result = execute('{first(sort(list(3, 1, 2)))}')
       expect(result.kind).toBe('NumberVal')
       expect(toDisplayString(result)).toBe('1')
     })
@@ -143,19 +143,19 @@ describe('ListFunctions', () => {
 
   describe('list creation', () => {
     it('should create list of numbers', () => {
-      const result = executeList('[list(1, 2, 3)]')
+      const result = executeList('{list(1, 2, 3)}')
       expect(result.items).toHaveLength(3)
       expect(result.items.map(toDisplayString)).toEqual(['1', '2', '3'])
     })
 
     it('should create list of strings', () => {
-      const result = executeList('[list("a", "b", "c")]')
+      const result = executeList('{list("a", "b", "c")}')
       expect(result.items).toHaveLength(3)
       expect(result.items.map(toDisplayString)).toEqual(['a', 'b', 'c'])
     })
 
     it('should create mixed type list', () => {
-      const result = executeList('[list(1, "hello", 3.14)]')
+      const result = executeList('{list(1, "hello", 3.14)}')
       expect(result.items).toHaveLength(3)
       expect(result.items[0]!.kind).toBe('NumberVal')
       expect(result.items[1]!.kind).toBe('StringVal')
@@ -163,20 +163,20 @@ describe('ListFunctions', () => {
     })
 
     it('should create empty list', () => {
-      const result = executeList('[list()]')
+      const result = executeList('{list()}')
       expect(result.items).toHaveLength(0)
     })
   })
 
   describe('constants', () => {
     it('should evaluate ascending constant', () => {
-      const result = execute('[ascending]')
+      const result = execute('{ascending}')
       expect(result.kind).toBe('StringVal')
       expect(toDisplayString(result)).toBe('ascending')
     })
 
     it('should evaluate descending constant', () => {
-      const result = execute('[descending]')
+      const result = execute('{descending}')
       expect(result.kind).toBe('StringVal')
       expect(toDisplayString(result)).toBe('descending')
     })
@@ -184,32 +184,32 @@ describe('ListFunctions', () => {
 
   describe('unknown named arguments', () => {
     it('should reject unknown named arg on sort', () => {
-      expect(() => execute('[sort(list(1), bogus: 1)]')).toThrow("'sort' does not accept named argument 'bogus'")
+      expect(() => execute('{sort(list(1), bogus: 1)}')).toThrow("'sort' does not accept named argument 'bogus'")
     })
 
     it('should accept known named args on sort', () => {
-      const result = executeList('[sort(list(3, 1), order: ascending)]')
+      const result = executeList('{sort(list(3, 1), order: ascending)}')
       expect(result.items.map(toDisplayString)).toEqual(['1', '3'])
     })
   })
 
   describe('integration', () => {
     it('should sort numbers and get first', () => {
-      const result = execute('[first(sort(list(5, 3, 8, 1, 4)))]')
+      const result = execute('{first(sort(list(5, 3, 8, 1, 4)))}')
       expect(toDisplayString(result)).toBe('1')
     })
 
     it('should sort numbers descending and get first', () => {
-      const result = execute('[first(sort(list(5, 3, 8, 1, 4), order: descending))]')
+      const result = execute('{first(sort(list(5, 3, 8, 1, 4), order: descending))}')
       expect(toDisplayString(result)).toBe('8')
     })
 
     it('should display empty list', () => {
-      expect(display('[list()]')).toBe('[]')
+      expect(display('{list()}')).toBe('[]')
     })
 
     it('should display non-empty list', () => {
-      expect(display('[list(1, 2, 3)]')).toBe('[1, 2, 3]')
+      expect(display('{list(1, 2, 3)}')).toBe('[1, 2, 3]')
     })
   })
 })

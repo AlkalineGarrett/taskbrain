@@ -39,7 +39,7 @@ class DateFunctionsTest {
 
     @Test
     fun `parse_date parses standard ISO date`() {
-        val result = execute("[parse_date \"2026-01-15\"]")
+        val result = execute("{parse_date \"2026-01-15\"}")
 
         assertTrue(result is DateVal)
         assertEquals(LocalDate.of(2026, 1, 15), (result as DateVal).toLocalDate())
@@ -50,24 +50,24 @@ class DateFunctionsTest {
         // January 1st
         assertEquals(
             LocalDate.of(2026, 1, 1),
-            (execute("[parse_date \"2026-01-01\"]") as DateVal).toLocalDate()
+            (execute("{parse_date \"2026-01-01\"}") as DateVal).toLocalDate()
         )
         // December 31st
         assertEquals(
             LocalDate.of(2026, 12, 31),
-            (execute("[parse_date \"2026-12-31\"]") as DateVal).toLocalDate()
+            (execute("{parse_date \"2026-12-31\"}") as DateVal).toLocalDate()
         )
         // Leap year date
         assertEquals(
             LocalDate.of(2024, 2, 29),
-            (execute("[parse_date \"2024-02-29\"]") as DateVal).toLocalDate()
+            (execute("{parse_date \"2024-02-29\"}") as DateVal).toLocalDate()
         )
     }
 
     @Test
     fun `parse_date throws on invalid format`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[parse_date \"01-15-2026\"]")  // US format, not ISO
+            execute("{parse_date \"01-15-2026\"}")  // US format, not ISO
         }
         assertTrue(exception.message!!.contains("failed to parse date"))
     }
@@ -75,7 +75,7 @@ class DateFunctionsTest {
     @Test
     fun `parse_date throws on invalid date`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[parse_date \"2026-02-30\"]")  // Feb 30 doesn't exist
+            execute("{parse_date \"2026-02-30\"}")  // Feb 30 doesn't exist
         }
         assertTrue(exception.message!!.contains("failed to parse date"))
     }
@@ -83,7 +83,7 @@ class DateFunctionsTest {
     @Test
     fun `parse_date throws on non-string argument`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[parse_date 20260115]")
+            execute("{parse_date 20260115}")
         }
         assertTrue(exception.message!!.contains("must be a string"))
     }

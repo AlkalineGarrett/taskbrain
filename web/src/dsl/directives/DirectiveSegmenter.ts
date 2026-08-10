@@ -3,8 +3,8 @@ import type { DirectiveResult } from './DirectiveResult'
 import { directiveResultToValue, isComputed, isViewResult } from './DirectiveResult'
 import { toDisplayString } from '../runtime/DslValue'
 
-const ALARM_PATTERN = /^\[alarm\("([^"]+)"\)]$/
-const RECURRING_ALARM_PATTERN = /^\[recurringAlarm\("([^"]+)"\)]$/
+const ALARM_PATTERN = /^\{alarm\("([^"]+)"\)\}$/
+const RECURRING_ALARM_PATTERN = /^\{recurringAlarm\("([^"]+)"\)\}$/
 const ALARM_SYMBOL = '⏰'
 
 /** Extracts alarm ID if source text is an alarm directive, undefined otherwise. */
@@ -22,7 +22,7 @@ function isAlarmDirective(sourceText: string): boolean {
   return alarmIdFromSource(sourceText) != null || recurringAlarmIdFromSource(sourceText) != null
 }
 
-const VIEW_PATTERN = /^\[view\(/
+const VIEW_PATTERN = /^\{view\(/
 
 /** Returns true if the source text is a view directive, regardless of parse/execution result. */
 function isViewDirective(sourceText: string): boolean {

@@ -79,7 +79,7 @@ class EmbeddedIndentFlushPropagatesTest {
                 children = listOf(c1Id, c2Id))
             // Host note with a view directive that embeds the child inline.
             writeAsOtherClient(noteId = directiveLineId, userId = uid,
-                content = "[view find(name: pattern(\"$marker\"))]",
+                content = "{view find(name: pattern(\"$marker\"))}",
                 parentId = hostId, rootId = hostId)
             writeAsOtherClient(noteId = hostId, userId = uid, content = title,
                 children = listOf(directiveLineId))

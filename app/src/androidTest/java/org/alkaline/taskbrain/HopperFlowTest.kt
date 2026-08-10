@@ -21,7 +21,7 @@ import org.junit.runner.RunWith
 /**
  * End-to-end hopper loop (Phase 7). Cross-platform mirror of
  * web/e2e/HopperFlow.spec.ts. Seeds a context note with three unchecked tasks
- * and a "Today" note with `[view(hopper(note(id: <ctx>)))]`. Opening Today
+ * and a "Today" note with `{view(hopper(note(id: <ctx>)))}`. Opening Today
  * renders the hopper: only the first unchecked task shows. Tapping its checkbox
  * and saving re-derives the hopper — the checked task drops, the next rises.
  *
@@ -54,7 +54,7 @@ class HopperFlowTest {
         composeTestRule.waitForNoteInStore(workId, timeoutMillis = 15_000)
 
         val todayTitle = "today-$ts"
-        val todayId = seedMultiLineNote("$todayTitle\n[view(hopper(note(id: \"$workId\")))]")
+        val todayId = seedMultiLineNote("$todayTitle\n{view(hopper(note(id: \"$workId\")))}")
         composeTestRule.waitForNoteInStore(todayId, timeoutMillis = 15_000)
 
         val activity = composeTestRule.activity
@@ -118,7 +118,7 @@ class HopperFlowTest {
         assertNotNull("ProjX branchId should resolve", projxId)
 
         val todayTitle = "today-$ts"
-        val todayId = seedMultiLineNote("$todayTitle\n[view(hopper(branch(id: \"$projxId\")))]")
+        val todayId = seedMultiLineNote("$todayTitle\n{view(hopper(branch(id: \"$projxId\")))}")
         composeTestRule.waitForNoteInStore(todayId, timeoutMillis = 15_000)
 
         val activity = composeTestRule.activity

@@ -44,7 +44,7 @@ class DirectiveResultsState(
 
 /**
  * Computes directive results for the current note text, derives the list of view
- * notes referenced by `[view ...]` directives, ensures an inline edit session
+ * notes referenced by `{view ...}` directives, ensures an inline edit session
  * exists for each view note, and wires the inline-edit-state callbacks.
  *
  * Re-runs `computeDirectiveResults` whenever [userContent], [displayedNoteId], or

@@ -217,7 +217,7 @@ object ScheduleManager {
      *
      * @param branchId The branch (line) bearing the directive — the schedule attaches here
      * @param note The note that owns the line (for path / display)
-     * @param directiveSource The full directive source text (e.g., "[schedule(daily, [new(...)])]")
+     * @param directiveSource The full directive source text (e.g., "{schedule(daily, {new(...)})}")
      * @return The schedule ID if a schedule was registered, null otherwise
      */
     suspend fun registerScheduleFromDirective(

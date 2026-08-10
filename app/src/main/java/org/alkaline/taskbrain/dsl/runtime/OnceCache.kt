@@ -3,7 +3,7 @@ package org.alkaline.taskbrain.dsl.runtime
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 
 /**
- * Cache for `once[...]` expression results.
+ * Cache for `once{...}` expression results.
  *
  * The cache stores results by a key derived from the expression text/hash.
  * Results persist until the directive text changes (which changes the key).

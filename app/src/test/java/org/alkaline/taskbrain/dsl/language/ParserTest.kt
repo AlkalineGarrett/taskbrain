@@ -16,7 +16,7 @@ class ParserTest {
 
     @Test
     fun `parses integer literal`() {
-        val directive = parse("[42]")
+        val directive = parse("{42}")
 
         assertTrue(directive.expression is NumberLiteral)
         assertEquals(42.0, (directive.expression as NumberLiteral).value, 0.0)
@@ -24,7 +24,7 @@ class ParserTest {
 
     @Test
     fun `parses decimal literal`() {
-        val directive = parse("[3.14]")
+        val directive = parse("{3.14}")
 
         assertTrue(directive.expression is NumberLiteral)
         assertEquals(3.14, (directive.expression as NumberLiteral).value, 0.0)
@@ -32,7 +32,7 @@ class ParserTest {
 
     @Test
     fun `parses zero`() {
-        val directive = parse("[0]")
+        val directive = parse("{0}")
 
         assertTrue(directive.expression is NumberLiteral)
         assertEquals(0.0, (directive.expression as NumberLiteral).value, 0.0)
@@ -44,7 +44,7 @@ class ParserTest {
 
     @Test
     fun `parses simple string`() {
-        val directive = parse("[\"hello\"]")
+        val directive = parse("{\"hello\"}")
 
         assertTrue(directive.expression is StringLiteral)
         assertEquals("hello", (directive.expression as StringLiteral).value)
@@ -52,7 +52,7 @@ class ParserTest {
 
     @Test
     fun `parses empty string`() {
-        val directive = parse("[\"\"]")
+        val directive = parse("{\"\"}")
 
         assertTrue(directive.expression is StringLiteral)
         assertEquals("", (directive.expression as StringLiteral).value)
@@ -60,7 +60,7 @@ class ParserTest {
 
     @Test
     fun `parses string with special characters`() {
-        val directive = parse("[\"hello-world_123\"]")
+        val directive = parse("{\"hello-world_123\"}")
 
         assertTrue(directive.expression is StringLiteral)
         assertEquals("hello-world_123", (directive.expression as StringLiteral).value)
@@ -72,35 +72,35 @@ class ParserTest {
 
     @Test
     fun `captures source text`() {
-        val directive = parse("[42]")
+        val directive = parse("{42}")
 
-        assertEquals("[42]", directive.sourceText)
+        assertEquals("{42}", directive.sourceText)
     }
 
     @Test
     fun `captures source text with whitespace`() {
-        val directive = parse("[ 42 ]")
+        val directive = parse("{ 42 }")
 
-        assertEquals("[ 42 ]", directive.sourceText)
+        assertEquals("{ 42 }", directive.sourceText)
     }
 
     @Test
     fun `captures start position`() {
-        val directive = parse("[42]")
+        val directive = parse("{42}")
 
         assertEquals(0, directive.startPosition)
     }
 
     @Test
     fun `captures expression position`() {
-        val directive = parse("[42]")
+        val directive = parse("{42}")
 
         assertEquals(1, directive.expression.position)
     }
 
     @Test
     fun `captures expression position with whitespace`() {
-        val directive = parse("[ 42 ]")
+        val directive = parse("{ 42 }")
 
         assertEquals(2, directive.expression.position)
     }
@@ -112,24 +112,24 @@ class ParserTest {
     @Test
     fun `throws on missing opening bracket`() {
         val exception = assertThrows(ParseException::class.java) {
-            val tokens = Lexer("42]").tokenize()
-            Parser(tokens, "42]").parseDirective()
+            val tokens = Lexer("42}").tokenize()
+            Parser(tokens, "42}").parseDirective()
         }
-        assertTrue(exception.message!!.contains("Expected '['"))
+        assertTrue(exception.message!!.contains("Expected '{'"))
     }
 
     @Test
     fun `throws on missing closing bracket`() {
         val exception = assertThrows(ParseException::class.java) {
-            parse("[42")
+            parse("{42")
         }
-        assertTrue(exception.message!!.contains("Expected ']'"))
+        assertTrue(exception.message!!.contains("Expected '}'"))
     }
 
     @Test
     fun `throws on empty directive`() {
         val exception = assertThrows(ParseException::class.java) {
-            parse("[]")
+            parse("{}")
         }
         assertTrue(exception.message!!.contains("Expected expression"))
     }
@@ -140,7 +140,7 @@ class ParserTest {
 
     @Test
     fun `parses single identifier as zero-arg call`() {
-        val directive = parse("[date]")
+        val directive = parse("{date}")
 
         assertTrue(directive.expression is CallExpr)
         val call = directive.expression as CallExpr
@@ -150,7 +150,7 @@ class ParserTest {
 
     @Test
     fun `parses two identifiers with right-to-left nesting`() {
-        val directive = parse("[format date]")
+        val directive = parse("{format date}")
 
         // Should parse as: format(date())
         assertTrue(directive.expression is CallExpr)
@@ -166,7 +166,7 @@ class ParserTest {
 
     @Test
     fun `parses three identifiers with right-to-left nesting`() {
-        val directive = parse("[a b c]")
+        val directive = parse("{a b c}")
 
         // Should parse as: a(b(c()))
         assertTrue(directive.expression is CallExpr)
@@ -187,7 +187,7 @@ class ParserTest {
 
     @Test
     fun `captures identifier position`() {
-        val directive = parse("[date]")
+        val directive = parse("{date}")
 
         val call = directive.expression as CallExpr
         assertEquals(1, call.position)  // Position after the '['
@@ -195,9 +195,9 @@ class ParserTest {
 
     @Test
     fun `captures source text for function call`() {
-        val directive = parse("[format date]")
+        val directive = parse("{format date}")
 
-        assertEquals("[format date]", directive.sourceText)
+        assertEquals("{format date}", directive.sourceText)
     }
 
     // endregion
@@ -206,7 +206,7 @@ class ParserTest {
 
     @Test
     fun `parses variable assignment`() {
-        val directive = parse("[x: 5]")
+        val directive = parse("{x: 5}")
 
         assertTrue(directive.expression is Assignment)
         val assignment = directive.expression as Assignment
@@ -218,7 +218,7 @@ class ParserTest {
 
     @Test
     fun `parses variable assignment with string value`() {
-        val directive = parse("[name: \"hello\"]")
+        val directive = parse("{name: \"hello\"}")
 
         assertTrue(directive.expression is Assignment)
         val assignment = directive.expression as Assignment
@@ -228,7 +228,7 @@ class ParserTest {
 
     @Test
     fun `parses variable assignment with function call value`() {
-        val directive = parse("[today: date]")
+        val directive = parse("{today: date}")
 
         assertTrue(directive.expression is Assignment)
         val assignment = directive.expression as Assignment
@@ -243,7 +243,7 @@ class ParserTest {
 
     @Test
     fun `parses property assignment on current note`() {
-        val directive = parse("[.path: \"new/path\"]")
+        val directive = parse("{.path: \"new/path\"}")
 
         assertTrue(directive.expression is Assignment)
         val assignment = directive.expression as Assignment
@@ -260,7 +260,7 @@ class ParserTest {
 
     @Test
     fun `parses statement list with semicolons`() {
-        val directive = parse("[a; b; c]")
+        val directive = parse("{a; b; c}")
 
         assertTrue(directive.expression is StatementList)
         val list = directive.expression as StatementList
@@ -269,7 +269,7 @@ class ParserTest {
 
     @Test
     fun `parses two statements`() {
-        val directive = parse("[x: 5; x]")
+        val directive = parse("{x: 5; x}")
 
         assertTrue(directive.expression is StatementList)
         val list = directive.expression as StatementList
@@ -280,14 +280,14 @@ class ParserTest {
 
     @Test
     fun `single expression without semicolon is not StatementList`() {
-        val directive = parse("[42]")
+        val directive = parse("{42}")
 
         assertTrue(directive.expression is NumberLiteral)
     }
 
     @Test
     fun `parses complex statement list`() {
-        val directive = parse("[x: 5; y: 10; add(x, y)]")
+        val directive = parse("{x: 5; y: 10; add(x, y)}")
 
         assertTrue(directive.expression is StatementList)
         val list = directive.expression as StatementList
@@ -303,7 +303,7 @@ class ParserTest {
 
     @Test
     fun `parses method call on current note`() {
-        val directive = parse("[.append(\"text\")]")
+        val directive = parse("{.append(\"text\")}")
 
         assertTrue(directive.expression is MethodCall)
         val call = directive.expression as MethodCall
@@ -315,7 +315,7 @@ class ParserTest {
 
     @Test
     fun `parses method call with no arguments`() {
-        val directive = parse("[.someMethod()]")
+        val directive = parse("{.someMethod()}")
 
         assertTrue(directive.expression is MethodCall)
         val call = directive.expression as MethodCall
@@ -325,7 +325,7 @@ class ParserTest {
 
     @Test
     fun `parses method call with multiple arguments`() {
-        val directive = parse("[.method(1, 2, 3)]")
+        val directive = parse("{.method(1, 2, 3)}")
 
         assertTrue(directive.expression is MethodCall)
         val call = directive.expression as MethodCall
@@ -334,7 +334,7 @@ class ParserTest {
 
     @Test
     fun `parses chained property access and method call`() {
-        val directive = parse("[.path]")
+        val directive = parse("{.path}")
 
         assertTrue(directive.expression is PropertyAccess)
         val access = directive.expression as PropertyAccess

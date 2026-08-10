@@ -16,7 +16,7 @@ const val MINUTE_MS: Long = 60 * 1000L
 const val HOUR_MS: Long = 60 * MINUTE_MS
 
 /**
- * Formats [date] as a time-of-day string using the device's preferred 12h/24h format.
+ * Formats {date} as a time-of-day string using the device's preferred 12h/24h format.
  */
 fun formatTimeOfDay(context: Context, date: Date): String {
     val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"

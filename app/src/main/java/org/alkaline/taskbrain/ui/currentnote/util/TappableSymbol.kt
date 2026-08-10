@@ -27,8 +27,8 @@ data class SymbolTapInfo(
     val symbol: TappableSymbol,
     val charOffset: Int,
     val lineIndex: Int,
-    /** The alarm document ID from the [alarm("id")] directive. */
+    /** The alarm document ID from the {alarm("id")} directive. */
     val alarmId: String? = null,
-    /** The recurring alarm ID from the [recurringAlarm("id")] directive. */
+    /** The recurring alarm ID from the {recurringAlarm("id")} directive. */
     val recurringAlarmId: String? = null
 )

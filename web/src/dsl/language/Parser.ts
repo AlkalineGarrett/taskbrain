@@ -31,10 +31,10 @@ export class Parser {
   }
 
   parseDirective(): Directive {
-    const startToken = this.stream.consume(TokenType.LBRACKET, "Expected '[' to start directive")
+    const startToken = this.stream.consume(TokenType.LBRACE, "Expected '{' to start directive")
     const startPos = startToken.position
     const expression = this.parseExpression()
-    this.stream.consume(TokenType.RBRACKET, "Expected ']' to close directive")
+    this.stream.consume(TokenType.RBRACE, "Expected '}' to close directive")
 
     const prev = this.stream.previous()
     const endPos = prev.position + prev.lexeme.length
@@ -160,7 +160,7 @@ export class Parser {
 
   private isAtExpressionStart(): boolean {
     return (
-      !this.stream.check(TokenType.RBRACKET) &&
+      !this.stream.check(TokenType.RBRACE) &&
       !this.stream.check(TokenType.RPAREN) &&
       !this.stream.check(TokenType.COMMA) &&
       !this.stream.check(TokenType.COLON) &&
@@ -197,7 +197,7 @@ export class Parser {
       return currentNoteRef
     }
 
-    if (this.stream.match(TokenType.LBRACKET)) {
+    if (this.stream.match(TokenType.LBRACE)) {
       return this.parseDeferredBlock(this.stream.previous().position)
     }
 
@@ -210,17 +210,17 @@ export class Parser {
       const name = token.literal as string
       const position = token.position
 
-      if (name === 'once' && this.stream.check(TokenType.LBRACKET)) {
+      if (name === 'once' && this.stream.check(TokenType.LBRACE)) {
         return this.parseOnceExpression(position)
       }
-      if (name === 'refresh' && this.stream.check(TokenType.LBRACKET)) {
+      if (name === 'refresh' && this.stream.check(TokenType.LBRACE)) {
         return this.parseRefreshExpression(position)
       }
       if (name === 'later') {
         return this.parseLaterExpression(position)
       }
-      if (this.stream.check(TokenType.LBRACKET)) {
-        this.stream.advance() // consume LBRACKET
+      if (this.stream.check(TokenType.LBRACE)) {
+        this.stream.advance() // consume LBRACE
         const lambdaBody = this.parseDeferredBlock(this.stream.previous().position)
         return { kind: 'CallExpr', name, args: [lambdaBody], namedArgs: [], position }
       }
@@ -261,7 +261,7 @@ export class Parser {
         case TokenType.RPAREN: {
           if (!seenIdentifier) return false
           const next = this.stream.peekAt(offset + 1)
-          return next != null && next.type === TokenType.LBRACKET
+          return next != null && next.type === TokenType.LBRACE
         }
         default:
           return false
@@ -283,17 +283,17 @@ export class Parser {
     }
 
     this.stream.consume(TokenType.RPAREN, "Expected ')' after lambda parameters")
-    this.stream.consume(TokenType.LBRACKET, "Expected '[' after lambda parameters")
+    this.stream.consume(TokenType.LBRACE, "Expected '{' after lambda parameters")
 
     const body = this.parseExpression()
-    this.stream.consume(TokenType.RBRACKET, "Expected ']' to close lambda body")
+    this.stream.consume(TokenType.RBRACE, "Expected '}' to close lambda body")
 
     return { kind: 'LambdaExpr', params, body, position }
   }
 
   private parseDeferredBlock(position: number): LambdaExpr {
     const body = this.parseExpression()
-    this.stream.consume(TokenType.RBRACKET, "Expected ']' to close deferred block")
+    this.stream.consume(TokenType.RBRACE, "Expected '}' to close deferred block")
     return { kind: 'LambdaExpr', params: ['i'], body, position }
   }
 
@@ -349,21 +349,21 @@ export class Parser {
   }
 
   private parseOnceExpression(position: number): Expression {
-    this.stream.consume(TokenType.LBRACKET, "Expected '[' after 'once'")
+    this.stream.consume(TokenType.LBRACE, "Expected '{' after 'once'")
     const body = this.parseExpression()
-    this.stream.consume(TokenType.RBRACKET, "Expected ']' to close once block")
+    this.stream.consume(TokenType.RBRACE, "Expected '}' to close once block")
     return { kind: 'OnceExpr', body, position }
   }
 
   private parseRefreshExpression(position: number): Expression {
-    this.stream.consume(TokenType.LBRACKET, "Expected '[' after 'refresh'")
+    this.stream.consume(TokenType.LBRACE, "Expected '{' after 'refresh'")
     const body = this.parseExpression()
-    this.stream.consume(TokenType.RBRACKET, "Expected ']' to close refresh block")
+    this.stream.consume(TokenType.RBRACE, "Expected '}' to close refresh block")
     return { kind: 'RefreshExpr', body, position }
   }
 
   private parseLaterExpression(position: number): LambdaExpr {
-    if (this.stream.check(TokenType.LBRACKET)) {
+    if (this.stream.check(TokenType.LBRACE)) {
       this.stream.advance()
       return this.parseDeferredBlock(this.stream.previous().position)
     }

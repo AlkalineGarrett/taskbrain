@@ -43,7 +43,7 @@ class DirectiveErrorTest {
 
     @Test
     fun `ValidationError is deterministic`() {
-        val error = ValidationError("Bare time value requires once[] or refresh[]")
+        val error = ValidationError("Bare time value requires once{} or refresh{}")
         assertTrue(error.isDeterministic)
     }
 
@@ -340,7 +340,7 @@ class DirectiveErrorTest {
 
     @Test
     fun `fromParseException creates SyntaxError`() {
-        val error = DirectiveErrorFactory.fromParseException("Expected ']'", position = 10)
+        val error = DirectiveErrorFactory.fromParseException("Expected '}'", position = 10)
 
         assertTrue(error.isDeterministic)
         assertEquals(10, error.position)

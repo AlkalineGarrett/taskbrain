@@ -22,12 +22,12 @@ import java.util.UUID
 
 /**
  * Pin: paste→undo inside an embedded note (the inline editor of a
- * `[view find(...)]` match) must remove the pasted text on a single Undo
+ * `{view find(...)}` match) must remove the pasted text on a single Undo
  * tap. With the bug, the pasted marker remains visible after undo.
  *
  * Test shape:
  *   1. Seed an embedded match note and a parent whose second line is a
- *      `[view find(...)]` directive matching it (direct Firestore writes,
+ *      `{view find(...)}` directive matching it (direct Firestore writes,
  *      so notes arrive via the listener — same path a second client uses).
  *   2. Open the parent through the UI; the embedded note renders inline.
  *   3. Tap the embedded note's text. The inline editor's `onFocusChanged`
@@ -69,7 +69,7 @@ class EmbeddedNotePasteUndoFlowTest {
             writeAsOtherClient(
                 noteId = directiveLineId,
                 userId = uid,
-                content = "[view find(name: pattern(\"$embeddedTag\" any*(0..)))]",
+                content = "{view find(name: pattern(\"$embeddedTag\" any*(0..)))}",
                 parentId = parentId,
                 rootId = parentId,
             )

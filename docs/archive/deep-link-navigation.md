@@ -4,22 +4,22 @@ Plan for the cross-note navigation primitive (open top-level ancestor, scroll to
 
 ## Why this exists
 
-Today, references to child notes via `[view(<id>)]` (after Phase 4) embed the referenced content but offer no obvious affordance to navigate to it. Clicking the embedded label should open the referenced note. Because notes in TaskBrain may live deep inside a top-level parent's child structure, "open the referenced note" reduces to "open its top-level ancestor and scroll to the referenced child's position within that ancestor."
+Today, references to child notes via `{view(<id>)}` (after Phase 4) embed the referenced content but offer no obvious affordance to navigate to it. Clicking the embedded label should open the referenced note. Because notes in TaskBrain may live deep inside a top-level parent's child structure, "open the referenced note" reduces to "open its top-level ancestor and scroll to the referenced child's position within that ancestor."
 
 This primitive belongs at the framework level. Hopper labels (Phase 7), alarm references, embedded views, future cross-note links — all want the same behavior. Building it per feature is duplication that drifts.
 
-The `link` directive is a thin surface for the navigation primitive: a clickable label with no embedding. Useful where the user wants to point at another note without including its content (e.g., a journal-style "follow-up to: [link X]" reference).
+The `link` directive is a thin surface for the navigation primitive: a clickable label with no embedding. Useful where the user wants to point at another note without including its content (e.g., a journal-style "follow-up to: {link X}" reference).
 
 ## Scope
 
 **Changes:**
 - Navigation primitive (framework-level): takes a note id, walks the parent chain to find top-level ancestor, opens it in the editor, scrolls / focuses to the target line.
-- `[link(note(id: "..."))]` Mindl builtin: renders as the target's first-line text, clickable, fires the navigation primitive.
-- `[view(...)]` rendering uses the navigation primitive for its label-click action.
+- `{link(note(id: "..."))}` Mindl builtin: renders as the target's first-line text, clickable, fires the navigation primitive.
+- `{view(...)}` rendering uses the navigation primitive for its label-click action.
 
 **Does not change:**
 - Existing note-open routing for normal "click a note in the sidebar" navigation. Adds a navigate-with-scroll-target overload, doesn't replace the basic path.
-- `[view(...)]`'s embedded rendering behavior; only adds a click target.
+- `{view(...)}`'s embedded rendering behavior; only adds a click target.
 
 ## Dependencies
 
@@ -50,7 +50,7 @@ Re-query the line's current position immediately before scrolling, not at naviga
 
 ### Step 4 — `view` label-click wiring
 
-`[view(...)]`'s rendered label/header click invokes the navigation primitive for the referenced note. The rendering machinery uses the primitive directly; no new directive is involved.
+`{view(...)}`'s rendered label/header click invokes the navigation primitive for the referenced note. The rendering machinery uses the primitive directly; no new directive is involved.
 
 ## Risks / open questions
 

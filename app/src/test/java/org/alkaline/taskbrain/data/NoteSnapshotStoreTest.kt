@@ -85,7 +85,7 @@ class NoteSnapshotStoreTest {
         )
         val view = ViewVal(listOf(embedded), listOf("Embedded rendered content"))
         val results = mapOf(
-            DirectiveResult.hashDirective("[view(find())]") to DirectiveResult.success(view, collapsed = false),
+            DirectiveResult.hashDirective("{view(find())}") to DirectiveResult.success(view, collapsed = false),
         )
 
         NoteSnapshotStore.write(
@@ -94,7 +94,7 @@ class NoteSnapshotStoreTest {
         )
 
         val read = NoteSnapshotStore.read(user, "note_1")!!
-        val hash = DirectiveResult.hashDirective("[view(find())]")
+        val hash = DirectiveResult.hashDirective("{view(find())}")
         val restored = read.directiveResults[hash]!!.toValue() as ViewVal
         assertEquals(1, restored.notes.size)
         assertEquals("Embedded note first line\n\tsub task", restored.notes[0].text)
@@ -119,13 +119,13 @@ class NoteSnapshotStoreTest {
         ).toNote() // .lines == null, no copy — mirrors the pre-fix serialized shape
         val view = ViewVal(listOf(embedded), listOf("Embedded rendered content"))
         val results = mapOf(
-            DirectiveResult.hashDirective("[view(find())]") to DirectiveResult.success(view, collapsed = false),
+            DirectiveResult.hashDirective("{view(find())}") to DirectiveResult.success(view, collapsed = false),
         )
 
         NoteSnapshotStore.write(user, snapshot("note_1", results = results))
 
         val read = NoteSnapshotStore.read(user, "note_1")!!
-        val hash = DirectiveResult.hashDirective("[view(find())]")
+        val hash = DirectiveResult.hashDirective("{view(find())}")
         val restored = read.directiveResults[hash]!!.toValue() as ViewVal
         assertNull(restored.notes[0].lines)
     }

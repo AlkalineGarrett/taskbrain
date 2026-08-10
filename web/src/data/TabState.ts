@@ -2,8 +2,8 @@ import type { RecentTab } from './RecentTabsRepository'
 
 const MAX_DISPLAY_LENGTH = 12
 const ALARM_SYMBOL = '⏰'
-const ALARM_DIRECTIVE_REGEX = /\[alarm\("[^"]+"\)]/g
-const RECURRING_ALARM_DIRECTIVE_REGEX = /\[recurringAlarm\("[^"]+"\)]/g
+const ALARM_DIRECTIVE_REGEX = /\{alarm\("[^"]+"\)\}/g
+const RECURRING_ALARM_DIRECTIVE_REGEX = /\{recurringAlarm\("[^"]+"\)\}/g
 
 /** Tabs visible in the bar. The Firestore-backed history stores 2x this. */
 export const MAX_DISPLAYED = 5

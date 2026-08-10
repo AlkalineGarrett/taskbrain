@@ -116,7 +116,7 @@ export function checkUnwrappedMutations(expr: Expression): AnalysisResult {
       if (expr.target.kind === 'PropertyAccess' && IDEMPOTENT_PROPERTIES.has(expr.target.property)) {
         const targetPath = formatPropertyPath(expr.target)
         return nonIdempotent(
-          `Property assignment ${targetPath}: requires once[] wrapper. Use: once[${formatAssignment(expr)}] to prevent unintended re-execution.`,
+          `Property assignment ${targetPath}: requires once{} wrapper. Use: once{${formatAssignment(expr)}} to prevent unintended re-execution.`,
         )
       }
       return checkUnwrappedMutations(expr.value)

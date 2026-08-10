@@ -32,7 +32,7 @@ test.describe('RowAlignmentFlow', () => {
     const parentChecked = unique('parent-checked')
     const parentId = await seedMultiLineNote(
       page,
-      `${parentTitle}\n☑ ${parentChecked}\n[view(find(name: "${embeddedTag}"))]`,
+      `${parentTitle}\n☑ ${parentChecked}\n{view(find(name: "${embeddedTag}"))}`,
     )
     await waitForNoteInStore(page, parentId)
 

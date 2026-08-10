@@ -71,7 +71,7 @@ Note: Requires explicit cleanup when note is deleted (Cloud Function or batch de
 ### View Editing
 **Decision:** Editable inline
 
-- Content from `[view ...]` directives is editable in place
+- Content from `{view ...}` directives is editable in place
 - Changes propagate back to source notes
 
 ### View Sync Timing

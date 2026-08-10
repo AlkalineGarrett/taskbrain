@@ -49,7 +49,7 @@ class LambdaTest {
 
     @Test
     fun `parse_date parses valid ISO date`() {
-        val result = execute("[parse_date \"2026-01-15\"]")
+        val result = execute("{parse_date \"2026-01-15\"}")
 
         assertTrue(result is DateVal)
         assertEquals(LocalDate.of(2026, 1, 15), (result as DateVal).toLocalDate())
@@ -59,18 +59,18 @@ class LambdaTest {
     fun `parse_date parses various dates`() {
         assertEquals(
             LocalDate.of(2000, 12, 31),
-            (execute("[parse_date \"2000-12-31\"]") as DateVal).toLocalDate()
+            (execute("{parse_date \"2000-12-31\"}") as DateVal).toLocalDate()
         )
         assertEquals(
             LocalDate.of(1999, 1, 1),
-            (execute("[parse_date \"1999-01-01\"]") as DateVal).toLocalDate()
+            (execute("{parse_date \"1999-01-01\"}") as DateVal).toLocalDate()
         )
     }
 
     @Test
     fun `parse_date throws on invalid date format`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[parse_date \"not-a-date\"]")
+            execute("{parse_date \"not-a-date\"}")
         }
         assertTrue(exception.message!!.contains("failed to parse date"))
     }
@@ -78,7 +78,7 @@ class LambdaTest {
     @Test
     fun `parse_date throws on wrong argument type`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[parse_date 123]")
+            execute("{parse_date 123}")
         }
         assertTrue(exception.message!!.contains("must be a string"))
     }
@@ -86,7 +86,7 @@ class LambdaTest {
     @Test
     fun `parse_date throws on missing argument`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[parse_date]")
+            execute("{parse_date}")
         }
         assertTrue(exception.message!!, exception.message!!.contains("missing 'string'"))
     }
@@ -102,7 +102,7 @@ class LambdaTest {
 
     @Test
     fun `parses simple lambda`() {
-        val directive = parse("[[i]]")
+        val directive = parse("{{i}}")
 
         assertTrue(directive.expression is LambdaExpr)
         val lambda = directive.expression as LambdaExpr
@@ -112,7 +112,7 @@ class LambdaTest {
 
     @Test
     fun `parses lambda with property access`() {
-        val directive = parse("[[i.path]]")
+        val directive = parse("{{i.path}}")
 
         assertTrue(directive.expression is LambdaExpr)
         val lambda = directive.expression as LambdaExpr
@@ -121,7 +121,7 @@ class LambdaTest {
 
     @Test
     fun `parses lambda with function call`() {
-        val directive = parse("[[parse_date i.path]]")
+        val directive = parse("{{parse_date i.path}}")
 
         assertTrue(directive.expression is LambdaExpr)
         val lambda = directive.expression as LambdaExpr
@@ -131,7 +131,7 @@ class LambdaTest {
 
     @Test
     fun `parses lambda with matches call`() {
-        val directive = parse("[[matches(i.path, pattern(digit*4))]]")
+        val directive = parse("{{matches(i.path, pattern(digit*4))}}")
 
         assertTrue(directive.expression is LambdaExpr)
         val lambda = directive.expression as LambdaExpr
@@ -142,9 +142,9 @@ class LambdaTest {
     @Test
     fun `rejects lambda without closing bracket`() {
         val exception = assertThrows(ParseException::class.java) {
-            parse("[[i.path")
+            parse("{{i.path")
         }
-        assertTrue(exception.message!!.contains("Expected ']'"))
+        assertTrue(exception.message!!.contains("Expected '}'"))
     }
 
     // endregion
@@ -153,7 +153,7 @@ class LambdaTest {
 
     @Test
     fun `evaluates lambda to LambdaVal`() {
-        val result = execute("[[i]]")
+        val result = execute("{{i}}")
 
         assertTrue(result is LambdaVal)
         assertEquals(listOf("i"), (result as LambdaVal).params)
@@ -161,14 +161,14 @@ class LambdaTest {
 
     @Test
     fun `lambda displays correctly`() {
-        val result = execute("[[i.path]]") as LambdaVal
+        val result = execute("{{i.path}}") as LambdaVal
 
         assertEquals("<lambda(i)>", result.toDisplayString())
     }
 
     @Test
     fun `lambda cannot be serialized`() {
-        val result = execute("[[i]]") as LambdaVal
+        val result = execute("{{i}}") as LambdaVal
 
         assertThrows(UnsupportedOperationException::class.java) {
             result.serialize()
@@ -181,7 +181,7 @@ class LambdaTest {
 
     @Test
     fun `lambda invocation binds parameter correctly`() {
-        val lambdaVal = execute("[[i]]") as LambdaVal
+        val lambdaVal = execute("{{i}}") as LambdaVal
 
         val result = executor.invokeLambda(lambdaVal, listOf(NumberVal(42.0)))
 
@@ -194,7 +194,7 @@ class LambdaTest {
         val note = testNote(id = "1", path = "test/path", text = "Content")
         val noteVal = NoteVal(note)
 
-        val lambdaVal = execute("[[i.path]]") as LambdaVal
+        val lambdaVal = execute("{{i.path}}") as LambdaVal
         val result = executor.invokeLambda(lambdaVal, listOf(noteVal))
 
         assertTrue(result is StringVal)
@@ -207,7 +207,7 @@ class LambdaTest {
         val env = Environment()
         env.define("x", NumberVal(10.0))
 
-        val lambdaVal = execute("[[add(i, x)]]", env) as LambdaVal
+        val lambdaVal = execute("{{add(i, x)}}", env) as LambdaVal
         val result = executor.invokeLambda(lambdaVal, listOf(NumberVal(5.0)))
 
         assertTrue(result is NumberVal)
@@ -220,7 +220,7 @@ class LambdaTest {
 
     @Test
     fun `direct lambda invocation with variable`() {
-        val result = execute("[f: [add(i, 1)]; f(5)]")
+        val result = execute("{f: {add(i, 1)}; f(5)}")
 
         assertTrue(result is NumberVal)
         assertEquals(6.0, (result as NumberVal).value, 0.001)
@@ -232,7 +232,7 @@ class LambdaTest {
         val env = Environment()
         env.define("n", NoteVal(note))
 
-        val result = execute("[f: [i.path]; f(n)]", env)
+        val result = execute("{f: {i.path}; f(n)}", env)
 
         assertTrue(result is StringVal)
         assertEquals("test/path", (result as StringVal).value)
@@ -240,7 +240,7 @@ class LambdaTest {
 
     @Test
     fun `chained lambda calls`() {
-        val result = execute("[f: [mul(i, 2)]; g: [add(i, 10)]; f(g(5))]")
+        val result = execute("{f: {mul(i, 2)}; g: {add(i, 10)}; f(g(5))}")
 
         assertTrue(result is NumberVal)
         // g(5) = 5 + 10 = 15, f(15) = 15 * 2 = 30
@@ -250,7 +250,7 @@ class LambdaTest {
     @Test
     fun `lambda invocation with zero args errors`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[f: [add(i, 1)]; f]")
+            execute("{f: {add(i, 1)}; f}")
         }
         assertTrue(exception.message!!.contains("requires 1 argument"))
     }
@@ -258,7 +258,7 @@ class LambdaTest {
     @Test
     fun `lambda invocation with too many args errors`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[f: [add(i, 1)]; f(1, 2)]")
+            execute("{f: {add(i, 1)}; f(1, 2)}")
         }
         assertTrue(exception.message!!.contains("requires 1 argument"))
     }
@@ -266,14 +266,14 @@ class LambdaTest {
     @Test
     fun `calling non-lambda variable errors`() {
         val exception = assertThrows(ExecutionException::class.java) {
-            execute("[x: 5; x(10)]")
+            execute("{x: 5; x(10)}")
         }
         assertTrue(exception.message!!.contains("Cannot call number as a function"))
     }
 
     @Test
     fun `lambda that ignores parameter works`() {
-        val result = execute("[f: [42]; f(999)]")
+        val result = execute("{f: {42}; f(999)}")
 
         assertTrue(result is NumberVal)
         assertEquals(42.0, (result as NumberVal).value, 0.001)
@@ -282,7 +282,7 @@ class LambdaTest {
     @Test
     fun `inline lambda invocation`() {
         // Can't do [...](arg) directly due to parser, but can assign and call
-        val result = execute("[f: [mul(i, i)]; f(7)]")
+        val result = execute("{f: {mul(i, i)}; f(7)}")
 
         assertTrue(result is NumberVal)
         assertEquals(49.0, (result as NumberVal).value, 0.001)
@@ -327,7 +327,7 @@ class LambdaTest {
     fun `find with where lambda filters by path pattern`() {
         val env = Environment.withNotes(testNotes)
         val result = execute(
-            "[find(where: [matches(i.path, pattern(digit*4 \"-\" digit*2 \"-\" digit*2))])]",
+            "{find(where: {matches(i.path, pattern(digit*4 \"-\" digit*2 \"-\" digit*2))})}",
             env
         )
 
@@ -344,7 +344,7 @@ class LambdaTest {
     fun `find with where lambda filters by name pattern`() {
         val env = Environment.withNotes(testNotes)
         val result = execute(
-            "[find(where: [matches(i.name, pattern(\"Journal\" any*(0..)))])]",
+            "{find(where: {matches(i.name, pattern(\"Journal\" any*(0..)))})}",
             env
         )
 
@@ -361,7 +361,7 @@ class LambdaTest {
     fun `find with where lambda returns empty when no matches`() {
         val env = Environment.withNotes(testNotes)
         val result = execute(
-            "[find(where: [matches(i.path, pattern(\"archive/\" any*(1..)))])]",
+            "{find(where: {matches(i.path, pattern(\"archive/\" any*(1..)))})}",
             env
         )
 
@@ -374,7 +374,7 @@ class LambdaTest {
         val env = Environment.withNotes(testNotes)
         // Path starts with "2026" AND where lambda checks name contains "15"
         val result = execute(
-            "[find(path: pattern(\"2026\" any*(0..)), where: [matches(i.name, pattern(any*(0..) \"15\" any*(0..)))])]",
+            "{find(path: pattern(\"2026\" any*(0..)), where: {matches(i.name, pattern(any*(0..) \"15\" any*(0..)))})}",
             env
         )
 
@@ -389,7 +389,7 @@ class LambdaTest {
         val env = Environment.withNotes(testNotes)
         val exception = assertThrows(ExecutionException::class.java) {
             // Lambda returns a string, not boolean
-            execute("[find(where: [i.path])]", env)
+            execute("{find(where: {i.path})}", env)
         }
         assertTrue(exception.message!!.contains("must return a boolean"))
     }
@@ -400,26 +400,26 @@ class LambdaTest {
 
     @Test
     fun `lambda is classified as static when body is static`() {
-        val directive = parse("[[i.path]]")
+        val directive = parse("{{i.path}}")
         assertFalse(DynamicCallAnalyzer.containsDynamicCalls(directive.expression))
     }
 
     @Test
     fun `lambda is classified as dynamic when body is dynamic`() {
-        val directive = parse("[[date]]")
+        val directive = parse("{{date}}")
         assertTrue(DynamicCallAnalyzer.containsDynamicCalls(directive.expression))
     }
 
     @Test
     fun `lambda is idempotent when body is idempotent`() {
-        val directive = parse("[[i.path]]")
+        val directive = parse("{{i.path}}")
         val result = IdempotencyAnalyzer.analyze(directive.expression)
         assertTrue(result.isIdempotent)
     }
 
     @Test
     fun `lambda is non-idempotent when body is non-idempotent`() {
-        val directive = parse("[[new(path: \"test\")]]")
+        val directive = parse("{{new(path: \"test\")}}")
         val result = IdempotencyAnalyzer.analyze(directive.expression)
         assertFalse(result.isIdempotent)
     }

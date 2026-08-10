@@ -27,7 +27,7 @@ import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
  *
  * // Execute with caching
  * val result = executor.execute(
- *     sourceText = "[find(path: \"inbox\")]",
+ *     sourceText = "{find(path: \"inbox\")}",
  *     notes = allNotes,
  *     currentNote = thisNote
  * )
@@ -93,7 +93,7 @@ class CachedDirectiveExecutor(
         val shouldSuppressStaleness = currentNote?.id != null &&
             editSessionManager?.shouldSuppressInvalidation(currentNote.id) == true
 
-        // Mutating directives (e.g., [.root.name: "x"]) should only run once,
+        // Mutating directives (e.g., {.root.name: "x"}) should only run once,
         // not be re-triggered when cache becomes stale. Otherwise, edits to the
         // mutated note would be overwritten by the original mutation value.
         if (isMutating) {

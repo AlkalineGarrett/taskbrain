@@ -14,7 +14,7 @@ import org.alkaline.taskbrain.dsl.runtime.NotePropertyHandler
  * Created by the find() function or note references.
  *
  * Basic NoteVal with serialization.
- * Adds property access for [.path], [.created], etc.
+ * Adds property access for {.path}, {.created}, etc.
  * Adds property setting and method calls (.append).
  *
  * Property access and method calls are delegated to [NotePropertyHandler] and [NoteMethodHandler].

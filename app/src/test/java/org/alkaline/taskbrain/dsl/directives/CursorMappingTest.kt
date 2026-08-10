@@ -7,7 +7,7 @@ import org.junit.Test
  * Tests for [mapSourceToDisplayOffset] and [mapDisplayToSourceOffset].
  *
  * These functions map cursor offsets between source text (which contains
- * directive syntax like `[add(1,1)]`) and display text (which contains the
+ * directive syntax like `{add(1,1)}`) and display text (which contains the
  * rendered values like `2`). Source ↔ display can have very different lengths
  * per directive.
  */
@@ -51,8 +51,8 @@ class CursorMappingTest {
 
     @Test
     fun `source-to-display with cursor before directive returns same offset`() {
-        // Source: "ab[42]cd" → Display: "ab2cd"
-        // [42] is at source 2..5, display 2..2
+        // Source: "ab{42}cd" → Display: "ab2cd"
+        // {42} is at source 2..5, display 2..2
         val r = displayResult("ab2cd", directiveRange(2..5, 2..2))
         assertEquals(0, mapSourceToDisplayOffset(0, r))
         assertEquals(2, mapSourceToDisplayOffset(2, r))  // exactly at directive start
@@ -71,7 +71,7 @@ class CursorMappingTest {
 
     @Test
     fun `source-to-display with cursor after shorter-display directive shrinks offset`() {
-        // Source "ab[42]cd" (8 chars), display "ab2cd" (5 chars). After-directive
+        // Source "ab{42}cd" (8 chars), display "ab2cd" (5 chars). After-directive
         // source positions shift left by 3 (4 source chars become 1 display char).
         val r = displayResult("ab2cd", directiveRange(2..5, 2..2))
         assertEquals(3, mapSourceToDisplayOffset(6, r))  // 'c'
@@ -89,7 +89,7 @@ class CursorMappingTest {
 
     @Test
     fun `source-to-display with cursor after longer-display directive grows offset`() {
-        // Source "[a]b" (4 chars), display "longabc" (8 chars). [a] is 0..2 source, 0..4 display.
+        // Source "{a}b" (4 chars), display "longabc" (8 chars). {a} is 0..2 source, 0..4 display.
         val r = displayResult("longab", directiveRange(0..2, 0..4))
         assertEquals(5, mapSourceToDisplayOffset(3, r))   // 'b' shifts right by 2
     }
@@ -100,7 +100,7 @@ class CursorMappingTest {
 
     @Test
     fun `source-to-display with cursor inside directive snaps to display end + 1`() {
-        // Cursor inside [42] (source 3, 4, 5) all map to displayRange.last + 1 = 3
+        // Cursor inside {42} (source 3, 4, 5) all map to displayRange.last + 1 = 3
         val r = displayResult("ab2cd", directiveRange(2..5, 2..2))
         assertEquals(3, mapSourceToDisplayOffset(3, r))
         assertEquals(3, mapSourceToDisplayOffset(4, r))
@@ -132,8 +132,8 @@ class CursorMappingTest {
 
     @Test
     fun `source-to-display accumulates adjustments across multiple directives`() {
-        // Source "[42][7]x" (8 chars). Display "27x" (3 chars).
-        // [42]: source 0..3 → display 0..0. [7]: source 4..6 → display 1..1.
+        // Source "{42}{7}x" (8 chars). Display "27x" (3 chars).
+        // {42}: source 0..3 → display 0..0. {7}: source 4..6 → display 1..1.
         val r = displayResult(
             "27x",
             directiveRange(0..3, 0..0),

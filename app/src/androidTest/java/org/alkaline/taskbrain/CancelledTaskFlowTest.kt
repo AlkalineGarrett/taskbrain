@@ -138,7 +138,7 @@ class CancelledTaskFlowTest {
         composeTestRule.waitForNoteInStore(workId, timeoutMillis = 15_000)
 
         val todayTitle = "today-$ts"
-        val todayId = seedMultiLineNote("$todayTitle\n[view(hopper(note(id: \"$workId\"), n: 2))]")
+        val todayId = seedMultiLineNote("$todayTitle\n{view(hopper(note(id: \"$workId\"), n: 2))}")
         composeTestRule.waitForNoteInStore(todayId, timeoutMillis = 15_000)
 
         val activity = composeTestRule.activity

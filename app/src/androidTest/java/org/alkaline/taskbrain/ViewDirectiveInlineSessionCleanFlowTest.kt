@@ -104,7 +104,7 @@ class ViewDirectiveInlineSessionCleanFlowTest {
             writeAsOtherClient(
                 noteId = directiveLineId,
                 userId = uid,
-                content = "[view find(name: pattern(\"$marker\"))]",
+                content = "{view find(name: pattern(\"$marker\"))}",
                 parentId = hostId,
                 rootId = hostId,
             )

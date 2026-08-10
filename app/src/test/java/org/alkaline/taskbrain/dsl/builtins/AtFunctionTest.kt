@@ -24,7 +24,7 @@ class AtFunctionTest {
     }
 
     @Test fun `at creates one-time schedule from datetime`() {
-        val result = execute("[at(parse_datetime(\"2026-03-07 09:00\"))]")
+        val result = execute("{at(parse_datetime(\"2026-03-07 09:00\"))}")
         assertTrue(result is ScheduleVal)
         val sched = result as ScheduleVal
         assertEquals(ScheduleFrequency.ONCE, sched.frequency)
@@ -33,7 +33,7 @@ class AtFunctionTest {
 
     @Test fun `at works with datetime constructor`() {
         val env = Environment().withMockedTime(LocalDateTime.of(2026, 3, 7, 9, 0, 0))
-        val result = execute("[once[at(datetime(date, time))]]", env)
+        val result = execute("{once{at(datetime(date, time))}}", env)
         assertTrue(result is ScheduleVal)
         val sched = result as ScheduleVal
         assertEquals(ScheduleFrequency.ONCE, sched.frequency)
@@ -41,20 +41,20 @@ class AtFunctionTest {
     }
 
     @Test fun `at displays one-time schedule`() {
-        val result = execute("[at(parse_datetime(\"2026-03-07 09:00\"))]")
+        val result = execute("{at(parse_datetime(\"2026-03-07 09:00\"))}")
         assertEquals("[Schedule: once at 2026-03-07T09:00:00]", result.toDisplayString())
     }
 
     @Test fun `at throws for non-datetime argument`() {
-        assertThrows(ExecutionException::class.java) { execute("[at(\"2026-03-07\")]") }
+        assertThrows(ExecutionException::class.java) { execute("{at(\"2026-03-07\")}") }
     }
 
     @Test fun `at throws for date argument`() {
-        assertThrows(ExecutionException::class.java) { execute("[at(parse_date(\"2026-03-07\"))]") }
+        assertThrows(ExecutionException::class.java) { execute("{at(parse_date(\"2026-03-07\"))}") }
     }
 
     @Test fun `at works in schedule context`() {
-        val result = execute("[schedule(at(parse_datetime(\"2026-03-07 09:00\")), [add(1, 2)])]")
+        val result = execute("{schedule(at(parse_datetime(\"2026-03-07 09:00\")), {add(1, 2)})}")
         assertTrue(result is ScheduleVal)
         assertEquals(ScheduleFrequency.ONCE, (result as ScheduleVal).frequency)
     }

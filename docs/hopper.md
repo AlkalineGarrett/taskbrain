@@ -2,11 +2,11 @@
 
 > **Status: Complete (2026-08-08), both platforms — on-device verified.** This is the living design/reference for the shipped feature. Green on web (tsc + vitest + `HopperFlow` e2e) and Android (unit + instrumentation 70/70, root + child `HopperFlowTest`); the frozen-window single-beat save and `(invalid note)` render are confirmed on device. The original phase-7 implementation plan (scope, dependencies on prior phases, step-by-step, test plan) is archived at `docs/archive/hopper.md`; the full seven-phase roadmap is `docs/archive/hopper-roadmap.md`.
 
-`hopper(<note-ref>, n: 1)` is a Mindl builtin that returns a synthesized note containing the first N unchecked direct children of a referenced note, each with its full subtree. `[view(hopper(...))]` is the user-facing form.
+`hopper(<note-ref>, n: 1)` is a Mindl builtin that returns a synthesized note containing the first N unchecked direct children of a referenced note, each with its full subtree. `{view(hopper(...))}` is the user-facing form.
 
 ## Why this exists
 
-For users who get overwhelmed by long to-do lists, seeing only the next actionable item per context (Work, Evening, Weekend, etc.) is cognitively easier. The hopper directive is a focused view onto the next-N items of a referenced note's children. Multiple hoppers compose into a "Today" dashboard note via several `[view(hopper(...))]` lines.
+For users who get overwhelmed by long to-do lists, seeing only the next actionable item per context (Work, Evening, Weekend, etc.) is cognitively easier. The hopper directive is a focused view onto the next-N items of a referenced note's children. Multiple hoppers compose into a "Today" dashboard note via several `{view(hopper(...))}` lines.
 
 The design is intentionally minimal in new UI. A hopper is a view-time transformation of an existing note. No new "hopper type" at the storage layer, no special screens. Everything falls out of existing primitives: note-as-list, auto-move-on-save, parent-checked-slurps-children, recycle, structural hierarchy, view-directive composition.
 
@@ -39,7 +39,7 @@ The plan's original framing — a "synthesized note" carrying a synthesized flag
 sub-note (a child branch deep in a note's tree), use the general addresser:
 
 ```
-[view(hopper(branch(id: "<childBranchId>")))]
+{view(hopper(branch(id: "<childBranchId>")))}
 ```
 
 - **`branch(id:)`** (both platforms, `dsl/builtins/NoteFunctions`) resolves ANY live branch —

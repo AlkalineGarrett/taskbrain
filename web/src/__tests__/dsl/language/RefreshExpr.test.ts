@@ -8,10 +8,10 @@ function expr(source: string): Expression {
   return new Parser(tokens, source).parseDirective().expression
 }
 
-describe('refresh[...] expression', () => {
+describe('refresh{...} expression', () => {
   describe('parsing', () => {
     it('parses refresh with number body', () => {
-      const e = expr('[refresh[42]]')
+      const e = expr('{refresh{42}}')
       expect(e.kind).toBe('RefreshExpr')
       if (e.kind === 'RefreshExpr') {
         expect(e.body.kind).toBe('NumberLiteral')
@@ -22,7 +22,7 @@ describe('refresh[...] expression', () => {
     })
 
     it('parses refresh with function call body', () => {
-      const e = expr('[refresh[foo]]')
+      const e = expr('{refresh{foo}}')
       expect(e.kind).toBe('RefreshExpr')
       if (e.kind === 'RefreshExpr') {
         expect(e.body.kind).toBe('CallExpr')
@@ -33,7 +33,7 @@ describe('refresh[...] expression', () => {
     })
 
     it('parses refresh with string body', () => {
-      const e = expr('[refresh["hello"]]')
+      const e = expr('{refresh{"hello"}}')
       expect(e.kind).toBe('RefreshExpr')
       if (e.kind === 'RefreshExpr') {
         expect(e.body.kind).toBe('StringLiteral')
@@ -43,7 +43,7 @@ describe('refresh[...] expression', () => {
 
   describe('evaluation', () => {
     it('refresh wraps body in RefreshExpr node', () => {
-      const e = expr('[refresh[date]]')
+      const e = expr('{refresh{date}}')
       expect(e.kind).toBe('RefreshExpr')
       if (e.kind === 'RefreshExpr') {
         expect(e.body.kind).toBe('CallExpr')
@@ -54,7 +54,7 @@ describe('refresh[...] expression', () => {
     })
 
     it('refresh with method call body', () => {
-      const e = expr('[refresh[foo.bar()]]')
+      const e = expr('{refresh{foo.bar()}}')
       expect(e.kind).toBe('RefreshExpr')
       if (e.kind === 'RefreshExpr') {
         expect(e.body.kind).toBe('MethodCall')
@@ -64,9 +64,9 @@ describe('refresh[...] expression', () => {
 
   describe('temporal value wrapping', () => {
     it('refresh around dynamic call remains dynamic', () => {
-      // At parse level, refresh[] just wraps the body
-      // The DynamicCallAnalyzer treats refresh[] as dynamic
-      const e = expr('[refresh[datetime]]')
+      // At parse level, refresh{} just wraps the body
+      // The DynamicCallAnalyzer treats refresh{} as dynamic
+      const e = expr('{refresh{datetime}}')
       expect(e.kind).toBe('RefreshExpr')
       if (e.kind === 'RefreshExpr') {
         expect(e.body.kind).toBe('CallExpr')

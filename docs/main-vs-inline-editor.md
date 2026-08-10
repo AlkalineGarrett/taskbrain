@@ -2,7 +2,7 @@
 
 > **Vocabulary note.** Code has migrated to target schema (Landings 1a + 1b, 2026-05-25 and 2026-05-26): in source it's `NoteBranch.selfLine` (first-line-only, raw doc), `branches` (the raw-doc map), `branchId` (per-doc surfaces), and `Note.text` (joined) / `Note.lines: List<NoteLine>?` (per-line, null-on-fix) on the reconstructed user-facing type returned by `getNote`. This doc's prose may still use some legacy names. See [`note-types.md`](note-types.md) for the rename map. The "Partial-tree defense" entry below discusses the asymmetry between raw and reconstructed views: `NoteBranch.selfLine` (first-line-only) and `Note.text` (joined) are now distinct types — mixing them is a compile error rather than a silent bug.
 
-The canonical list of behaviors that differ between the **main editor** (a note's primary editing surface, rendered via `HangingIndentEditor` inside `NoteEditorBody`) and the **inline editor** (a note rendered editable inside another note's `[view(...)]` directive, via `InlineNoteEditor` inside `ViewDirectiveContent.EditableViewNoteSection`).
+The canonical list of behaviors that differ between the **main editor** (a note's primary editing surface, rendered via `HangingIndentEditor` inside `NoteEditorBody`) and the **inline editor** (a note rendered editable inside another note's `{view(...)}` directive, via `InlineNoteEditor` inside `ViewDirectiveContent.EditableViewNoteSection`).
 
 The default expectation is **convergence**: both surfaces share `EditorState` + `EditorController`, the same `ControlledLineView`, the same `UnifiedUndoManager`, and the same save batching path (`saveNotes`). Anything that diverges should appear here, marked either **by design** (don't propose parity work) or as an **open follow-up** (parity intended, not yet implemented).
 
@@ -87,5 +87,5 @@ Confirmed at parity (no divergence): mutation (`EditorController`/`EditorState`)
 ### Gesture-router awareness of nested directives
 
 - **Main** `editorPointerInput` receives `directiveResults` + `inlineEditLineIndices`; taps on view-directive lines are routed to nested sessions.
-- **Inline** `editorPointerInput` (called from `InlineNoteEditor.kt:198-212`) passes `directiveResults = emptyMap()` and default empty `inlineEditLineIndices`. An inline editor can't host another nested view-directive line — a `[view]` directive inside an embedded note renders as raw text instead of as a nested editor.
+- **Inline** `editorPointerInput` (called from `InlineNoteEditor.kt:198-212`) passes `directiveResults = emptyMap()` and default empty `inlineEditLineIndices`. An inline editor can't host another nested view-directive line — a `{view}` directive inside an embedded note renders as raw text instead of as a nested editor.
 - **Status**: Open. If we want nested view directives to be editable, the inline editor's pointer-input pipeline needs the same wiring as the main one. Worth checking the product question first: do we want recursive embedding, or is one level of embedding the supported ceiling?

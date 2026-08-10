@@ -440,7 +440,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
      * Persist a cold-start snapshot for [noteId] once the note store is loaded
      * (so directive results are the real, reconciled ones — never bootstrap
      * placeholders). Captures the main note's lines (with branchIds), the
-     * computed directive results (including the `[view]` result), and the ids of
+     * computed directive results (including the `{view}` result), and the ids of
      * every embedded note so a later remote change can invalidate the snapshot.
      * No-op when the store isn't loaded, the note changed under us, or there's
      * no uid. See [NoteSnapshotStore].

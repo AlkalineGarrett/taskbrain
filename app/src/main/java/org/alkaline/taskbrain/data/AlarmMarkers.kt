@@ -8,17 +8,17 @@ package org.alkaline.taskbrain.data
 object AlarmMarkers {
     const val ALARM_SYMBOL = "⏰"
 
-    /** Regex matching alarm directives like [alarm("abc123")] */
-    val ALARM_DIRECTIVE_REGEX = Regex("""\[alarm\("([^"]+)"\)]""")
+    /** Regex matching alarm directives like {alarm("abc123")} */
+    val ALARM_DIRECTIVE_REGEX = Regex("""\{alarm\("([^"]+)"\)\}""")
 
-    /** Regex matching recurring alarm directives like [recurringAlarm("abc123")] */
-    val RECURRING_ALARM_DIRECTIVE_REGEX = Regex("""\[recurringAlarm\("([^"]+)"\)]""")
+    /** Regex matching recurring alarm directives like {recurringAlarm("abc123")} */
+    val RECURRING_ALARM_DIRECTIVE_REGEX = Regex("""\{recurringAlarm\("([^"]+)"\)\}""")
 
-    /** Creates an alarm directive string: [alarm("abc123")] */
-    fun alarmDirective(alarmId: String): String = "[alarm(\"$alarmId\")]"
+    /** Creates an alarm directive string: {alarm("abc123")} */
+    fun alarmDirective(alarmId: String): String = "{alarm(\"$alarmId\")}"
 
-    /** Creates a recurring alarm directive string: [recurringAlarm("abc123")] */
-    fun recurringAlarmDirective(recurringAlarmId: String): String = "[recurringAlarm(\"$recurringAlarmId\")]"
+    /** Creates a recurring alarm directive string: {recurringAlarm("abc123")} */
+    fun recurringAlarmDirective(recurringAlarmId: String): String = "{recurringAlarm(\"$recurringAlarmId\")}"
 
     /** Strips all alarm directives, recurring alarm directives, and plain alarm symbols from text. */
     fun stripAlarmMarkers(text: String): String {

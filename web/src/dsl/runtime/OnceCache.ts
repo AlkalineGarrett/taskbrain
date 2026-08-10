@@ -1,7 +1,7 @@
 import type { DslValue } from './DslValue'
 
 /**
- * Cache for `once[...]` expression results.
+ * Cache for `once{...}` expression results.
  */
 export interface OnceCache {
   get(key: string): DslValue | null

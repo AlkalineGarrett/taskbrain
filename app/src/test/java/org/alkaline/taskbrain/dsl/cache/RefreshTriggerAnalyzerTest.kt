@@ -22,7 +22,7 @@ class RefreshTriggerAnalyzerTest {
 
     @Test
     fun `simple time gt comparison`() {
-        val analysis = analyze("refresh[if(time.gt(\"12:00\"), 1, 0)]")
+        val analysis = analyze("refresh{if(time.gt(\"12:00\"), 1, 0)}")
 
         assertTrue(analysis.success)
         assertEquals(1, analysis.triggers.size)
@@ -32,7 +32,7 @@ class RefreshTriggerAnalyzerTest {
 
     @Test
     fun `simple time lt comparison`() {
-        val analysis = analyze("refresh[if(time.lt(\"17:00\"), 1, 0)]")
+        val analysis = analyze("refresh{if(time.lt(\"17:00\"), 1, 0)}")
 
         assertTrue(analysis.success)
         assertEquals(1, analysis.triggers.size)
@@ -42,7 +42,7 @@ class RefreshTriggerAnalyzerTest {
 
     @Test
     fun `time eq comparison`() {
-        val analysis = analyze("refresh[if(time.eq(\"09:30\"), 1, 0)]")
+        val analysis = analyze("refresh{if(time.eq(\"09:30\"), 1, 0)}")
 
         assertTrue(analysis.success)
         assertEquals(1, analysis.triggers.size)
@@ -56,7 +56,7 @@ class RefreshTriggerAnalyzerTest {
     @Test
     fun `time plus minutes gt comparison`() {
         // time.plus(minutes:10).gt("12:00") → trigger at 11:50
-        val analysis = analyze("refresh[if(time.plus(minutes: 10).gt(\"12:00\"), 1, 0)]")
+        val analysis = analyze("refresh{if(time.plus(minutes: 10).gt(\"12:00\"), 1, 0)}")
 
         assertTrue(analysis.success)
         assertEquals(1, analysis.triggers.size)
@@ -67,7 +67,7 @@ class RefreshTriggerAnalyzerTest {
     @Test
     fun `time plus hours gt comparison`() {
         // time.plus(hours:1).gt("14:00") → trigger at 13:00
-        val analysis = analyze("refresh[if(time.plus(hours: 1).gt(\"14:00\"), 1, 0)]")
+        val analysis = analyze("refresh{if(time.plus(hours: 1).gt(\"14:00\"), 1, 0)}")
 
         assertTrue(analysis.success)
         assertEquals(1, analysis.triggers.size)
@@ -77,7 +77,7 @@ class RefreshTriggerAnalyzerTest {
     @Test
     fun `time plus hours and minutes`() {
         // time.plus(hours:1, minutes:30).gt("15:00") → trigger at 13:30
-        val analysis = analyze("refresh[if(time.plus(hours: 1, minutes: 30).gt(\"15:00\"), 1, 0)]")
+        val analysis = analyze("refresh{if(time.plus(hours: 1, minutes: 30).gt(\"15:00\"), 1, 0)}")
 
         assertTrue(analysis.success)
         assertEquals(1, analysis.triggers.size)
@@ -91,7 +91,7 @@ class RefreshTriggerAnalyzerTest {
     @Test
     fun `two time comparisons with and`() {
         // Working hours: time.gt("09:00").and(time.lt("17:00"))
-        val analysis = analyze("refresh[if(time.gt(\"09:00\").and(time.lt(\"17:00\")), 1, 0)]")
+        val analysis = analyze("refresh{if(time.gt(\"09:00\").and(time.lt(\"17:00\")), 1, 0)}")
 
         assertTrue(analysis.success)
         assertEquals(2, analysis.triggers.size)
@@ -103,10 +103,10 @@ class RefreshTriggerAnalyzerTest {
     @Test
     fun `three time comparisons`() {
         val analysis = analyze("""
-            refresh[
+            refresh{
                 if(time.gt("08:00").and(time.lt("12:00")), "morning",
                 if(time.gt("13:00").and(time.lt("17:00")), "afternoon", "off"))
-            ]
+            }
         """.trimIndent())
 
         assertTrue(analysis.success)
@@ -120,7 +120,7 @@ class RefreshTriggerAnalyzerTest {
 
     @Test
     fun `variable holding time literal`() {
-        val analysis = analyze("refresh[start: \"09:00\"; if(time.gt(start), 1, 0)]")
+        val analysis = analyze("refresh{start: \"09:00\"; if(time.gt(start), 1, 0)}")
 
         assertTrue(analysis.success)
         assertEquals(1, analysis.triggers.size)
@@ -130,8 +130,8 @@ class RefreshTriggerAnalyzerTest {
     @Test
     fun `multiple variables`() {
         val analysis = analyze("""
-            refresh[start: "09:00"; end: "17:00";
-                if(time.gt(start).and(time.lt(end)), "working", "off")]
+            refresh{start: "09:00"; end: "17:00";
+                if(time.gt(start).and(time.lt(end)), "working", "off")}
         """.trimIndent())
 
         assertTrue(analysis.success)
@@ -144,7 +144,7 @@ class RefreshTriggerAnalyzerTest {
 
     @Test
     fun `no time comparisons returns error`() {
-        val analysis = analyze("refresh[42]")
+        val analysis = analyze("refresh{42}")
 
         assertFalse(analysis.success)
         assertNotNull(analysis.error)
@@ -153,7 +153,7 @@ class RefreshTriggerAnalyzerTest {
 
     @Test
     fun `no time comparisons with just arithmetic`() {
-        val analysis = analyze("refresh[add(1, 2)]")
+        val analysis = analyze("refresh{add(1, 2)}")
 
         assertFalse(analysis.success)
     }
@@ -164,7 +164,7 @@ class RefreshTriggerAnalyzerTest {
 
     @Test
     fun `daily time trigger is recurring`() {
-        val analysis = analyze("refresh[if(time.gt(\"12:00\"), 1, 0)]")
+        val analysis = analyze("refresh{if(time.gt(\"12:00\"), 1, 0)}")
 
         assertTrue(analysis.triggers[0].isRecurring)
     }
@@ -175,7 +175,7 @@ class RefreshTriggerAnalyzerTest {
 
     @Test
     fun `time with seconds`() {
-        val analysis = analyze("refresh[if(time.gt(\"12:30:45\"), 1, 0)]")
+        val analysis = analyze("refresh{if(time.gt(\"12:30:45\"), 1, 0)}")
 
         assertTrue(analysis.success)
         assertEquals(1, analysis.triggers.size)
@@ -184,7 +184,7 @@ class RefreshTriggerAnalyzerTest {
 
     @Test
     fun `time without seconds uses zero seconds`() {
-        val analysis = analyze("refresh[if(time.gt(\"12:30\"), 1, 0)]")
+        val analysis = analyze("refresh{if(time.gt(\"12:30\"), 1, 0)}")
 
         assertTrue(analysis.success)
         assertEquals(1, analysis.triggers.size)
@@ -247,7 +247,7 @@ class RefreshTriggerAnalyzerTest {
     @Test
     fun `time comparison inside lambda`() {
         // Lambdas aren't executed during analysis, but we should still find comparisons
-        val analysis = analyze("refresh[f: [time.gt(\"12:00\")]; if(f(0), 1, 0)]")
+        val analysis = analyze("refresh{f: {time.gt(\"12:00\")}; if(f(0), 1, 0)}")
 
         assertTrue(analysis.success)
         // Should find the comparison inside the lambda
@@ -257,7 +257,7 @@ class RefreshTriggerAnalyzerTest {
     // endregion
 
     private fun analyze(code: String): RefreshAnalysis {
-        val fullCode = "[$code]"
+        val fullCode = "{$code}"
         val tokens = Lexer(fullCode).tokenize()
         val directive = Parser(tokens, fullCode).parseDirective()
 

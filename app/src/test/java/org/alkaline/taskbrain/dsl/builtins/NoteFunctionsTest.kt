@@ -88,7 +88,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `find with no notes returns empty list`() {
-        val result = execute("[find(path: \"anything\")]")
+        val result = execute("{find(path: \"anything\")}")
 
         assertTrue(result is ListVal)
         assertTrue((result as ListVal).isEmpty())
@@ -96,7 +96,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `find with null environment notes returns empty list`() {
-        val result = execute("[find(path: \"anything\")]", notes = null)
+        val result = execute("{find(path: \"anything\")}", notes = null)
 
         assertTrue(result is ListVal)
         assertTrue((result as ListVal).isEmpty())
@@ -104,7 +104,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `find with empty notes list returns empty list`() {
-        val result = execute("[find(path: \"anything\")]", notes = emptyList())
+        val result = execute("{find(path: \"anything\")}", notes = emptyList())
 
         assertTrue(result is ListVal)
         assertTrue((result as ListVal).isEmpty())
@@ -116,7 +116,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `find with exact path returns matching note`() {
-        val result = execute("[find(path: \"2026-01-15\")]", notes = testNotes)
+        val result = execute("{find(path: \"2026-01-15\")}", notes = testNotes)
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -129,7 +129,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `find with exact path returns empty when no match`() {
-        val result = execute("[find(path: \"2099-12-31\")]", notes = testNotes)
+        val result = execute("{find(path: \"2099-12-31\")}", notes = testNotes)
 
         assertTrue(result is ListVal)
         assertTrue((result as ListVal).isEmpty())
@@ -137,7 +137,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `find with exact nested path`() {
-        val result = execute("[find(path: \"tasks/inbox\")]", notes = testNotes)
+        val result = execute("{find(path: \"tasks/inbox\")}", notes = testNotes)
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -155,7 +155,7 @@ class NoteFunctionsTest {
     fun `find with date pattern returns matching notes`() {
         // Pattern: digit*4 "-" digit*2 "-" digit*2 matches "2026-01-15", "2026-01-16"
         val result = execute(
-            "[find(path: pattern(digit*4 \"-\" digit*2 \"-\" digit*2))]",
+            "{find(path: pattern(digit*4 \"-\" digit*2 \"-\" digit*2))}",
             notes = testNotes
         )
 
@@ -172,7 +172,7 @@ class NoteFunctionsTest {
     fun `find with prefix pattern`() {
         // Pattern: "journal/" any*(1..) matches "journal/2026-01-17"
         val result = execute(
-            "[find(path: pattern(\"journal/\" any*(1..)))]",
+            "{find(path: pattern(\"journal/\" any*(1..)))}",
             notes = testNotes
         )
 
@@ -187,7 +187,7 @@ class NoteFunctionsTest {
     @Test
     fun `find with pattern returns empty when no match`() {
         val result = execute(
-            "[find(path: pattern(\"archive/\" any*(1..)))]",
+            "{find(path: pattern(\"archive/\" any*(1..)))}",
             notes = testNotes
         )
 
@@ -201,7 +201,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `find without arguments returns all notes`() {
-        val result = execute("[find()]", notes = testNotes)
+        val result = execute("{find()}", notes = testNotes)
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -219,7 +219,7 @@ class NoteFunctionsTest {
             NoteBranch(id = "deleted1", userId = "user1", path = "b", selfLine = "Deleted Note", state = "deleted", createdAt = Timestamp(Date())),
             NoteBranch(id = "active2", userId = "user1", path = "c", selfLine = "Another Active", createdAt = Timestamp(Date()))
         ).map { it.toNote() }
-        val result = execute("[find()]", notes = notes)
+        val result = execute("{find()}", notes = notes)
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -238,7 +238,7 @@ class NoteFunctionsTest {
             NoteBranch(id = "n2", userId = "user1", path = "b", selfLine = "examples deleted", state = "deleted", createdAt = Timestamp(Date()))
         ).map { it.toNote() }
         val result = execute(
-            "[find(name: pattern(\"examples\" any*any))]",
+            "{find(name: pattern(\"examples\" any*any))}",
             notes = notes
         )
 
@@ -254,7 +254,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `find with exact name returns matching note`() {
-        val result = execute("[find(name: \"Task inbox\")]", notes = testNotes)
+        val result = execute("{find(name: \"Task inbox\")}", notes = testNotes)
 
         assertTrue(result is ListVal)
         val list = result as ListVal
@@ -266,7 +266,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `find with exact name returns empty when no match`() {
-        val result = execute("[find(name: \"Nonexistent note\")]", notes = testNotes)
+        val result = execute("{find(name: \"Nonexistent note\")}", notes = testNotes)
 
         assertTrue(result is ListVal)
         assertTrue((result as ListVal).isEmpty())
@@ -276,7 +276,7 @@ class NoteFunctionsTest {
     fun `find with name pattern returns matching notes`() {
         // Pattern: "Journal" any*(0..) matches all notes starting with "Journal"
         val result = execute(
-            "[find(name: pattern(\"Journal\" any*(0..)))]",
+            "{find(name: pattern(\"Journal\" any*(0..)))}",
             notes = testNotes
         )
 
@@ -293,7 +293,7 @@ class NoteFunctionsTest {
     @Test
     fun `find with name pattern returns empty when no match`() {
         val result = execute(
-            "[find(name: pattern(\"Meeting\" any*(0..)))]",
+            "{find(name: pattern(\"Meeting\" any*(0..)))}",
             notes = testNotes
         )
 
@@ -305,7 +305,7 @@ class NoteFunctionsTest {
     fun `find with simple literal pattern returns empty when no match`() {
         // This is the user's exact case - pattern("second") should match nothing
         val result = execute(
-            "[find(name:pattern(\"second\"))]",
+            "{find(name:pattern(\"second\"))}",
             notes = testNotes
         )
 
@@ -322,7 +322,7 @@ class NoteFunctionsTest {
     fun `find with both path and name filters`() {
         // Only notes with path matching date pattern AND name starting with "Journal"
         val result = execute(
-            "[find(path: pattern(digit*4 \"-\" digit*2 \"-\" digit*2), name: pattern(\"Journal\" any*(0..)))]",
+            "{find(path: pattern(digit*4 \"-\" digit*2 \"-\" digit*2), name: pattern(\"Journal\" any*(0..)))}",
             notes = testNotes
         )
 
@@ -340,7 +340,7 @@ class NoteFunctionsTest {
     @Test
     fun `find with path and name where only path matches returns empty`() {
         val result = execute(
-            "[find(path: \"2026-01-15\", name: \"Task inbox\")]",
+            "{find(path: \"2026-01-15\", name: \"Task inbox\")}",
             notes = testNotes
         )
 
@@ -466,7 +466,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `note(id) returns the note for a live id`() {
-        val result = execute("[note(id: \"note1\")]", notes = testNotes)
+        val result = execute("{note(id: \"note1\")}", notes = testNotes)
         assertTrue(result is NoteVal)
         assertEquals("note1", (result as NoteVal).note.id)
         assertEquals("2026-01-15", result.note.path)
@@ -475,7 +475,7 @@ class NoteFunctionsTest {
     @Test
     fun `note(id) raises Invalid note for unknown id`() {
         try {
-            execute("[note(id: \"missing\")]", notes = testNotes)
+            execute("{note(id: \"missing\")}", notes = testNotes)
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
             assertEquals("Invalid note: missing", e.message)
@@ -488,7 +488,7 @@ class NoteFunctionsTest {
             NoteBranch(id = "abc", userId = "user1", path = "p", selfLine = "gone", state = "deleted", createdAt = Timestamp(Date()))
         ).map { it.toNote() }
         try {
-            execute("[note(id: \"abc\")]", notes = notes)
+            execute("{note(id: \"abc\")}", notes = notes)
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
             assertEquals("Invalid note: abc", e.message)
@@ -498,7 +498,7 @@ class NoteFunctionsTest {
     @Test
     fun `note(id) rejects missing id arg`() {
         try {
-            execute("[note()]", notes = testNotes)
+            execute("{note()}", notes = testNotes)
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
             assertTrue(e.message ?: "null", e.message?.contains("missing required named argument 'id'") == true)
@@ -508,7 +508,7 @@ class NoteFunctionsTest {
     @Test
     fun `note(id) rejects unknown named arg`() {
         try {
-            execute("[note(id: \"note1\", bogus: 1)]", notes = testNotes)
+            execute("{note(id: \"note1\", bogus: 1)}", notes = testNotes)
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
             assertTrue(e.message ?: "null", e.message?.contains("does not accept named argument 'bogus'") == true)
@@ -517,7 +517,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `view of a single note via note(id) uses scalar-to-list coercion`() {
-        val result = execute("[view(note(id: \"note1\"))]", notes = testNotes)
+        val result = execute("{view(note(id: \"note1\"))}", notes = testNotes)
         assertTrue(result is ViewVal)
         val view = result as ViewVal
         assertEquals(1, view.size)
@@ -535,7 +535,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `view with empty list returns empty view`() {
-        val result = execute("[view(find(path: \"nonexistent\"))]", notes = testNotes)
+        val result = execute("{view(find(path: \"nonexistent\"))}", notes = testNotes)
 
         assertTrue(result is ViewVal)
         assertTrue((result as ViewVal).isEmpty())
@@ -543,7 +543,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `view with single note returns view with that note`() {
-        val result = execute("[view(find(path: \"2026-01-15\"))]", notes = testNotes)
+        val result = execute("{view(find(path: \"2026-01-15\"))}", notes = testNotes)
 
         assertTrue(result is ViewVal)
         val view = result as ViewVal
@@ -554,7 +554,7 @@ class NoteFunctionsTest {
     @Test
     fun `view with multiple notes returns view with all notes`() {
         val result = execute(
-            "[view(find(path: pattern(digit*4 \"-\" digit*2 \"-\" digit*2)))]",
+            "{view(find(path: pattern(digit*4 \"-\" digit*2 \"-\" digit*2)))}",
             notes = testNotes
         )
 
@@ -570,7 +570,7 @@ class NoteFunctionsTest {
     @Test
     fun `view with sorted list preserves order`() {
         val result = execute(
-            "[view(sort(find(path: pattern(digit*4 \"-\" digit*2 \"-\" digit*2)), order: descending))]",
+            "{view(sort(find(path: pattern(digit*4 \"-\" digit*2 \"-\" digit*2)), order: descending))}",
             notes = testNotes
         )
 
@@ -649,7 +649,7 @@ class NoteFunctionsTest {
     @Test
     fun `view with non-list argument throws error`() {
         try {
-            execute("[view(42)]")
+            execute("{view(42)}")
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
             assertTrue(e.message?.contains("must be a list") == true)
@@ -659,7 +659,7 @@ class NoteFunctionsTest {
     @Test
     fun `view with no arguments throws error`() {
         try {
-            execute("[view()]")
+            execute("{view()}")
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
             assertTrue(e.message ?: "null", e.message?.contains("missing 'notes'") == true)
@@ -669,7 +669,7 @@ class NoteFunctionsTest {
     @Test
     fun `view with list containing non-notes throws error`() {
         try {
-            execute("[view(list(1, 2, 3))]")
+            execute("{view(list(1, 2, 3))}")
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
             assertTrue(e.message?.contains("must be a note") == true)
@@ -704,8 +704,8 @@ class NoteFunctionsTest {
         val env = Environment.withNotes(notes).pushViewStack("note-to-view")
 
         try {
-            val tokens = Lexer("[view(find(path: \"target\"))]").tokenize()
-            val directive = Parser(tokens, "[view(find(path: \"target\"))]").parseDirective()
+            val tokens = Lexer("{view(find(path: \"target\"))}").tokenize()
+            val directive = Parser(tokens, "{view(find(path: \"target\"))}").parseDirective()
             executor.execute(directive, env)
             fail("Expected ExecutionException for circular dependency")
         } catch (e: ExecutionException) {
@@ -715,7 +715,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `view with empty view stack does not throw error`() {
-        val result = execute("[view(find(path: \"2026-01-15\"))]", notes = testNotes)
+        val result = execute("{view(find(path: \"2026-01-15\"))}", notes = testNotes)
 
         // Should succeed without circular dependency error
         assertTrue(result is ViewVal)
@@ -732,11 +732,11 @@ class NoteFunctionsTest {
             id = "note-with-directive",
             userId = "user1",
             path = "test-note",
-            text = "Result is [add(1, 2)]"
+            text = "Result is {add(1, 2)}"
         )
         val notes = listOf(noteWithDirective)
 
-        val result = execute("[view(find(path: \"test-note\"))]", notes = notes)
+        val result = execute("{view(find(path: \"test-note\"))}", notes = notes)
 
         assertTrue(result is ViewVal)
         val view = result as ViewVal
@@ -757,7 +757,7 @@ class NoteFunctionsTest {
         )
         val notes = listOf(noteWithoutDirective)
 
-        val result = execute("[view(find(path: \"plain-note\"))]", notes = notes)
+        val result = execute("{view(find(path: \"plain-note\"))}", notes = notes)
 
         assertTrue(result is ViewVal)
         val view = result as ViewVal
@@ -770,11 +770,11 @@ class NoteFunctionsTest {
             id = "note1",
             userId = "user1",
             path = "multi-directive",
-            text = "[add(1, 1)] and [add(2, 2)]"
+            text = "{add(1, 1)} and {add(2, 2)}"
         )
         val notes = listOf(noteWithMultipleDirectives)
 
-        val result = execute("[view(find(path: \"multi-directive\"))]", notes = notes)
+        val result = execute("{view(find(path: \"multi-directive\"))}", notes = notes)
 
         assertTrue(result is ViewVal)
         val view = result as ViewVal
@@ -787,31 +787,31 @@ class NoteFunctionsTest {
             id = "note1",
             userId = "user1",
             path = "bad-directive",
-            text = "Error: [unknown_function()]"
+            text = "Error: {unknown_function()}"
         )
         val notes = listOf(noteWithBadDirective)
 
-        val result = execute("[view(find(path: \"bad-directive\"))]", notes = notes)
+        val result = execute("{view(find(path: \"bad-directive\"))}", notes = notes)
 
         assertTrue(result is ViewVal)
         val view = result as ViewVal
         // On error, keep the original source text
-        assertEquals("Error: [unknown_function()]", view.toDisplayString())
+        assertEquals("Error: {unknown_function()}", view.toDisplayString())
     }
 
     @Test
     fun `view stores rendered content separately from raw notes`() {
         val noteWithDirective =
-            testNote(id = "note1", userId = "user1", path = "directive-note", text = "Value: [42]")
+            testNote(id = "note1", userId = "user1", path = "directive-note", text = "Value: {42}")
         val notes = listOf(noteWithDirective)
 
-        val result = execute("[view(find(path: \"directive-note\"))]", notes = notes)
+        val result = execute("{view(find(path: \"directive-note\"))}", notes = notes)
 
         assertTrue(result is ViewVal)
         val view = result as ViewVal
 
         // Raw note content should be unchanged
-        assertEquals("Value: [42]", view.notes.first().text)
+        assertEquals("Value: {42}", view.notes.first().text)
 
         // Rendered content should have directive evaluated
         assertEquals("Value: 42", view.toDisplayString())
@@ -824,7 +824,7 @@ class NoteFunctionsTest {
     @Test
     fun `link returns LinkVal with note id and first-line label`() {
         val note = testNote(id = "abc", text = "Hello world\nmore")
-        val result = execute("[link(note(id: \"abc\"))]", listOf(note)) as LinkVal
+        val result = execute("{link(note(id: \"abc\"))}", listOf(note)) as LinkVal
         assertEquals("abc", result.branchId)
         assertEquals("Hello world", result.label)
     }
@@ -832,28 +832,28 @@ class NoteFunctionsTest {
     @Test
     fun `link falls back to empty label when note has no first line`() {
         val note = testNote(id = "empty", text = "")
-        val result = execute("[link(note(id: \"empty\"))]", listOf(note)) as LinkVal
+        val result = execute("{link(note(id: \"empty\"))}", listOf(note)) as LinkVal
         assertEquals("", result.label)
     }
 
     @Test
     fun `link display string uses label when present`() {
         val note = testNote(id = "abc", text = "Quick brown fox")
-        val result = execute("[link(note(id: \"abc\"))]", listOf(note))
+        val result = execute("{link(note(id: \"abc\"))}", listOf(note))
         assertEquals("Quick brown fox", result.toDisplayString())
     }
 
     @Test
     fun `link display string falls back to id when label is empty`() {
         val note = testNote(id = "anon", text = "")
-        val result = execute("[link(note(id: \"anon\"))]", listOf(note))
+        val result = execute("{link(note(id: \"anon\"))}", listOf(note))
         assertEquals("anon", result.toDisplayString())
     }
 
     @Test
     fun `link roundtrips through serialize and deserialize`() {
         val note = testNote(id = "abc", text = "Persisted label")
-        val result = execute("[link(note(id: \"abc\"))]", listOf(note)) as LinkVal
+        val result = execute("{link(note(id: \"abc\"))}", listOf(note)) as LinkVal
         val serialized = result.serialize()
         val restored = DslValue.deserialize(serialized) as LinkVal
         assertEquals("abc", restored.branchId)
@@ -863,7 +863,7 @@ class NoteFunctionsTest {
     @Test
     fun `link raises Invalid note for unknown id`() {
         val ex = assertThrows(ExecutionException::class.java) {
-            execute("[link(note(id: \"missing\"))]", listOf())
+            execute("{link(note(id: \"missing\"))}", listOf())
         }
         assertEquals("Invalid note: missing", ex.message)
     }
@@ -872,7 +872,7 @@ class NoteFunctionsTest {
     fun `link rejects a list argument`() {
         val note = testNote(id = "abc", text = "X")
         val ex = assertThrows(ExecutionException::class.java) {
-            execute("[link(find(name: \"X\"))]", listOf(note))
+            execute("{link(find(name: \"X\"))}", listOf(note))
         }
         assertTrue(
             "expected list-not-note message but got: ${ex.message}",

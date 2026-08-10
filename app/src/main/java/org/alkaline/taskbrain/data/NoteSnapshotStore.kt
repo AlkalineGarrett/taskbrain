@@ -14,7 +14,7 @@ import java.io.File
  *  - [lines]: the main note's per-line content + branchIds (identity-safe — the
  *    same shape the editor loads, never synthesized from text).
  *  - [directiveResults]: the computed directive output keyed by directive hash,
- *    including the `[view ...]` result (a serialized `ViewVal` carrying each
+ *    including the `{view ...}` result (a serialized `ViewVal` carrying each
  *    embedded note's rendered content). This is what lets the embedded view
  *    paint before the full note store has hydrated.
  *  - [containedNoteIds]: ids of every note the view embeds, so a delta pull can

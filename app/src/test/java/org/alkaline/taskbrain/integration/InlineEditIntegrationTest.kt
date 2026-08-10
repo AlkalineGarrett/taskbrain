@@ -51,7 +51,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * During the transitional state (isEditing=false but session still active), the UI now
  * uses session.text instead of the stale displayContent from directiveResults.
  * This ensures the user sees their edits immediately, even though directive rendering
- * may briefly show raw directive text (like [add(1,1)] instead of 2).
+ * may briefly show raw directive text (like {add(1,1)} instead of 2).
  *
  * This test verifies that the ViewModel keeps the session active until refresh completes,
  * which is a prerequisite for the UI fix to work.
@@ -91,22 +91,22 @@ class InlineEditIntegrationTest {
 
     private val oldContent = """examples
 Poofgttt,,, and!! Works?
-[add(1,6075)]
-[once[datetime]]
-[once[.root.name: "examples"]]
-[find()]"""
+{add(1,6075)}
+{once{datetime}}
+{once{.root.name: "examples"}}
+{find()}"""
 
     private val newContent = """examples
 Poofgttt,,, and!! Works? Editing a line
-[add(1,6075)]
-[once[datetime]]
-[once[.root.name: "examples"]]
-[find()]"""
+{add(1,6075)}
+{once{datetime}}
+{once{.root.name: "examples"}}
+{find()}"""
 
     private val hostNoteContent = """View test
 •
 
-[view(find(name:"examples"))]
+{view(find(name:"examples"))}
 
 """
 

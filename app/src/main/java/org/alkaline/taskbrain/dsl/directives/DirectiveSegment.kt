@@ -7,13 +7,13 @@ import org.alkaline.taskbrain.dsl.runtime.values.LinkVal
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 
 /**
- * Compute the result-map key for a directive. For directives containing once[...],
+ * Compute the result-map key for a directive. For directives containing once{...},
  * the key is scoped per-line ({lineBranchId}:{hash}) so different lines can hold
  * independent once values. For regular directives, the key is just the hash.
  */
 fun onceAwareKey(sourceText: String, lineBranchId: String?): String {
     val hash = DirectiveResult.hashDirective(sourceText)
-    return if (lineBranchId != null && sourceText.contains("once[")) {
+    return if (lineBranchId != null && sourceText.contains("once{")) {
         "$lineBranchId:$hash"
     } else {
         hash
@@ -100,7 +100,7 @@ sealed class DirectiveSegment {
 
             /** Returns true if the source text is a view directive, regardless of parse/execution result. */
             fun isViewDirective(sourceText: String): Boolean =
-                sourceText.startsWith("[view(")
+                sourceText.startsWith("{view(")
         }
     }
 }
@@ -350,5 +350,5 @@ data class DirectiveDisplayRange(
     val isLink: Boolean = false,   // True if result is a LinkVal
     val linkBranchId: String? = null, // Target branch id (when isLink is true)
     val alarmId: String? = null,   // Alarm document ID (when isAlarm is true)
-    val recurringAlarmId: String? = null // Recurring alarm ID (when directive is [recurringAlarm(...)])
+    val recurringAlarmId: String? = null // Recurring alarm ID (when directive is {recurringAlarm(...)})
 )

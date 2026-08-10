@@ -3,168 +3,168 @@
   "cases": [
 
     { "name": "number literal",
-      "directive": "[42]",
+      "directive": "{42}",
       "expected": { "type": "number", "value": 42 } },
 
     { "name": "string literal",
-      "directive": "[\"hello\"]",
+      "directive": "{\"hello\"}",
       "expected": { "type": "string", "value": "hello" } },
 
     { "name": "add two numbers",
-      "directive": "[add(2, 3)]",
+      "directive": "{add(2, 3)}",
       "expected": { "type": "number", "value": 5 } },
 
     { "name": "string concat with mixed args",
-      "directive": "[string(\"a\", \"b\", 42)]",
+      "directive": "{string(\"a\", \"b\", 42)}",
       "expected": { "type": "string", "value": "ab42" } },
 
     { "name": "string flat-arg syntax (space-separated, no commas)",
-      "directive": "[string(\"a\" \"b\" 42)]",
+      "directive": "{string(\"a\" \"b\" 42)}",
       "expected": { "type": "string", "value": "ab42" } },
 
     { "name": "maybe of defined returns as-is",
-      "directive": "[maybe(42)]",
+      "directive": "{maybe(42)}",
       "expected": { "type": "number", "value": 42 } },
 
     { "name": "parse_date returns DateVal",
-      "directive": "[parse_date(\"2024-01-15\")]",
+      "directive": "{parse_date(\"2024-01-15\")}",
       "expected": { "type": "date", "value": "2024-01-15" } },
 
     { "name": "add_days positive",
-      "directive": "[add_days(parse_date(\"2024-01-15\"), 5)]",
+      "directive": "{add_days(parse_date(\"2024-01-15\"), 5)}",
       "expected": { "type": "date", "value": "2024-01-20" } },
 
     { "name": "add_days across month boundary",
-      "directive": "[add_days(parse_date(\"2024-01-30\"), 3)]",
+      "directive": "{add_days(parse_date(\"2024-01-30\"), 3)}",
       "expected": { "type": "date", "value": "2024-02-02" } },
 
     { "name": "diff_days simple",
-      "directive": "[diff_days(parse_date(\"2024-01-20\"), parse_date(\"2024-01-15\"))]",
+      "directive": "{diff_days(parse_date(\"2024-01-20\"), parse_date(\"2024-01-15\"))}",
       "expected": { "type": "number", "value": 5 } },
 
     { "name": "diff_days across DST spring-forward (integer)",
-      "directive": "[diff_days(parse_date(\"2024-03-13\"), parse_date(\"2024-03-09\"))]",
+      "directive": "{diff_days(parse_date(\"2024-03-13\"), parse_date(\"2024-03-09\"))}",
       "expected": { "type": "number", "value": 4 } },
 
     { "name": "diff_days leap year span",
-      "directive": "[diff_days(parse_date(\"2025-01-01\"), parse_date(\"2024-01-01\"))]",
+      "directive": "{diff_days(parse_date(\"2025-01-01\"), parse_date(\"2024-01-01\"))}",
       "expected": { "type": "number", "value": 366 } },
 
     { "name": "before is true when earlier",
-      "directive": "[before(parse_date(\"2024-01-15\"), parse_date(\"2024-01-20\"))]",
+      "directive": "{before(parse_date(\"2024-01-15\"), parse_date(\"2024-01-20\"))}",
       "expected": { "type": "boolean", "value": true } },
 
     { "name": "after is false when earlier",
-      "directive": "[after(parse_date(\"2024-01-15\"), parse_date(\"2024-01-20\"))]",
+      "directive": "{after(parse_date(\"2024-01-15\"), parse_date(\"2024-01-20\"))}",
       "expected": { "type": "boolean", "value": false } },
 
     { "name": "parse_datetime ISO with T separator",
-      "directive": "[parse_datetime(\"2024-01-15T14:30:00\")]",
+      "directive": "{parse_datetime(\"2024-01-15T14:30:00\")}",
       "expected": { "type": "datetime", "value": "2024-01-15T14:30:00" } },
 
     { "name": "parse_datetime with space separator and no seconds",
-      "directive": "[parse_datetime(\"2024-01-15 14:30\")]",
+      "directive": "{parse_datetime(\"2024-01-15 14:30\")}",
       "expected": { "type": "datetime", "value": "2024-01-15T14:30:00" } },
 
     { "name": "datetime() composes date and time",
-      "directive": "[once[datetime(date, time)]]",
+      "directive": "{once{datetime(date, time)}}",
       "env": { "mockedTime": "2025-06-15T10:30:45" },
       "expected": { "type": "datetime", "value": "2025-06-15T10:30:45" } },
 
     { "name": "at() builds ONCE schedule from datetime",
-      "directive": "[at(parse_datetime(\"2026-03-07 09:00\"))]",
+      "directive": "{at(parse_datetime(\"2026-03-07 09:00\"))}",
       "expected": { "type": "schedule", "value": { "frequency": "once", "atTime": "2026-03-07T09:00:00", "precise": false } } },
 
     { "name": "sub",
-      "directive": "[sub(10, 3)]",
+      "directive": "{sub(10, 3)}",
       "expected": { "type": "number", "value": 7 } },
 
     { "name": "mul",
-      "directive": "[mul(4, 5)]",
+      "directive": "{mul(4, 5)}",
       "expected": { "type": "number", "value": 20 } },
 
     { "name": "div integer-valued",
-      "directive": "[div(10, 2)]",
+      "directive": "{div(10, 2)}",
       "expected": { "type": "number", "value": 5 } },
 
     { "name": "div fractional",
-      "directive": "[div(7, 2)]",
+      "directive": "{div(7, 2)}",
       "expected": { "type": "number", "value": 3.5 } },
 
     { "name": "mod",
-      "directive": "[mod(10, 3)]",
+      "directive": "{mod(10, 3)}",
       "expected": { "type": "number", "value": 1 } },
 
     { "name": "neg",
-      "directive": "[neg(7)]",
+      "directive": "{neg(7)}",
       "expected": { "type": "number", "value": -7 } },
 
     { "name": "nested arithmetic",
-      "directive": "[add(mul(2, 3), sub(10, 4))]",
+      "directive": "{add(mul(2, 3), sub(10, 4))}",
       "expected": { "type": "number", "value": 12 } },
 
     { "name": "value method .gt true",
-      "directive": "[10.gt(5)]",
+      "directive": "{10.gt(5)}",
       "expected": { "type": "boolean", "value": true } },
 
     { "name": "value method .gt false",
-      "directive": "[5.gt(10)]",
+      "directive": "{5.gt(10)}",
       "expected": { "type": "boolean", "value": false } },
 
     { "name": "value method .lt true",
-      "directive": "[5.lt(10)]",
+      "directive": "{5.lt(10)}",
       "expected": { "type": "boolean", "value": true } },
 
     { "name": "value method .eq number",
-      "directive": "[42.eq(42)]",
+      "directive": "{42.eq(42)}",
       "expected": { "type": "boolean", "value": true } },
 
     { "name": "value method .ne number",
-      "directive": "[42.ne(42)]",
+      "directive": "{42.ne(42)}",
       "expected": { "type": "boolean", "value": false } },
 
     { "name": "value method .gte equal boundary",
-      "directive": "[5.gte(5)]",
+      "directive": "{5.gte(5)}",
       "expected": { "type": "boolean", "value": true } },
 
     { "name": "value method .lte equal boundary",
-      "directive": "[5.lte(5)]",
+      "directive": "{5.lte(5)}",
       "expected": { "type": "boolean", "value": true } },
 
     { "name": "not(true) is false",
-      "directive": "[not(10.gt(5))]",
+      "directive": "{not(10.gt(5))}",
       "expected": { "type": "boolean", "value": false } },
 
     { "name": "if(true, then, else) takes then branch",
-      "directive": "[if(10.gt(5), \"big\", \"small\")]",
+      "directive": "{if(10.gt(5), \"big\", \"small\")}",
       "expected": { "type": "string", "value": "big" } },
 
     { "name": "if(false, then, else) takes else branch",
-      "directive": "[if(5.gt(10), \"big\", \"small\")]",
+      "directive": "{if(5.gt(10), \"big\", \"small\")}",
       "expected": { "type": "string", "value": "small" } },
 
     { "name": "string .startsWith true",
-      "directive": "[\"hello\".startsWith(\"he\")]",
+      "directive": "{\"hello\".startsWith(\"he\")}",
       "expected": { "type": "boolean", "value": true } },
 
     { "name": "string .endsWith true",
-      "directive": "[\"hello\".endsWith(\"lo\")]",
+      "directive": "{\"hello\".endsWith(\"lo\")}",
       "expected": { "type": "boolean", "value": true } },
 
     { "name": "string .contains true",
-      "directive": "[\"hello world\".contains(\"o w\")]",
+      "directive": "{\"hello world\".contains(\"o w\")}",
       "expected": { "type": "boolean", "value": true } },
 
     { "name": "string .contains false",
-      "directive": "[\"hello\".contains(\"xyz\")]",
+      "directive": "{\"hello\".contains(\"xyz\")}",
       "expected": { "type": "boolean", "value": false } },
 
     { "name": "empty list()",
-      "directive": "[list()]",
+      "directive": "{list()}",
       "expected": { "type": "list", "value": [] } },
 
     { "name": "list literal of numbers",
-      "directive": "[list(1, 2, 3)]",
+      "directive": "{list(1, 2, 3)}",
       "expected": { "type": "list", "value": [
         { "type": "number", "value": 1 },
         { "type": "number", "value": 2 },
@@ -172,15 +172,15 @@
       ] } },
 
     { "name": "first on list returns first item",
-      "directive": "[first(list(10, 20, 30))]",
+      "directive": "{first(list(10, 20, 30))}",
       "expected": { "type": "number", "value": 10 } },
 
     { "name": "first on scalar (scalar→list coercion)",
-      "directive": "[first(42)]",
+      "directive": "{first(42)}",
       "expected": { "type": "number", "value": 42 } },
 
     { "name": "sort ascending (default)",
-      "directive": "[sort(list(3, 1, 2))]",
+      "directive": "{sort(list(3, 1, 2))}",
       "expected": { "type": "list", "value": [
         { "type": "number", "value": 1 },
         { "type": "number", "value": 2 },
@@ -188,7 +188,7 @@
       ] } },
 
     { "name": "sort descending (named arg)",
-      "directive": "[sort(list(3, 1, 2), order: descending)]",
+      "directive": "{sort(list(3, 1, 2), order: descending)}",
       "expected": { "type": "list", "value": [
         { "type": "number", "value": 3 },
         { "type": "number", "value": 2 },
@@ -196,159 +196,159 @@
       ] } },
 
     { "name": "sort on scalar (scalar→list coercion)",
-      "directive": "[sort(7)]",
+      "directive": "{sort(7)}",
       "expected": { "type": "list", "value": [
         { "type": "number", "value": 7 }
       ] } },
 
-    { "name": "once[date] with mockedTime",
-      "directive": "[once[date]]",
+    { "name": "once{date} with mockedTime",
+      "directive": "{once{date}}",
       "env": { "mockedTime": "2025-06-15T10:30:45" },
       "expected": { "type": "date", "value": "2025-06-15" } },
 
-    { "name": "once[time] with mockedTime",
-      "directive": "[once[time]]",
+    { "name": "once{time} with mockedTime",
+      "directive": "{once{time}}",
       "env": { "mockedTime": "2025-06-15T10:30:45" },
       "expected": { "type": "time", "value": "10:30:45" } },
 
-    { "name": "once[datetime] with mockedTime",
-      "directive": "[once[datetime]]",
+    { "name": "once{datetime} with mockedTime",
+      "directive": "{once{datetime}}",
       "env": { "mockedTime": "2025-06-15T10:30:45" },
       "expected": { "type": "datetime", "value": "2025-06-15T10:30:45" } },
 
     { "name": "run on scalar returns scalar",
-      "directive": "[run(42)]",
+      "directive": "{run(42)}",
       "expected": { "type": "number", "value": 42 } },
 
     { "name": "run on lambda invokes it",
-      "directive": "[run([add(1, 2)])]",
+      "directive": "{run({add(1, 2)})}",
       "expected": { "type": "number", "value": 3 } },
 
     { "name": "escape constant qt is a double quote",
-      "directive": "[qt]",
+      "directive": "{qt}",
       "expected": { "type": "string", "value": "\"" } },
 
     { "name": "escape constant nl is a newline",
-      "directive": "[nl]",
+      "directive": "{nl}",
       "expected": { "type": "string", "value": "\n" } },
 
     { "name": "escape constant tab is a tab",
-      "directive": "[tab]",
+      "directive": "{tab}",
       "expected": { "type": "string", "value": "\t" } },
 
     { "name": "escape constant ret is a carriage return",
-      "directive": "[ret]",
+      "directive": "{ret}",
       "expected": { "type": "string", "value": "\r" } },
 
     { "name": "string() composing with escape constants",
-      "directive": "[string(qt, \"hi\", qt)]",
+      "directive": "{string(qt, \"hi\", qt)}",
       "expected": { "type": "string", "value": "\"hi\"" } },
 
     { "name": "pattern matches exact literal",
-      "directive": "[matches(\"hello\", pattern(\"hello\"))]",
+      "directive": "{matches(\"hello\", pattern(\"hello\"))}",
       "expected": { "type": "boolean", "value": true } },
 
     { "name": "pattern digit*N matches a numeric string",
-      "directive": "[matches(\"12345\", pattern(digit*5))]",
+      "directive": "{matches(\"12345\", pattern(digit*5))}",
       "expected": { "type": "boolean", "value": true } },
 
     { "name": "pattern digit*N rejects wrong length",
-      "directive": "[matches(\"123\", pattern(digit*5))]",
+      "directive": "{matches(\"123\", pattern(digit*5))}",
       "expected": { "type": "boolean", "value": false } },
 
     { "name": "pattern with bounded range",
-      "directive": "[matches(\"abc\", pattern(letter*(1..5)))]",
+      "directive": "{matches(\"abc\", pattern(letter*(1..5)))}",
       "expected": { "type": "boolean", "value": true } },
 
     { "name": "pattern with open-ended range",
-      "directive": "[matches(\"abcdef\", pattern(letter*(1..)))]",
+      "directive": "{matches(\"abcdef\", pattern(letter*(1..)))}",
       "expected": { "type": "boolean", "value": true } },
 
     { "name": "pattern *any matches arbitrary content",
-      "directive": "[matches(\"anything goes here 123\", pattern(any*any))]",
+      "directive": "{matches(\"anything goes here 123\", pattern(any*any))}",
       "expected": { "type": "boolean", "value": true } },
 
     { "name": "pattern composing literal + char-class",
-      "directive": "[matches(\"-2024\", pattern(\"-\" digit*4))]",
+      "directive": "{matches(\"-2024\", pattern(\"-\" digit*4))}",
       "expected": { "type": "boolean", "value": true } },
 
     { "name": "pattern space char class",
-      "directive": "[matches(\" \", pattern(space*1))]",
+      "directive": "{matches(\" \", pattern(space*1))}",
       "expected": { "type": "boolean", "value": true } },
 
     { "name": "date.plus with days adds whole days",
-      "directive": "[parse_date(\"2024-01-15\").plus(days: 5)]",
+      "directive": "{parse_date(\"2024-01-15\").plus(days: 5)}",
       "expected": { "type": "date", "value": "2024-01-20" } },
 
     { "name": "date.plus with negative days subtracts",
-      "directive": "[parse_date(\"2024-01-15\").plus(days: sub(0, 5))]",
+      "directive": "{parse_date(\"2024-01-15\").plus(days: sub(0, 5))}",
       "expected": { "type": "date", "value": "2024-01-10" } },
 
     { "name": "datetime.plus days preserves wall-clock time across local TZ",
-      "directive": "[parse_datetime(\"2024-01-15T14:30:00\").plus(days: 1)]",
+      "directive": "{parse_datetime(\"2024-01-15T14:30:00\").plus(days: 1)}",
       "expected": { "type": "datetime", "value": "2024-01-16T14:30:00" } },
 
     { "name": "datetime.plus hours wraps date boundary by wall-clock",
-      "directive": "[parse_datetime(\"2024-01-15T22:00:00\").plus(hours: 3)]",
+      "directive": "{parse_datetime(\"2024-01-15T22:00:00\").plus(hours: 3)}",
       "expected": { "type": "datetime", "value": "2024-01-16T01:00:00" } },
 
     { "name": "datetime.plus minutes does not drift across non-UTC machine",
-      "directive": "[parse_datetime(\"2024-06-15T10:30:00\").plus(minutes: 45)]",
+      "directive": "{parse_datetime(\"2024-06-15T10:30:00\").plus(minutes: 45)}",
       "expected": { "type": "datetime", "value": "2024-06-15T11:15:00" } },
 
     { "name": "time.plus minutes wraps in 24h modular space",
-      "directive": "[once[time.plus(minutes: 90)]]",
+      "directive": "{once{time.plus(minutes: 90)}}",
       "env": { "mockedTime": "2025-06-15T10:30:00" },
       "expected": { "type": "time", "value": "12:00:00" } },
 
     { "name": "time.plus hours wraps past midnight",
-      "directive": "[once[time.plus(hours: 14)]]",
+      "directive": "{once{time.plus(hours: 14)}}",
       "env": { "mockedTime": "2025-06-15T14:00:00" },
       "expected": { "type": "time", "value": "04:00:00" } },
 
     { "name": ".and chained: true and true",
-      "directive": "[before(parse_date(\"2024-01-01\"), parse_date(\"2024-12-31\")).and(after(parse_date(\"2024-12-31\"), parse_date(\"2024-01-01\")))]",
+      "directive": "{before(parse_date(\"2024-01-01\"), parse_date(\"2024-12-31\")).and(after(parse_date(\"2024-12-31\"), parse_date(\"2024-01-01\")))}",
       "expected": { "type": "boolean", "value": true } },
 
     { "name": ".and chained: true and false short-circuits to false",
-      "directive": "[before(parse_date(\"2024-01-01\"), parse_date(\"2024-12-31\")).and(after(parse_date(\"2024-01-01\"), parse_date(\"2024-12-31\")))]",
+      "directive": "{before(parse_date(\"2024-01-01\"), parse_date(\"2024-12-31\")).and(after(parse_date(\"2024-01-01\"), parse_date(\"2024-12-31\")))}",
       "expected": { "type": "boolean", "value": false } },
 
     { "name": ".or chained: false or true",
-      "directive": "[after(parse_date(\"2024-01-01\"), parse_date(\"2024-12-31\")).or(before(parse_date(\"2024-01-01\"), parse_date(\"2024-12-31\")))]",
+      "directive": "{after(parse_date(\"2024-01-01\"), parse_date(\"2024-12-31\")).or(before(parse_date(\"2024-01-01\"), parse_date(\"2024-12-31\")))}",
       "expected": { "type": "boolean", "value": true } },
 
     { "name": ".or chained: false or false",
-      "directive": "[after(parse_date(\"2024-01-01\"), parse_date(\"2024-12-31\")).or(after(parse_date(\"2024-01-01\"), parse_date(\"2024-12-31\")))]",
+      "directive": "{after(parse_date(\"2024-01-01\"), parse_date(\"2024-12-31\")).or(after(parse_date(\"2024-01-01\"), parse_date(\"2024-12-31\")))}",
       "expected": { "type": "boolean", "value": false } },
 
     { "name": "current note .id property",
-      "directive": "[.id]",
+      "directive": "{.id}",
       "env": { "currentNote": { "id": "note-abc", "path": "inbox", "content": "Title\nBody" } },
       "expected": { "type": "string", "value": "note-abc" } },
 
     { "name": "current note .name property is first line of content",
-      "directive": "[.name]",
+      "directive": "{.name}",
       "env": { "currentNote": { "id": "note-abc", "path": "inbox", "content": "Title Line\nBody Line" } },
       "expected": { "type": "string", "value": "Title Line" } },
 
     { "name": "current note .path property",
-      "directive": "[.path]",
+      "directive": "{.path}",
       "env": { "currentNote": { "id": "note-abc", "path": "projects/2026", "content": "x" } },
       "expected": { "type": "string", "value": "projects/2026" } },
 
     { "name": "note(id:) resolves a live id to a NoteVal",
-      "directive": "[note(id: \"n1\")]",
+      "directive": "{note(id: \"n1\")}",
       "env": { "notes": [{ "id": "n1", "path": "inbox", "content": "Hello" }] },
       "expected": { "type": "note", "value": { "id": "n1", "userId": "conformance-user", "path": "inbox", "content": "Hello", "createdAt": null, "updatedAt": null } } },
 
     { "name": "link() returns a LinkVal with the note's first line as label",
-      "directive": "[link(note(id: \"n1\"))]",
+      "directive": "{link(note(id: \"n1\"))}",
       "env": { "notes": [{ "id": "n1", "path": "inbox", "content": "Top line\nbody" }] },
       "expected": { "type": "link", "value": { "noteId": "n1", "label": "Top line" } } },
 
     { "name": "hopper(ref, n: 2) returns the first 2 unchecked direct children with their subtrees",
-      "directive": "[hopper(note(id: \"n1\"), n: 2)]",
+      "directive": "{hopper(note(id: \"n1\"), n: 2)}",
       "env": { "notes": [{ "id": "n1", "path": "tasks", "content": "Tasks\n☐ A\n☑ B\n☐ C\n\t☐ C1",
         "lines": [
           { "content": "Tasks", "branchId": "n1", "parentBranchId": null },
@@ -360,7 +360,7 @@
       "expected": { "type": "note", "value": { "id": "n1", "userId": "conformance-user", "path": "tasks", "content": "Tasks\n☐ A\n☐ C\n\t☐ C1", "createdAt": null, "updatedAt": null } } },
 
     { "name": "hopper defaults n to 1",
-      "directive": "[hopper(note(id: \"n1\"))]",
+      "directive": "{hopper(note(id: \"n1\"))}",
       "env": { "notes": [{ "id": "n1", "path": "tasks", "content": "Tasks\n☐ A\n☐ B",
         "lines": [
           { "content": "Tasks", "branchId": "n1", "parentBranchId": null },
@@ -370,7 +370,7 @@
       "expected": { "type": "note", "value": { "id": "n1", "userId": "conformance-user", "path": "tasks", "content": "Tasks\n☐ A", "createdAt": null, "updatedAt": null } } },
 
     { "name": "hopper with all children checked returns the label only (empty hopper)",
-      "directive": "[hopper(note(id: \"n1\"))]",
+      "directive": "{hopper(note(id: \"n1\"))}",
       "env": { "notes": [{ "id": "n1", "path": "tasks", "content": "Tasks\n☑ A\n☑ B",
         "lines": [
           { "content": "Tasks", "branchId": "n1", "parentBranchId": null },
@@ -380,7 +380,7 @@
       "expected": { "type": "note", "value": { "id": "n1", "userId": "conformance-user", "path": "tasks", "content": "Tasks", "createdAt": null, "updatedAt": null } } },
 
     { "name": "branch(id: child) re-roots the subtree and re-tabs it to depth 0",
-      "directive": "[branch(id: \"c\")]",
+      "directive": "{branch(id: \"c\")}",
       "env": { "notes": [{ "id": "n1", "path": "tasks", "content": "Tasks\n☐ A\n☐ B\n☐ C\n\t☐ C1",
         "lines": [
           { "content": "Tasks", "branchId": "n1", "parentBranchId": null },
@@ -392,7 +392,7 @@
       "expected": { "type": "note", "value": { "id": "c", "userId": "conformance-user", "path": "tasks", "content": "☐ C\n☐ C1", "createdAt": null, "updatedAt": null } } },
 
     { "name": "branch(id: root) returns the whole note unchanged",
-      "directive": "[branch(id: \"n1\")]",
+      "directive": "{branch(id: \"n1\")}",
       "env": { "notes": [{ "id": "n1", "path": "tasks", "content": "Tasks\n☐ A\n☐ B\n☐ C\n\t☐ C1",
         "lines": [
           { "content": "Tasks", "branchId": "n1", "parentBranchId": null },
@@ -404,7 +404,7 @@
       "expected": { "type": "note", "value": { "id": "n1", "userId": "conformance-user", "path": "tasks", "content": "Tasks\n☐ A\n☐ B\n☐ C\n\t☐ C1", "createdAt": null, "updatedAt": null } } },
 
     { "name": "branch(id: deep child) re-tabs a multi-level subtree relative to the new root",
-      "directive": "[branch(id: \"p\")]",
+      "directive": "{branch(id: \"p\")}",
       "env": { "notes": [{ "id": "r1", "path": "proj", "content": "Root\n☐ P\n\t☐ P1\n\t\t☐ P1a",
         "lines": [
           { "content": "Root", "branchId": "r1", "parentBranchId": null },
@@ -415,7 +415,7 @@
       "expected": { "type": "note", "value": { "id": "p", "userId": "conformance-user", "path": "proj", "content": "☐ P\n☐ P1\n\t☐ P1a", "createdAt": null, "updatedAt": null } } },
 
     { "name": "hopper(branch(child), n: 1) shows the next unchecked task under a sub-note",
-      "directive": "[hopper(branch(id: \"projx\"), n: 1)]",
+      "directive": "{hopper(branch(id: \"projx\"), n: 1)}",
       "env": { "notes": [{ "id": "w1", "path": "work", "content": "Work\n☐ ProjX\n\t☐ Task1\n\t☐ Task2",
         "lines": [
           { "content": "Work", "branchId": "w1", "parentBranchId": null },
@@ -427,12 +427,12 @@
 
   ],
   "knownDivergent": [
-    { "name": "refresh[] time-trigger",
-      "directive": "[refresh[if(after(date, parse_date(\"2024-01-01\")), \"after\", \"before\")]]",
+    { "name": "refresh{} time-trigger",
+      "directive": "{refresh{if(after(date, parse_date(\"2024-01-01\")), \"after\", \"before\")}}",
       "reason": "Web's evaluateRefresh is a pass-through (no scheduler). Android registers a TimeTrigger and re-evaluates when the trigger fires. Both produce the same initial value, but only Android refreshes on the trigger. See docs/cross-platform-non-parity.md." },
 
     { "name": "pattern punct char class",
-      "directive": "[matches(\"!\", pattern(punct))]",
+      "directive": "{matches(\"!\", pattern(punct))}",
       "reason": "Two compounding parity bugs surfaced by this case. (1) Web compiles `punct` to `[\\p{P}]` without the regex `u` flag in `compilePattern` (web/src/dsl/runtime/DslValue.ts), so the regex matches one of the literal characters `p`,`{`,`P`,`}` instead of any Unicode punct — `!` does not match. Android compiles to `[\\p{Punct}]` (Java regex, ASCII punct class, matches `!`). (2) Even with the `u` flag fixed, `\\p{P}` (Unicode punct, broad) and `\\p{Punct}` (Java ASCII punct, narrow) diverge for chars like `…`. See docs/cross-platform-non-parity.md once a fix direction is chosen." }
   ]
 }

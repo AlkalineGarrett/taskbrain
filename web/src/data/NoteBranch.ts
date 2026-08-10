@@ -29,7 +29,7 @@ export interface NoteBranch {
   rootId: string | null
   /** Whether completed (checked) lines are shown. Per-note toggle, defaults to true. */
   showCompleted: boolean
-  /** Persistent cache for once[...] expression results. Keys are normalized AST strings, values are serialized DslValues. */
+  /** Persistent cache for once{...} expression results. Keys are normalized AST strings, values are serialized DslValues. */
   onceCache: Record<string, Record<string, unknown>>
   /**
    * Snapshot of children as the saving client read it before applying

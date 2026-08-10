@@ -26,7 +26,7 @@ This phase also introduces the argument-binding infrastructure that supports the
 **Does not change:**
 - Directive evaluation order or rendering pipeline.
 - Existing builtin behavior, except where reconciliation requires it.
-- The directive syntax surface (`[directive(args)]`).
+- The directive syntax surface (`{directive(args)}`).
 
 ## Dependencies
 
@@ -37,7 +37,7 @@ Independent of Phase 1 (recycle). Comes before all subsequent DSL work (id-as-re
 1. The agent's missing-builtin list is a starting point, not exhaustive. Run a side-by-side comparison of:
    - Top-level builtin registrations (`BuiltinRegistry.kt` vs `BuiltinRegistry.ts`).
    - Value methods and properties — these live in the runtime values, not the registry.
-   - Parser-level syntax features (lambda forms `[body]` / `(args)[body]`, pattern classes, escape sequences, `refresh[block]` form).
+   - Parser-level syntax features (lambda forms `{body}` / `(args){body}`, pattern classes, escape sequences, `refresh{block}` form).
 2. Resolve any further divergences before implementation begins. Produce a single audit document as the input to subsequent steps.
 3. Decide reconciliation direction case-by-case. Default is "Android catches up to web," but for any case where web's behavior is wrong (rather than just absent), web changes too. Don't assume.
 
@@ -74,7 +74,7 @@ Status: **scaffold landed 2026-05-13.** Initial corpus + both runners in place; 
 - Web runner: `web/src/__tests__/dsl/Conformance.test.ts` (Vitest).
 - Android runner: `app/src/test/java/org/alkaline/taskbrain/dsl/ConformanceTest.kt` (JUnit).
 - Both serialize results via existing `serializeValue` / `DslValue.serialize()` and compare as JSON. Number normalization (int ↔ double) is handled in each runner.
-- `knownDivergent` cases are listed in the corpus and not asserted — currently just `refresh[]` per `docs/cross-platform-non-parity.md`.
+- `knownDivergent` cases are listed in the corpus and not asserted — currently just `refresh{}` per `docs/cross-platform-non-parity.md`.
 
 Cover (incremental — add as cases are written, do not gate landing the scaffold on full coverage):
 - Each builtin's basic call (positional + named args, default application).

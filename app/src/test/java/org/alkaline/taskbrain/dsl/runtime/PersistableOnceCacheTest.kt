@@ -86,7 +86,7 @@ class PersistableOnceCacheTest {
 
     @Test
     fun `per-line scoped keys work correctly`() {
-        // Simulates two lines with the same once[date] expression but different branchIds
+        // Simulates two lines with the same once{date} expression but different branchIds
         val persisted = mapOf(
             "noteA:CALL(date,)" to mapOf("type" to "date", "value" to "2026-04-08"),
             "noteB:CALL(date,)" to mapOf("type" to "date", "value" to "2026-04-09")

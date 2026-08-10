@@ -49,7 +49,7 @@ class HopperFunctionTest {
 
     @Test
     fun `takes first N unchecked direct children with subtrees, keeping label and real ids`() {
-        val result = execute("[hopper(note(id: \"n1\"), n: 2)]", envWith(tasksNote()))
+        val result = execute("{hopper(note(id: \"n1\"), n: 2)}", envWith(tasksNote()))
         assertTrue(result is NoteVal)
         val n = (result as NoteVal).note
         assertEquals("Tasks\n☐ A\n☐ C\n\t☐ C1", n.text)
@@ -61,7 +61,7 @@ class HopperFunctionTest {
 
     @Test
     fun `defaults n to 1`() {
-        val n = (execute("[hopper(note(id: \"n1\"))]", envWith(tasksNote())) as NoteVal).note
+        val n = (execute("{hopper(note(id: \"n1\"))}", envWith(tasksNote())) as NoteVal).note
         assertEquals("Tasks\n☐ A", n.text)
         assertEquals(listOf("n1", "a"), n.lines!!.map { it.branchId })
     }
@@ -77,7 +77,7 @@ class HopperFunctionTest {
                 NoteLine("☐ B", "b", parentBranchId = "n1"),
             ),
         )
-        val n = (execute("[hopper(note(id: \"n1\"), n: 1)]", envWith(note)) as NoteVal).note
+        val n = (execute("{hopper(note(id: \"n1\"), n: 1)}", envWith(note)) as NoteVal).note
         assertEquals("Tasks\n☐ B", n.text)
         assertEquals(listOf("n1", "b"), n.lines!!.map { it.branchId })
     }
@@ -93,26 +93,26 @@ class HopperFunctionTest {
                 NoteLine("☑ B", "b", parentBranchId = "n1"),
             ),
         )
-        val n = (execute("[hopper(note(id: \"n1\"))]", envWith(note)) as NoteVal).note
+        val n = (execute("{hopper(note(id: \"n1\"))}", envWith(note)) as NoteVal).note
         assertEquals("Tasks", n.text)
         assertEquals(listOf("n1"), n.lines!!.map { it.branchId })
     }
 
     @Test
     fun `caps at the number of unchecked children when n exceeds them`() {
-        val n = (execute("[hopper(note(id: \"n1\"), n: 10)]", envWith(tasksNote())) as NoteVal).note
+        val n = (execute("{hopper(note(id: \"n1\"), n: 10)}", envWith(tasksNote())) as NoteVal).note
         assertEquals("Tasks\n☐ A\n☐ C\n\t☐ C1", n.text)
     }
 
     @Test
     fun `marks the synthesized note so the view renders it read-only`() {
-        val n = (execute("[hopper(note(id: \"n1\"))]", envWith(tasksNote())) as NoteVal).note
+        val n = (execute("{hopper(note(id: \"n1\"))}", envWith(tasksNote())) as NoteVal).note
         assertTrue(n.synthesized)
     }
 
     @Test
     fun `synthesized flag survives ViewVal serialization for cold-start read-only`() {
-        val n = (execute("[hopper(note(id: \"n1\"))]", envWith(tasksNote())) as NoteVal).note
+        val n = (execute("{hopper(note(id: \"n1\"))}", envWith(tasksNote())) as NoteVal).note
         @Suppress("UNCHECKED_CAST")
         val inner = ViewVal(listOf(n)).serialize()["value"] as Map<String, Any?>
         val restored = ViewVal.deserialize(inner)
@@ -130,7 +130,7 @@ class HopperFunctionTest {
                 NoteLine("☑ done", "d", parentBranchId = "n1"),
             ),
         )
-        val n = (execute("[hopper(note(id: \"n1\"))]", envWith(note)) as NoteVal).note
+        val n = (execute("{hopper(note(id: \"n1\"))}", envWith(note)) as NoteVal).note
         assertEquals("Notes\nplain line", n.text)
     }
 }

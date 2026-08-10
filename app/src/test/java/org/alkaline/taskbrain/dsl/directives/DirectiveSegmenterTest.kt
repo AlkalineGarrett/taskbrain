@@ -32,20 +32,20 @@ class DirectiveSegmenterTest {
 
     @Test
     fun `segmentLine returns directive segment for single directive`() {
-        val content = "[42]"
+        val content = "{42}"
         val results = DirectiveFinder.executeAllDirectives(content, TEST_LINE_ID)
         val segments = DirectiveSegmenter.segmentLine(content, results)
 
         assertEquals(1, segments.size)
         val segment = segments[0] as DirectiveSegment.Directive
-        assertEquals("[42]", segment.sourceText)
+        assertEquals("{42}", segment.sourceText)
         assertTrue(segment.isComputed)
         assertEquals("42", segment.displayText)
     }
 
     @Test
     fun `segmentLine handles text before and after directive`() {
-        val content = "Hello [42] world"
+        val content = "Hello {42} world"
         val results = DirectiveFinder.executeAllDirectives(content, TEST_LINE_ID)
         val segments = DirectiveSegmenter.segmentLine(content, results)
 
@@ -55,7 +55,7 @@ class DirectiveSegmenterTest {
         assertEquals("Hello ", text1.content)
 
         val directive = segments[1] as DirectiveSegment.Directive
-        assertEquals("[42]", directive.sourceText)
+        assertEquals("{42}", directive.sourceText)
         assertEquals("42", directive.displayText)
 
         val text2 = segments[2] as DirectiveSegment.Text
@@ -64,45 +64,45 @@ class DirectiveSegmenterTest {
 
     @Test
     fun `segmentLine handles multiple directives`() {
-        val content = "[1] and [2] and [3]"
+        val content = "{1} and {2} and {3}"
         val results = DirectiveFinder.executeAllDirectives(content, TEST_LINE_ID)
         val segments = DirectiveSegmenter.segmentLine(content, results)
 
         assertEquals(5, segments.size)
 
         val d1 = segments[0] as DirectiveSegment.Directive
-        assertEquals("[1]", d1.sourceText)
+        assertEquals("{1}", d1.sourceText)
 
         val t1 = segments[1] as DirectiveSegment.Text
         assertEquals(" and ", t1.content)
 
         val d2 = segments[2] as DirectiveSegment.Directive
-        assertEquals("[2]", d2.sourceText)
+        assertEquals("{2}", d2.sourceText)
 
         val t2 = segments[3] as DirectiveSegment.Text
         assertEquals(" and ", t2.content)
 
         val d3 = segments[4] as DirectiveSegment.Directive
-        assertEquals("[3]", d3.sourceText)
+        assertEquals("{3}", d3.sourceText)
     }
 
     @Test
     fun `segmentLine shows source text when no result available`() {
-        val content = "[42]"
+        val content = "{42}"
         // No results provided
         val segments = DirectiveSegmenter.segmentLine(content, emptyMap())
 
         assertEquals(1, segments.size)
         val segment = segments[0] as DirectiveSegment.Directive
-        assertEquals("[42]", segment.sourceText)
+        assertEquals("{42}", segment.sourceText)
         assertFalse(segment.isComputed)
-        assertEquals("[42]", segment.displayText) // Source text when not computed
+        assertEquals("{42}", segment.displayText) // Source text when not computed
     }
 
     @Test
     fun `broken view over an invalid note renders the friendly label, not raw source`() {
         val broken = DirectiveSegment.Directive(
-            sourceText = "[view(hopper(note(id: \"gone\")))]",
+            sourceText = "{view(hopper(note(id: \"gone\")))}",
             key = "k",
             result = DirectiveResult.failure("Invalid note: gone"),
             range = 0..30,
@@ -113,12 +113,12 @@ class DirectiveSegmenterTest {
     @Test
     fun `a non-reference execution error still shows the raw source text`() {
         val other = DirectiveSegment.Directive(
-            sourceText = "[1 +]",
+            sourceText = "{1 +}",
             key = "k",
             result = DirectiveResult.failure("Parse error: unexpected end"),
             range = 0..4,
         )
-        assertEquals("[1 +]", other.displayText)
+        assertEquals("{1 +}", other.displayText)
     }
 
     // endregion
@@ -134,9 +134,9 @@ class DirectiveSegmenterTest {
 
     @Test
     fun `hasDirectives returns true for content with directives`() {
-        assertTrue(DirectiveSegmenter.hasDirectives("[42]"))
-        assertTrue(DirectiveSegmenter.hasDirectives("Hello [42] world"))
-        assertTrue(DirectiveSegmenter.hasDirectives("[\"string\"]"))
+        assertTrue(DirectiveSegmenter.hasDirectives("{42}"))
+        assertTrue(DirectiveSegmenter.hasDirectives("Hello {42} world"))
+        assertTrue(DirectiveSegmenter.hasDirectives("{\"string\"}"))
     }
 
     // endregion
@@ -150,20 +150,20 @@ class DirectiveSegmenterTest {
 
     @Test
     fun `hasComputedDirectives returns false when no results available`() {
-        assertFalse(DirectiveSegmenter.hasComputedDirectives("[42]", emptyMap()))
+        assertFalse(DirectiveSegmenter.hasComputedDirectives("{42}", emptyMap()))
     }
 
     @Test
     fun `hasComputedDirectives returns true when result is available`() {
-        val content = "[42]"
+        val content = "{42}"
         val results = DirectiveFinder.executeAllDirectives(content, TEST_LINE_ID)
         assertTrue(DirectiveSegmenter.hasComputedDirectives(content, results))
     }
 
     @Test
     fun `hasComputedDirectives returns false when result has error`() {
-        val content = "[42]"
-        val key = DirectiveResult.hashDirective("[42]")
+        val content = "{42}"
+        val key = DirectiveResult.hashDirective("{42}")
         val errorResult = mapOf(key to DirectiveResult.failure("Error"))
         assertFalse(DirectiveSegmenter.hasComputedDirectives(content, errorResult))
     }
@@ -189,7 +189,7 @@ class DirectiveSegmenterTest {
 
     @Test
     fun `buildDisplayText replaces directive with result`() {
-        val content = "[42]"
+        val content = "{42}"
         val results = DirectiveFinder.executeAllDirectives(content, TEST_LINE_ID)
         val result = DirectiveSegmenter.buildDisplayText(content, results)
 
@@ -199,7 +199,7 @@ class DirectiveSegmenterTest {
         val range = result.directiveDisplayRanges[0]
         assertEquals(0..3, range.sourceRange)
         assertEquals(0..1, range.displayRange)
-        assertEquals("[42]", range.sourceText)
+        assertEquals("{42}", range.sourceText)
         assertEquals("42", range.displayText)
         assertTrue(range.isComputed)
         assertFalse(range.hasError)
@@ -207,33 +207,33 @@ class DirectiveSegmenterTest {
 
     @Test
     fun `buildDisplayText handles mixed content`() {
-        val content = "Hello [42] world"
+        val content = "Hello {42} world"
         val results = DirectiveFinder.executeAllDirectives(content, TEST_LINE_ID)
         val result = DirectiveSegmenter.buildDisplayText(content, results)
 
-        // "[42]" (4 chars) replaced with "42" (2 chars)
+        // "{42}" (4 chars) replaced with "42" (2 chars)
         assertEquals("Hello 42 world", result.displayText)
         assertEquals(1, result.directiveDisplayRanges.size)
 
         val range = result.directiveDisplayRanges[0]
-        assertEquals(6..9, range.sourceRange)  // "[42]" in original
+        assertEquals(6..9, range.sourceRange)  // "{42}" in original
         assertEquals(6..7, range.displayRange) // "42" in display
     }
 
     @Test
     fun `buildDisplayText handles uncomputed directive`() {
-        val content = "[42]"
+        val content = "{42}"
         val result = DirectiveSegmenter.buildDisplayText(content, emptyMap())
 
         // Should show source text when not computed
-        assertEquals("[42]", result.displayText)
+        assertEquals("{42}", result.displayText)
         assertEquals(1, result.directiveDisplayRanges.size)
         assertFalse(result.directiveDisplayRanges[0].isComputed)
     }
 
     @Test
     fun `buildDisplayText handles string directive`() {
-        val content = "[\"hello\"]"
+        val content = "{\"hello\"}"
         val results = DirectiveFinder.executeAllDirectives(content, TEST_LINE_ID)
         val result = DirectiveSegmenter.buildDisplayText(content, results)
 
@@ -242,7 +242,7 @@ class DirectiveSegmenterTest {
 
     @Test
     fun `buildDisplayText handles multiple directives with different lengths`() {
-        val content = "[100] [200]"
+        val content = "{100} {200}"
         val results = DirectiveFinder.executeAllDirectives(content, TEST_LINE_ID)
         val result = DirectiveSegmenter.buildDisplayText(content, results)
 
@@ -251,13 +251,13 @@ class DirectiveSegmenterTest {
 
         // First directive
         val range1 = result.directiveDisplayRanges[0]
-        assertEquals("[100]", range1.sourceText)
+        assertEquals("{100}", range1.sourceText)
         assertEquals("100", range1.displayText)
         assertEquals(0..2, range1.displayRange)
 
         // Second directive
         val range2 = result.directiveDisplayRanges[1]
-        assertEquals("[200]", range2.sourceText)
+        assertEquals("{200}", range2.sourceText)
         assertEquals("200", range2.displayText)
         assertEquals(4..6, range2.displayRange)
     }
@@ -268,7 +268,7 @@ class DirectiveSegmenterTest {
 
     @Test
     fun `buildDisplayText sets isAlarm true for alarm directive`() {
-        val content = "[alarm(\"abc123\")]"
+        val content = "{alarm(\"abc123\")}"
         val results = DirectiveFinder.executeAllDirectives(content, TEST_LINE_ID)
         val result = DirectiveSegmenter.buildDisplayText(content, results)
 
@@ -282,7 +282,7 @@ class DirectiveSegmenterTest {
 
     @Test
     fun `buildDisplayText alarm directive displays as clock emoji`() {
-        val content = "[alarm(\"test\")]"
+        val content = "{alarm(\"test\")}"
         val results = DirectiveFinder.executeAllDirectives(content, TEST_LINE_ID)
         val result = DirectiveSegmenter.buildDisplayText(content, results)
 
@@ -292,7 +292,7 @@ class DirectiveSegmenterTest {
 
     @Test
     fun `buildDisplayText alarm with surrounding text`() {
-        val content = "Buy milk [alarm(\"x\")] today"
+        val content = "Buy milk {alarm(\"x\")} today"
         val results = DirectiveFinder.executeAllDirectives(content, TEST_LINE_ID)
         val result = DirectiveSegmenter.buildDisplayText(content, results)
 
@@ -304,7 +304,7 @@ class DirectiveSegmenterTest {
 
     @Test
     fun `buildDisplayText non-alarm directive has isAlarm false`() {
-        val content = "[42]"
+        val content = "{42}"
         val results = DirectiveFinder.executeAllDirectives(content, TEST_LINE_ID)
         val result = DirectiveSegmenter.buildDisplayText(content, results)
 
@@ -316,14 +316,14 @@ class DirectiveSegmenterTest {
     @Test
     fun `buildDisplayText alarm sourceRange covers entire directive text`() {
         // Tap handlers use `charOffset in sourceRange` to detect alarm taps,
-        // so sourceRange must span the full [alarm("id")] text
-        val content = "Buy milk [alarm(\"abc\")] today"
+        // so sourceRange must span the full {alarm("id")} text
+        val content = "Buy milk {alarm(\"abc\")} today"
         val results = DirectiveFinder.executeAllDirectives(content, TEST_LINE_ID)
         val result = DirectiveSegmenter.buildDisplayText(content, results)
 
         val range = result.directiveDisplayRanges[0]
         val directiveText = content.substring(range.sourceRange.first, range.sourceRange.last + 1)
-        assertEquals("[alarm(\"abc\")]", directiveText)
+        assertEquals("{alarm(\"abc\")}", directiveText)
         // Every character offset within the directive source range should match
         for (offset in range.sourceRange) {
             assertTrue("offset $offset should be in sourceRange", offset in range.sourceRange)
@@ -337,7 +337,7 @@ class DirectiveSegmenterTest {
     fun `buildDisplayText alarm displayRange is single emoji width`() {
         // Display range for ⏰ must be exactly 1 char wide.
         // Tap handlers extend by +1 for cursor-position semantics.
-        val content = "Task [alarm(\"x\")]"
+        val content = "Task {alarm(\"x\")}"
         val results = DirectiveFinder.executeAllDirectives(content, TEST_LINE_ID)
         val result = DirectiveSegmenter.buildDisplayText(content, results)
 
@@ -350,9 +350,9 @@ class DirectiveSegmenterTest {
     @Test
     fun `buildDisplayText alarm with prefix adjustment has correct ranges`() {
         // End-to-end: checkbox prefix "☐ " (2 chars) + content with alarm
-        val content = "[alarm(\"z\")]"
-        val key = DirectiveResult.hashDirective("[alarm(\"z\")]")
-        val results = mapOf(key to DirectiveFinder.executeDirective("[alarm(\"z\")]").result)
+        val content = "{alarm(\"z\")}"
+        val key = DirectiveResult.hashDirective("{alarm(\"z\")}")
+        val results = mapOf(key to DirectiveFinder.executeDirective("{alarm(\"z\")}").result)
 
         val result = DirectiveSegmenter.buildDisplayText(content, results)
 
@@ -360,7 +360,7 @@ class DirectiveSegmenterTest {
         val range = result.directiveDisplayRanges[0]
         assertTrue(range.isAlarm)
         assertEquals("z", range.alarmId)
-        // Source range should cover the content-only text [alarm("z")]
+        // Source range should cover the content-only text {alarm("z")}
         assertEquals(0..11, range.sourceRange)
         // Display range should be just the emoji
         assertEquals(0..0, range.displayRange)
@@ -372,12 +372,12 @@ class DirectiveSegmenterTest {
 
     @Test
     fun `buildDisplayText finds result when keys adjusted for checkbox prefix`() {
-        // Simulate: full line is "☐ [alarm("x")]" (prefix "☐ " = 2 chars)
+        // Simulate: full line is "☐ {alarm("x")}" (prefix "☐ " = 2 chars)
         // parseAllDirectiveLocations would find directive at offset 2 in full text
-        // But buildDisplayText receives content "[alarm("x")]" and looks up at offset 0
-        val content = "[alarm(\"x\")]"
-        val key = DirectiveResult.hashDirective("[alarm(\"x\")]")
-        val results = mapOf(key to DirectiveFinder.executeDirective("[alarm(\"x\")]").result)
+        // But buildDisplayText receives content "{alarm("x")}" and looks up at offset 0
+        val content = "{alarm(\"x\")}"
+        val key = DirectiveResult.hashDirective("{alarm(\"x\")}")
+        val results = mapOf(key to DirectiveFinder.executeDirective("{alarm(\"x\")}").result)
 
         val result = DirectiveSegmenter.buildDisplayText(content, results)
         assertEquals("⏰", result.displayText)
@@ -386,9 +386,9 @@ class DirectiveSegmenterTest {
 
     @Test
     fun `buildDisplayText finds result when keys adjusted for bullet prefix`() {
-        val content = "Buy milk [alarm(\"y\")]"
-        val key = DirectiveResult.hashDirective("[alarm(\"y\")]")
-        val results = mapOf(key to DirectiveFinder.executeDirective("[alarm(\"y\")]").result)
+        val content = "Buy milk {alarm(\"y\")}"
+        val key = DirectiveResult.hashDirective("{alarm(\"y\")}")
+        val results = mapOf(key to DirectiveFinder.executeDirective("{alarm(\"y\")}").result)
 
         val result = DirectiveSegmenter.buildDisplayText(content, results)
         assertEquals("Buy milk ⏰", result.displayText)
@@ -396,9 +396,9 @@ class DirectiveSegmenterTest {
 
     @Test
     fun `buildDisplayText finds result when keys adjusted for tab prefix`() {
-        val content = "[42]"
-        val key = DirectiveResult.hashDirective("[42]")
-        val results = mapOf(key to DirectiveFinder.executeDirective("[42]").result)
+        val content = "{42}"
+        val key = DirectiveResult.hashDirective("{42}")
+        val results = mapOf(key to DirectiveFinder.executeDirective("{42}").result)
 
         val result = DirectiveSegmenter.buildDisplayText(content, results)
         assertEquals("42", result.displayText)
@@ -406,10 +406,10 @@ class DirectiveSegmenterTest {
 
     @Test
     fun `buildDisplayText finds result when keys adjusted for tab plus checkbox prefix`() {
-        // "\t☐ [alarm("z")]" — prefix is "\t☐ " = 3 chars
-        val content = "[alarm(\"z\")]"
-        val key = DirectiveResult.hashDirective("[alarm(\"z\")]")
-        val results = mapOf(key to DirectiveFinder.executeDirective("[alarm(\"z\")]").result)
+        // "\t☐ {alarm("z")}" — prefix is "\t☐ " = 3 chars
+        val content = "{alarm(\"z\")}"
+        val key = DirectiveResult.hashDirective("{alarm(\"z\")}")
+        val results = mapOf(key to DirectiveFinder.executeDirective("{alarm(\"z\")}").result)
 
         val result = DirectiveSegmenter.buildDisplayText(content, results)
         assertEquals("⏰", result.displayText)
@@ -424,21 +424,21 @@ class DirectiveSegmenterTest {
     @Test
     fun `executeAllDirectives produces position-independent keys`() {
         // Two identical directives at different positions produce the same key
-        val content = "[42] and [42]"
+        val content = "{42} and {42}"
         val results = DirectiveFinder.executeAllDirectives(content, TEST_LINE_ID)
-        // Both [42] directives share the same hash key, so only 1 entry
+        // Both {42} directives share the same hash key, so only 1 entry
         assertEquals(1, results.size)
         val key = results.keys.first()
-        assertEquals(DirectiveResult.hashDirective("[42]"), key)
+        assertEquals(DirectiveResult.hashDirective("{42}"), key)
     }
 
     @Test
     fun `executeAllDirectives produces different keys for different directives`() {
-        val content = "[42] and [43]"
+        val content = "{42} and {43}"
         val results = DirectiveFinder.executeAllDirectives(content, TEST_LINE_ID)
         assertEquals(2, results.size)
-        assertTrue(results.containsKey(DirectiveResult.hashDirective("[42]")))
-        assertTrue(results.containsKey(DirectiveResult.hashDirective("[43]")))
+        assertTrue(results.containsKey(DirectiveResult.hashDirective("{42}")))
+        assertTrue(results.containsKey(DirectiveResult.hashDirective("{43}")))
     }
 
     // endregion

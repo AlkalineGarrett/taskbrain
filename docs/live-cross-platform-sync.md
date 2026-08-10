@@ -25,7 +25,7 @@ The signal write is best-effort — failures are logged and swallowed. Pull-side
 
 `ensureLoaded()` / `isLoaded()` resolve as soon as the **cache hydrate** applies a non-empty snapshot (`DeltaPullEngine.hydrateFromCache` calls `markLoaded()`), not only after the network `pullDelta`. The store already holds the full collection from the persistent cache at that point, so anything gated on "the whole note list is available" runs immediately. The network pull + count() detection still run afterward to refresh and self-heal. Only when the persistent cache is empty (first-ever load, cleared cache, private browsing) does `ensureLoaded()` fall through to completing after the pull.
 
-This is the fix for the fresh-load view-directive lag: `[view find(...)]` needs the whole collection, and its execution awaits load completion. Before, it waited for the round-trip even though the data was cached, so the view content appeared a couple seconds after the core note content.
+This is the fix for the fresh-load view-directive lag: `{view find(...)}` needs the whole collection, and its execution awaits load completion. Before, it waited for the round-trip even though the data was cached, so the view content appeared a couple seconds after the core note content.
 
 - **Android**: `NoteDirectiveManager.loadDirectiveResults` → `ensureNotesLoaded()` → `NoteStore.ensureLoaded()` now returns at hydrate, so the view directive executes and bumps `directiveCacheGeneration` right away.
 - **Web**: the directive recompute is driven by `useDirectives`' generation bump, which keys off `subscribeChangedNoteIds`. `NoteStore.applyFullPull` (the hydrate path) now emits changed-note-ids for every reconstructed note so that recompute fires at hydrate — `applyDelta` was never the trigger on a cold start.
@@ -55,7 +55,7 @@ Decides whether to reload based on guards:
 
 Two invalidation mechanisms work together when notes change:
 1. `invalidateForChangedNotes(changedIds)` — eagerly clears cache entries for the changed notes themselves (per-note).
-2. `bumpDirectiveCacheGeneration()` — forces `computeDirectiveResults` to re-run, where the `StalenessChecker` detects cross-note staleness (e.g., note A's `[view B]` directive is stale because B changed).
+2. `bumpDirectiveCacheGeneration()` — forces `computeDirectiveResults` to re-run, where the `StalenessChecker` detects cross-note staleness (e.g., note A's `{view B}` directive is stale because B changed).
 
 **Critical invariant:** the generation bump MUST be unconditional. Do not gate it on whether `invalidateForChangedNotes` found entries to clear. Per-note clearing only handles direct entries; cross-note dependencies (view directives referencing other notes) rely on staleness checks at lookup time, which only run when `computeDirectiveResults` re-executes via the generation bump.
 

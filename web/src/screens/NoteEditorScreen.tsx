@@ -243,7 +243,7 @@ export function NoteEditorScreen() {
   })
 
   // Reset the scroll container to the top when the loaded note changes.
-  // Embedded notes from `[view find(...)]` directives render across many
+  // Embedded notes from `{view find(...)}` directives render across many
   // frames as their directive results compute (some via Firestore), and
   // their layout shifts (or focus/textarea-resize side-effects) can pull
   // scrollTop down between renders.

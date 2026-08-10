@@ -9,10 +9,10 @@ package org.alkaline.taskbrain.dsl.language
  * and primary parsing plus the special-form helpers.
  *
  * Calling styles supported:
- * 1. Space-separated: `[a b c]` -> `a(b(c))` (right-to-left nesting)
- * 2. Parenthesized: `[add(1, 2)]` or `[foo(bar: "baz")]`
+ * 1. Space-separated: `{a b c}` -> `a(b(c))` (right-to-left nesting)
+ * 2. Parenthesized: `{add(1, 2)}` or `{foo(bar: "baz")}`
  *
- * Space-separated nesting still works inside parens: `[a(b c, d)]` -> `a(b(c), d)`.
+ * Space-separated nesting still works inside parens: `{a(b c, d)}` -> `a(b(c), d)`.
  */
 class Parser(tokens: List<Token>, private val source: String) {
 
@@ -29,10 +29,10 @@ class Parser(tokens: List<Token>, private val source: String) {
      * @throws ParseException on syntax error
      */
     fun parseDirective(): Directive {
-        val startToken = stream.consume(TokenType.LBRACKET, "Expected '[' to start directive")
+        val startToken = stream.consume(TokenType.LBRACE, "Expected '{' to start directive")
         val startPos = startToken.position
         val expression = parseExpression()
-        stream.consume(TokenType.RBRACKET, "Expected ']' to close directive")
+        stream.consume(TokenType.RBRACE, "Expected '}' to close directive")
 
         val endPos = stream.previous().position + stream.previous().lexeme.length
         val sourceText = source.substring(startPos, endPos)
@@ -93,7 +93,7 @@ class Parser(tokens: List<Token>, private val source: String) {
 
     /**
      * Parse a chain of space-separated calls.
-     * Right-to-left nesting: `[a b c]` -> `a(b(c))`.
+     * Right-to-left nesting: `{a b c}` -> `a(b(c))`.
      */
     private fun parseCallChain(): Expression {
         val first = parsePostfix(parsePrimary())
@@ -164,7 +164,7 @@ class Parser(tokens: List<Token>, private val source: String) {
     }
 
     private fun isAtExpressionStart(): Boolean =
-        !stream.check(TokenType.RBRACKET) &&
+        !stream.check(TokenType.RBRACE) &&
         !stream.check(TokenType.RPAREN) &&
         !stream.check(TokenType.COMMA) &&
         !stream.check(TokenType.COLON) &&
@@ -199,7 +199,7 @@ class Parser(tokens: List<Token>, private val source: String) {
                     currentNoteRef
                 }
             }
-            stream.match(TokenType.LBRACKET) -> {
+            stream.match(TokenType.LBRACE) -> {
                 parseDeferredBlock(stream.previous().position)
             }
             stream.check(TokenType.LPAREN) && isMultiArgLambdaStart() -> {
@@ -210,14 +210,14 @@ class Parser(tokens: List<Token>, private val source: String) {
                 val name = token.literal as String
                 val position = token.position
 
-                if (name == "once" && stream.check(TokenType.LBRACKET)) {
+                if (name == "once" && stream.check(TokenType.LBRACE)) {
                     parseOnceExpression(position)
-                } else if (name == "refresh" && stream.check(TokenType.LBRACKET)) {
+                } else if (name == "refresh" && stream.check(TokenType.LBRACE)) {
                     parseRefreshExpression(position)
                 } else if (name == "later") {
                     parseLaterExpression(position)
-                } else if (stream.check(TokenType.LBRACKET)) {
-                    stream.advance() // consume LBRACKET
+                } else if (stream.check(TokenType.LBRACE)) {
+                    stream.advance() // consume LBRACE
                     val lambdaBody = parseDeferredBlock(stream.previous().position)
                     CallExpr(name, listOf(lambdaBody), position)
                 } else if (stream.match(TokenType.LPAREN)) {
@@ -237,8 +237,8 @@ class Parser(tokens: List<Token>, private val source: String) {
     }
 
     /**
-     * Check if we're at the start of a multi-arg lambda: `(a, b)[expr]`.
-     * Looks ahead for the pattern: identifier (comma identifier)* RPAREN LBRACKET.
+     * Check if we're at the start of a multi-arg lambda: `(a, b){expr}`.
+     * Looks ahead for the pattern: identifier (comma identifier)* RPAREN LBRACE.
      */
     private fun isMultiArgLambdaStart(): Boolean {
         if (!stream.check(TokenType.LPAREN)) return false
@@ -260,7 +260,7 @@ class Parser(tokens: List<Token>, private val source: String) {
                 TokenType.RPAREN -> {
                     if (!seenIdentifier) return false
                     val next = stream.peekAt(offset + 1)
-                    return next != null && next.type == TokenType.LBRACKET
+                    return next != null && next.type == TokenType.LBRACE
                 }
                 else -> return false
             }
@@ -281,21 +281,21 @@ class Parser(tokens: List<Token>, private val source: String) {
         }
 
         stream.consume(TokenType.RPAREN, "Expected ')' after lambda parameters")
-        stream.consume(TokenType.LBRACKET, "Expected '[' after lambda parameters")
+        stream.consume(TokenType.LBRACE, "Expected '{' after lambda parameters")
 
         val body = parseExpression()
-        stream.consume(TokenType.RBRACKET, "Expected ']' to close lambda body")
+        stream.consume(TokenType.RBRACE, "Expected '}' to close lambda body")
 
         return LambdaExpr(params = params, body = body, position = position)
     }
 
     /**
-     * Parse a deferred block: `[expr]` (caller has consumed the LBRACKET).
+     * Parse a deferred block: `{expr}` (caller has consumed the LBRACE).
      * Returns a [LambdaExpr] with implicit parameter `i`.
      */
     private fun parseDeferredBlock(position: Int): LambdaExpr {
         val body = parseExpression()
-        stream.consume(TokenType.RBRACKET, "Expected ']' to close deferred block")
+        stream.consume(TokenType.RBRACE, "Expected '}' to close deferred block")
         return LambdaExpr(params = listOf("i"), body = body, position = position)
     }
 
@@ -365,35 +365,35 @@ class Parser(tokens: List<Token>, private val source: String) {
     }
 
     /**
-     * Parse a once expression: `once[body]` (caller has consumed the `once` identifier).
+     * Parse a once expression: `once{body}` (caller has consumed the `once` identifier).
      * The body is evaluated once and the result is cached permanently.
      */
     private fun parseOnceExpression(position: Int): OnceExpr {
-        stream.consume(TokenType.LBRACKET, "Expected '[' after 'once'")
+        stream.consume(TokenType.LBRACE, "Expected '{' after 'once'")
         val body = parseExpression()
-        stream.consume(TokenType.RBRACKET, "Expected ']' to close once block")
+        stream.consume(TokenType.RBRACE, "Expected '}' to close once block")
         return OnceExpr(body = body, position = position)
     }
 
     /**
-     * Parse a refresh expression: `refresh[body]` (caller has consumed the `refresh` identifier).
+     * Parse a refresh expression: `refresh{body}` (caller has consumed the `refresh` identifier).
      * The body is re-evaluated at analyzed trigger times based on time comparisons.
      */
     private fun parseRefreshExpression(position: Int): RefreshExpr {
-        stream.consume(TokenType.LBRACKET, "Expected '[' after 'refresh'")
+        stream.consume(TokenType.LBRACE, "Expected '{' after 'refresh'")
         val body = parseExpression()
-        stream.consume(TokenType.RBRACKET, "Expected ']' to close refresh block")
+        stream.consume(TokenType.RBRACE, "Expected '}' to close refresh block")
         return RefreshExpr(body = body, position = position)
     }
 
     /**
-     * Parse a later expression: `later expr` or `later[...]` (caller has consumed `later`).
+     * Parse a later expression: `later expr` or `later{...}` (caller has consumed `later`).
      * `later expr` creates a deferred reference (lambda with parameter `i`);
-     * `later[...]` is redundant (the bracket block alone is already a lambda).
+     * `later{...}` is redundant (the bracket block alone is already a lambda).
      */
     private fun parseLaterExpression(position: Int): LambdaExpr {
-        if (stream.check(TokenType.LBRACKET)) {
-            stream.advance() // consume LBRACKET
+        if (stream.check(TokenType.LBRACE)) {
+            stream.advance() // consume LBRACE
             return parseDeferredBlock(stream.previous().position)
         }
 

@@ -13,7 +13,7 @@ import {
  * Cross-editor drag-drop in a view directive.
  *
  * Two notes A and B are embedded inline in a view note V via
- * `[view(find(name="..."))]` directives. The user drags a line out of A's
+ * `{view(find(name="..."))}` directives. The user drags a line out of A's
  * embedded editor and drops it into B's. The test verifies:
  *   1. The moved line appears in B's editor with its original Firestore noteId
  *      (without preservation it would get a paste sentinel and end up as a
@@ -44,13 +44,13 @@ test.describe('CrossEditorDragDropFlow', () => {
     await waitForNoteInStore(page, aId)
     await waitForNoteInStore(page, bId)
 
-    // [view(find(name: X))] excludes the current note from results, so the
+    // {view(find(name: X))} excludes the current note from results, so the
     // view note can find both A and B but not itself.
     const viewTitle = unique('view-title')
     const viewContent =
       `${viewTitle}\n` +
-      `[view(find(name: "${aTitle}"))]\n` +
-      `[view(find(name: "${bTitle}"))]`
+      `{view(find(name: "${aTitle}"))}\n` +
+      `{view(find(name: "${bTitle}"))}`
     const viewId = await seedMultiLineNote(page, viewContent)
     await waitForNoteInStore(page, viewId)
 

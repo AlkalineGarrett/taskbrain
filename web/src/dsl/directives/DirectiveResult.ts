@@ -9,7 +9,7 @@ export enum DirectiveWarningType {
 /**
  * Execution-error markers for an unresolvable note/branch reference. Produced by
  * the `note()` / `branch()` builtins (`dsl/builtins/NoteFunctions.ts`) and
- * recognized here so a broken view/hopper (e.g. `[view(hopper(note(id: "gone")))]`)
+ * recognized here so a broken view/hopper (e.g. `{view(hopper(note(id: "gone")))}`)
  * shows a clean `[invalid note]` instead of the raw `Invalid note: <id>` (or, on
  * Android, the doubly-prefixed `Execution error: Invalid note: <id>`).
  */

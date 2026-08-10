@@ -25,13 +25,13 @@ import org.junit.Test
 /**
  * The cold-start bootstrap contract: while the note store isn't loaded (so
  * `find()`-based directives can't execute), [NoteDirectiveManager.computeDirectiveResults]
- * must serve a persisted `[view]` result primed from the on-disk snapshot — this
+ * must serve a persisted `{view}` result primed from the on-disk snapshot — this
  * is what paints the embedded view before the ~1.4s hydrate. Without a primed
  * result, a view directive resolves to nothing (the pre-existing behavior).
  */
 class NoteDirectiveManagerBootstrapTest {
 
-    private val viewSource = "[view(find())]"
+    private val viewSource = "{view(find())}"
     private lateinit var manager: NoteDirectiveManager
 
     @Before

@@ -204,7 +204,7 @@ match /users/{userId}/scheduleExecutions/{executionId} {
 
 ## Milestone 1: Literals ✅ COMPLETE
 
-**Target:** `[1]`, `["hello"]`
+**Target:** `{1}`, `{"hello"}`
 
 ### Lexer (Lexer.kt, Token.kt, TokenType.kt)
 | Token Type | Pattern |
@@ -222,7 +222,7 @@ match /users/{userId}/scheduleExecutions/{executionId} {
 - `LexerException` includes position for pinpointing errors
 
 ### Parser (Parser.kt)
-- `parseDirective()` → expects `[`, expression, `]`; captures source text
+- `parseDirective()` → expects `{`, expression, `}`; captures source text
 - `parseExpression()` → for now, just `parseLiteral()`
 - `parseLiteral()` → NUMBER or STRING token
 
@@ -237,7 +237,7 @@ data class StringLiteral(val value: String, override val position: Int) : Expres
 // Wrapper for a complete directive with source text
 data class Directive(
     val expression: Expression,
-    val sourceText: String,      // Full source including brackets
+    val sourceText: String,      // Full source including braces
     val startPosition: Int
 )
 ```
@@ -299,13 +299,13 @@ object DirectiveFinder {
      * Format: "lineIndex:startOffset" (e.g., "3:15" for line 3, offset 15)
      *
      * Position-based keys (not hash-based) allow multiple identical directives
-     * (e.g., two [now] on different lines) to have separate cached results.
+     * (e.g., two {now} on different lines) to have separate cached results.
      */
     fun directiveKey(lineIndex: Int, startOffset: Int): String
 
-    // Pattern: \[[^\[\]]*\] - matches [...] that doesn't contain [ or ] inside.
-    // Stricter than \[.*?\] to explicitly reject nested brackets until nesting is supported.
-    private val DIRECTIVE_PATTERN = Regex("""\[[^\[\]]*\]""")
+    // Pattern: \{[^\{\}]*\} - matches {...} that doesn't contain { or } inside.
+    // Stricter than \{.*?\} to explicitly reject nested braces until nesting is supported.
+    private val DIRECTIVE_PATTERN = Regex("""\{[^\{\}]*\}""")
 
     data class FoundDirective(
         val sourceText: String,
@@ -322,7 +322,7 @@ object DirectiveFinder {
 }
 ```
 
-**Pattern decision:** Using `\[[^\[\]]*\]` instead of `\[.*?\]` to properly reject nested brackets until nesting is supported. This matches any `[...]` that doesn't contain `[` or `]` inside.
+**Pattern decision:** Using `\{[^\{\}]*\}` instead of `\{.*?\}` to properly reject nested braces until nesting is supported. This matches any `{...}` that doesn't contain `{` or `}` inside.
 
 ### Line Segmentation (DirectiveSegment.kt)
 ```kotlin
@@ -443,7 +443,7 @@ class DirectiveResultRepository(db: FirebaseFirestore) {
 
 ## Milestone 2: Function Calls ✅ COMPLETE
 
-**Target:** `[date]`, `[datetime]`, `[time]`
+**Target:** `{date}`, `{datetime}`, `{time}`
 
 ### Lexer Additions
 | Token Type | Pattern |
@@ -507,19 +507,19 @@ data class DateTimeVal(val value: LocalDateTime) : DslValue()
 | NumberVal | Double | Integer format if whole number (42 not 42.0) |
 
 ### Tests
-- `[date]` returns today's date
-- `[datetime]` returns current date and time
-- `[time]` returns current time
+- `{date}` returns today's date
+- `{datetime}` returns current date and time
+- `{time}` returns current time
 - Right-to-left nesting works correctly
-- `[qt]` returns `"`
-- `[nl]` returns newline character
-- `[tab]` returns tab character
+- `{qt}` returns `"`
+- `{nl}` returns newline character
+- `{tab}` returns tab character
 
 ---
 
 ## Milestone 3: Parentheses & Named Arguments ✅ COMPLETE
 
-**Target:** `[add(1, 2)]`, `[foo(bar: "baz")]`
+**Target:** `{add(1, 2)}`, `{foo(bar: "baz")}`
 
 ### Lexer Additions
 | Token Type | Pattern |
@@ -574,15 +574,15 @@ data class Arguments(
 ```
 
 ### Tests
-- `[add(1, 2)]` returns 3
-- `[add(mul(2, 3), 4)]` returns 10
+- `{add(1, 2)}` returns 3
+- `{add(mul(2, 3), 4)}` returns 10
 - Named args are parsed and accessible
 
 ---
 
 ## Milestone 4: Patterns ✅ COMPLETE
 
-**Target:** `[pattern(digit*4 "-" digit*2 "-" digit*2)]`, `[matches("2026-01-15", pattern(...))]`
+**Target:** `{pattern(digit*4 "-" digit*2 "-" digit*2)}`, `{matches("2026-01-15", pattern(...))}`
 
 ### Lexer Additions
 | Token Type | Pattern |
@@ -678,7 +678,7 @@ object PatternFunctions {
 
 ## Milestone 5: Find with Pattern ✅ COMPLETE
 
-**Target:** `[find(path: pattern(digit*4 "-" digit*2 "-" digit*2))]`, `[find(name: "Shopping List")]`
+**Target:** `{find(path: pattern(digit*4 "-" digit*2 "-" digit*2))}`, `{find(name: "Shopping List")}`
 
 ### Implementation Summary
 
@@ -786,7 +786,7 @@ fun executeAllDirectives(content: String, lineIndex: Int, notes: List<Note>? = n
 
 ## Milestone 6: Note Properties ✅ COMPLETE
 
-**Target:** `[.path]`, `[i.path]`, `[parse_date i.path]`
+**Target:** `{.path}`, `{i.path}`, `{parse_date i.path}`
 
 ### Lexer Additions ✅
 | Token Type | Pattern |
@@ -846,14 +846,14 @@ is PropertyAccess -> {
 - Lexer tokenizes single dot ✅
 - Parser parses standalone dot as CurrentNoteRef ✅
 - Parser parses dot with property as PropertyAccess ✅
-- `[.]` returns current note when in environment ✅
-- `[.]` throws when no current note ✅
-- `[.path]` returns current note's path ✅
-- `[.id]` returns note ID ✅
-- `[.name]` returns first line of content ✅
-- `[.created]` returns creation date ✅
-- `[.modified]` returns modified date ✅
-- `[.viewed]` returns viewed date ✅
+- `{.}` returns current note when in environment ✅
+- `{.}` throws when no current note ✅
+- `{.path}` returns current note's path ✅
+- `{.id}` returns note ID ✅
+- `{.name}` returns first line of content ✅
+- `{.created}` returns creation date ✅
+- `{.modified}` returns modified date ✅
+- `{.viewed}` returns viewed date ✅
 - Date properties throw when null ✅
 - Unknown property throws error ✅
 - Property access on non-NoteVal throws ✅
@@ -862,7 +862,7 @@ is PropertyAccess -> {
 
 ## Milestone 7: Note Mutation & Hierarchy Navigation ✅ COMPLETE
 
-**Target:** `[.path: "x"]`, `[maybe_new(...)]`, `[.append(...)]`, `[.up]`, `[.root]`
+**Target:** `{.path: "x"}`, `{maybe_new(...)}`, `{.append(...)}`, `{.up}`, `{.root}`
 
 ### Implementation Summary
 
@@ -873,10 +873,10 @@ is PropertyAccess -> {
 2. **AST nodes**: Added `Assignment`, `StatementList`, `VariableRef`, `MethodCall`
 
 3. **Parser** handles:
-   - Variable assignment: `[x: 5]`
-   - Property assignment: `[.path: "value"]`
-   - Statement separation: `[x: 5; y: 10; add(x, y)]`
-   - Method calls: `[.append("text")]`
+   - Variable assignment: `{x: 5}`
+   - Property assignment: `{.path: "value"}`
+   - Statement separation: `{x: 5; y: 10; add(x, y)}`
+   - Method calls: `{.append("text")}`
 
 4. **Executor**: Evaluates all new AST types
 
@@ -902,9 +902,9 @@ is PropertyAccess -> {
 | `root` | `.root` | Returns root ancestor (top-level note) |
 
 **Equivalences:**
-- `[.up(0)]` is equivalent to `[.]` (current note)
-- `[.up]`, `[.up()]`, `[.up(1)]` all return the parent
-- `[.up.up]`, `[.up(2)]` both return the grandparent
+- `{.up(0)}` is equivalent to `{.}` (current note)
+- `{.up}`, `{.up()}`, `{.up(1)}` all return the parent
+- `{.up.up}`, `{.up(2)}` both return the grandparent
 
 **Boundary behavior:**
 - If `.up(n)` exceeds the hierarchy depth, returns `UndefinedVal` (not an error)
@@ -1054,25 +1054,25 @@ data class NoteContext(
 
 ## Milestone 8: Lambda ✅ COMPLETE
 
-**Target:** `[find(where: [i.path.startsWith("inbox")])]`
+**Target:** `{find(where: {i.path.startsWith("inbox")})}`
 
 ### Implementation Summary
 
-Lambda syntax was redesigned as part of view caching Phase 0b. The `lambda` keyword is now deprecated in favor of implicit lambda syntax `[...]`.
+Lambda syntax was redesigned as part of view caching Phase 0b. The `lambda` keyword is now deprecated in favor of implicit lambda syntax `{...}`.
 
 **Changes made:**
-1. Modified `Parser.parsePrimary` to recognize `[...]` as implicit lambda with parameter `i`
-2. Added `LambdaInvocation` AST node for immediate invocation `[[expr](arg)]`
-3. Added multi-arg lambda syntax `(a, b)[expr]` for explicit parameters
+1. Modified `Parser.parsePrimary` to recognize `{...}` as implicit lambda with parameter `i`
+2. Added `LambdaInvocation` AST node for immediate invocation `{{expr}(arg)}`
+3. Added multi-arg lambda syntax `(a, b){expr}` for explicit parameters
 4. Extended `Executor.evaluate()` to handle `LambdaInvocation`
-5. Legacy `lambda[...]` syntax remains valid but deprecated
+5. Legacy `lambda{...}` syntax remains valid but deprecated
 
 ### Syntax Changes
 
 | Old (deprecated) | New (preferred) |
 |------------------|-----------------|
-| `lambda[i.path]` | `[i.path]` |
-| `find(where: lambda[i.path.startsWith("x")])` | `find(where: [i.path.startsWith("x")])` |
+| `lambda{i.path}` | `{i.path}` |
+| `find(where: lambda{i.path.startsWith("x")})` | `find(where: {i.path.startsWith("x")})` |
 
 ### AST Nodes
 ```kotlin
@@ -1099,19 +1099,19 @@ data class LambdaVal(
 ```
 
 ### Tests (ImplicitLambdaTest.kt) ✅ All passing
-- Implicit lambda `[expr]` creates lambda with parameter `i` ✅
-- Variable assignment `[f: [add(i, 1)]]` creates bound lambda ✅
-- Multi-arg lambdas `[(a, b)[expr]]` syntax ✅
-- Legacy `lambda[...]` remains valid ✅
-- Nested brackets in find predicates ✅
-- Parentheses equivalence `func[x]` = `func([x])` ✅
-- Immediate invocation `[[expr](arg)]` ✅
+- Implicit lambda `{expr}` creates lambda with parameter `i` ✅
+- Variable assignment `{f: {add(i, 1)}}` creates bound lambda ✅
+- Multi-arg lambdas `{(a, b){expr}}` syntax ✅
+- Legacy `lambda{...}` remains valid ✅
+- Nested braces in find predicates ✅
+- Parentheses equivalence `func{x}` = `func({x})` ✅
+- Immediate invocation `{{expr}(arg)}` ✅
 
 ---
 
 ## Milestone 9: Sort ✅ COMPLETE
 
-**Target:** `[sort(list(3, 1, 4), order: descending)]`, `[sort(find(...), key: lambda[i.path])]`
+**Target:** `{sort(list(3, 1, 4), order: descending)}`, `{sort(find(...), key: lambda{i.path})}`
 
 ### Implementation Summary
 
@@ -1236,7 +1236,7 @@ Type-specific comparison:
 
 ## Milestone 10: View ✅ COMPLETE
 
-**Target:** `[view find(...)]`, `[view sort find(...), ...]`
+**Target:** `{view find(...)}`, `{view sort find(...), ...}`
 
 ### Implementation Summary
 
@@ -1365,15 +1365,15 @@ class ViewContentTracker {
 
 ## Milestone 11: Refresh ✅ COMPLETE
 
-**Target:** `[refresh[if(time.gt("12:00"), "afternoon", "morning")]]`
+**Target:** `{refresh{if(time.gt("12:00"), "afternoon", "morning")}}`
 
 ### Implementation Summary
 
-Refresh was implemented as part of view caching Phases 0d and 3. The syntax uses `refresh[...]` brackets rather than a top-level modifier.
+Refresh was implemented as part of view caching Phases 0d and 3. The syntax uses `refresh{...}` braces rather than a top-level modifier.
 
 **Changes made:**
 1. Added `RefreshExpr` AST node in `Expression.kt`
-2. Modified `Parser.parsePrimary` to recognize `refresh[...]` syntax
+2. Modified `Parser.parsePrimary` to recognize `refresh{...}` syntax
 3. Implemented time trigger analysis with backtrace + verify algorithm
 4. Created `RefreshTriggerAnalyzer` for extracting trigger times from AST
 5. Created `RefreshScheduler` for periodic trigger checking
@@ -1430,7 +1430,7 @@ Implemented in `StalenessChecker` and `DirectiveCacheManager`:
 - Per-note cache for all directives
 
 ### Tests (RefreshExprTest.kt, RefreshTriggerAnalyzerTest.kt) ✅ All passing
-- `refresh[...]` syntax recognized ✅
+- `refresh{...}` syntax recognized ✅
 - Valid wrapper for temporal values ✅
 - Backtrace algorithm finds trigger times ✅
 - Math reversal works (`.plus()` → subtract) ✅
@@ -1443,7 +1443,7 @@ Implemented in `StalenessChecker` and `DirectiveCacheManager`:
 
 ## Milestone 12: Deferred Execution ✅ COMPLETE
 
-**Target:** `[later date]`, `[later[...]]`
+**Target:** `{later date}`, `{later{...}}`
 
 ### Implementation Summary
 
@@ -1452,7 +1452,7 @@ Deferred execution was implemented in view caching Phase 0e. The design was simp
 **Changes made:**
 1. Modified `Parser.parsePrimary` to recognize `later` keyword
 2. `later expr` wraps the next primary expression in a `LambdaExpr` with param `i`
-3. `later[...]` is redundant (equivalent to just `[...]`)
+3. `later{...}` is redundant (equivalent to just `{...}`)
 4. No separate `DeferredVal` type needed - lambdas serve the same purpose
 
 ### Design Change
@@ -1468,11 +1468,11 @@ The original design proposed a separate `DeferredVal` type with auto-propagation
 ### Parser
 ```kotlin
 // later expr - wraps next token in lambda
-// later[...] - redundant, equivalent to [...]
+// later{...} - redundant, equivalent to {...}
 private fun parseLaterExpression(): Expression {
     consume(LATER)
-    // If followed by [, the later is redundant
-    if (check(LBRACKET)) {
+    // If followed by {, the later is redundant
+    if (check(LBRACE)) {
         return parseDeferredBlock()  // Returns LambdaExpr
     }
     // Otherwise wrap next primary in lambda
@@ -1485,7 +1485,7 @@ private fun parseLaterExpression(): Expression {
 
 Deferred blocks are primarily used with `schedule()`:
 ```
-[schedule(daily, [new(path: date)])]
+{schedule(daily, {new(path: date)})}
                  ^^^^^^^^^^^^^^^^^^^
                  This is the deferred action (a lambda)
 ```
@@ -1494,15 +1494,15 @@ When the schedule fires, the lambda is invoked, executing `new(path: date)` with
 
 ### Tests (LaterExprTest.kt) ✅ All passing
 - `later expr` creates lambda ✅
-- `later[...]` equivalent to `[...]` ✅
-- `later 5` and `[5]` both produce lambdas returning 5 ✅
+- `later{...}` equivalent to `{...}` ✅
+- `later 5` and `{5}` both produce lambdas returning 5 ✅
 - Static analysis inherits body's dynamic/idempotent status ✅
 
 ---
 
 ## Milestone 13: Schedule ✅ COMPLETE
 
-**Target:** `[schedule(daily, [maybe_new(path: date)])]`
+**Target:** `{schedule(daily, {maybe_new(path: date)})}`
 
 ### Implementation Summary
 
@@ -1626,8 +1626,8 @@ Missed schedule tracking and UI was implemented to handle schedules that couldn'
 Time-specific scheduling was added via `daily_at()` and `weekly_at()` functions:
 
 ```
-[schedule(daily_at("09:00"), [new(path: date)])]   # Daily at 9:00 AM
-[schedule(weekly_at("14:30"), [cleanup_action])]   # Weekly at 2:30 PM
+{schedule(daily_at("09:00"), {new(path: date)})}   # Daily at 9:00 AM
+{schedule(weekly_at("14:30"), {cleanup_action})}   # Weekly at 2:30 PM
 ```
 
 **Syntax:**
@@ -1686,8 +1686,8 @@ For production reliability, schedule execution should move to Firebase Cloud Fun
 - Error state display ✅ - `ButtonExecutionState` enum (IDLE, LOADING, SUCCESS, ERROR) with visual feedback
 - Button colors in `DirectiveColors.kt` ✅ - Blue primary, loading, success flash, error states
 
-### once[...] Execution Block ✅ COMPLETE (View Caching Phase 0c)
-- Parser: `once[...]` syntax ✅
+### once{...} Execution Block ✅ COMPLETE (View Caching Phase 0c)
+- Parser: `once{...}` syntax ✅
 - Execution: Body evaluated once, result cached by expression hash ✅
 - Cache: `InMemoryOnceCache` implementation ✅
 - Bare time error: Dynamic temporal expressions without `once` wrapper throw error ✅
@@ -1695,7 +1695,7 @@ For production reliability, schedule execution should move to Firebase Cloud Fun
 ### Mutation Validation ✅ COMPLETE (View Caching Phase 9)
 - `MutationValidator` validates directives against mutation and temporal rules ✅
 - Bare mutation detection: Rejects `new()`, `maybe_new()`, `.append()` without `button`/`schedule` ✅
-- Bare time value detection: Rejects `date`, `time`, `datetime` without `once[...]`/`refresh[...]` ✅
+- Bare time value detection: Rejects `date`, `time`, `datetime` without `once{...}`/`refresh{...}` ✅
 - Context-aware validation: Properly allows mutations/time values inside wrappers ✅
 
 ### Polish
@@ -1704,9 +1704,9 @@ For production reliability, schedule execution should move to Firebase Cloud Fun
 - Schedule view screen 🔲 (UI for viewing/managing schedules)
 - Retry policy visibility 🔲
 - Comments (`#`) 🔲
-- Bracket escaping (`[[`, `]]`) 🔲
+- Brace escaping (`{{`, `}}`) 🔲
 - Timezone parameter support 🔲
-- Named lambda parameters `(a, b)[...]` ✅ (View Caching Phase 0b)
+- Named lambda parameters `(a, b){...}` ✅ (View Caching Phase 0b)
 
 ### Design Principles to Apply Throughout
 - **Graceful undefined access**: Accessing non-existent data returns `undefined` rather than errors:
@@ -1725,9 +1725,9 @@ Comprehensive caching infrastructure was implemented as part of the view caching
 
 **Language Features (Phase 0):**
 - Method-style syntax: `.eq()`, `.gt()`, `.and()`, `.or()`, string methods ✅
-- Implicit lambda syntax: `[expr]` with parameter `i` ✅
-- `once[...]` for snapshot caching ✅
-- `refresh[...]` for time-based refresh ✅
+- Implicit lambda syntax: `{expr}` with parameter `i` ✅
+- `once{...}` for snapshot caching ✅
+- `refresh{...}` for time-based refresh ✅
 - `later` keyword for deferred execution ✅
 - `button()` and `schedule()` functions ✅
 

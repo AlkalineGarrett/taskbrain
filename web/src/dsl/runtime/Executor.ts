@@ -75,7 +75,7 @@ export class Executor {
     if (result.kind === 'DateVal' || result.kind === 'TimeVal' || result.kind === 'DateTimeVal') {
       if (expr.kind !== 'OnceExpr' && expr.kind !== 'RefreshExpr') {
         throw new ExecutionException(
-          `Bare ${typeName(result)} value is not allowed. Use once[${typeName(result)}] to capture a snapshot, or refresh[...] to specify when to update.`,
+          `Bare ${typeName(result)} value is not allowed. Use once{${typeName(result)}} to capture a snapshot, or refresh{...} to specify when to update.`,
           position,
         )
       }
@@ -116,7 +116,7 @@ export class Executor {
 
   private evaluateCurrentNoteRef(expr: Expression & { kind: 'CurrentNoteRef' }, env: Environment): DslValue {
     const note = env.getCurrentNote()
-    if (!note) throw new ExecutionException('No current note in context (use [.] only within a note)', expr.position)
+    if (!note) throw new ExecutionException('No current note in context (use {.} only within a note)', expr.position)
     return note
   }
 
@@ -139,7 +139,7 @@ export class Executor {
         throw new ExecutionException(`Cannot assign to property '${expr.target.property}' on ${typeName(targetObj)}`, expr.position)
       }
     } else if (expr.target.kind === 'CurrentNoteRef') {
-      throw new ExecutionException('Cannot assign directly to current note. Use property assignment like [.path: value]', expr.position)
+      throw new ExecutionException('Cannot assign directly to current note. Use property assignment like {.path: value}', expr.position)
     } else {
       throw new ExecutionException('Invalid assignment target', expr.position)
     }

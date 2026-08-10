@@ -1,6 +1,6 @@
 export enum TokenType {
-  LBRACKET = 'LBRACKET',
-  RBRACKET = 'RBRACKET',
+  LBRACE = 'LBRACE',
+  RBRACE = 'RBRACE',
   LPAREN = 'LPAREN',
   RPAREN = 'RPAREN',
   COMMA = 'COMMA',

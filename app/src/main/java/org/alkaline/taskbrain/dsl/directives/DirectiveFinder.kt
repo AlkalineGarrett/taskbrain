@@ -33,9 +33,9 @@ data class DirectiveExecutionResult(
 /**
  * Utility for finding directives in note content.
  *
- * A directive is text enclosed in square brackets: [...]
- * Simple non-nested matching with \[.*?\]
- * Adds current note context for [.] reference.
+ * A directive is text enclosed in curly braces: {...}
+ * Simple non-nested matching with \{.*?\}
+ * Adds current note context for {.} reference.
  * Adds note operations for mutations.
  */
 object DirectiveFinder {
@@ -59,7 +59,7 @@ object DirectiveFinder {
     /**
      * A located directive in note content.
      *
-     * @property sourceText The full directive text including brackets
+     * @property sourceText The full directive text including braces
      * @property startOffset The character offset where the directive starts
      * @property endOffset The character offset where the directive ends (exclusive)
      */
@@ -76,9 +76,9 @@ object DirectiveFinder {
 
     /**
      * Find all directives in the given content.
-     * Handles nested brackets for lambda syntax: [[...]]
+     * Handles nested braces for lambda syntax: {lambda{...}}
      *
-     * Updated to support nested brackets.
+     * Updated to support nested braces.
      *
      * @param content The note content to search
      * @return List of found directives in order of appearance
@@ -88,21 +88,21 @@ object DirectiveFinder {
         var i = 0
 
         while (i < content.length) {
-            if (content[i] == '[') {
+            if (content[i] == '{') {
                 val startOffset = i
                 var depth = 1
                 i++
 
-                // Find matching closing bracket, tracking nesting depth
+                // Find matching closing brace, tracking nesting depth
                 while (i < content.length && depth > 0) {
                     when (content[i]) {
-                        '[' -> depth++
-                        ']' -> depth--
+                        '{' -> depth++
+                        '}' -> depth--
                     }
                     i++
                 }
 
-                // Only add if we found a matching closing bracket
+                // Only add if we found a matching closing brace
                 if (depth == 0) {
                     directives.add(
                         FoundDirective(
@@ -132,7 +132,7 @@ object DirectiveFinder {
      *
      * @param sourceText The directive source text (including brackets)
      * @param notes Optional list of notes for find() operations
-     * @param currentNote Optional current note for [.] reference
+     * @param currentNote Optional current note for {.} reference
      * @param noteOperations Optional note operations for mutations
      * @param viewStack Optional view stack for circular dependency detection
      * @param cachedExecutor Optional cached executor for nested directive execution
@@ -166,7 +166,7 @@ object DirectiveFinder {
                 )
             }
 
-            // Check for unwrapped mutations (property assignments must be in once[])
+            // Check for unwrapped mutations (property assignments must be in once{})
             val mutationResult = IdempotencyAnalyzer.checkUnwrappedMutations(directive.expression)
             Log.d(TAG, "executeDirective: mutation check - isIdempotent=${mutationResult.isIdempotent}, reason=${mutationResult.nonIdempotentReason}")
             if (!mutationResult.isIdempotent) {
@@ -250,7 +250,7 @@ object DirectiveFinder {
      * @param content The note content (single line)
      * @param lineId The line's effective ID (noteId or temp UUID)
      * @param notes Optional list of notes for find() operations
-     * @param currentNote Optional current note for [.] reference
+     * @param currentNote Optional current note for {.} reference
      * @return Map of directive position key to execution result
      */
     fun executeAllDirectives(

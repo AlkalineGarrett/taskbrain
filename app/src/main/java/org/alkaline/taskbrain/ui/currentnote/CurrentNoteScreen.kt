@@ -341,7 +341,7 @@ fun CurrentNoteScreen(
     )
 
     // Switches the directive text in the editor if the directive type changed.
-    // e.g., [alarm("id")] → [recurringAlarm("recId")] or vice versa.
+    // e.g., {alarm("id")} → {recurringAlarm("recId")} or vice versa.
     //
     // Uses the surgical replaceDirectiveText helper so only the lines actually containing
     // the directive are modified — every other line keeps its LineState (and branchIds)
@@ -389,7 +389,7 @@ fun CurrentNoteScreen(
             val existing = alarmDialog.alarm
             if (existing != null) {
                 currentNoteViewModel.alarmManager.updateAlarm(existing, dueTime, stages)
-                // Non-recurring save: switch [recurringAlarm(...)] → [alarm(...)]
+                // Non-recurring save: switch {recurringAlarm(...)} → {alarm(...)}
                 switchDirectiveIfNeeded(AlarmSymbolUtils.alarmDirective(existing.id))
             } else {
                 // Pre-allocate the alarm ID and embed its directive into the line so
@@ -412,7 +412,7 @@ fun CurrentNoteScreen(
             val existing = alarmDialog.alarm
             if (existing != null) {
                 currentNoteViewModel.alarmManager.updateRecurringAlarm(existing, dueTime, stages, recurrenceConfig)
-                // Recurring save: switch [alarm(...)] → [recurringAlarm(...)]
+                // Recurring save: switch {alarm(...)} → {recurringAlarm(...)}
                 val recurringId = existing.recurringAlarmId
                 if (recurringId != null) {
                     switchDirectiveIfNeeded(AlarmSymbolUtils.recurringAlarmDirective(recurringId))
@@ -438,14 +438,14 @@ fun CurrentNoteScreen(
         onAlarmSaveInstance = alarmDialogRecurringAlarm?.let { recurring ->
             { alarm, dueTime, stages, alsoUpdateRecurrence ->
                 currentNoteViewModel.alarmManager.updateInstanceTimes(alarm, dueTime, stages, alsoUpdateRecurrence)
-                // Instance save on recurring: switch [alarm(...)] → [recurringAlarm(...)]
+                // Instance save on recurring: switch {alarm(...)} → {recurringAlarm(...)}
                 switchDirectiveIfNeeded(AlarmSymbolUtils.recurringAlarmDirective(recurring.id))
             }
         },
         onAlarmSaveRecurrenceTemplate = alarmDialogRecurringAlarm?.let { recurring ->
             { recId, dueTime, stages, config, alsoUpdateInstances ->
                 currentNoteViewModel.alarmManager.updateRecurrenceTemplate(recId, dueTime, stages, config, alsoUpdateInstances)
-                // Recurrence template save: switch [alarm(...)] → [recurringAlarm(...)]
+                // Recurrence template save: switch {alarm(...)} → {recurringAlarm(...)}
                 switchDirectiveIfNeeded(AlarmSymbolUtils.recurringAlarmDirective(recurring.id))
             }
         },

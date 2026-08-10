@@ -33,8 +33,8 @@ class Lexer(private val source: String) {
 
     private fun scanToken() {
         when (val c = advance()) {
-            '[' -> addToken(TokenType.LBRACKET)
-            ']' -> addToken(TokenType.RBRACKET)
+            '{' -> addToken(TokenType.LBRACE)
+            '}' -> addToken(TokenType.RBRACE)
             '(' -> addToken(TokenType.LPAREN)
             ')' -> addToken(TokenType.RPAREN)
             ',' -> addToken(TokenType.COMMA)

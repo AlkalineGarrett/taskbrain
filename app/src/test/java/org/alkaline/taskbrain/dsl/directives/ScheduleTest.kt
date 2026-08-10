@@ -41,7 +41,7 @@ class ScheduleTest {
             branchId = "branch-789",
             notePath = "projects/2026",
             directiveHash = "abc123",
-            directiveSource = "[schedule(daily, [new(path: date)])]",
+            directiveSource = "{schedule(daily, {new(path: date)})}",
             frequency = ScheduleFrequency.DAILY,
             atTime = "09:00",
             nextExecution = now,
@@ -58,7 +58,7 @@ class ScheduleTest {
         assertEquals("branch-789", schedule.branchId)
         assertEquals("projects/2026", schedule.notePath)
         assertEquals("abc123", schedule.directiveHash)
-        assertEquals("[schedule(daily, [new(path: date)])]", schedule.directiveSource)
+        assertEquals("{schedule(daily, {new(path: date)})}", schedule.directiveSource)
         assertEquals(ScheduleFrequency.DAILY, schedule.frequency)
         assertEquals("09:00", schedule.atTime)
         assertEquals(now, schedule.nextExecution)

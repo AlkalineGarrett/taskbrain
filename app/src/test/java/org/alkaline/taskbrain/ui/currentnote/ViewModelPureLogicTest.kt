@@ -30,7 +30,7 @@ class ViewModelPureLogicTest {
     @Test
     fun `findAlarmBranchIdUpdates detects stale branchId`() = runTest {
         val lines = listOf(
-            NoteLine("Task [alarm(\"alarm1\")]", "note2")
+            NoteLine("Task {alarm(\"alarm1\")}", "note2")
         )
         val updates = findAlarmBranchIdUpdates(lines) { alarmId ->
             if (alarmId == "alarm1") "note1" else null // alarm currently on note1
@@ -43,7 +43,7 @@ class ViewModelPureLogicTest {
     @Test
     fun `findAlarmBranchIdUpdates skips when branchId matches`() = runTest {
         val lines = listOf(
-            NoteLine("Task [alarm(\"alarm1\")]", "note1")
+            NoteLine("Task {alarm(\"alarm1\")}", "note1")
         )
         val updates = findAlarmBranchIdUpdates(lines) { "note1" }
         assertTrue(updates.isEmpty())
@@ -52,7 +52,7 @@ class ViewModelPureLogicTest {
     @Test
     fun `findAlarmBranchIdUpdates skips lines without real branchId`() = runTest {
         val lines = listOf(
-            NoteLine("Task [alarm(\"alarm1\")]", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))
+            NoteLine("Task {alarm(\"alarm1\")}", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))
         )
         val updates = findAlarmBranchIdUpdates(lines) { "note1" }
         assertTrue(updates.isEmpty())
@@ -61,7 +61,7 @@ class ViewModelPureLogicTest {
     @Test
     fun `findAlarmBranchIdUpdates handles multiple directives on one line`() = runTest {
         val lines = listOf(
-            NoteLine("Task [alarm(\"a1\")] [alarm(\"a2\")]", "note1")
+            NoteLine("Task {alarm(\"a1\")} {alarm(\"a2\")}", "note1")
         )
         val alarmBranchIds = mapOf("a1" to "note1", "a2" to "oldNote")
         val updates = findAlarmBranchIdUpdates(lines) { alarmBranchIds[it] }
@@ -88,7 +88,7 @@ class ViewModelPureLogicTest {
     @Test
     fun `extractAlarmIds extracts single alarm ID`() {
         val lines = listOf(
-            NoteLine("Task [alarm(\"abc123\")]", "note1")
+            NoteLine("Task {alarm(\"abc123\")}", "note1")
         )
         assertEquals(listOf("abc123"), extractAlarmIds(lines).alarmIds)
     }
@@ -96,7 +96,7 @@ class ViewModelPureLogicTest {
     @Test
     fun `extractAlarmIds extracts multiple alarm IDs from one line`() {
         val lines = listOf(
-            NoteLine("Task [alarm(\"a1\")] [alarm(\"a2\")]", "note1")
+            NoteLine("Task {alarm(\"a1\")} {alarm(\"a2\")}", "note1")
         )
         assertEquals(listOf("a1", "a2"), extractAlarmIds(lines).alarmIds)
     }
@@ -104,8 +104,8 @@ class ViewModelPureLogicTest {
     @Test
     fun `extractAlarmIds extracts across multiple lines`() {
         val lines = listOf(
-            NoteLine("Line 1 [alarm(\"a1\")]", "note1"),
-            NoteLine("Line 2 [alarm(\"a2\")]", "note2")
+            NoteLine("Line 1 {alarm(\"a1\")}", "note1"),
+            NoteLine("Line 2 {alarm(\"a2\")}", "note2")
         )
         assertEquals(listOf("a1", "a2"), extractAlarmIds(lines).alarmIds)
     }
@@ -113,8 +113,8 @@ class ViewModelPureLogicTest {
     @Test
     fun `extractAlarmIds deduplicates`() {
         val lines = listOf(
-            NoteLine("Line 1 [alarm(\"a1\")]", "note1"),
-            NoteLine("Line 2 [alarm(\"a1\")]", "note2")
+            NoteLine("Line 1 {alarm(\"a1\")}", "note1"),
+            NoteLine("Line 2 {alarm(\"a1\")}", "note2")
         )
         assertEquals(listOf("a1"), extractAlarmIds(lines).alarmIds)
     }
@@ -132,8 +132,8 @@ class ViewModelPureLogicTest {
     @Test
     fun `extractAlarmIds extracts recurring alarm IDs`() {
         val lines = listOf(
-            NoteLine("Task [recurringAlarm(\"rec1\")]", "note1"),
-            NoteLine("Task [alarm(\"a1\")] [recurringAlarm(\"rec2\")]", "note2")
+            NoteLine("Task {recurringAlarm(\"rec1\")}", "note1"),
+            NoteLine("Task {alarm(\"a1\")} {recurringAlarm(\"rec2\")}", "note2")
         )
         val result = extractAlarmIds(lines)
         assertEquals(listOf("a1"), result.alarmIds)
@@ -143,8 +143,8 @@ class ViewModelPureLogicTest {
     @Test
     fun `extractAlarmIds deduplicates recurring IDs`() {
         val lines = listOf(
-            NoteLine("Line 1 [recurringAlarm(\"rec1\")]", "note1"),
-            NoteLine("Line 2 [recurringAlarm(\"rec1\")]", "note2")
+            NoteLine("Line 1 {recurringAlarm(\"rec1\")}", "note1"),
+            NoteLine("Line 2 {recurringAlarm(\"rec1\")}", "note2")
         )
         val result = extractAlarmIds(lines)
         assertEquals(listOf("rec1"), result.recurringAlarmIds)
@@ -154,10 +154,10 @@ class ViewModelPureLogicTest {
 
     @Test
     fun `plus deduplicates alarm IDs across parent and supplemental`() {
-        val parent = extractAlarmIds(listOf(NoteLine("Task [alarm(\"a1\")]", "note1")))
+        val parent = extractAlarmIds(listOf(NoteLine("Task {alarm(\"a1\")}", "note1")))
         val supplemental = extractAlarmIds(listOf(
-            NoteLine("Child [alarm(\"a2\")]", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
-            NoteLine("Child [alarm(\"a1\")]", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))  // duplicate with parent
+            NoteLine("Child {alarm(\"a2\")}", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
+            NoteLine("Child {alarm(\"a1\")}", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))  // duplicate with parent
         ))
         val combined = parent + supplemental
         assertEquals(listOf("a1", "a2"), combined.alarmIds)
@@ -167,8 +167,8 @@ class ViewModelPureLogicTest {
     fun `plus combines recurring IDs from both sources`() {
         val parent = extractAlarmIds(listOf(NoteLine("No alarms here", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))))
         val supplemental = extractAlarmIds(listOf(
-            NoteLine("Child [recurringAlarm(\"rec1\")]", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
-            NoteLine("Child [alarm(\"a1\")]", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))
+            NoteLine("Child {recurringAlarm(\"rec1\")}", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
+            NoteLine("Child {alarm(\"a1\")}", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))
         ))
         val combined = parent + supplemental
         assertEquals(listOf("a1"), combined.alarmIds)
@@ -180,8 +180,8 @@ class ViewModelPureLogicTest {
     @Test
     fun `extractAlarmIdsFromContent extracts from raw content strings`() {
         val result = extractAlarmIdsFromContent(listOf(
-            "Task [alarm(\"view1\")] with alarm",
-            "Another [recurringAlarm(\"viewRec1\")]"
+            "Task {alarm(\"view1\")} with alarm",
+            "Another {recurringAlarm(\"viewRec1\")}"
         ))
         assertEquals(listOf("view1"), result.alarmIds)
         assertEquals(listOf("viewRec1"), result.recurringAlarmIds)
@@ -317,7 +317,7 @@ class ViewModelPureLogicTest {
     @Test
     fun `computeSymbolOverlays returns overlay for cached alarm`() {
         val cache = mapOf("a1" to alarm("a1", AlarmStatus.DONE))
-        val overlays = computeSymbolOverlays("Task [alarm(\"a1\")]", cache, emptyMap(), Timestamp.now())
+        val overlays = computeSymbolOverlays("Task {alarm(\"a1\")}", cache, emptyMap(), Timestamp.now())
 
         assertEquals(1, overlays.size)
         assertEquals(AlarmMarkers.ALARM_SYMBOL, overlays[0].symbol)
@@ -326,7 +326,7 @@ class ViewModelPureLogicTest {
 
     @Test
     fun `computeSymbolOverlays returns None badge for missing alarm`() {
-        val overlays = computeSymbolOverlays("Task [alarm(\"missing\")]", emptyMap(), emptyMap(), Timestamp.now())
+        val overlays = computeSymbolOverlays("Task {alarm(\"missing\")}", emptyMap(), emptyMap(), Timestamp.now())
 
         assertEquals(1, overlays.size)
         assertEquals(SymbolBadge.None, overlays[0].badge)
@@ -339,7 +339,7 @@ class ViewModelPureLogicTest {
             "a2" to alarm("a2", AlarmStatus.CANCELLED)
         )
         val overlays = computeSymbolOverlays(
-            "Task [alarm(\"a1\")] [alarm(\"a2\")]", cache, emptyMap(), Timestamp.now()
+            "Task {alarm(\"a1\")} {alarm(\"a2\")}", cache, emptyMap(), Timestamp.now()
         )
 
         assertEquals(2, overlays.size)
@@ -360,7 +360,7 @@ class ViewModelPureLogicTest {
                 dueTime = pastDue
             )
         )
-        val overlays = computeSymbolOverlays("Task [alarm(\"a1\")]", cache, emptyMap(), Timestamp.now())
+        val overlays = computeSymbolOverlays("Task {alarm(\"a1\")}", cache, emptyMap(), Timestamp.now())
 
         assertEquals(1, overlays.size)
         assertTrue(overlays[0].badge is SymbolBadge.Centered) // past due = centered "!"
@@ -370,7 +370,7 @@ class ViewModelPureLogicTest {
     fun `computeSymbolOverlays returns overlay for recurring alarm in cache`() {
         val recurringCache = mapOf("rec1" to alarm("inst1", AlarmStatus.DONE))
         val overlays = computeSymbolOverlays(
-            "Task [recurringAlarm(\"rec1\")]", emptyMap(), recurringCache, Timestamp.now()
+            "Task {recurringAlarm(\"rec1\")}", emptyMap(), recurringCache, Timestamp.now()
         )
 
         assertEquals(1, overlays.size)
@@ -383,7 +383,7 @@ class ViewModelPureLogicTest {
         val alarmCache = mapOf("a1" to alarm("a1", AlarmStatus.DONE))
         val recurringCache = mapOf("rec1" to alarm("inst1", AlarmStatus.CANCELLED))
         val overlays = computeSymbolOverlays(
-            "Task [alarm(\"a1\")] [recurringAlarm(\"rec1\")]", alarmCache, recurringCache, Timestamp.now()
+            "Task {alarm(\"a1\")} {recurringAlarm(\"rec1\")}", alarmCache, recurringCache, Timestamp.now()
         )
 
         assertEquals(2, overlays.size)
@@ -396,7 +396,7 @@ class ViewModelPureLogicTest {
     @Test
     fun `computeSymbolOverlays returns None badge for missing recurring alarm`() {
         val overlays = computeSymbolOverlays(
-            "Task [recurringAlarm(\"missing\")]", emptyMap(), emptyMap(), Timestamp.now()
+            "Task {recurringAlarm(\"missing\")}", emptyMap(), emptyMap(), Timestamp.now()
         )
 
         assertEquals(1, overlays.size)
@@ -408,7 +408,7 @@ class ViewModelPureLogicTest {
     @Test
     fun `findAlarmBranchIdUpdates detects stale branchId on recurringAlarm directive`() = runTest {
         val lines = listOf(
-            NoteLine("[recurringAlarm(\"rec1\")]", "note-new")
+            NoteLine("{recurringAlarm(\"rec1\")}", "note-new")
         )
         val updates = findAlarmBranchIdUpdates(lines) { alarmId ->
             if (alarmId == "rec1") "note-old" else null

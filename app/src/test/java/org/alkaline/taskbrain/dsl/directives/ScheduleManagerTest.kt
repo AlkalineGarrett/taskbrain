@@ -15,7 +15,7 @@ import org.junit.Test
  */
 class ScheduleManagerTest {
 
-    private val scheduleDirective = "[schedule(daily, [new(\"x\")])]"
+    private val scheduleDirective = "{schedule(daily, {new(\"x\")})}"
 
     @Test
     fun `schedule directive on a child line attaches to that line's branchId, not the root`() {

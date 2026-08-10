@@ -51,11 +51,11 @@ interface CachedExecutionResultInterface {
  *
  * This encapsulates the commonly-grouped parameters:
  * - notes: List of notes for find() operations
- * - currentNote: The note containing the directive (for [.] reference)
+ * - currentNote: The note containing the directive (for {.} reference)
  * - noteOperations: Interface for mutations
  * - executor: The executor instance for lambda invocation
  * - viewStack: Stack of note IDs being viewed (for circular dependency detection)
- * - onceCache: Cache for once[...] expression results
+ * - onceCache: Cache for once{...} expression results
  * - mockedTime: Override for current time (used for trigger verification)
  * - cachedExecutor: Cached directive executor for nested view rendering
  *
@@ -64,7 +64,7 @@ interface CachedExecutionResultInterface {
  *
  * Added executor for lambda invocation.
  * Added viewStack for circular dependency detection in view().
- * Added onceCache for once[...] expression caching.
+ * Added onceCache for once{...} expression caching.
  * Added mockedTime for trigger verification.
  * Added cachedExecutor for transitive dependency tracking.
  */

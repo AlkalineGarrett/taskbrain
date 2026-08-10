@@ -45,7 +45,7 @@ function envWith(...notes: ReturnType<typeof note>[]): Environment {
 
 describe('hopper builtin', () => {
   it('takes the first N unchecked direct children with their subtrees, keeping the label + real ids', () => {
-    const result = execute('[hopper(note(id: "n1"), n: 2)]', envWith(tasksNote()))
+    const result = execute('{hopper(note(id: "n1"), n: 2)}', envWith(tasksNote()))
     expect(result.kind).toBe('NoteVal')
     const { note: n } = result as NoteVal
     // Label + A (unchecked) + C (unchecked) with its grandchild C1; B (checked) dropped.
@@ -59,7 +59,7 @@ describe('hopper builtin', () => {
   })
 
   it('defaults n to 1', () => {
-    const result = execute('[hopper(note(id: "n1"))]', envWith(tasksNote()))
+    const result = execute('{hopper(note(id: "n1"))}', envWith(tasksNote()))
     const { note: n } = result as NoteVal
     expect(n.text).toBe('Tasks\n☐ A')
     expect(n.lines!.map((l) => l.branchId)).toEqual(['n1', 'a'])
@@ -77,7 +77,7 @@ describe('hopper builtin', () => {
         { content: '☐ B', branchId: 'b', parentBranchId: 'n1' },
       ],
     })
-    const result = execute('[hopper(note(id: "n1"), n: 1)]', envWith(n1))
+    const result = execute('{hopper(note(id: "n1"), n: 1)}', envWith(n1))
     const { note: n } = result as NoteVal
     expect(n.text).toBe('Tasks\n☐ B')
     expect(n.lines!.map((l) => l.branchId)).toEqual(['n1', 'b'])
@@ -93,26 +93,26 @@ describe('hopper builtin', () => {
         { content: '☑ B', branchId: 'b', parentBranchId: 'n1' },
       ],
     })
-    const result = execute('[hopper(note(id: "n1"))]', envWith(n1))
+    const result = execute('{hopper(note(id: "n1"))}', envWith(n1))
     const { note: n } = result as NoteVal
     expect(n.text).toBe('Tasks')
     expect(n.lines!.map((l) => l.branchId)).toEqual(['n1'])
   })
 
   it('caps at the number of unchecked children when n exceeds them', () => {
-    const result = execute('[hopper(note(id: "n1"), n: 10)]', envWith(tasksNote()))
+    const result = execute('{hopper(note(id: "n1"), n: 10)}', envWith(tasksNote()))
     const { note: n } = result as NoteVal
     // Both unchecked children (A, C+C1); B still dropped.
     expect(n.text).toBe('Tasks\n☐ A\n☐ C\n\t☐ C1')
   })
 
   it('marks the synthesized note (so the view renders it read-only)', () => {
-    const result = execute('[hopper(note(id: "n1"))]', envWith(tasksNote()))
+    const result = execute('{hopper(note(id: "n1"))}', envWith(tasksNote()))
     expect((result as NoteVal).note.synthesized).toBe(true)
   })
 
   it('the synthesized flag survives ViewVal serialization (cold-start read-only)', () => {
-    const result = execute('[hopper(note(id: "n1"))]', envWith(tasksNote())) as NoteVal
+    const result = execute('{hopper(note(id: "n1"))}', envWith(tasksNote())) as NoteVal
     // view(hopper(...)) wraps the NoteVal into a ViewVal; serialize + deserialize
     // (the directive-result cache round-trip) must preserve `synthesized`, else a
     // cold-started hopper would render editable and be clobberable.
@@ -131,7 +131,7 @@ describe('hopper builtin', () => {
         { content: '☑ done', branchId: 'd', parentBranchId: 'n1' },
       ],
     })
-    const result = execute('[hopper(note(id: "n1"))]', envWith(n1))
+    const result = execute('{hopper(note(id: "n1"))}', envWith(n1))
     const { note: n } = result as NoteVal
     expect(n.text).toBe('Notes\nplain line')
   })

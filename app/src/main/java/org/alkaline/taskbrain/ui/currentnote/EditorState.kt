@@ -883,7 +883,7 @@ class EditorState {
      * modifying each affected line in place. Lines that don't contain [oldDirective] are
      * not touched and keep their `LineState` (and `branchIds`) untouched.
      *
-     * Use for directive type-switches (e.g. `[alarm("id")] → [recurringAlarm("recId")]`)
+     * Use for directive type-switches (e.g. `{alarm("id")} → {recurringAlarm("recId")}`)
      * and for the redo-of-alarm-create id patch path.
      */
     internal fun replaceDirectiveText(oldDirective: String, newDirective: String) {

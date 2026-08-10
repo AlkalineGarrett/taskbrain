@@ -51,7 +51,7 @@ class Executor {
         val execEnv = createExecutionEnvironment(env)
         val result = evaluate(directive.expression, execEnv)
 
-        // Validate that temporal values are wrapped in once[...] or refresh[...]
+        // Validate that temporal values are wrapped in once{...} or refresh{...}
         validateTemporalResult(result, directive.expression, directive.startPosition)
 
         return result
@@ -60,7 +60,7 @@ class Executor {
     /**
      * Validate that dynamic temporal expressions are properly wrapped.
      * Expressions containing dynamic calls (date, time, datetime) should be wrapped
-     * in once[...] to capture a snapshot or refresh[...] to specify update triggers.
+     * in once{...} to capture a snapshot or refresh{...} to specify update triggers.
      *
      * Only applies to expressions that contain dynamic calls - computed temporal values
      * from static inputs (like parse_date("2026-01-15").plus(days: 1)) are allowed.
@@ -73,12 +73,12 @@ class Executor {
 
         // If the result is a temporal value from a dynamic expression, it needs wrapping
         if (result is DateVal || result is TimeVal || result is DateTimeVal) {
-            // Check if the expression is wrapped in once[...]
+            // Check if the expression is wrapped in once{...}
             if (!isTemporalExpressionWrapped(expr)) {
                 throw ExecutionException(
                     "Bare ${result.typeName} value is not allowed. " +
-                    "Use once[${result.typeName}] to capture a snapshot, " +
-                    "or refresh[...] to specify when to update.",
+                    "Use once{${result.typeName}} to capture a snapshot, " +
+                    "or refresh{...} to specify when to update.",
                     position
                 )
             }
@@ -178,7 +178,7 @@ class Executor {
     /**
      * Evaluate a once expression with caching.
      * The body is evaluated once and the result is cached permanently.
-     * Example: [once[datetime]] captures the datetime at first evaluation
+     * Example: {once{datetime}} captures the datetime at first evaluation
      */
     private fun evaluateOnce(expr: OnceExpr, env: Environment): DslValue {
         val cacheKey = computeOnceCacheKey(expr.body, env)
@@ -195,9 +195,9 @@ class Executor {
     }
 
     /**
-     * Compute a cache key for a once[...] expression.
+     * Compute a cache key for a once{...} expression.
      * Uses AstNormalizer for cross-platform consistency, prefixed with lineBranchId
-     * for per-line scoping (so [once[date]] on different lines capture independently).
+     * for per-line scoping (so {once{date}} on different lines capture independently).
      */
     private fun computeOnceCacheKey(expr: Expression, env: Environment): String {
         val normalized = AstNormalizer.normalize(expr)
@@ -235,7 +235,7 @@ class Executor {
     private fun evaluateCurrentNoteRef(expr: CurrentNoteRef, env: Environment): NoteVal {
         return env.getCurrentNote()
             ?: throw ExecutionException(
-                "No current note in context (use [.] only within a note)",
+                "No current note in context (use {.} only within a note)",
                 expr.position
             )
     }
@@ -257,18 +257,18 @@ class Executor {
 
     /**
      * Evaluate an assignment expression.
-     * Example: [x: 5], [.path: "foo"]
+     * Example: {x: 5}, {.path: "foo"}
      */
     private fun evaluateAssignment(expr: Assignment, env: Environment): DslValue {
         val value = evaluate(expr.value, env)
 
         when (val target = expr.target) {
             is VariableRef -> {
-                // Variable definition: [x: 5]
+                // Variable definition: {x: 5}
                 env.define(target.name, value)
             }
             is PropertyAccess -> {
-                // Property assignment: [.path: "foo"] or [note.path: "bar"]
+                // Property assignment: {.path: "foo"} or {note.path: "bar"}
                 val targetObj = evaluate(target.target, env)
                 when (targetObj) {
                     is NoteVal -> {
@@ -281,9 +281,9 @@ class Executor {
                 }
             }
             is CurrentNoteRef -> {
-                // [.: value] - not really meaningful, but could be used to replace note
+                // {.: value} - not really meaningful, but could be used to replace note
                 throw ExecutionException(
-                    "Cannot assign directly to current note. Use property assignment like [.path: value]",
+                    "Cannot assign directly to current note. Use property assignment like {.path: value}",
                     expr.position
                 )
             }
@@ -298,7 +298,7 @@ class Executor {
 
     /**
      * Evaluate a statement list, returning the value of the last statement.
-     * Example: [x: 5; y: 10; add(x, y)]
+     * Example: {x: 5; y: 10; add(x, y)}
      */
     private fun evaluateStatementList(expr: StatementList, env: Environment): DslValue {
         var result: DslValue = StringVal("")  // Default if empty
@@ -310,7 +310,7 @@ class Executor {
 
     /**
      * Evaluate a variable reference.
-     * Example: [x] where x was previously defined
+     * Example: {x} where x was previously defined
      */
     private fun evaluateVariableRef(expr: VariableRef, env: Environment): DslValue {
         return env.get(expr.name)
@@ -322,7 +322,7 @@ class Executor {
 
     /**
      * Evaluate a method call on an expression.
-     * Example: [.append("text")], [note.append("text")], [date.plus(days: 7)]
+     * Example: {.append("text")}, {note.append("text")}, {date.plus(days: 7)}
      *
      * Note method calls.
      * Extended to support methods on all value types via MethodHandler.
@@ -357,9 +357,9 @@ class Executor {
      * Support direct lambda invocation with f(arg) syntax.
      *
      * Semantics: Bare identifier invokes (like builtins). Use `later f` to get reference.
-     * - [f] where f is lambda → tries to call with 0 args → error (lambda requires 1 arg)
-     * - [f(x)] → calls lambda with i=x
-     * - [later f] → returns the lambda without calling
+     * - {f} where f is lambda → tries to call with 0 args → error (lambda requires 1 arg)
+     * - {f(x)} → calls lambda with i=x
+     * - {later f} → returns the lambda without calling
      */
     private fun evaluateCall(expr: CallExpr, env: Environment): DslValue {
         // Check if this is a variable

@@ -36,7 +36,7 @@ class AlarmDialogStateTest {
         alarmIdToRestoreState = mutableStateOf("a1"),
         recurringAlarmIdToRestoreState = mutableStateOf("r1"),
         initialModeState = mutableStateOf(AlarmDialogMode.RECURRENCE),
-        tappedDirectiveTextState = mutableStateOf("[alarm(\"x\")]"),
+        tappedDirectiveTextState = mutableStateOf("{alarm(\"x\")}"),
         siblingsState = mutableStateOf(siblings),
     )
 

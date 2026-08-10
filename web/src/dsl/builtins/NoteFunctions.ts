@@ -23,7 +23,7 @@ export function getNoteFunctions(): BuiltinFunction[] {
  * (it's a filtered subset of the note's own lines, not a copy), so labels, depth,
  * and deep-links come for free and edits could route back to the real docs.
  *
- * Phase 7 Step 1: this is the builtin only. `[view(hopper(...))]` rendering +
+ * Phase 7 Step 1: this is the builtin only. `{view(hopper(...))}` rendering +
  * boundary-enforced editing are separate follow-ups — see `docs/hopper.md`.
  */
 const hopperFunction: BuiltinFunction = {
