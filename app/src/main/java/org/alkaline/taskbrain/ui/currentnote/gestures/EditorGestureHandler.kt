@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextLayoutResult
 import kotlinx.coroutines.Job
@@ -544,8 +545,15 @@ private suspend fun AwaitPointerEventScope.awaitGestureStart(
 ): GestureStateMachine? {
     // Use Main pass so children (like DirectiveEditRow) can consume in Initial pass first
     val down = awaitPointerEvent(PointerEventPass.Main)
-    val downChange = down.changes.firstOrNull { it.pressed } ?: return null
-    if (downChange.isConsumed) return null
+    // Only START a gesture on an actual down transition — NOT on any still-pressed
+    // pointer. A child (e.g. the checkbox prefix Box) consumes just the DOWN event;
+    // its later moves stay unconsumed. If we re-armed on those moves (`it.pressed`),
+    // the long-press timer would fire and select the word under the finger while the
+    // child's checkbox menu opens. `changedToDown()` is false both for a consumed
+    // down and for every subsequent move of the same pointer, so once a child claims
+    // the down we stay disarmed until the next real press. (Subsumes the old
+    // `isConsumed` guard — a consumed down is never `changedToDown()`.)
+    val downChange = down.changes.firstOrNull { it.changedToDown() } ?: return null
 
     // Skip if the touch landed on a line with an inline editor — that editor
     // has its own editorPointerInput and will handle gestures independently.
