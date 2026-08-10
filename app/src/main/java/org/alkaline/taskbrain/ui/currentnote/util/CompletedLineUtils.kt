@@ -1,11 +1,15 @@
 package org.alkaline.taskbrain.ui.currentnote.util
 
-import org.alkaline.taskbrain.data.isCheckedLine
+import org.alkaline.taskbrain.data.isClosedLine
 import org.alkaline.taskbrain.ui.currentnote.LineState
 import org.alkaline.taskbrain.ui.currentnote.structuralIndentLevels
 
 /**
- * Pure functions for computing visibility and sort order of completed (checked) lines.
+ * Pure functions for computing visibility and sort order of "closed" lines —
+ * task lines in a terminal state, i.e. checked OR cancelled (see
+ * [org.alkaline.taskbrain.data.isClosedLine]). Cancelled lines are treated
+ * uniformly with completed ones: hidden together, collapsed together, and
+ * sorted to the bottom together.
  *
  * All algorithms work on flat lists of tab-indented line texts.
  * Index 0 is the title line and is never hidden.
@@ -26,9 +30,10 @@ object CompletedLineUtils {
         return lines.mapIndexed { i, l -> "\t".repeat(depths[i]) + l.text }
     }
 
-    /** Returns true if the line text starts with a checked checkbox (after tabs).
-     *  Delegates to the shared `data.isCheckedLine` convention (single source). */
-    fun isCheckedCheckbox(text: String): Boolean = isCheckedLine(text)
+    /** Returns true if the line text is a closed task — checked OR cancelled
+     *  (after tabs). Delegates to the shared `data.isClosedLine` convention
+     *  (single source) so hiding/sorting treat cancelled uniformly with done. */
+    fun isClosedCheckbox(text: String): Boolean = isClosedLine(text)
 
     /**
      * Computes which line indices should be hidden when showCompleted is false.
@@ -41,7 +46,7 @@ object CompletedLineUtils {
         for (i in lines.indices) {
             if (i == 0) continue
             if (i in hidden) continue
-            if (isCheckedCheckbox(lines[i])) {
+            if (isClosedCheckbox(lines[i])) {
                 val block = getLogicalBlockFromTexts(lines, i)
                 hidden.addAll(block)
             }
@@ -235,10 +240,10 @@ object CompletedLineUtils {
                 val recursed = section.map { node ->
                     TreeNode(node.text, node.originalIndex, partitionNodes(node.children).toMutableList())
                 }
-                // Then partition: unchecked first, checked last
-                val (checked, unchecked) = recursed.partition { isCheckedCheckbox(it.text) }
-                result.addAll(unchecked)
-                result.addAll(checked)
+                // Then partition: open (actionable) first, closed (done/cancelled) last
+                val (closed, open) = recursed.partition { isClosedCheckbox(it.text) }
+                result.addAll(open)
+                result.addAll(closed)
             }
         }
         return result

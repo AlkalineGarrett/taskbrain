@@ -60,6 +60,7 @@ fun CommandBar(
     onAddAlarm: () -> Unit,
     isAlarmEnabled: Boolean,
     onCopyReference: () -> Unit,
+    onMarkCancelled: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var moreActionsOpen by remember { mutableStateOf(false) }
@@ -256,6 +257,20 @@ fun CommandBar(
                                 painter = painterResource(id = R.drawable.ic_alarm),
                                 contentDescription = stringResource(R.string.command_add_alarm),
                                 tint = if (isAlarmEnabled) EnabledTint else DisabledTint,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                moreActionsOpen = false
+                                onMarkCancelled()
+                            },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_block),
+                                contentDescription = stringResource(R.string.command_mark_cancelled),
+                                tint = EnabledTint,
                                 modifier = Modifier.size(24.dp)
                             )
                         }

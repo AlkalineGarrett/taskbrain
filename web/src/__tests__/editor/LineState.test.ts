@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { LineState, extractPrefix } from '../../editor/LineState'
-import { BULLET, CHECKBOX_UNCHECKED, CHECKBOX_CHECKED } from '../../editor/LinePrefixes'
+import { BULLET, CHECKBOX_UNCHECKED, CHECKBOX_CHECKED, CHECKBOX_CANCELLED } from '../../editor/LinePrefixes'
 
 describe('extractPrefix', () => {
   it('plain text returns empty', () => {
@@ -145,6 +145,12 @@ describe('LineState toggleBullet cycle', () => {
     expect(line.text).toBe(`${BULLET}text`)
   })
 
+  it('cancelled -> bullet (no double prefix)', () => {
+    const line = new LineState(`${CHECKBOX_CANCELLED}text`)
+    line.toggleBullet()
+    expect(line.text).toBe(`${BULLET}text`)
+  })
+
   it('preserves indentation', () => {
     const line = new LineState('\t\ttext')
     line.toggleBullet()
@@ -177,10 +183,58 @@ describe('LineState toggleCheckbox cycle', () => {
     expect(line.text).toBe(`${CHECKBOX_UNCHECKED}text`)
   })
 
+  it('cancelled -> unchecked (no double prefix)', () => {
+    const line = new LineState(`${CHECKBOX_CANCELLED}text`)
+    line.toggleCheckbox()
+    expect(line.text).toBe(`${CHECKBOX_UNCHECKED}text`)
+  })
+
   it('preserves indentation', () => {
     const line = new LineState('\ttext')
     line.toggleCheckbox()
     expect(line.text).toBe(`\t${CHECKBOX_UNCHECKED}text`)
+  })
+})
+
+describe('LineState cancelled state', () => {
+  it('toggleCheckboxState reactivates a cancelled task to unchecked (D3)', () => {
+    const line = new LineState(`${CHECKBOX_CANCELLED}text`)
+    line.toggleCheckboxState()
+    expect(line.text).toBe(`${CHECKBOX_UNCHECKED}text`)
+  })
+
+  it('setCancelled marks unchecked/checked task lines cancelled', () => {
+    const unchecked = new LineState(`${CHECKBOX_UNCHECKED}a`)
+    unchecked.setCancelled()
+    expect(unchecked.text).toBe(`${CHECKBOX_CANCELLED}a`)
+
+    const checked = new LineState(`${CHECKBOX_CHECKED}b`)
+    checked.setCancelled()
+    expect(checked.text).toBe(`${CHECKBOX_CANCELLED}b`)
+  })
+
+  it('setCancelled is a no-op on non-task lines', () => {
+    const plain = new LineState('plain')
+    plain.setCancelled()
+    expect(plain.text).toBe('plain')
+
+    const bullet = new LineState(`${BULLET}b`)
+    bullet.setCancelled()
+    expect(bullet.text).toBe(`${BULLET}b`)
+  })
+
+  it('setCheckedState overrides a cancelled state (D2)', () => {
+    const line = new LineState(`${CHECKBOX_CANCELLED}text`)
+    line.setCheckedState(true)
+    expect(line.text).toBe(`${CHECKBOX_CHECKED}text`)
+    line.setCheckedState(false)
+    expect(line.text).toBe(`${CHECKBOX_UNCHECKED}text`)
+  })
+
+  it('preserves indentation when changing state', () => {
+    const line = new LineState(`\t\t${CHECKBOX_UNCHECKED}deep`)
+    line.setCancelled()
+    expect(line.text).toBe(`\t\t${CHECKBOX_CANCELLED}deep`)
   })
 })
 

@@ -8,6 +8,7 @@ import androidx.compose.ui.text.AnnotatedString
 import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.DeletionSource
 import org.alkaline.taskbrain.data.NoteStore
+import org.alkaline.taskbrain.data.isCheckedLine
 import org.alkaline.taskbrain.ui.currentnote.selection.SelectionCoordinates
 import org.alkaline.taskbrain.ui.currentnote.undo.AlarmSnapshot
 import org.alkaline.taskbrain.ui.currentnote.undo.CommandType
@@ -15,7 +16,7 @@ import org.alkaline.taskbrain.ui.currentnote.undo.UndoManager
 import org.alkaline.taskbrain.ui.currentnote.undo.UndoSnapshot
 import org.alkaline.taskbrain.ui.currentnote.util.ClipboardParser
 import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
-import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes
+import org.alkaline.taskbrain.data.LinePrefixes
 import org.alkaline.taskbrain.ui.currentnote.util.PasteHandler
 import org.alkaline.taskbrain.ui.currentnote.util.PasteResult
 
@@ -1120,12 +1121,12 @@ class EditorController(
 
     /**
      * Gets the prefix for a new line based on the current line's prefix.
-     * When [preserveChecked] is false (splitting at end of line), converts checked → unchecked.
-     * When true (splitting mid-line), keeps the checked state.
+     * When [preserveChecked] is false (splitting at end of line), a new line after
+     * a checked or cancelled task starts as an actionable unchecked task — never
+     * born checked/cancelled. When true (splitting mid-line), keeps the state.
      */
     private fun getNewLinePrefix(currentPrefix: String, preserveChecked: Boolean): String {
-        if (preserveChecked) return currentPrefix
-        return currentPrefix.replace(LinePrefixes.CHECKBOX_CHECKED, LinePrefixes.CHECKBOX_UNCHECKED)
+        return if (preserveChecked) currentPrefix else LinePrefixes.demoteToUnchecked(currentPrefix)
     }
 
     /**
@@ -1258,8 +1259,10 @@ class EditorController(
             // Cursor at end: new line is empty → uncheck new line.
             // Cursor at start of content: current line is empty → uncheck current, keep new checked.
             splitLineByContent(lineIndex, line, beforeContent, afterContent, preserveCheckedAfter = afterContent.isNotEmpty())
-            if (beforeContent.isEmpty() && prefix.contains(LinePrefixes.CHECKBOX_CHECKED)) {
-                val uncheckedText = line.text.replace(LinePrefixes.CHECKBOX_CHECKED, LinePrefixes.CHECKBOX_UNCHECKED)
+            if (beforeContent.isEmpty() &&
+                (prefix.contains(LinePrefixes.CHECKBOX_CHECKED) || prefix.contains(LinePrefixes.CHECKBOX_CANCELLED))
+            ) {
+                val uncheckedText = LinePrefixes.demoteToUnchecked(line.text)
                 line.updateFull(uncheckedText, uncheckedText.length)
             }
         }
@@ -1548,17 +1551,11 @@ class EditorController(
         // Only convert if the existing prefix is tabs-only (no bullet/checkbox already present)
         if (existingPrefix.any { it != '\t' }) return null
 
-        if (content.startsWith(LinePrefixes.ASTERISK_SPACE)) {
-            val rest = content.substring(LinePrefixes.ASTERISK_SPACE.length)
-            return ConvertedPrefix(LinePrefixes.BULLET + rest, LinePrefixes.BULLET.length + rest.length)
-        }
-        if (content.startsWith(LinePrefixes.BRACKETS_CHECKED + " ")) {
-            val rest = content.substring(LinePrefixes.BRACKETS_CHECKED.length + 1)
-            return ConvertedPrefix(LinePrefixes.CHECKBOX_CHECKED + rest, LinePrefixes.CHECKBOX_CHECKED.length + rest.length)
-        }
-        if (content.startsWith(LinePrefixes.BRACKETS_EMPTY + " ")) {
-            val rest = content.substring(LinePrefixes.BRACKETS_EMPTY.length + 1)
-            return ConvertedPrefix(LinePrefixes.CHECKBOX_UNCHECKED + rest, LinePrefixes.CHECKBOX_UNCHECKED.length + rest.length)
+        for ((source, glyph) in LinePrefixes.SOURCE_PREFIX_TO_GLYPH) {
+            if (content.startsWith(source)) {
+                val rest = content.substring(source.length)
+                return ConvertedPrefix(glyph + rest, glyph.length + rest.length)
+            }
         }
         return null
     }
@@ -1732,10 +1729,94 @@ class EditorController(
         // Use same undo pattern as command bar checkbox toggle
         undoManager.recordCommand(state, CommandType.CHECKBOX)
         line.toggleCheckboxState()
+        // #3/#5: when a multi-line selection is active and this box is inside it,
+        // force every other same-level task line in the selection to this box's
+        // resulting state (overrides cancelled — D2).
+        val propagated = applySameLevelCheckedToSelection(lineIndex, isCheckedLine(line.text))
         undoManager.commitAfterCommand(state, CommandType.CHECKBOX)
         state.requestFocusUpdate()
         state.notifyChange()
         trackRecentlyChecked(lineIndex, wasUnchecked)
+        propagated.forEach { trackRecentlyClosed(it) }
+    }
+
+    /**
+     * #3/#5: if a multi-line selection is active and [anchorIndex] falls inside it,
+     * set every OTHER task line in the selection at the anchor's structural level
+     * to [checked] (overriding a cancelled state). Same-level only. Returns the
+     * indices changed (for fade tracking); empty when no propagation applies.
+     */
+    private fun applySameLevelCheckedToSelection(anchorIndex: Int, checked: Boolean): List<Int> {
+        val targets = sameLevelTaskTargets(anchorIndex)
+        val changed = mutableListOf<Int>()
+        for (i in targets) {
+            if (i == anchorIndex) continue
+            state.lines.getOrNull(i)?.setCheckedState(checked)
+            changed.add(i)
+        }
+        return changed
+    }
+
+    /**
+     * #2/#4: cancel task lines. If a multi-line selection is active and [anchorId]
+     * is inside it, cancels every task line in the selection at the anchor's level;
+     * otherwise cancels just the anchor line. No-op if the anchor is not a task line.
+     */
+    fun cancelTasks(anchorId: String) {
+        val anchorIndex = indexOf(anchorId) ?: return
+        val targets = sameLevelTaskTargets(anchorIndex)
+        if (targets.isEmpty()) return
+        undoManager.recordCommand(state, CommandType.CHECKBOX)
+        targets.forEach { state.lines.getOrNull(it)?.setCancelled() }
+        undoManager.commitAfterCommand(state, CommandType.CHECKBOX)
+        state.requestFocusUpdate()
+        state.notifyChange()
+        targets.forEach { trackRecentlyClosed(it) }
+    }
+
+    /** Reactivate a single cancelled line to unchecked (long-press menu "Uncancel"). */
+    fun uncancelLine(lineId: String) {
+        val lineIndex = indexOf(lineId) ?: return
+        val line = state.lines.getOrNull(lineIndex) ?: return
+        if (!LinePrefixes.hasCheckbox(line.text)) return
+        undoManager.recordCommand(state, CommandType.CHECKBOX)
+        line.setCheckedState(false)
+        undoManager.commitAfterCommand(state, CommandType.CHECKBOX)
+        state.requestFocusUpdate()
+        state.notifyChange()
+    }
+
+    /**
+     * The task-line indices a same-level bulk op targets, anchored at [anchorIndex]:
+     * the same-level task lines within an active multi-line selection that contains
+     * the anchor, or just [anchorIndex] alone. Empty if the anchor is not a task line.
+     */
+    private fun sameLevelTaskTargets(anchorIndex: Int): List<Int> {
+        val anchor = state.lines.getOrNull(anchorIndex) ?: return emptyList()
+        if (!LinePrefixes.hasCheckbox(anchor.text)) return emptyList()
+        if (!state.hasSelection) return listOf(anchorIndex)
+        val range = state.getSelectedLineRange()
+        if (range.last <= range.first || anchorIndex < range.first || anchorIndex > range.last) {
+            return listOf(anchorIndex)
+        }
+        // Compute structural levels once — getIndentLevel rebuilds the whole
+        // array per call, so calling it per line would be O(lines * selection).
+        val levels = structuralIndentLevels(state.lines)
+        val anchorLevel = levels.getOrElse(anchorIndex) { 0 }
+        val out = mutableListOf<Int>()
+        for (i in range) {
+            val l = state.lines.getOrNull(i) ?: continue
+            if (LinePrefixes.hasCheckbox(l.text) && levels.getOrElse(i) { 0 } == anchorLevel) {
+                out.add(i)
+            }
+        }
+        return out
+    }
+
+    /** Mark a line recently-closed so it fades (like a just-checked line) before hiding. */
+    private fun trackRecentlyClosed(lineIndex: Int) {
+        val line = state.lines.getOrNull(lineIndex) ?: return
+        recentlyCheckedLineIds.add(line.effectiveId)
     }
 
     // =========================================================================

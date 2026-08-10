@@ -594,6 +594,11 @@ class EditorState {
         val hadSelection = hasSelection
         val oldSelStart = selection.start
         val oldSelEnd = selection.end
+        // Map the boundary offsets to (line, local) BEFORE the toggle mutates the
+        // text — mapping the old offsets against the mutated text lands them on the
+        // wrong line (a shifted trailing newline), corrupting the end adjustment.
+        val (startLine, startLocal) = getLineAndLocalOffset(oldSelStart)
+        val (endLine, _) = getLineAndLocalOffset(oldSelEnd)
 
         data class LineDelta(val lineIndex: Int, val delta: Int)
         val deltas = mutableListOf<LineDelta>()
@@ -605,12 +610,16 @@ class EditorState {
         }
 
         if (hadSelection) {
-            val (startLine, _) = getLineAndLocalOffset(oldSelStart)
-            val (endLine, _) = getLineAndLocalOffset(oldSelEnd)
             var startAdjust = 0
             var endAdjust = 0
             for ((lineIndex, delta) in deltas) {
-                if (lineIndex <= startLine) startAdjust += delta
+                // A prefix change happens at the line's start. It only shifts the
+                // selection START when the start is AFTER the line's beginning
+                // (startLocal > 0). When the start sits at the line boundary
+                // (whole-line / gutter selection) the new/removed prefix falls
+                // inside the selection, so the start must stay put — otherwise it
+                // slides onto the previous line.
+                if (lineIndex < startLine || (lineIndex == startLine && startLocal > 0)) startAdjust += delta
                 if (lineIndex <= endLine) endAdjust += delta
             }
             selection = EditorSelection(

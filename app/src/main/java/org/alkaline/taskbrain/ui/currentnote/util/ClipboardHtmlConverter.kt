@@ -1,5 +1,7 @@
 package org.alkaline.taskbrain.ui.currentnote.util
 
+import org.alkaline.taskbrain.data.LinePrefixes
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context

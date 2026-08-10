@@ -1,12 +1,12 @@
 import type { NoteLine } from './Note'
-import { isCheckedLine } from './checkbox'
+import { isClosedLine } from './checkbox'
 
 /**
- * The set of branchIds a hopper shows: the root line plus the first [n]
- * UNCHECKED direct children of the root, each bringing its whole subtree
- * (descendants regardless of their own checked state — only DIRECT children are
- * filtered). Filtering a pre-order `lines` list by this set preserves document
- * order.
+ * The set of branchIds a hopper shows: the root line plus the first [n] OPEN
+ * (neither checked nor cancelled) direct children of the root, each bringing its
+ * whole subtree (descendants regardless of their own closed state — only DIRECT
+ * children are filtered). Filtering a pre-order `lines` list by this set
+ * preserves document order.
  *
  * Shared by two callers so they can't drift:
  *  - the `hopper` DSL builtin (initial synthesis — `synthesizeHopper`), and
@@ -36,7 +36,7 @@ export function hopperVisibleBranchIds(lines: NoteLine[], n: number): Set<string
   }
 
   const directChildren = childrenByParent.get(root.branchId) ?? []
-  const taken = directChildren.filter((l) => !isCheckedLine(l.content)).slice(0, Math.max(0, n))
+  const taken = directChildren.filter((l) => !isClosedLine(l.content)).slice(0, Math.max(0, n))
 
   const collect = (line: NoteLine): void => {
     visible.add(line.branchId)
@@ -48,9 +48,10 @@ export function hopperVisibleBranchIds(lines: NoteLine[], n: number): Set<string
 
 /**
  * Recovers the effective N from an already-synthesized visible set: the number
- * of UNCHECKED direct children of the root that fall inside [visibleIds]. At
- * synthesis time every taken child is unchecked, so this equals `min(N,
- * uncheckedCount)` — the count the session must preserve as items get checked.
+ * of OPEN (neither checked nor cancelled) direct children of the root that fall
+ * inside [visibleIds]. At synthesis time every taken child is open, so this
+ * equals `min(N, openCount)` — the count the session must preserve as items get
+ * checked or cancelled.
  * Used to seed / refresh the session's `hopperN` without threading N through the
  * DSL value round-trip.
  *
@@ -60,6 +61,6 @@ export function hopperNFromVisible(lines: NoteLine[], visibleIds: Set<string>): 
   if (lines.length === 0) return 0
   const rootId = lines[0]!.branchId
   return lines.filter(
-    (l) => l.parentBranchId === rootId && visibleIds.has(l.branchId) && !isCheckedLine(l.content),
+    (l) => l.parentBranchId === rootId && visibleIds.has(l.branchId) && !isClosedLine(l.content),
   ).length
 }

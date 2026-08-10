@@ -46,15 +46,15 @@ object AlarmMarkers {
         return matches
     }
 
-    private val DISPLAY_PREFIXES = listOf("• ", "☐ ", "☑ ")
-
     /**
      * Computes a display-friendly name from line content by stripping
      * tabs, bullet/checkbox prefixes, and alarm markers.
      */
     fun displayName(lineContent: String): String {
         var result = lineContent.trimStart('\t')
-        DISPLAY_PREFIXES.forEach { prefix ->
+        // Strip whichever display prefix is present (bullet or any checkbox state,
+        // including cancelled) — keyed on the single shared list, not a copy.
+        LinePrefixes.LINE_PREFIXES.forEach { prefix ->
             if (result.startsWith(prefix)) {
                 result = result.removePrefix(prefix)
             }

@@ -121,6 +121,9 @@
     <string name="command_add_alarm">Add alarm</string>
     <string name="command_more_actions">More actions</string>
     <string name="command_copy_line_reference">Copy line reference</string>
+    <string name="command_mark_cancelled">Mark task(s) cancelled</string>
+    <string name="menu_cancel_task">Cancel task(s)</string>
+    <string name="menu_uncancel_task">Uncancel task</string>
 
     <!-- Show Completed Strings -->
     <string name="action_show_completed">Show completed</string>

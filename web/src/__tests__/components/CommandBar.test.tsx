@@ -30,6 +30,7 @@ function defaultProps(
       ...menuOverrides,
     },
     onCopyReferenceLine,
+    onMarkCancelled: vi.fn(),
   }
 }
 

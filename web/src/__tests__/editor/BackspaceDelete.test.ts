@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { EditorState } from '../../editor/EditorState'
 import { EditorController } from '../../editor/EditorController'
 import { LineState } from '../../editor/LineState'
-import { BULLET, CHECKBOX_UNCHECKED, CHECKBOX_CHECKED } from '../../editor/LinePrefixes'
+import { BULLET, CHECKBOX_UNCHECKED, CHECKBOX_CHECKED, CHECKBOX_CANCELLED } from '../../editor/LinePrefixes'
 
 // Mock navigator.clipboard
 Object.defineProperty(navigator, 'clipboard', {
@@ -378,6 +378,30 @@ describe('splitLine (Enter) on checked checkbox', () => {
     expect(state.lines.length).toBe(2)
     expect(state.lines[0]!.text).toBe(`${CHECKBOX_CHECKED}done`)
     expect(state.lines[1]!.text).toBe(`${CHECKBOX_UNCHECKED}`)
+  })
+
+  it('a cancelled line unchecks the new line when splitting at end (never born cancelled)', () => {
+    const { controller, state } = controllerWithLines(`${CHECKBOX_CANCELLED}abandoned`)
+    state.focusedLineIndex = 0
+    state.lines[0]!.updateFull(`${CHECKBOX_CANCELLED}abandoned`, `${CHECKBOX_CANCELLED}abandoned`.length)
+
+    controller.splitLine(controller.state.lines[0]!.effectiveId)
+
+    expect(state.lines.length).toBe(2)
+    expect(state.lines[0]!.text).toBe(`${CHECKBOX_CANCELLED}abandoned`)
+    expect(state.lines[1]!.text).toBe(`${CHECKBOX_UNCHECKED}`)
+  })
+
+  it('a cancelled line unchecks the emptied current line when all content moves to the new line', () => {
+    const { controller, state } = controllerWithLines(`${CHECKBOX_CANCELLED}all content`)
+    state.focusedLineIndex = 0
+    state.lines[0]!.updateFull(`${CHECKBOX_CANCELLED}all content`, `${CHECKBOX_CANCELLED}`.length)
+
+    controller.splitLine(controller.state.lines[0]!.effectiveId)
+
+    expect(state.lines.length).toBe(2)
+    expect(state.lines[0]!.text).toBe(`${CHECKBOX_UNCHECKED}`)
+    expect(state.lines[1]!.text).toBe(`${CHECKBOX_CANCELLED}all content`)
   })
 
   it('unchecks on empty checked line (cursor at prefix end)', () => {

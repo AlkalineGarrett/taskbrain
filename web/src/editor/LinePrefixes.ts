@@ -5,14 +5,43 @@
 export const BULLET = '• '
 export const CHECKBOX_UNCHECKED = '☐ '
 export const CHECKBOX_CHECKED = '☑ '
+export const CHECKBOX_CANCELLED = '⊘ '
 
 export const ASTERISK_SPACE = '* '
 export const BRACKETS_EMPTY = '[]'
 export const BRACKETS_CHECKED = '[x]'
+export const BRACKETS_CANCELLED = '[-]'
 
 export const TAB = '\t'
 
-export const LINE_PREFIXES = [BULLET, CHECKBOX_UNCHECKED, CHECKBOX_CHECKED]
+// All display prefixes recognized as a line prefix (continuation on Enter,
+// prefix stripping/replacement, clipboard). Cancelled is recognized here so
+// editing a cancelled line behaves like any other task line; continuation maps
+// it back to unchecked (see the Enter handler in EditorController).
+export const LINE_PREFIXES = [BULLET, CHECKBOX_UNCHECKED, CHECKBOX_CHECKED, CHECKBOX_CANCELLED]
+
+/** The three checkbox-family (task-line) prefixes, in no particular order. */
+export const CHECKBOX_PREFIXES = [CHECKBOX_UNCHECKED, CHECKBOX_CHECKED, CHECKBOX_CANCELLED]
+
+/**
+ * Typed source-prefix trigger → display glyph (each trigger includes its trailing
+ * space). Drives `convertSourcePrefix`. Adding a new typed form (e.g. `[-] `→`⊘ `)
+ * is a single entry here rather than another if-branch.
+ */
+export const SOURCE_PREFIX_TO_GLYPH: ReadonlyArray<readonly [string, string]> = [
+  [ASTERISK_SPACE, BULLET],
+  [`${BRACKETS_CHECKED} `, CHECKBOX_CHECKED],
+  [`${BRACKETS_EMPTY} `, CHECKBOX_UNCHECKED],
+]
+
+/**
+ * Demote a checked/cancelled prefix (or a full line's text) to unchecked — used on
+ * Enter-continuation and split so a new or emptied line is never left closed. A
+ * no-op on unchecked/bullet/plain strings.
+ */
+export function demoteToUnchecked(s: string): string {
+  return s.replace(CHECKBOX_CHECKED, CHECKBOX_UNCHECKED).replace(CHECKBOX_CANCELLED, CHECKBOX_UNCHECKED)
+}
 
 export function getPrefix(lineContent: string): string | null {
   const trimmed = lineContent.replace(/^\t+/, '')
@@ -25,7 +54,7 @@ export function hasBullet(lineContent: string): boolean {
 
 export function hasCheckbox(lineContent: string): boolean {
   const trimmed = lineContent.replace(/^\t+/, '')
-  return trimmed.startsWith(CHECKBOX_UNCHECKED) || trimmed.startsWith(CHECKBOX_CHECKED)
+  return CHECKBOX_PREFIXES.some((p) => trimmed.startsWith(p))
 }
 
 export function hasAnyPrefix(lineContent: string): boolean {

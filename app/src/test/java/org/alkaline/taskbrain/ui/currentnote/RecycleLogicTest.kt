@@ -2,9 +2,10 @@ package org.alkaline.taskbrain.ui.currentnote
 
 import org.alkaline.taskbrain.ui.currentnote.move.MoveTargetFinder
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelection
-import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes.BULLET
-import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes.CHECKBOX_CHECKED
-import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes.CHECKBOX_UNCHECKED
+import org.alkaline.taskbrain.data.LinePrefixes.BULLET
+import org.alkaline.taskbrain.data.LinePrefixes.CHECKBOX_CANCELLED
+import org.alkaline.taskbrain.data.LinePrefixes.CHECKBOX_CHECKED
+import org.alkaline.taskbrain.data.LinePrefixes.CHECKBOX_UNCHECKED
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -16,6 +17,7 @@ class RecycleLogicTest {
 
     private fun u(s: String) = "$CHECKBOX_UNCHECKED$s"
     private fun c(s: String) = "$CHECKBOX_CHECKED$s"
+    private fun x(s: String) = "$CHECKBOX_CANCELLED$s"
     private fun b(s: String) = "$BULLET$s"
 
     // Post-flip, runtime text is tab-free and outline depth lives in
@@ -44,6 +46,11 @@ class RecycleLogicTest {
     @Test
     fun `lineRecycleState checked`() {
         assertEquals(MoveTargetFinder.RecycleState.CHECKED, MoveTargetFinder.lineRecycleState(c("task")))
+    }
+
+    @Test
+    fun `lineRecycleState cancelled is its own closed state`() {
+        assertEquals(MoveTargetFinder.RecycleState.CANCELLED, MoveTargetFinder.lineRecycleState(x("task")))
     }
 
     @Test
@@ -77,6 +84,12 @@ class RecycleLogicTest {
     @Test
     fun `findRecycleTarget returns null when next sibling is checked`() {
         val state = stateOf(u("a"), c("b"))
+        assertNull(MoveTargetFinder.findRecycleTarget(state.lines, 0..0))
+    }
+
+    @Test
+    fun `findRecycleTarget returns null when the source line is cancelled`() {
+        val state = stateOf(x("done"), u("a"), u("b"))
         assertNull(MoveTargetFinder.findRecycleTarget(state.lines, 0..0))
     }
 

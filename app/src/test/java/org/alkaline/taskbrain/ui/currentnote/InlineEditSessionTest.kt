@@ -2,7 +2,7 @@ package org.alkaline.taskbrain.ui.currentnote
 
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.toNote
-import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes
+import org.alkaline.taskbrain.data.LinePrefixes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

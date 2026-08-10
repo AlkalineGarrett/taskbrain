@@ -72,6 +72,7 @@ class CommandBarLastButtonVisibleTest {
                     onAddAlarm = onAddAlarm,
                     isAlarmEnabled = true,
                     onCopyReference = onCopyReference,
+                    onMarkCancelled = {},
                 )
             }
         }

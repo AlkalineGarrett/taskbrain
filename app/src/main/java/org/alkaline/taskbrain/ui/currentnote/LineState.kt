@@ -4,7 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes
+import org.alkaline.taskbrain.data.LinePrefixes
 import java.util.UUID
 
 /**
@@ -139,6 +139,10 @@ class LineState(
                 LinePrefixes.BULLET + afterTabs.substring(LinePrefixes.CHECKBOX_CHECKED.length) to
                     (LinePrefixes.BULLET.length - LinePrefixes.CHECKBOX_CHECKED.length)
             }
+            afterTabs.startsWith(LinePrefixes.CHECKBOX_CANCELLED) -> {
+                LinePrefixes.BULLET + afterTabs.substring(LinePrefixes.CHECKBOX_CANCELLED.length) to
+                    (LinePrefixes.BULLET.length - LinePrefixes.CHECKBOX_CANCELLED.length)
+            }
             else -> {
                 LinePrefixes.BULLET + afterTabs to LinePrefixes.BULLET.length
             }
@@ -163,6 +167,13 @@ class LineState(
             }
             afterTabs.startsWith(LinePrefixes.CHECKBOX_CHECKED) -> {
                 afterTabs.substring(LinePrefixes.CHECKBOX_CHECKED.length) to -LinePrefixes.CHECKBOX_CHECKED.length
+            }
+            afterTabs.startsWith(LinePrefixes.CHECKBOX_CANCELLED) -> {
+                // A cancelled task is a checkbox-family state; the checkbox button
+                // reactivates it to unchecked (matches tap-on-cancelled) rather than
+                // prepending a second prefix.
+                LinePrefixes.CHECKBOX_UNCHECKED + afterTabs.substring(LinePrefixes.CHECKBOX_CANCELLED.length) to
+                    (LinePrefixes.CHECKBOX_UNCHECKED.length - LinePrefixes.CHECKBOX_CANCELLED.length)
             }
             afterTabs.startsWith(LinePrefixes.BULLET) -> {
                 LinePrefixes.CHECKBOX_UNCHECKED + afterTabs.substring(LinePrefixes.BULLET.length) to
@@ -193,12 +204,36 @@ class LineState(
             afterTabs.startsWith(LinePrefixes.CHECKBOX_CHECKED) -> {
                 LinePrefixes.CHECKBOX_UNCHECKED + afterTabs.substring(LinePrefixes.CHECKBOX_CHECKED.length)
             }
+            // Tapping a cancelled task reactivates it to unchecked (D3).
+            afterTabs.startsWith(LinePrefixes.CHECKBOX_CANCELLED) -> {
+                LinePrefixes.CHECKBOX_UNCHECKED + afterTabs.substring(LinePrefixes.CHECKBOX_CANCELLED.length)
+            }
             else -> return // Not a checkbox, do nothing
         }
 
         text = tabs + newAfterTabs
         // Cursor position doesn't change since checkbox length is the same
     }
+
+    /**
+     * Replaces this line's checkbox-family prefix with [target] (one of the
+     * `CHECKBOX_*` prefixes). No-op if the line is not a task line. Cursor is
+     * unchanged because all checkbox prefixes are the same length.
+     */
+    private fun setCheckboxPrefix(target: String) {
+        val tabCount = text.takeWhile { it == '\t' }.length
+        val tabs = text.substring(0, tabCount)
+        val afterTabs = text.substring(tabCount)
+        val existing = LinePrefixes.CHECKBOX_PREFIXES.firstOrNull { afterTabs.startsWith(it) } ?: return
+        text = tabs + target + afterTabs.substring(existing.length)
+    }
+
+    /** Forces this task line to checked or unchecked, overriding a cancelled state. */
+    fun setCheckedState(checked: Boolean) =
+        setCheckboxPrefix(if (checked) LinePrefixes.CHECKBOX_CHECKED else LinePrefixes.CHECKBOX_UNCHECKED)
+
+    /** Marks this task line cancelled. No-op on non-task lines. */
+    fun setCancelled() = setCheckboxPrefix(LinePrefixes.CHECKBOX_CANCELLED)
 
     companion object {
         /**
@@ -212,12 +247,11 @@ class LineState(
             }
 
             val afterTabs = if (position < line.length) line.substring(position) else ""
-            val prefixEnd = when {
-                afterTabs.startsWith(LinePrefixes.BULLET) -> position + LinePrefixes.BULLET.length
-                afterTabs.startsWith(LinePrefixes.CHECKBOX_UNCHECKED) -> position + LinePrefixes.CHECKBOX_UNCHECKED.length
-                afterTabs.startsWith(LinePrefixes.CHECKBOX_CHECKED) -> position + LinePrefixes.CHECKBOX_CHECKED.length
-                else -> position
-            }
+            // Derive from the single prefix list so every display prefix (bullet,
+            // and all checkbox states including cancelled) is recognized — no
+            // per-state hardcoding.
+            val matched = LinePrefixes.LINE_PREFIXES.firstOrNull { afterTabs.startsWith(it) }
+            val prefixEnd = if (matched != null) position + matched.length else position
 
             return if (prefixEnd > 0) line.substring(0, prefixEnd) else ""
         }

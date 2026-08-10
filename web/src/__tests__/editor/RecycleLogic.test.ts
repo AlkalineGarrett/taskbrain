@@ -8,11 +8,12 @@ import {
   lineRecycleState,
 } from '../../editor/MoveTargetFinder'
 import { SELECTION_NONE } from '../../editor/EditorSelection'
-import { CHECKBOX_UNCHECKED, CHECKBOX_CHECKED, BULLET } from '../../editor/LinePrefixes'
+import { CHECKBOX_UNCHECKED, CHECKBOX_CHECKED, CHECKBOX_CANCELLED, BULLET } from '../../editor/LinePrefixes'
 import { tabDepth, deriveParentsFromDepths } from '../../editor/deriveParentBranchIds'
 
 const U = (s: string) => `${CHECKBOX_UNCHECKED}${s}`
 const C = (s: string) => `${CHECKBOX_CHECKED}${s}`
+const X = (s: string) => `${CHECKBOX_CANCELLED}${s}`
 const B = (s: string) => `${BULLET}${s}`
 
 // Post-flip, runtime text is tab-free and outline depth lives in
@@ -52,6 +53,10 @@ describe('lineRecycleState', () => {
     expect(lineRecycleState(C('task'))).toBe('checked')
   })
 
+  it('cancelled checkbox is its own closed state', () => {
+    expect(lineRecycleState(X('task'))).toBe('cancelled')
+  })
+
   it('plain text is plain', () => {
     expect(lineRecycleState('plain text')).toBe('plain')
   })
@@ -77,6 +82,11 @@ describe('findRecycleTarget', () => {
 
   it('returns null when next sibling is checked (different state)', () => {
     const lines = makeLines(U('a'), C('b'))
+    expect(findRecycleTarget(lines, 0, 0)).toBeNull()
+  })
+
+  it('returns null when the source line is cancelled (closed, not recyclable)', () => {
+    const lines = makeLines(X('done'), U('a'), U('b'))
     expect(findRecycleTarget(lines, 0, 0)).toBeNull()
   })
 

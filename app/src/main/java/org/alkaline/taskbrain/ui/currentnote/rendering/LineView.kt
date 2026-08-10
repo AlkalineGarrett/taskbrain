@@ -1,6 +1,9 @@
 package org.alkaline.taskbrain.ui.currentnote.rendering
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -13,16 +16,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.withTimeout
+import org.alkaline.taskbrain.R
+import org.alkaline.taskbrain.data.isCancelledLine
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
 import org.alkaline.taskbrain.dsl.directives.DirectiveSegmenter
 import org.alkaline.taskbrain.dsl.directives.DisplayTextResult
@@ -34,7 +47,7 @@ import org.alkaline.taskbrain.ui.currentnote.selection.ContentSelectionOverlay
 import org.alkaline.taskbrain.ui.currentnote.selection.PrefixSelectionOverlay
 import org.alkaline.taskbrain.ui.currentnote.selection.lineSelectionToContentSelection
 import org.alkaline.taskbrain.ui.currentnote.selection.lineSelectionToPrefixSelection
-import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes
+import org.alkaline.taskbrain.data.LinePrefixes
 import org.alkaline.taskbrain.ui.currentnote.util.SymbolOverlay
 
 /**
@@ -153,6 +166,13 @@ internal fun ControlledLineView(
     val hasCheckbox = remember(prefix) {
         LinePrefixes.hasCheckbox(prefix)
     }
+
+    // Long-press on the checkbox opens the cancel/uncancel menu.
+    var checkboxMenuOpen by remember { mutableStateOf(false) }
+
+    // Cancelled state drives both the strikethrough style and the menu item;
+    // memoize so the regex runs once per text change, not twice per recompose.
+    val isCancelled = remember(lineState.text) { isCancelledLine(lineState.text) }
     val interactionSource = remember { MutableInteractionSource() }
 
     Row(
@@ -172,11 +192,36 @@ internal fun ControlledLineView(
                     .width(prefixWidth)
                     .then(
                         if (hasCheckbox) {
-                            Modifier.clickable(
-                                interactionSource = interactionSource,
-                                indication = null // No ripple effect
-                            ) {
-                                controller.toggleCheckboxOnLine(lineState.effectiveId)
+                            // Tap toggles the checkbox; long-press opens the
+                            // cancel/uncancel menu (#2/#4). We CONSUME the down
+                            // immediately so the editor's global gesture handler
+                            // (an ancestor) skips this gesture — otherwise its
+                            // long-press would select the word under the finger at
+                            // the same time our menu opens (awaitGestureStart bails
+                            // on an already-consumed down). detectTapGestures can't
+                            // be used here because it doesn't consume the down until
+                            // it has classified the gesture, by which point the
+                            // ancestor's long-press has already fired.
+                            Modifier.pointerInput(lineState.effectiveId) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    down.consume()
+                                    val up = try {
+                                        withTimeout(viewConfiguration.longPressTimeoutMillis) {
+                                            waitForUpOrCancellation()
+                                        }
+                                    } catch (_: PointerEventTimeoutCancellationException) {
+                                        // Long press: open the menu, swallow the trailing up.
+                                        checkboxMenuOpen = true
+                                        waitForUpOrCancellation()?.consume()
+                                        return@awaitEachGesture
+                                    }
+                                    // Released before the long-press timeout → tap.
+                                    if (up != null) {
+                                        up.consume()
+                                        controller.toggleCheckboxOnLine(lineState.effectiveId)
+                                    }
+                                }
                             }
                         } else {
                             Modifier
@@ -194,7 +239,42 @@ internal fun ControlledLineView(
                     text = prefix,
                     style = textStyle
                 )
+                if (hasCheckbox) {
+                    DropdownMenu(
+                        expanded = checkboxMenuOpen,
+                        onDismissRequest = { checkboxMenuOpen = false }
+                    ) {
+                        if (isCancelled) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.menu_uncancel_task)) },
+                                onClick = {
+                                    checkboxMenuOpen = false
+                                    controller.uncancelLine(lineState.effectiveId)
+                                }
+                            )
+                        } else {
+                            // cancelTasks is selection-aware: cancels same-level
+                            // task lines when a multi-line selection covers this
+                            // line, else just this line.
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.menu_cancel_task)) },
+                                onClick = {
+                                    checkboxMenuOpen = false
+                                    controller.cancelTasks(lineState.effectiveId)
+                                }
+                            )
+                        }
+                    }
+                }
             }
+        }
+
+        // Cancelled lines strike through the content text (not the prefix glyph,
+        // which stays legible as the state marker — mirrors web).
+        val contentTextStyle = if (isCancelled) {
+            textStyle.copy(textDecoration = TextDecoration.LineThrough)
+        } else {
+            textStyle
         }
 
         // Content area - using LineTextInput with EditorController
@@ -220,7 +300,7 @@ internal fun ControlledLineView(
                 controller = controller,
                 isFocused = isFocused,
                 hasExternalSelection = hasExternalSelection,
-                textStyle = textStyle,
+                textStyle = contentTextStyle,
                 focusRequester = focusRequester,
                 directiveResults = directiveResults,
                 onFocusChanged = { focused ->

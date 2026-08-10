@@ -1,5 +1,7 @@
 package org.alkaline.taskbrain.ui.currentnote.util
 
+import org.alkaline.taskbrain.data.LinePrefixes
+
 /**
  * Data class representing the boundaries of a line in text.
  */

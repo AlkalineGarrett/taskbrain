@@ -5,7 +5,7 @@ import org.alkaline.taskbrain.ui.currentnote.move.MoveTargetFinder.findMoveDownT
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelection
 import org.alkaline.taskbrain.ui.currentnote.selection.SelectionCoordinates
 import org.alkaline.taskbrain.ui.currentnote.util.IndentationUtils
-import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes
+import org.alkaline.taskbrain.data.LinePrefixes
 
 /**
  * Utility functions for finding move targets when reordering lines.
@@ -154,18 +154,20 @@ object MoveTargetFinder {
 
     /**
      * Recycle line classification — mirrors the web `lineRecycleState`.
-     * - CHECKED: ☑ prefix; recycle is disabled (sortCompletedToBottom handles it).
+     * - CHECKED / CANCELLED: ☑ / ⊘ prefix; both are closed states, so recycle is
+     *   disabled (sortCompletedToBottom handles closed lines).
      * - UNCHECKED: ☐ prefix; primary recycle target.
      * - EMPTY: zero-length text; terminates any same-state run.
      * - PLAIN: anything else; still recyclable among other plain siblings.
      */
-    enum class RecycleState { UNCHECKED, CHECKED, PLAIN, EMPTY }
+    enum class RecycleState { UNCHECKED, CHECKED, CANCELLED, PLAIN, EMPTY }
 
     fun lineRecycleState(text: String): RecycleState {
         if (text.isEmpty()) return RecycleState.EMPTY
         val afterTabs = text.trimStart('\t')
         if (afterTabs.startsWith(LinePrefixes.CHECKBOX_UNCHECKED)) return RecycleState.UNCHECKED
         if (afterTabs.startsWith(LinePrefixes.CHECKBOX_CHECKED)) return RecycleState.CHECKED
+        if (afterTabs.startsWith(LinePrefixes.CHECKBOX_CANCELLED)) return RecycleState.CANCELLED
         return RecycleState.PLAIN
     }
 
@@ -186,7 +188,7 @@ object MoveTargetFinder {
         if (sourceRange.first < 0 || sourceRange.last >= lines.size || sourceRange.first > sourceRange.last) return null
         val sourceIndent = IndentationUtils.getIndentLevel(lines, sourceRange.first)
         val sourceState = lineRecycleState(lines[sourceRange.first].text)
-        if (sourceState == RecycleState.CHECKED || sourceState == RecycleState.EMPTY) return null
+        if (sourceState == RecycleState.CHECKED || sourceState == RecycleState.CANCELLED || sourceState == RecycleState.EMPTY) return null
 
         var target = sourceRange.last + 1
         while (target < lines.size) {
@@ -230,7 +232,7 @@ object MoveTargetFinder {
 
         val sourceIndent = IndentationUtils.getIndentLevel(lines, sourceRange.first)
         val sourceState = lineRecycleState(lines[sourceRange.first].text)
-        if (sourceState == RecycleState.CHECKED || sourceState == RecycleState.EMPTY) return null
+        if (sourceState == RecycleState.CHECKED || sourceState == RecycleState.CANCELLED || sourceState == RecycleState.EMPTY) return null
 
         for (i in sourceRange) {
             if (IndentationUtils.getIndentLevel(lines, i) != sourceIndent) continue

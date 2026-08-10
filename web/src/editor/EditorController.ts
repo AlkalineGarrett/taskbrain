@@ -2,11 +2,12 @@ import { LineState } from './LineState'
 import { EditorState } from './EditorState'
 import { CommandType, UndoManager, type UndoSnapshot } from './UndoManager'
 import * as LP from './LinePrefixes'
+import { isCheckedLine } from '@/data/checkbox'
 import { parseClipboardContent } from './ClipboardParser'
 import { sortCompletedToBottomIndexed, toTabIndentedTexts } from './CompletedLineUtils'
 import { executePaste } from './PasteHandler'
 import { splitBranchIds } from './ContentSimilarity'
-import { tabDepth, findStructuralPointerAnomalies } from './deriveParentBranchIds'
+import { tabDepth, findStructuralPointerAnomalies, structuralIndentLevels } from './deriveParentBranchIds'
 import { isSentinelBranchId, isRealBranchId } from '@/data/BranchIdSentinel'
 import { noteStore } from '@/data/NoteStore'
 import { DeletionSource } from '@/data/DeletionSource'
@@ -926,8 +927,9 @@ export class EditorController {
   // --- Line Operations ---
 
   private getNewLinePrefix(currentPrefix: string, preserveChecked: boolean): string {
-    if (preserveChecked) return currentPrefix
-    return currentPrefix.replace(LP.CHECKBOX_CHECKED, LP.CHECKBOX_UNCHECKED)
+    // A new line after a checked or cancelled task starts as an actionable
+    // unchecked task — never born checked/cancelled.
+    return preserveChecked ? currentPrefix : LP.demoteToUnchecked(currentPrefix)
   }
 
   private createNewLineWithPrefix(
@@ -1004,8 +1006,11 @@ export class EditorController {
       // Cursor at end: new line is empty → uncheck new line.
       // Cursor at start of content: current line is empty → uncheck current, keep new checked.
       this.splitLineByContent(lineIndex, line, beforeContent, afterContent, afterContent.length > 0)
-      if (beforeContent.length === 0 && prefix.includes(LP.CHECKBOX_CHECKED)) {
-        const uncheckedText = line.text.replace(LP.CHECKBOX_CHECKED, LP.CHECKBOX_UNCHECKED)
+      if (
+        beforeContent.length === 0 &&
+        (prefix.includes(LP.CHECKBOX_CHECKED) || prefix.includes(LP.CHECKBOX_CANCELLED))
+      ) {
+        const uncheckedText = LP.demoteToUnchecked(line.text)
         line.updateFull(uncheckedText, uncheckedText.length)
       }
     }
@@ -1293,10 +1298,93 @@ export class EditorController {
     const wasUnchecked = line.prefix.includes(LP.CHECKBOX_UNCHECKED)
     this.undoManager.recordCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
     line.toggleCheckboxState()
+    // #3/#5: when a multi-line selection is active and this box is inside it,
+    // force every other same-level task line in the selection to this box's
+    // resulting state (overrides cancelled — D2).
+    const propagated = this.applySameLevelCheckedToSelection(lineIndex, isCheckedLine(line.text))
     this.undoManager.commitAfterCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
     this.state.requestFocusUpdate()
     this.state.notifyChange()
     this.trackRecentlyChecked(lineIndex, wasUnchecked)
+    for (const i of propagated) this.trackRecentlyClosed(i)
+  }
+
+  /**
+   * #3/#5: if a multi-line selection is active and [anchorIndex] falls inside it,
+   * set every OTHER task line in the selection at the anchor's structural level
+   * to [checked] (overriding a cancelled state). Same-level only — parents,
+   * children, other-level and non-task lines are untouched. Returns the indices
+   * that were changed (for fade tracking); empty when no propagation applies.
+   */
+  private applySameLevelCheckedToSelection(anchorIndex: number, checked: boolean): number[] {
+    const targets = this.sameLevelTaskTargets(anchorIndex)
+    const changed: number[] = []
+    for (const i of targets) {
+      if (i === anchorIndex) continue
+      this.state.lines[i]!.setCheckedState(checked)
+      changed.push(i)
+    }
+    return changed
+  }
+
+  /**
+   * #2/#4: cancel task lines. If a multi-line selection is active and [anchorId]
+   * is inside it, cancels every task line in the selection at the anchor's level;
+   * otherwise cancels just the anchor line. No-op if the anchor is not a task line.
+   */
+  cancelTasks(anchorId: string): void {
+    const anchorIndex = this.indexOf(anchorId)
+    if (anchorIndex == null) return
+    const targets = this.sameLevelTaskTargets(anchorIndex)
+    if (targets.length === 0) return
+    this.undoManager.recordCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
+    for (const i of targets) this.state.lines[i]!.setCancelled()
+    this.undoManager.commitAfterCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
+    this.state.requestFocusUpdate()
+    this.state.notifyChange()
+    for (const i of targets) this.trackRecentlyClosed(i)
+  }
+
+  /** Reactivate a single cancelled line to unchecked (long-press menu "Uncancel"). */
+  uncancelLine(lineId: string): void {
+    const lineIndex = this.indexOf(lineId)
+    if (lineIndex == null) return
+    const line = this.state.lines[lineIndex]!
+    if (!LP.hasCheckbox(line.text)) return
+    this.undoManager.recordCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
+    line.setCheckedState(false)
+    this.undoManager.commitAfterCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
+    this.state.requestFocusUpdate()
+    this.state.notifyChange()
+  }
+
+  /**
+   * The task-line indices a same-level bulk op targets, anchored at [anchorIndex]:
+   * the same-level task lines within an active multi-line selection that contains
+   * the anchor, or just [anchorIndex] alone. Empty if the anchor is not a task line.
+   */
+  private sameLevelTaskTargets(anchorIndex: number): number[] {
+    const anchor = this.state.lines[anchorIndex]
+    if (!anchor || !LP.hasCheckbox(anchor.text)) return []
+    if (!this.state.hasSelection) return [anchorIndex]
+    const [start, end] = this.state.getSelectedLineRange()
+    if (end <= start || anchorIndex < start || anchorIndex > end) return [anchorIndex]
+    // Compute structural levels once — getIndentLevel rebuilds the whole array
+    // per call, so calling it per line would be O(lines * selection).
+    const levels = structuralIndentLevels(this.state.lines)
+    const anchorLevel = levels[anchorIndex] ?? 0
+    const out: number[] = []
+    for (let i = start; i <= end; i++) {
+      const l = this.state.lines[i]!
+      if (LP.hasCheckbox(l.text) && (levels[i] ?? 0) === anchorLevel) out.push(i)
+    }
+    return out
+  }
+
+  /** Mark a line as recently-closed so it fades (like a just-checked line) before hiding. */
+  private trackRecentlyClosed(lineIndex: number): void {
+    const line = this.state.lines[lineIndex]
+    if (line) this.recentlyCheckedLineIds.add(line.effectiveId)
   }
 
   // --- Read Access ---
@@ -1359,17 +1447,11 @@ function convertSourcePrefix(content: string, existingPrefix: string): { text: s
   // Only convert if the existing prefix is tabs-only (no bullet/checkbox already present)
   if (/[^\t]/.test(existingPrefix)) return null
 
-  if (content.startsWith(LP.ASTERISK_SPACE)) {
-    const rest = content.substring(LP.ASTERISK_SPACE.length)
-    return { text: LP.BULLET + rest, cursor: LP.BULLET.length + rest.length }
-  }
-  if (content.startsWith(LP.BRACKETS_CHECKED + ' ')) {
-    const rest = content.substring(LP.BRACKETS_CHECKED.length + 1)
-    return { text: LP.CHECKBOX_CHECKED + rest, cursor: LP.CHECKBOX_CHECKED.length + rest.length }
-  }
-  if (content.startsWith(LP.BRACKETS_EMPTY + ' ')) {
-    const rest = content.substring(LP.BRACKETS_EMPTY.length + 1)
-    return { text: LP.CHECKBOX_UNCHECKED + rest, cursor: LP.CHECKBOX_UNCHECKED.length + rest.length }
+  for (const [source, glyph] of LP.SOURCE_PREFIX_TO_GLYPH) {
+    if (content.startsWith(source)) {
+      const rest = content.substring(source.length)
+      return { text: glyph + rest, cursor: glyph.length + rest.length }
+    }
   }
   return null
 }

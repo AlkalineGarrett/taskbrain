@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  isCheckedCheckbox,
+  isClosedCheckbox,
   computeHiddenIndices,
   computeDisplayItems,
   computeDisplayItemsForHopper,
@@ -9,25 +9,33 @@ import {
   nearestVisibleLine,
 } from '../../editor/CompletedLineUtils'
 
-describe('isCheckedCheckbox', () => {
+describe('isClosedCheckbox', () => {
   it('returns true for checked line', () => {
-    expect(isCheckedCheckbox('☑ Done')).toBe(true)
+    expect(isClosedCheckbox('☑ Done')).toBe(true)
+  })
+
+  it('returns true for cancelled line', () => {
+    expect(isClosedCheckbox('⊘ Abandoned')).toBe(true)
   })
 
   it('returns true for indented checked line', () => {
-    expect(isCheckedCheckbox('\t\t☑ Done')).toBe(true)
+    expect(isClosedCheckbox('\t\t☑ Done')).toBe(true)
+  })
+
+  it('returns true for indented cancelled line', () => {
+    expect(isClosedCheckbox('\t\t⊘ Abandoned')).toBe(true)
   })
 
   it('returns false for unchecked line', () => {
-    expect(isCheckedCheckbox('☐ Todo')).toBe(false)
+    expect(isClosedCheckbox('☐ Todo')).toBe(false)
   })
 
   it('returns false for plain line', () => {
-    expect(isCheckedCheckbox('Plain text')).toBe(false)
+    expect(isClosedCheckbox('Plain text')).toBe(false)
   })
 
   it('returns false for empty line', () => {
-    expect(isCheckedCheckbox('')).toBe(false)
+    expect(isClosedCheckbox('')).toBe(false)
   })
 })
 
@@ -45,6 +53,16 @@ describe('computeHiddenIndices', () => {
   it('checked line is hidden', () => {
     const lines = ['Title', '☑ Done', '☐ Active']
     expect(computeHiddenIndices(lines, false)).toEqual(new Set([1]))
+  })
+
+  it('cancelled line is hidden uniformly with checked (#1)', () => {
+    const lines = ['Title', '⊘ Abandoned', '☐ Active']
+    expect(computeHiddenIndices(lines, false)).toEqual(new Set([1]))
+  })
+
+  it('cancelled line with children hides entire subtree', () => {
+    const lines = ['Title', '⊘ Abandoned', '\tChild 1', '\tChild 2', '☐ Active']
+    expect(computeHiddenIndices(lines, false)).toEqual(new Set([1, 2, 3]))
   })
 
   it('checked line with children hides entire subtree', () => {
@@ -203,6 +221,16 @@ describe('sortCompletedToBottom', () => {
   it('checked lines move to bottom', () => {
     const lines = ['Title', '☑ Done', '☐ Active']
     expect(sortCompletedToBottom(lines)).toEqual(['Title', '☐ Active', '☑ Done'])
+  })
+
+  it('cancelled lines move to bottom uniformly with checked (#1)', () => {
+    const lines = ['Title', '⊘ Abandoned', '☐ Active']
+    expect(sortCompletedToBottom(lines)).toEqual(['Title', '☐ Active', '⊘ Abandoned'])
+  })
+
+  it('checked and cancelled both sort below open items, preserving order among closed', () => {
+    const lines = ['Title', '☑ Done', '☐ Active', '⊘ Abandoned']
+    expect(sortCompletedToBottom(lines)).toEqual(['Title', '☐ Active', '☑ Done', '⊘ Abandoned'])
   })
 
   it('multiple checked and unchecked sort correctly', () => {

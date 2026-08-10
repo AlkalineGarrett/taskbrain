@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.text.TextStyle
+import org.alkaline.taskbrain.data.isClosedLine
 import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
 import org.alkaline.taskbrain.dsl.ui.DirectiveEditRow
@@ -675,7 +676,14 @@ private fun EditorContent(
                 is CompletedLineUtils.DisplayItem.VisibleLine -> {
                     val index = item.realIndex
                     val lineState = state.lines.getOrNull(index) ?: return@Column
-                    val lineAlpha = if (index in fadedIndices) 0.4f else 1f
+                    // Closed (checked/cancelled) lines render persistently dimmed; the
+                    // recently-checked fade (0.4) takes priority so a just-checked item
+                    // is clearly the one on its way out.
+                    val lineAlpha = when {
+                        index in fadedIndices -> 0.4f
+                        isClosedLine(lineState.text) -> 0.55f
+                        else -> 1f
+                    }
                     if (index < focusRequesters.size) {
                         ControlledLineViewWrapper(
                             index = index,

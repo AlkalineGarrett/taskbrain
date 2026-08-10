@@ -820,6 +820,9 @@ fun CurrentNoteScreen(
             isAlarmEnabled = (editorContent.isMainContentFocused || inlineEditState.isActive) &&
                 !coordinator.activeState.hasSelection,
             onCopyReference = copyLineReference,
+            onMarkCancelled = {
+                guarded { activeController.cancelTasks(coordinator.activeState.focusedLineId) }
+            },
         )
 
         if (agentCommandEnabled) {

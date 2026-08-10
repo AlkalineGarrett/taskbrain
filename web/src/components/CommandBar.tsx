@@ -2,13 +2,14 @@ import type { EditorController } from '@/editor/EditorController'
 import { MdIcon } from './MdIcon'
 import { ContentGuardFailureCounter } from './ContentGuardFailureCounter'
 import { useDropdown, DropdownMenuContainer, DropdownMenuPanel, MenuItem } from './DropdownMenu'
+import { CHECKBOX_CHECKED, CHECKBOX_UNCHECKED } from '@/editor/LinePrefixes'
 import {
   SAVE, SAVING, SAVED, NEEDS_FIX,
   COMMAND_TOGGLE_BULLET, COMMAND_TOGGLE_CHECKBOX,
   COMMAND_INDENT, COMMAND_UNINDENT,
   COMMAND_MOVE_UP, COMMAND_MOVE_DOWN, COMMAND_RECYCLE,
   DELETE_NOTE, RESTORE_NOTE, NOTE_MENU, COPY_REFERENCE,
-  COPY_LINE_REFERENCE, MORE_ACTIONS,
+  COPY_LINE_REFERENCE, COMMAND_MARK_CANCELLED, MORE_ACTIONS,
   SHOW_COMPLETED, PASTE,
 } from '@/strings'
 import styles from './CommandBar.module.css'
@@ -29,6 +30,8 @@ const IC_EXPAND_MORE = "M16.59,8.59L12,13.17 7.41,8.59 6,10l6,6 6,-6z"
 const IC_EXPAND_LESS = "M12,8l-6,6 1.41,1.41L12,10.83l4.59,4.58L18,14z"
 const IC_ALTERNATE_EMAIL = "M12,1C5.93,1 1,5.93 1,12s4.93,11 11,11h5v-2h-5c-4.91,0 -9,-4.09 -9,-9s4.09,-9 9,-9 9,4.09 9,9v1.43c0,0.79 -0.71,1.57 -1.5,1.57S17,13.22 17,12.43V12c0,-2.76 -2.24,-5 -5,-5s-5,2.24 -5,5 2.24,5 5,5c1.38,0 2.64,-0.56 3.54,-1.47 0.65,0.89 1.77,1.47 2.96,1.47 1.97,0 3.5,-1.6 3.5,-3.57V12c0,-6.07 -4.93,-11 -11,-11zM12,15c-1.66,0 -3,-1.34 -3,-3s1.34,-3 3,-3 3,1.34 3,3 -1.34,3 -3,3z"
 const IC_CHECK_CIRCLE = "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM10,17l-5,-5 1.41,-1.41L10,14.17l7.59,-7.59L19,8l-9,9z"
+// Material "block" — a circle with a slash, echoing the ⊘ cancelled glyph.
+const IC_BLOCK = "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM4,12c0,-4.42 3.58,-8 8,-8 1.85,0 3.55,0.63 4.9,1.69L5.69,16.9C4.63,15.55 4,13.85 4,12zM12,20c-1.85,0 -3.55,-0.63 -4.9,-1.69L18.31,7.1C19.37,8.45 20,10.15 20,12c0,4.42 -3.58,8 -8,8z"
 const IC_WARNING = "M1,21h22L12,2 1,21zM13,18h-2v-2h2v2zM13,14h-2v-4h2v4z"
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'partial-error'
@@ -53,6 +56,9 @@ interface CommandBarProps {
   saveStatus: SaveStatus
   needsFix?: boolean
   menu: NoteMenuActions
+  /** Mark the focused task line — or, with a multi-line selection, every
+   *  same-level task line in it — cancelled (⊘). */
+  onMarkCancelled: () => void
   /** Copy a reference to the currently focused line. Resolves a sentinel
    *  head id to a real Firestore doc id synchronously before copying so
    *  the clipboard never holds a sentinel. Distinct from the root-note
@@ -61,7 +67,7 @@ interface CommandBarProps {
 }
 
 export function CommandBar({
-  controller, onSave, onUndo, onRedo, canUndo, canRedo, anyDirty, saveStatus, needsFix, menu: menuActions, onCopyReferenceLine,
+  controller, onSave, onUndo, onRedo, canUndo, canRedo, anyDirty, saveStatus, needsFix, menu: menuActions, onCopyReferenceLine, onMarkCancelled,
 }: CommandBarProps) {
   const { isDeleted, showCompleted, onToggleShowCompleted, onCopyReference, onDelete, onRestore } = menuActions
   const menu = useDropdown()
@@ -188,6 +194,13 @@ export function CommandBar({
             <div className={styles.popupVertical}>
               <button
                 className={styles.button}
+                onClick={() => { moreActions.close(); onMarkCancelled() }}
+                title={COMMAND_MARK_CANCELLED}
+              >
+                <MdIcon path={IC_BLOCK} />
+              </button>
+              <button
+                className={styles.button}
                 onClick={() => { moreActions.close(); onCopyReferenceLine() }}
                 title={COPY_LINE_REFERENCE}
               >
@@ -231,7 +244,7 @@ export function CommandBar({
         {menu.open && (
           <DropdownMenuPanel>
             <MenuItem
-              icon={showCompleted ? '☑' : '☐'}
+              icon={showCompleted ? CHECKBOX_CHECKED.trim() : CHECKBOX_UNCHECKED.trim()}
               label={SHOW_COMPLETED}
               onClick={() => { menu.close(); onToggleShowCompleted() }}
             />

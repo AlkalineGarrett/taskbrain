@@ -1,5 +1,5 @@
 import { extractPrefix } from './LineState'
-import { BULLET, CHECKBOX_UNCHECKED, CHECKBOX_CHECKED } from './LinePrefixes'
+import { BULLET, CHECKBOX_UNCHECKED, CHECKBOX_CHECKED, LINE_PREFIXES } from './LinePrefixes'
 
 /**
  * A parsed line from clipboard content, decomposed into structural parts.
@@ -20,7 +20,7 @@ function parseInternalLine(line: string): ParsedLine {
   const prefix = extractPrefix(line)
   const indent = prefix.match(/^\t*/)?.[0].length ?? 0
   const afterTabs = prefix.slice(indent)
-  const bullet = [BULLET, CHECKBOX_UNCHECKED, CHECKBOX_CHECKED].find(b => afterTabs === b) ?? ''
+  const bullet = LINE_PREFIXES.find((p) => afterTabs === p) ?? ''
   const content = line.slice(prefix.length)
   return { indent, bullet, content }
 }

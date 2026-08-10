@@ -97,6 +97,9 @@ export class LineState {
     } else if (afterTabs.startsWith(LP.CHECKBOX_CHECKED)) {
       newAfterTabs = LP.BULLET + afterTabs.substring(LP.CHECKBOX_CHECKED.length)
       cursorDelta = LP.BULLET.length - LP.CHECKBOX_CHECKED.length
+    } else if (afterTabs.startsWith(LP.CHECKBOX_CANCELLED)) {
+      newAfterTabs = LP.BULLET + afterTabs.substring(LP.CHECKBOX_CANCELLED.length)
+      cursorDelta = LP.BULLET.length - LP.CHECKBOX_CANCELLED.length
     } else {
       newAfterTabs = LP.BULLET + afterTabs
       cursorDelta = LP.BULLET.length
@@ -120,6 +123,12 @@ export class LineState {
     } else if (afterTabs.startsWith(LP.CHECKBOX_CHECKED)) {
       newAfterTabs = afterTabs.substring(LP.CHECKBOX_CHECKED.length)
       cursorDelta = -LP.CHECKBOX_CHECKED.length
+    } else if (afterTabs.startsWith(LP.CHECKBOX_CANCELLED)) {
+      // A cancelled task is a checkbox-family state; the checkbox button
+      // reactivates it to unchecked (matches tap-on-cancelled) rather than
+      // prepending a second prefix.
+      newAfterTabs = LP.CHECKBOX_UNCHECKED + afterTabs.substring(LP.CHECKBOX_CANCELLED.length)
+      cursorDelta = LP.CHECKBOX_UNCHECKED.length - LP.CHECKBOX_CANCELLED.length
     } else if (afterTabs.startsWith(LP.BULLET)) {
       newAfterTabs = LP.CHECKBOX_UNCHECKED + afterTabs.substring(LP.BULLET.length)
       cursorDelta = LP.CHECKBOX_UNCHECKED.length - LP.BULLET.length
@@ -141,8 +150,35 @@ export class LineState {
       this.text = tabs + LP.CHECKBOX_CHECKED + afterTabs.substring(LP.CHECKBOX_UNCHECKED.length)
     } else if (afterTabs.startsWith(LP.CHECKBOX_CHECKED)) {
       this.text = tabs + LP.CHECKBOX_UNCHECKED + afterTabs.substring(LP.CHECKBOX_CHECKED.length)
+    } else if (afterTabs.startsWith(LP.CHECKBOX_CANCELLED)) {
+      // Tapping a cancelled task reactivates it to unchecked (D3).
+      this.text = tabs + LP.CHECKBOX_UNCHECKED + afterTabs.substring(LP.CHECKBOX_CANCELLED.length)
     }
     // Cursor position doesn't change since checkbox length is the same
+  }
+
+  /**
+   * Replaces this line's checkbox-family prefix with `target` (one of the
+   * CHECKBOX_* prefixes). No-op if the line is not a task line. Cursor is
+   * unchanged because all checkbox prefixes are the same length.
+   */
+  private setCheckboxPrefix(target: string): void {
+    const tabCount = this.text.match(/^\t*/)?.[0].length ?? 0
+    const tabs = this.text.substring(0, tabCount)
+    const afterTabs = this.text.substring(tabCount)
+    const existing = LP.CHECKBOX_PREFIXES.find((p) => afterTabs.startsWith(p))
+    if (existing == null) return
+    this.text = tabs + target + afterTabs.substring(existing.length)
+  }
+
+  /** Forces this task line to checked or unchecked, overriding a cancelled state. */
+  setCheckedState(checked: boolean): void {
+    this.setCheckboxPrefix(checked ? LP.CHECKBOX_CHECKED : LP.CHECKBOX_UNCHECKED)
+  }
+
+  /** Marks this task line cancelled. No-op on non-task lines. */
+  setCancelled(): void {
+    this.setCheckboxPrefix(LP.CHECKBOX_CANCELLED)
   }
 }
 
@@ -153,17 +189,10 @@ export function extractPrefix(line: string): string {
   }
 
   const afterTabs = position < line.length ? line.substring(position) : ''
-  let prefixEnd: number
-
-  if (afterTabs.startsWith(LP.BULLET)) {
-    prefixEnd = position + LP.BULLET.length
-  } else if (afterTabs.startsWith(LP.CHECKBOX_UNCHECKED)) {
-    prefixEnd = position + LP.CHECKBOX_UNCHECKED.length
-  } else if (afterTabs.startsWith(LP.CHECKBOX_CHECKED)) {
-    prefixEnd = position + LP.CHECKBOX_CHECKED.length
-  } else {
-    prefixEnd = position
-  }
+  // Derive from the single prefix list so every display prefix (bullet, and all
+  // checkbox states including cancelled) is recognized — no per-state hardcoding.
+  const matched = LP.LINE_PREFIXES.find((p) => afterTabs.startsWith(p))
+  const prefixEnd = matched ? position + matched.length : position
 
   return prefixEnd > 0 ? line.substring(0, prefixEnd) : ''
 }

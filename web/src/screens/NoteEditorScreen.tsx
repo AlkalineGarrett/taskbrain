@@ -42,12 +42,24 @@ import { ParentShowCompletedContext } from '@/editor/ParentShowCompletedContext'
 import { DirectiveEditingContext } from '@/editor/DirectiveEditingContext'
 import { InlineSessionManager } from '@/editor/InlineSessionManager'
 import { UnifiedUndoManager } from '@/editor/UnifiedUndoManager'
+import { isClosedLine } from '@/data/checkbox'
 import styles from './NoteEditorScreen.module.css'
 
 /** Hard cap on the on-tab-switch scroll-reset window. After this we trust
  *  layout has settled and stop fighting any further scrollTop changes,
  *  even if the user hasn't yet signalled scroll intent. */
 const SCROLL_RESET_RELEASE_MS = 5000
+
+/**
+ * Row opacity: closed (checked/cancelled) lines render persistently dimmed; the
+ * recently-checked fade (0.4) takes priority so a just-checked item is clearly
+ * the one on its way out. Returns undefined for open lines (full opacity).
+ */
+function rowOpacityStyle(faded: boolean, lineText: string | undefined): { opacity: number } | undefined {
+  if (faded) return { opacity: 0.4 }
+  if (lineText != null && isClosedLine(lineText)) return { opacity: 0.55 }
+  return undefined
+}
 
 interface LineViewState {
   /** The resolved ViewVals (paired with segment keys) for view directives
@@ -402,6 +414,7 @@ export function NoteEditorScreen() {
           onRestore: () => void handleRestoreNote(),
         }}
         onCopyReferenceLine={handleCopyReferenceLine}
+        onMarkCancelled={() => activeController.cancelTasks(activeController.state.focusedLineId)}
       />
 
       <ConfirmDialog
@@ -481,7 +494,7 @@ export function NoteEditorScreen() {
             return (
               <Fragment key={rowKey}>
                 {!hideRow && (
-                  <div data-line-index={item.realIndex} className={styles.editorRow} style={fadedIndices.has(item.realIndex) ? { opacity: 0.4 } : undefined}>
+                  <div data-line-index={item.realIndex} className={styles.editorRow} style={rowOpacityStyle(fadedIndices.has(item.realIndex), editorState.lines[item.realIndex]?.text)}>
                     <EditorLine
                       lineIndex={item.realIndex}
                       controller={controller}

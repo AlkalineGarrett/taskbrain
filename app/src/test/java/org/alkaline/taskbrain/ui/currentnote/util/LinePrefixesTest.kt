@@ -1,5 +1,7 @@
 package org.alkaline.taskbrain.ui.currentnote.util
 
+import org.alkaline.taskbrain.data.LinePrefixes
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -23,6 +25,11 @@ class LinePrefixesTest {
     @Test
     fun `getPrefix returns checked checkbox for checked line`() {
         assertEquals(LinePrefixes.CHECKBOX_CHECKED, LinePrefixes.getPrefix("☑ Done"))
+    }
+
+    @Test
+    fun `getPrefix returns cancelled checkbox for cancelled line`() {
+        assertEquals(LinePrefixes.CHECKBOX_CANCELLED, LinePrefixes.getPrefix("⊘ Abandoned"))
     }
 
     @Test
@@ -67,6 +74,11 @@ class LinePrefixesTest {
     @Test
     fun `hasCheckbox returns true for checked checkbox`() {
         assertTrue(LinePrefixes.hasCheckbox("☑ Done"))
+    }
+
+    @Test
+    fun `hasCheckbox returns true for cancelled checkbox`() {
+        assertTrue(LinePrefixes.hasCheckbox("⊘ Abandoned"))
     }
 
     @Test

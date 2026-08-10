@@ -10,7 +10,7 @@ import org.alkaline.taskbrain.EmulatorTestSupport.seedMultiLineNote
 import org.alkaline.taskbrain.EmulatorTestSupport.waitAndClickText
 import org.alkaline.taskbrain.EmulatorTestSupport.waitForNoteInStore
 import org.alkaline.taskbrain.data.NoteStore
-import org.alkaline.taskbrain.ui.currentnote.util.LinePrefixes
+import org.alkaline.taskbrain.data.LinePrefixes
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass

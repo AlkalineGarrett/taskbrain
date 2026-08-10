@@ -122,18 +122,20 @@ export function wouldOrphanChildren(
 
 /**
  * Classifies a line for recycle's same-state walk.
- * - `checked`: ☑ prefix — recycle is disabled (sortCompletedToBottom handles it).
+ * - `checked` / `cancelled`: ☑ / ⊘ prefix — both closed states, so recycle is
+ *   disabled (sortCompletedToBottom handles closed lines).
  * - `unchecked`: ☐ prefix — primary recycle target.
  * - `empty`: zero-length text — terminates any same-state run.
  * - `plain`: anything else (bullets, plain text) — still recyclable among other plain siblings.
  */
-export type RecycleState = 'unchecked' | 'checked' | 'plain' | 'empty'
+export type RecycleState = 'unchecked' | 'checked' | 'cancelled' | 'plain' | 'empty'
 
 export function lineRecycleState(text: string): RecycleState {
   if (text.length === 0) return 'empty'
   const afterTabs = text.replace(/^\t+/, '')
   if (afterTabs.startsWith(LP.CHECKBOX_UNCHECKED)) return 'unchecked'
   if (afterTabs.startsWith(LP.CHECKBOX_CHECKED)) return 'checked'
+  if (afterTabs.startsWith(LP.CHECKBOX_CANCELLED)) return 'cancelled'
   return 'plain'
 }
 
@@ -155,7 +157,7 @@ export function findRecycleTarget(
   if (rangeFirst < 0 || rangeLast >= lines.length || rangeFirst > rangeLast) return null
   const sourceIndent = IU.getIndentLevel(lines, rangeFirst)
   const sourceState = lineRecycleState(lines[rangeFirst]!.text)
-  if (sourceState === 'checked' || sourceState === 'empty') return null
+  if (sourceState === 'checked' || sourceState === 'cancelled' || sourceState === 'empty') return null
 
   let target = rangeLast + 1
   while (target < lines.length) {
@@ -212,7 +214,7 @@ export function getRecyclePlan(
 
   const sourceIndent = IU.getIndentLevel(lines, rangeFirst)
   const sourceState = lineRecycleState(lines[rangeFirst]!.text)
-  if (sourceState === 'checked' || sourceState === 'empty') return null
+  if (sourceState === 'checked' || sourceState === 'cancelled' || sourceState === 'empty') return null
 
   // Every top-level line in the range must match the source state.
   for (let i = rangeFirst; i <= rangeLast; i++) {

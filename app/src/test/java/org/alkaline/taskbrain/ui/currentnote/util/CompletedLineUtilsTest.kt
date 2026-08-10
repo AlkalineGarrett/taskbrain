@@ -8,31 +8,41 @@ import org.junit.Test
 
 class CompletedLineUtilsTest {
 
-    // ==================== isCheckedCheckbox ====================
+    // ==================== isClosedCheckbox ====================
 
     @Test
-    fun `isCheckedCheckbox returns true for checked line`() {
-        assertTrue(CompletedLineUtils.isCheckedCheckbox("☑ Done"))
+    fun `isClosedCheckbox returns true for checked line`() {
+        assertTrue(CompletedLineUtils.isClosedCheckbox("☑ Done"))
     }
 
     @Test
-    fun `isCheckedCheckbox returns true for indented checked line`() {
-        assertTrue(CompletedLineUtils.isCheckedCheckbox("\t\t☑ Done"))
+    fun `isClosedCheckbox returns true for cancelled line`() {
+        assertTrue(CompletedLineUtils.isClosedCheckbox("⊘ Abandoned"))
     }
 
     @Test
-    fun `isCheckedCheckbox returns false for unchecked line`() {
-        assertFalse(CompletedLineUtils.isCheckedCheckbox("☐ Todo"))
+    fun `isClosedCheckbox returns true for indented checked line`() {
+        assertTrue(CompletedLineUtils.isClosedCheckbox("\t\t☑ Done"))
     }
 
     @Test
-    fun `isCheckedCheckbox returns false for plain line`() {
-        assertFalse(CompletedLineUtils.isCheckedCheckbox("Plain text"))
+    fun `isClosedCheckbox returns true for indented cancelled line`() {
+        assertTrue(CompletedLineUtils.isClosedCheckbox("\t\t⊘ Abandoned"))
     }
 
     @Test
-    fun `isCheckedCheckbox returns false for empty line`() {
-        assertFalse(CompletedLineUtils.isCheckedCheckbox(""))
+    fun `isClosedCheckbox returns false for unchecked line`() {
+        assertFalse(CompletedLineUtils.isClosedCheckbox("☐ Todo"))
+    }
+
+    @Test
+    fun `isClosedCheckbox returns false for plain line`() {
+        assertFalse(CompletedLineUtils.isClosedCheckbox("Plain text"))
+    }
+
+    @Test
+    fun `isClosedCheckbox returns false for empty line`() {
+        assertFalse(CompletedLineUtils.isClosedCheckbox(""))
     }
 
     // ==================== computeHiddenIndices ====================
@@ -56,8 +66,20 @@ class CompletedLineUtilsTest {
     }
 
     @Test
+    fun `cancelled line is hidden uniformly with checked`() {
+        val lines = listOf("Title", "⊘ Abandoned", "☐ Active")
+        assertEquals(setOf(1), CompletedLineUtils.computeHiddenIndices(lines, false))
+    }
+
+    @Test
     fun `checked line with children hides entire subtree`() {
         val lines = listOf("Title", "☑ Done", "\tChild 1", "\tChild 2", "☐ Active")
+        assertEquals(setOf(1, 2, 3), CompletedLineUtils.computeHiddenIndices(lines, false))
+    }
+
+    @Test
+    fun `cancelled line with children hides entire subtree`() {
+        val lines = listOf("Title", "⊘ Abandoned", "\tChild 1", "\tChild 2", "☐ Active")
         assertEquals(setOf(1, 2, 3), CompletedLineUtils.computeHiddenIndices(lines, false))
     }
 
@@ -229,6 +251,20 @@ class CompletedLineUtilsTest {
     fun `checked lines move to bottom`() {
         val lines = listOf("Title", "☑ Done", "☐ Active")
         val expected = listOf("Title", "☐ Active", "☑ Done")
+        assertEquals(expected, CompletedLineUtils.sortCompletedToBottom(lines))
+    }
+
+    @Test
+    fun `cancelled lines move to bottom uniformly with checked`() {
+        val lines = listOf("Title", "⊘ Abandoned", "☐ Active")
+        val expected = listOf("Title", "☐ Active", "⊘ Abandoned")
+        assertEquals(expected, CompletedLineUtils.sortCompletedToBottom(lines))
+    }
+
+    @Test
+    fun `checked and cancelled both sort below open items`() {
+        val lines = listOf("Title", "☑ Done", "☐ Active", "⊘ Abandoned")
+        val expected = listOf("Title", "☐ Active", "☑ Done", "⊘ Abandoned")
         assertEquals(expected, CompletedLineUtils.sortCompletedToBottom(lines))
     }
 

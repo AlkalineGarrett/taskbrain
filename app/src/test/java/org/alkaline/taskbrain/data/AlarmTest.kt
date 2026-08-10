@@ -438,6 +438,12 @@ class AlarmTest {
     }
 
     @Test
+    fun `displayName strips cancelled checkbox prefix`() {
+        val alarm = Alarm(lineContent = "⊘ Abandoned item")
+        assertEquals("Abandoned item", alarm.displayName)
+    }
+
+    @Test
     fun `displayName strips trailing alarm symbol`() {
         val alarm = Alarm(lineContent = "Meeting ⏰")
         assertEquals("Meeting", alarm.displayName)

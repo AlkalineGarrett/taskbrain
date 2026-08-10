@@ -35,6 +35,18 @@ describe('hopperVisibleBranchIds', () => {
   it('empty lines → empty set', () => {
     expect(hopperVisibleBranchIds([], 2)).toEqual(new Set())
   })
+
+  it('skips cancelled direct children uniformly with checked (#1)', () => {
+    // B checked, C cancelled → both skipped; n=2 → A and D.
+    const withCancelled: NoteLine[] = [
+      { content: 'Tasks', branchId: 'n1', parentBranchId: null },
+      { content: '☐ A', branchId: 'a', parentBranchId: 'n1' },
+      { content: '☑ B', branchId: 'b', parentBranchId: 'n1' },
+      { content: '⊘ C', branchId: 'c', parentBranchId: 'n1' },
+      { content: '☐ D', branchId: 'd', parentBranchId: 'n1' },
+    ]
+    expect(hopperVisibleBranchIds(withCancelled, 2)).toEqual(new Set(['n1', 'a', 'd']))
+  })
 })
 
 describe('hopperNFromVisible', () => {

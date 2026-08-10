@@ -431,6 +431,11 @@ export class EditorState {
     const hadSelection = this.hasSelection
     const oldSelStart = this.selection.start
     const oldSelEnd = this.selection.end
+    // Map the boundary offsets to (line, local) BEFORE the toggle mutates the
+    // text — mapping the old offsets against the mutated text lands them on the
+    // wrong line (a shifted trailing newline), corrupting the end adjustment.
+    const [startLine, startLocal] = this.getLineAndLocalOffset(oldSelStart)
+    const [endLine] = this.getLineAndLocalOffset(oldSelEnd)
 
     const deltas: { lineIndex: number; delta: number }[] = []
     for (const lineIndex of lineIndices) {
@@ -442,12 +447,16 @@ export class EditorState {
     }
 
     if (hadSelection) {
-      const [startLine] = this.getLineAndLocalOffset(oldSelStart)
-      const [endLine] = this.getLineAndLocalOffset(oldSelEnd)
       let startAdjust = 0
       let endAdjust = 0
       for (const { lineIndex, delta } of deltas) {
-        if (lineIndex <= startLine) startAdjust += delta
+        // A prefix change happens at the line's start. It only shifts the
+        // selection START when the start is AFTER the line's beginning
+        // (startLocal > 0). When the start sits at the line boundary
+        // (whole-line / gutter selection) the new/removed prefix falls inside
+        // the selection, so the start must stay put — otherwise it slides onto
+        // the previous line.
+        if (lineIndex < startLine || (lineIndex === startLine && startLocal > 0)) startAdjust += delta
         if (lineIndex <= endLine) endAdjust += delta
       }
       this.selection = {

@@ -1,11 +1,11 @@
 package org.alkaline.taskbrain.data
 
 /**
- * The set of branchIds a hopper shows: the root line plus the first [n]
- * UNCHECKED direct children of the root, each bringing its whole subtree
- * (descendants regardless of their own checked state — only DIRECT children are
- * filtered). Filtering a pre-order `lines` list by this set preserves document
- * order.
+ * The set of branchIds a hopper shows: the root line plus the first [n] OPEN
+ * (neither checked nor cancelled) direct children of the root, each bringing its
+ * whole subtree (descendants regardless of their own closed state — only DIRECT
+ * children are filtered). Filtering a pre-order `lines` list by this set
+ * preserves document order.
  *
  * Shared by two callers so they can't drift:
  *  - the `hopper` DSL builtin (initial synthesis — `synthesizeHopper`), and
@@ -32,7 +32,7 @@ fun hopperVisibleBranchIds(lines: List<NoteLine>, n: Int): Set<String> {
     }
 
     val directChildren = childrenByParent[root.branchId] ?: emptyList()
-    val taken = directChildren.filter { !isCheckedLine(it.content) }.take(maxOf(0, n))
+    val taken = directChildren.filter { !isClosedLine(it.content) }.take(maxOf(0, n))
 
     fun collect(line: NoteLine) {
         visible.add(line.branchId)
@@ -44,11 +44,11 @@ fun hopperVisibleBranchIds(lines: List<NoteLine>, n: Int): Set<String> {
 
 /**
  * Recovers the effective N from an already-synthesized visible set: the number
- * of UNCHECKED direct children of the root that fall inside [visibleIds]. At
- * synthesis time every taken child is unchecked, so this equals `min(N,
- * uncheckedCount)` — the count the session must preserve as items get checked.
- * Used to seed / refresh the session's `hopperN` without threading N through the
- * DSL value round-trip.
+ * of OPEN (neither checked nor cancelled) direct children of the root that fall
+ * inside [visibleIds]. At synthesis time every taken child is open, so this
+ * equals `min(N, openCount)` — the count the session must preserve as items get
+ * checked or cancelled. Used to seed / refresh the session's `hopperN` without
+ * threading N through the DSL value round-trip.
  *
  * Keep in sync with web: HopperSelection.ts.
  */
@@ -56,6 +56,6 @@ fun hopperNFromVisible(lines: List<NoteLine>, visibleIds: Set<String>): Int {
     if (lines.isEmpty()) return 0
     val rootId = lines[0].branchId
     return lines.count {
-        it.parentBranchId == rootId && visibleIds.contains(it.branchId) && !isCheckedLine(it.content)
+        it.parentBranchId == rootId && visibleIds.contains(it.branchId) && !isClosedLine(it.content)
     }
 }

@@ -1,5 +1,7 @@
 package org.alkaline.taskbrain.ui.currentnote.util
 
+import org.alkaline.taskbrain.data.LinePrefixes
+
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 
@@ -178,7 +180,10 @@ private fun handleEnterOnPrefixedLine(text: String, cursor: Int): Pair<String, I
         // Preserve checked state when splitting mid-line (content follows cursor);
         // uncheck when cursor is at the end (new empty line after a checked item).
         val atEnd = cursor >= text.length || text.substring(cursor).all { it == '\n' }
-        val newPrefix = if (matchedPrefix == CHECKBOX_CHECKED && atEnd) CHECKBOX_UNCHECKED else matchedPrefix
+        // A new line after a checked or cancelled task starts as an actionable
+        // unchecked task — never born checked/cancelled.
+        val newPrefix = if ((matchedPrefix == CHECKBOX_CHECKED || matchedPrefix == LinePrefixes.CHECKBOX_CANCELLED) && atEnd)
+            CHECKBOX_UNCHECKED else matchedPrefix
         val newLinePrefix = leadingTabs + newPrefix
         val newText = text.substring(0, cursor) + newLinePrefix + text.substring(cursor)
         Pair(newText, cursor + newLinePrefix.length)

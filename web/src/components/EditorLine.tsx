@@ -1,8 +1,10 @@
-import { useRef, useEffect, useCallback, type MouseEvent } from 'react'
+import { useRef, useEffect, useState, useCallback, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { EditorController } from '@/editor/EditorController'
 import type { EditorState } from '@/editor/EditorState'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
 import { hasCheckbox } from '@/editor/LinePrefixes'
+import { isCancelledLine } from '@/data/checkbox'
+import { MENU_CANCEL_TASK, MENU_UNCANCEL_TASK } from '@/strings'
 import { structuralIndentLevels } from '@/editor/deriveParentBranchIds'
 import { hasDirectives } from '@/dsl/directives/DirectiveSegmenter'
 import { DirectiveLineContent } from './DirectiveLineContent'
@@ -133,13 +135,47 @@ export function EditorLine({
     }
   }, [controller, editorState, lineIndex, line.effectiveId])
 
+  // Cancel/uncancel menu opened by right-click or long-press on the checkbox.
+  const [cancelMenuPos, setCancelMenuPos] = useState<{ x: number; y: number } | null>(null)
+  const longPressTimer = useRef<number | null>(null)
+  const longPressFired = useRef(false)
+
+  const clearLongPress = useCallback(() => {
+    if (longPressTimer.current != null) {
+      clearTimeout(longPressTimer.current)
+      longPressTimer.current = null
+    }
+  }, [])
+
   const handleGutterClick = useCallback(() => {
+    // A long-press already opened the menu — swallow the trailing click so it
+    // doesn't also toggle the checkbox.
+    if (longPressFired.current) {
+      longPressFired.current = false
+      return
+    }
     if (hasCheckbox(line.text)) {
       controller.toggleCheckboxOnLine(line.effectiveId)
     } else {
       controller.focusLine(line.effectiveId)
     }
   }, [controller, line.text, line.effectiveId])
+
+  const handleGutterContextMenu = useCallback((e: MouseEvent<HTMLDivElement>) => {
+    if (!hasCheckbox(line.text)) return
+    e.preventDefault()
+    setCancelMenuPos({ x: e.clientX, y: e.clientY })
+  }, [line.text])
+
+  const handleGutterPointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!hasCheckbox(line.text)) return
+    longPressFired.current = false
+    const { clientX, clientY } = e
+    longPressTimer.current = window.setTimeout(() => {
+      longPressFired.current = true
+      setCancelMenuPos({ x: clientX, y: clientY })
+    }, 500)
+  }, [line.text])
 
   const isLineSelected = lineSelection != null
 
@@ -165,8 +201,10 @@ export function EditorLine({
 
   const branchIdText = line.branchIds.join(', ')
 
+  const cancelled = isCancelledLine(line.text)
+
   return (
-    <div className={`${styles.line} ${isFocused ? styles.focused : ''}`}>
+    <div className={`${styles.line} ${isFocused ? styles.focused : ''}${cancelled ? ` ${styles.cancelled}` : ''}`}>
       <div className={styles.noteIdCell}>{branchIdText || '\u00A0'}</div>
       <div
         className={`${styles.selectionGutter}${isLineSelected ? ` ${styles.selected}` : ''}`}
@@ -175,7 +213,14 @@ export function EditorLine({
       />
       <div style={{ gridColumn: 'content', paddingLeft: `calc(${0.25 + indentLevel * 0.6}rem + var(--embedded-content-inset, 0px))`, display: 'flex', flex: 1, minWidth: 0 }}>
       {displayPrefix ? (
-        <div className={styles.gutter} onClick={handleGutterClick}>
+        <div
+          className={styles.gutter}
+          onClick={handleGutterClick}
+          onContextMenu={handleGutterContextMenu}
+          onPointerDown={handleGutterPointerDown}
+          onPointerUp={clearLongPress}
+          onPointerLeave={clearLongPress}
+        >
           <span className={styles.prefix}>{displayPrefix}</span>
         </div>
       ) : null}
@@ -238,6 +283,32 @@ export function EditorLine({
         </div>
       )}
       </div>
+      {cancelMenuPos && (
+        <>
+          <div
+            className={styles.cancelMenuBackdrop}
+            onClick={() => setCancelMenuPos(null)}
+            onContextMenu={(e) => { e.preventDefault(); setCancelMenuPos(null) }}
+          />
+          <div className={styles.cancelMenu} style={{ left: cancelMenuPos.x, top: cancelMenuPos.y }}>
+            {cancelled ? (
+              <button
+                className={styles.cancelMenuItem}
+                onClick={() => { setCancelMenuPos(null); controller.uncancelLine(line.effectiveId) }}
+              >
+                {MENU_UNCANCEL_TASK}
+              </button>
+            ) : (
+              <button
+                className={styles.cancelMenuItem}
+                onClick={() => { setCancelMenuPos(null); controller.cancelTasks(line.effectiveId) }}
+              >
+                {MENU_CANCEL_TASK}
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </div>
   )
 }

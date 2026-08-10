@@ -1,5 +1,9 @@
 /**
- * Pure functions for computing visibility and sort order of completed (checked) lines.
+ * Pure functions for computing visibility and sort order of "closed" lines —
+ * task lines in a terminal state, i.e. checked OR cancelled (see
+ * `data/checkbox` `isClosedLine`). Cancelled lines are treated uniformly with
+ * completed ones: hidden together, collapsed together, and sorted to the bottom
+ * together.
  *
  * All algorithms work on flat lists of tab-indented line texts.
  * Index 0 is the title line and is never hidden.
@@ -9,7 +13,7 @@
 
 import { getIndentLevelFromText } from './IndentationUtils'
 import { structuralIndentLevels } from './deriveParentBranchIds'
-import { isCheckedLine } from '@/data/checkbox'
+import { isClosedLine } from '@/data/checkbox'
 
 /**
  * Phase 6: these algorithms consume tab-indented text (depth = leading tabs), but
@@ -25,10 +29,11 @@ export function toTabIndentedTexts(
   return lines.map((l, i) => '\t'.repeat(depths[i]!) + l.text)
 }
 
-/** Returns true if the line text starts with a checked checkbox (after tabs).
- *  Delegates to the shared `data/checkbox` convention (single source of truth). */
-export function isCheckedCheckbox(text: string): boolean {
-  return isCheckedLine(text)
+/** Returns true if the line text is a closed task — checked OR cancelled (after
+ *  tabs). Delegates to the shared `data/checkbox` `isClosedLine` convention
+ *  (single source) so hiding/sorting treat cancelled uniformly with done. */
+export function isClosedCheckbox(text: string): boolean {
+  return isClosedLine(text)
 }
 
 /**
@@ -41,7 +46,7 @@ export function computeHiddenIndices(lines: string[], showCompleted: boolean): S
   const hidden = new Set<number>()
   for (let i = 1; i < lines.length; i++) {
     if (hidden.has(i)) continue
-    if (isCheckedCheckbox(lines[i]!)) {
+    if (isClosedCheckbox(lines[i]!)) {
       const [start, end] = getLogicalBlockFromTexts(lines, i)
       for (let j = start; j <= end; j++) hidden.add(j)
     }
@@ -240,16 +245,17 @@ function partitionNodes(nodes: TreeNode[]): TreeNode[] {
         originalIndex: node.originalIndex,
         children: partitionNodes(node.children),
       }))
-      const unchecked: TreeNode[] = []
-      const checked: TreeNode[] = []
+      // Partition: open (actionable) first, closed (done/cancelled) last
+      const open: TreeNode[] = []
+      const closed: TreeNode[] = []
       for (const node of recursed) {
-        if (isCheckedCheckbox(node.text)) {
-          checked.push(node)
+        if (isClosedCheckbox(node.text)) {
+          closed.push(node)
         } else {
-          unchecked.push(node)
+          open.push(node)
         }
       }
-      result.push(...unchecked, ...checked)
+      result.push(...open, ...closed)
     }
   }
   return result

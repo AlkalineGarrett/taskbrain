@@ -123,6 +123,49 @@
   pointer-events: none;
 }
 
+/* Right-click / long-press cancel menu on the checkbox gutter. */
+.cancelMenuBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+}
+
+.cancelMenu {
+  position: fixed;
+  z-index: 1000;
+  background: var(--color-surface, #fff);
+  border: 1px solid var(--color-border, #ccc);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  padding: 4px 0;
+  min-width: 8rem;
+}
+
+.cancelMenuItem {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0.4rem 0.75rem;
+  font: inherit;
+  cursor: pointer;
+  color: var(--color-text);
+}
+
+.cancelMenuItem:hover {
+  background: var(--color-surface-focus, rgba(0, 0, 0, 0.06));
+}
+
+/* Cancelled lines: strike through the visible text (the transparent textarea
+ * carries the caret; the overlay / directive content is what the user reads).
+ * The row-level dim is applied by NoteEditorScreen; the prefix glyph (⊘) is
+ * left unstruck so it stays legible as the state marker. */
+.line.cancelled .textOverlay,
+.line.cancelled .directiveContent {
+  text-decoration: line-through;
+}
+
 .highlightLayer {
   position: absolute;
   top: 0;

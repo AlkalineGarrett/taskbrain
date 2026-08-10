@@ -3,6 +3,7 @@ import {
   BULLET,
   CHECKBOX_UNCHECKED,
   CHECKBOX_CHECKED,
+  CHECKBOX_CANCELLED,
   getPrefix,
   hasBullet,
   hasCheckbox,
@@ -58,6 +59,10 @@ describe('hasCheckbox', () => {
 
   it('returns true for checked', () => {
     expect(hasCheckbox(`${CHECKBOX_CHECKED}text`)).toBe(true)
+  })
+
+  it('returns true for cancelled', () => {
+    expect(hasCheckbox(`${CHECKBOX_CANCELLED}text`)).toBe(true)
   })
 
   it('returns true for indented checkbox', () => {

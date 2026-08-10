@@ -41,6 +41,18 @@ class HopperSelectionTest {
     }
 
     @Test
+    fun `skips cancelled direct children uniformly with checked`() {
+        val withCancelled = listOf(
+            NoteLine("Tasks", "n1", parentBranchId = null),
+            NoteLine("☐ A", "a", parentBranchId = "n1"),
+            NoteLine("☑ B", "b", parentBranchId = "n1"),
+            NoteLine("⊘ C", "c", parentBranchId = "n1"),
+            NoteLine("☐ D", "d", parentBranchId = "n1"),
+        )
+        assertEquals(setOf("n1", "a", "d"), hopperVisibleBranchIds(withCancelled, 2))
+    }
+
+    @Test
     fun `hopperNFromVisible recovers N as unchecked direct children inside the set`() {
         assertEquals(2, hopperNFromVisible(lines(), hopperVisibleBranchIds(lines(), 2)))
     }
