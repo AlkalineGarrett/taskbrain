@@ -194,6 +194,39 @@ class PasteHandlerTest {
         )
     }
 
+    // ==================== Checkbox duplication (glyph in plain-text paste) ====================
+    // End-to-end (parse + execute): pasting plain text whose first line carries a
+    // checkbox glyph onto a checkbox line must merge (source prefix wins), never
+    // insert the glyph into content as a second, non-functional checkbox.
+
+    @Test
+    fun `pasting spaced checkbox plaintext onto a checkbox line does not duplicate the glyph`() {
+        val ls = withCursor(lines("☐ task"), 0, 6) // cursor at end of "☐ task"
+        val result = PasteHandler.execute(ls, 0, EditorSelection.None, ClipboardParser.parse("   ☐ hello", null))
+        assertEquals(listOf("☐ task", "☐ hello"), lineTexts(result.lines))
+        assertNoGlyphInContent(result.lines)
+    }
+
+    @Test
+    fun `pasting spaceless checkbox plaintext onto an empty checkbox line does not duplicate the glyph`() {
+        val ls = withCursor(lines("☐ "), 0, 2) // empty checkbox line, cursor at end
+        val result = PasteHandler.execute(ls, 0, EditorSelection.None, ClipboardParser.parse("☐hello", null))
+        assertEquals(listOf("☐ hello"), lineTexts(result.lines))
+        assertNoGlyphInContent(result.lines)
+    }
+
+    private fun assertNoGlyphInContent(ls: List<LineState>) {
+        for (line in ls) {
+            val content = line.text.drop(LineState.extractPrefix(line.text).length)
+            for (glyph in org.alkaline.taskbrain.data.LinePrefixes.CHECKBOX_PREFIXES) {
+                assertFalse(
+                    "Line content must not contain a checkbox glyph: '${line.text}'",
+                    content.contains(glyph.trimEnd()),
+                )
+            }
+        }
+    }
+
     // ==================== Rule 4: relative indent shifting ====================
 
     @Test

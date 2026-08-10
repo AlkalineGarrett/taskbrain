@@ -4,6 +4,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.view.KeyEvent
 import android.view.inputmethod.ExtractedText
+import org.alkaline.taskbrain.data.LinePrefixes
 import org.alkaline.taskbrain.ui.currentnote.EditorController
 import org.alkaline.taskbrain.ui.currentnote.LineState
 
@@ -190,6 +191,24 @@ class LineImeState(
         // Skip it to avoid double-insertion.
         if (suppressNextCommit) {
             suppressNextCommit = false
+            return
+        }
+
+        // System-keyboard paste bypasses handlePaste/ClipboardParser and delivers
+        // the clipboard text straight to commitText. A commit that begins with a
+        // line-prefix glyph (checkbox/bullet), optionally after leading spaces, can
+        // only be a paste — the user cannot type these glyphs directly — so route it
+        // through the structured paste path. That merges the prefix (source-prefix-
+        // wins) instead of dropping a second, non-functional glyph into a checkbox
+        // line's content. Guarded to no active composition (a paste never arrives
+        // mid-composition), and the suppressNextCommit guard above already absorbs
+        // the redundant commit that follows TaskBrain's own paste.
+        if (composingRange() == null && startsWithLinePrefixGlyph(text)) {
+            if (!controller.hasSelection()) {
+                controller.setCursorByLineId(lineId, cursorPosition)
+            }
+            controller.paste(text)
+            sendImeNotification()
             return
         }
 
@@ -398,5 +417,16 @@ class LineImeState(
         suppressNextCommit = true
 
         return true
+    }
+
+    /**
+     * True when [text] begins with a line-prefix glyph (bullet or any checkbox
+     * state), optionally after leading spaces and with or without the glyph's
+     * canonical trailing space. Such a commit is a paste of prefixed content —
+     * these glyphs can't be typed — so it must be routed through structured paste.
+     */
+    private fun startsWithLinePrefixGlyph(text: String): Boolean {
+        val afterSpaces = text.trimStart(' ')
+        return LinePrefixes.LINE_PREFIXES.any { afterSpaces.startsWith(it.trimEnd()) }
     }
 }

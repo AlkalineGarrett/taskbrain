@@ -173,23 +173,35 @@ export function parseClipboardContent(plainText: string, html: string | null): P
   // Normalize line endings (CRLF → LF, CR → LF)
   plainText = plainText.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
 
-  let lines: ParsedLine[]
+  const htmlLines = html ? parseHtmlLines(html) : null
+  const lines =
+    htmlLines ??
+    (looksLikeMarkdown(plainText) ? parseMarkdownLines(plainText) : parseInternalLines(plainText))
 
-  // Try HTML first if it contains lists
-  if (html) {
-    const htmlLines = parseHtmlLines(html)
-    if (htmlLines) return htmlLines
-  }
+  return lines.map(promoteLeadingGlyph)
+}
 
-  // Try markdown detection
-  if (looksLikeMarkdown(plainText)) {
-    lines = parseMarkdownLines(plainText)
-  } else {
-    // Default: parse as internal format
-    lines = parseInternalLines(plainText)
-  }
-
-  return lines
+/**
+ * A bullet/checkbox glyph must only ever be a line PREFIX, never content (a glyph
+ * in content position renders a second, non-functional checkbox when the line
+ * already carries one). Plain-text paste routinely carries a glyph the per-format
+ * parsers miss — preceded by stray spaces, or missing its canonical trailing space
+ * (e.g. '  ☐ x' / '☐x'). This runs over every parsed line, from every parse path,
+ * and promotes such a leading content-glyph to the prefix so "source prefix wins"
+ * applies and it merges instead of duplicating.
+ *
+ * Only fires when no prefix was already detected — a line that already has a bullet
+ * is left alone.
+ */
+function promoteLeadingGlyph(p: ParsedLine): ParsedLine {
+  if (p.bullet.length > 0) return p
+  const trimmed = p.content.replace(/^ +/, '')
+  // Match on the glyph without its trailing space so a missing space still detects.
+  const glyph = LINE_PREFIXES.find((g) => trimmed.startsWith(g.trimEnd()))
+  if (!glyph) return p
+  let rest = trimmed.slice(glyph.trimEnd().length)
+  if (rest.startsWith(' ')) rest = rest.slice(1)
+  return { ...p, bullet: glyph, content: rest }
 }
 
 // --- Helpers ---

@@ -169,6 +169,23 @@ describe('Rule 1: prefix merging', () => {
   })
 })
 
+describe('Checkbox duplication (glyph in plain-text paste)', () => {
+  // End-to-end (parse + execute): pasting plain text whose first line carries a
+  // checkbox glyph onto a checkbox line must merge (source prefix wins), never
+  // insert the glyph into content as a second, non-functional checkbox.
+  it('pasting spaced checkbox plaintext onto a checkbox line does not duplicate the glyph', () => {
+    const ls = withCursor(lines('☐ task'), 0, 6) // cursor at end of "☐ task"
+    const result = executePaste(ls, 0, SELECTION_NONE, parseClipboardContent('   ☐ hello', null))
+    expect(lineTexts(result.lines)).toEqual(['☐ task', '☐ hello'])
+  })
+
+  it('pasting spaceless checkbox plaintext onto an empty checkbox line does not duplicate the glyph', () => {
+    const ls = withCursor(lines('☐ '), 0, 2) // empty checkbox line, cursor at end
+    const result = executePaste(ls, 0, SELECTION_NONE, parseClipboardContent('☐hello', null))
+    expect(lineTexts(result.lines)).toEqual(['☐ hello'])
+  })
+})
+
 describe('Rule 4: relative indent shifting', () => {
   it('shifts indentation to match destination', () => {
     const ls = withCursor(lines('\t• hello'), 0, 8) // indent level 1

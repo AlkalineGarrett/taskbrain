@@ -184,4 +184,44 @@ describe('parseClipboardContent', () => {
     expect(result[1]!.content).toBe('b')
     expect(result[2]!.content).toBe('c')
   })
+
+  // A checkbox/bullet glyph must be a PREFIX, never content. Plain-text paste that
+  // carries a glyph in content — with leading spaces or a missing trailing space —
+  // must be promoted to the prefix, else pasting onto a checkbox line renders a
+  // second, non-functional glyph.
+  it('promotes a clean leading checkbox glyph', () => {
+    expect(parseClipboardContent('☐ hello', null)).toEqual([
+      { indent: 0, bullet: '☐ ', content: 'hello' },
+    ])
+  })
+
+  it('promotes a leading checkbox glyph preceded by spaces', () => {
+    expect(parseClipboardContent('   ☐ hello', null)).toEqual([
+      { indent: 0, bullet: '☐ ', content: 'hello' },
+    ])
+  })
+
+  it('promotes a leading checkbox glyph without a trailing space', () => {
+    expect(parseClipboardContent('☐hello', null)).toEqual([
+      { indent: 0, bullet: '☐ ', content: 'hello' },
+    ])
+  })
+
+  it('promotes a leading cancelled glyph', () => {
+    expect(parseClipboardContent('  ⊘ hello', null)).toEqual([
+      { indent: 0, bullet: '⊘ ', content: 'hello' },
+    ])
+  })
+
+  it('leaves ordinary text without a glyph untouched', () => {
+    expect(parseClipboardContent('hello world', null)).toEqual([
+      { indent: 0, bullet: '', content: 'hello world' },
+    ])
+  })
+
+  it('preserves leading spaces on non-glyph content', () => {
+    expect(parseClipboardContent('   hello', null)).toEqual([
+      { indent: 0, bullet: '', content: '   hello' },
+    ])
+  })
 })

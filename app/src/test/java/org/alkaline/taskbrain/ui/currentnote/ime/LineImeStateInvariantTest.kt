@@ -1,8 +1,11 @@
 package org.alkaline.taskbrain.ui.currentnote.ime
 
+import org.alkaline.taskbrain.data.LinePrefixes
 import org.alkaline.taskbrain.ui.currentnote.EditorController
 import org.alkaline.taskbrain.ui.currentnote.EditorState
+import org.alkaline.taskbrain.ui.currentnote.LineState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -54,6 +57,48 @@ class LineImeStateInvariantTest {
      * line 1 — but that's a Compose-level concern; this test pins
      * the per-LineImeState contract.)
      */
+    /**
+     * System-keyboard paste (as opposed to TaskBrain's own paste button) delivers
+     * the clipboard text straight to [LineImeState.commitText], bypassing
+     * ClipboardParser. Pasting a copied checkbox line onto a checkbox line must NOT
+     * drop a second, non-functional glyph into content — commitText must route a
+     * glyph-prefixed commit through the structured paste path.
+     */
+    @Test
+    fun `system paste of a checkbox line onto a checkbox line does not duplicate the glyph`() {
+        val (state, controller, ime) = setup("☐ task", 0)
+        // Cursor at end of content ("☐ task|").
+        controller.setCursorByLineId(state.lines[0].tempId, 4)
+        ime.syncFromController()
+
+        ime.commitText("☐ task2", 1)
+
+        assertEquals(listOf("☐ task", "☐ task2"), state.lines.map { it.text })
+        assertNoGlyphInContent(state)
+    }
+
+    @Test
+    fun `system paste of a spaced checkbox onto an empty checkbox line does not duplicate the glyph`() {
+        val (state, controller, ime) = setup("☐ ", 0)
+        controller.setCursorByLineId(state.lines[0].tempId, 0) // content empty, cursor at end
+        ime.syncFromController()
+
+        ime.commitText("   ☐ hello", 1)
+
+        assertEquals(listOf("☐ hello"), state.lines.map { it.text })
+        assertNoGlyphInContent(state)
+    }
+
+    private fun assertNoGlyphInContent(state: EditorState) {
+        for (line in state.lines) {
+            val content = line.text.drop(LineState.extractPrefix(line.text).length)
+            assertFalse(
+                "checkbox glyph leaked into content: '${line.text}'",
+                LinePrefixes.CHECKBOX_PREFIXES.any { content.contains(it.trimEnd()) },
+            )
+        }
+    }
+
     @Test
     fun `LineImeState stays bound to its line across a split`() {
         val (state, _, ime) = setup("hello world", 0)

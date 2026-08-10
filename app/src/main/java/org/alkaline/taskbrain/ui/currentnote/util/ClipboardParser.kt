@@ -30,15 +30,32 @@ object ClipboardParser {
     fun parse(plainText: String, html: String?): List<ParsedLine> {
         // Normalize line endings (CRLF → LF, CR → LF)
         val normalized = plainText.replace("\r\n", "\n").replace("\r", "\n")
-        if (html != null) {
-            val htmlLines = parseHtml(html)
-            if (htmlLines != null) return htmlLines
-        }
-        return if (looksLikeMarkdown(normalized)) {
-            parseMarkdown(normalized)
-        } else {
-            parseInternal(normalized)
-        }
+        val raw = html?.let { parseHtml(it) }
+            ?: if (looksLikeMarkdown(normalized)) parseMarkdown(normalized) else parseInternal(normalized)
+        return raw.map(::promoteLeadingGlyph)
+    }
+
+    /**
+     * A bullet/checkbox glyph must only ever be a line PREFIX, never content (a
+     * glyph in content position renders a second, non-functional checkbox when the
+     * line already carries one). Plain-text paste routinely carries a glyph the
+     * per-format parsers miss — preceded by stray spaces, or missing its canonical
+     * trailing space (e.g. "  ☐ x" / "☐x"). This runs over every parsed line, from
+     * every parse path, and promotes such a leading content-glyph to the prefix so
+     * "source prefix wins" applies and it merges instead of duplicating.
+     *
+     * Only fires when no prefix was already detected — a line that already has a
+     * bullet is left alone.
+     */
+    private fun promoteLeadingGlyph(p: ParsedLine): ParsedLine {
+        if (p.bullet.isNotEmpty()) return p
+        val trimmed = p.content.trimStart(' ')
+        // Match on the glyph without its trailing space so a missing space still detects.
+        val glyph = LinePrefixes.LINE_PREFIXES.firstOrNull { trimmed.startsWith(it.trimEnd()) }
+            ?: return p
+        var rest = trimmed.removePrefix(glyph.trimEnd())
+        if (rest.startsWith(' ')) rest = rest.drop(1)
+        return p.copy(bullet = glyph, content = rest)
     }
 
     // --- Internal format ---

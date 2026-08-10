@@ -259,4 +259,58 @@ class ClipboardParserTest {
             ClipboardParser.parse("plain text", "<p>plain text</p>")
         )
     }
+
+    // ==================== Leading content-glyph promotion (checkbox dup bug) ====================
+    // A checkbox/bullet glyph must be a PREFIX, never content. Plain-text paste that
+    // carries a glyph in content — with leading spaces or a missing trailing space —
+    // must be promoted to the prefix, else pasting onto a checkbox line renders a
+    // second, non-functional glyph.
+
+    @Test
+    fun `parse promotes a clean leading checkbox glyph`() {
+        assertEquals(
+            listOf(ParsedLine(0, "☐ ", "hello")),
+            ClipboardParser.parse("☐ hello", null)
+        )
+    }
+
+    @Test
+    fun `parse promotes a leading checkbox glyph preceded by spaces`() {
+        assertEquals(
+            listOf(ParsedLine(0, "☐ ", "hello")),
+            ClipboardParser.parse("   ☐ hello", null)
+        )
+    }
+
+    @Test
+    fun `parse promotes a leading checkbox glyph without a trailing space`() {
+        assertEquals(
+            listOf(ParsedLine(0, "☐ ", "hello")),
+            ClipboardParser.parse("☐hello", null)
+        )
+    }
+
+    @Test
+    fun `parse promotes a leading cancelled glyph`() {
+        assertEquals(
+            listOf(ParsedLine(0, "⊘ ", "hello")),
+            ClipboardParser.parse("  ⊘ hello", null)
+        )
+    }
+
+    @Test
+    fun `parse leaves ordinary text without a glyph untouched`() {
+        assertEquals(
+            listOf(ParsedLine(0, "", "hello world")),
+            ClipboardParser.parse("hello world", null)
+        )
+    }
+
+    @Test
+    fun `parse preserves leading spaces on non-glyph content`() {
+        assertEquals(
+            listOf(ParsedLine(0, "", "   hello")),
+            ClipboardParser.parse("   hello", null)
+        )
+    }
 }
