@@ -5,7 +5,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextLayoutResult
 import kotlinx.coroutines.Job
@@ -543,17 +542,15 @@ private suspend fun AwaitPointerEventScope.awaitGestureStart(
     onCursorDragged: (Int) -> Unit,
     onMoveDragUpdate: ((Int) -> Unit)?,
 ): GestureStateMachine? {
-    // Use Main pass so children (like DirectiveEditRow) can consume in Initial pass first
+    // Use Main pass so children (like DirectiveEditRow) can consume in Initial pass first.
+    // We re-arm on ANY still-pressed, un-consumed change (not only a fresh down): this is
+    // how the editor picks up content gestures after `detectTapGestures` releases the
+    // pointer on drag/jitter — it drives both cursor-drag and long-press-to-select on
+    // content lines. A child that wants to fully own its gesture (e.g. the checkbox
+    // prefix Box) must therefore keep consuming its moves, not just the down.
     val down = awaitPointerEvent(PointerEventPass.Main)
-    // Only START a gesture on an actual down transition — NOT on any still-pressed
-    // pointer. A child (e.g. the checkbox prefix Box) consumes just the DOWN event;
-    // its later moves stay unconsumed. If we re-armed on those moves (`it.pressed`),
-    // the long-press timer would fire and select the word under the finger while the
-    // child's checkbox menu opens. `changedToDown()` is false both for a consumed
-    // down and for every subsequent move of the same pointer, so once a child claims
-    // the down we stay disarmed until the next real press. (Subsumes the old
-    // `isConsumed` guard — a consumed down is never `changedToDown()`.)
-    val downChange = down.changes.firstOrNull { it.changedToDown() } ?: return null
+    val downChange = down.changes.firstOrNull { it.pressed } ?: return null
+    if (downChange.isConsumed) return null
 
     // Skip if the touch landed on a line with an inline editor — that editor
     // has its own editorPointerInput and will handle gestures independently.

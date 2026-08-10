@@ -3,7 +3,6 @@ package org.alkaline.taskbrain.ui.currentnote.rendering
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -23,7 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -49,6 +50,19 @@ import org.alkaline.taskbrain.ui.currentnote.selection.lineSelectionToContentSel
 import org.alkaline.taskbrain.ui.currentnote.selection.lineSelectionToPrefixSelection
 import org.alkaline.taskbrain.data.LinePrefixes
 import org.alkaline.taskbrain.ui.currentnote.util.SymbolOverlay
+
+/**
+ * Consumes every event for [pointerId] until it releases (or leaves this node),
+ * so an ancestor gesture handler can't re-arm on our un-consumed moves. Used by
+ * the checkbox prefix Box to fully own its tap/long-press gesture.
+ */
+private suspend fun AwaitPointerEventScope.consumeUntilRelease(pointerId: PointerId) {
+    while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == pointerId }
+        change?.consume()
+        if (change == null || !change.pressed) return
+    }
+}
 
 /**
  * Measures the rendered width of a prefix string.
@@ -193,32 +207,35 @@ internal fun ControlledLineView(
                     .then(
                         if (hasCheckbox) {
                             // Tap toggles the checkbox; long-press opens the
-                            // cancel/uncancel menu (#2/#4). We CONSUME the down
-                            // immediately so the editor's global gesture handler
-                            // (an ancestor) skips this gesture — otherwise its
-                            // long-press would select the word under the finger at
-                            // the same time our menu opens (awaitGestureStart bails
-                            // on an already-consumed down). detectTapGestures can't
-                            // be used here because it doesn't consume the down until
-                            // it has classified the gesture, by which point the
-                            // ancestor's long-press has already fired.
+                            // cancel/uncancel menu (#2/#4). We must OWN the whole
+                            // gesture — consuming every event for this pointer, not
+                            // just the down. The editor's global gesture handler (an
+                            // ancestor) re-arms on any still-pressed, un-consumed move
+                            // (that's how content cursor-drag / long-press work); if we
+                            // left our moves un-consumed it would fire its
+                            // long-press-to-select and highlight the first word while
+                            // our menu opens. detectTapGestures can't be used here
+                            // because it doesn't consume the down until it has
+                            // classified the gesture, by which point the ancestor's
+                            // long-press has already fired.
                             Modifier.pointerInput(lineState.effectiveId) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
                                     down.consume()
-                                    val up = try {
+                                    val longPress = try {
                                         withTimeout(viewConfiguration.longPressTimeoutMillis) {
-                                            waitForUpOrCancellation()
+                                            consumeUntilRelease(down.id)
+                                            false // released before timeout → tap
                                         }
                                     } catch (_: PointerEventTimeoutCancellationException) {
-                                        // Long press: open the menu, swallow the trailing up.
-                                        checkboxMenuOpen = true
-                                        waitForUpOrCancellation()?.consume()
-                                        return@awaitEachGesture
+                                        true
                                     }
-                                    // Released before the long-press timeout → tap.
-                                    if (up != null) {
-                                        up.consume()
+                                    if (longPress) {
+                                        // Open the menu, keep consuming until release so
+                                        // the ancestor stays disarmed for this gesture.
+                                        checkboxMenuOpen = true
+                                        consumeUntilRelease(down.id)
+                                    } else {
                                         controller.toggleCheckboxOnLine(lineState.effectiveId)
                                     }
                                 }
