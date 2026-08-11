@@ -1,11 +1,45 @@
-import { useCallback } from 'react'
+import { useCallback, type ReactNode } from 'react'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
 import { directiveResultDisplayError } from '@/dsl/directives/DirectiveResult'
 import { segmentLine, isViewSegment } from '@/dsl/directives/DirectiveSegmenter'
+import { findUrls } from '@/editor/LinkDetection'
 import { useDirectiveEditing } from '@/editor/DirectiveEditingContext'
 import { DirectiveChip } from './DirectiveChip'
 import { DirectiveEditRow } from './DirectiveEditRow'
 import styles from './DirectiveLineContent.module.css'
+
+/**
+ * Renders plain text, turning any http(s) URLs into anchors that open in a new
+ * tab. `stopPropagation` on mousedown keeps a link click from focusing the line
+ * (which would swap to the textarea and swallow the click) — clicking a link
+ * opens it; clicking surrounding text still places the cursor. Links only render
+ * on unfocused lines, so an editing line always shows plain, editable text.
+ */
+function renderTextWithLinks(text: string, keyPrefix: string): ReactNode {
+  const urls = findUrls(text)
+  if (urls.length === 0) return text
+
+  const parts: ReactNode[] = []
+  let cursor = 0
+  urls.forEach((u, i) => {
+    if (u.start > cursor) parts.push(text.slice(cursor, u.start))
+    parts.push(
+      <a
+        key={`${keyPrefix}-url-${i}`}
+        href={u.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={styles.urlLink}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        {u.url}
+      </a>,
+    )
+    cursor = u.end
+  })
+  if (cursor < text.length) parts.push(text.slice(cursor))
+  return parts
+}
 
 interface DirectiveLineContentProps {
   content: string
@@ -82,7 +116,7 @@ export function DirectiveLineContent({
           if (segment.kind === 'Text') {
             return (
               <span key={i} className={styles.textSegment}>
-                {segment.content}
+                {renderTextWithLinks(segment.content, `seg-${i}`)}
               </span>
             )
           }

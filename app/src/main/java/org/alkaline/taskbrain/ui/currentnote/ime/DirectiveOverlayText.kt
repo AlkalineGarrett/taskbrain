@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -39,9 +40,11 @@ import org.alkaline.taskbrain.dsl.directives.DirectiveDisplayRange
 import org.alkaline.taskbrain.dsl.directives.DisplayTextResult
 import org.alkaline.taskbrain.dsl.directives.mapDisplayToSourceOffset
 import org.alkaline.taskbrain.dsl.directives.mapSourceToDisplayOffset
+import org.alkaline.taskbrain.ui.currentnote.util.LinkDetection
 import org.alkaline.taskbrain.ui.currentnote.util.SymbolOverlay
 import org.alkaline.taskbrain.ui.currentnote.util.drawSymbolOverlays
 import org.alkaline.taskbrain.ui.currentnote.util.hasVisibleBadges
+import org.alkaline.taskbrain.ui.currentnote.util.openUrlInBrowser
 
 private val DirectiveErrorColor = Color(0xFFF44336)
 private val DirectiveWarningColor = Color(0xFFFF9800)
@@ -139,6 +142,18 @@ internal fun DirectiveOverlayText(
     var textLayoutResult: TextLayoutResult? by remember { mutableStateOf(null) }
     val hasOverlays = symbolOverlays.hasVisibleBadges()
     val overlayTextMeasurer = if (hasOverlays) rememberTextMeasurer() else null
+    val context = LocalContext.current
+
+    // http(s) URLs in the free text of this directive line, in DISPLAY offsets.
+    // Excludes any URL that falls inside a directive's own display range — that
+    // text belongs to the directive, not the surrounding prose.
+    val urlSpans = remember(displayResult) {
+        LinkDetection.findUrls(displayResult.displayText).filterNot { span ->
+            displayResult.directiveDisplayRanges.any { d ->
+                span.start <= d.displayRange.last && d.displayRange.first < span.end
+            }
+        }
+    }
 
     // Layout-keyed snapshot consumed by both the draw pass and the tap-target
     // composables. Recomputes only when the layout (or directive set) changes.
@@ -152,10 +167,14 @@ internal fun DirectiveOverlayText(
     // Apply blue + underline span styling to every link directive's rendered
     // label so the link reads as a hyperlink rather than only being marked by
     // the dashed box (which is the generic directive indicator).
-    val annotatedDisplayText: AnnotatedString = remember(displayResult) {
+    val annotatedDisplayText: AnnotatedString = remember(displayResult, urlSpans, isFocused) {
         val text = displayResult.displayText
         val linkRanges = displayResult.directiveDisplayRanges.filter { it.isLink }
-        if (linkRanges.isEmpty()) AnnotatedString(text)
+        // Bare URLs are styled as links only while the line is NOT focused — matching
+        // when a tap actually opens them (a focused line places the cursor instead).
+        // Directive link chips keep their styling regardless (they're always tappable).
+        val showUrlLinks = !isFocused && urlSpans.isNotEmpty()
+        if (linkRanges.isEmpty() && !showUrlLinks) AnnotatedString(text)
         else buildAnnotatedString {
             append(text)
             val linkStyle = SpanStyle(
@@ -166,6 +185,13 @@ internal fun DirectiveOverlayText(
                 val start = range.displayRange.first.coerceIn(0, text.length)
                 val end = (range.displayRange.last + 1).coerceIn(start, text.length)
                 if (start < end) addStyle(linkStyle, start, end)
+            }
+            if (showUrlLinks) {
+                for (s in urlSpans) {
+                    val start = s.start.coerceIn(0, text.length)
+                    val end = s.end.coerceIn(start, text.length)
+                    if (start < end) addStyle(linkStyle, start, end)
+                }
             }
         }
     }
@@ -180,7 +206,7 @@ internal fun DirectiveOverlayText(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .pointerInput(displayResult, onSymbolTap, onTapAtSourcePosition) {
+                .pointerInput(displayResult, urlSpans, isFocused, onSymbolTap, onTapAtSourcePosition) {
                     detectTapGestures { offset ->
                         val layout = textLayoutResult ?: return@detectTapGestures
                         val displayPosition = layout.getOffsetForPosition(offset)
@@ -221,9 +247,18 @@ internal fun DirectiveOverlayText(
                         )
                         if (symbolIndex != null && onSymbolTap != null) {
                             onSymbolTap(lineIndex, symbolIndex)
-                        } else {
-                            onTapAtSourcePosition(sourcePosition, offset)
+                            return@detectTapGestures
                         }
+                        // Open a bare URL only while the line isn't being edited;
+                        // a focused line places the cursor instead.
+                        if (!isFocused && urlSpans.isNotEmpty()) {
+                            val url = LinkDetection.urlAt(urlSpans, displayPosition)
+                            if (url != null) {
+                                openUrlInBrowser(context, url)
+                                return@detectTapGestures
+                            }
+                        }
+                        onTapAtSourcePosition(sourcePosition, offset)
                     }
                 }
                 .drawWithContent {

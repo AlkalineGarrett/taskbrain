@@ -22,6 +22,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -36,10 +37,13 @@ import org.alkaline.taskbrain.ui.currentnote.EditorController
 import org.alkaline.taskbrain.ui.currentnote.rendering.ButtonCallbacks
 import org.alkaline.taskbrain.ui.currentnote.rendering.DirectiveCallbacks
 import org.alkaline.taskbrain.ui.currentnote.selection.LocalContextMenuTapHandler
+import org.alkaline.taskbrain.ui.currentnote.util.LinkDetection
 import org.alkaline.taskbrain.ui.currentnote.util.SymbolOverlay
 import org.alkaline.taskbrain.ui.currentnote.util.TappableSymbol
+import org.alkaline.taskbrain.ui.currentnote.util.buildLinkedText
 import org.alkaline.taskbrain.ui.currentnote.util.drawSymbolOverlays
 import org.alkaline.taskbrain.ui.currentnote.util.hasVisibleBadges
+import org.alkaline.taskbrain.ui.currentnote.util.openUrlInBrowser
 
 /**
  * A directive-aware text input that allows editing around directives.
@@ -93,6 +97,7 @@ internal fun DirectiveAwareLineInput(
     val buttonErrors = buttonCallbacks.errors
 
     val hostView = LocalView.current
+    val context = LocalContext.current
     // Key on lineId so the LineImeState survives structural mutations
     // that shift line indices but preserve the underlying LineState
     // (split, merge, indent, reorder).
@@ -181,8 +186,20 @@ internal fun DirectiveAwareLineInput(
             val hasTappableSymbol = onSymbolTap != null && TappableSymbol.containsAny(content)
             val hasOverlays = symbolOverlays.hasVisibleBadges()
             val textMeasurer = if (hasOverlays) rememberTextMeasurer() else null
+            // Detect http(s) URLs and render them as blue/underlined links. They
+            // open the browser on tap only while the line is NOT being edited
+            // (a focused line places the cursor instead — decision: open only when
+            // not editing). No directives on this line, so display offset == content
+            // offset, and the URL spans double as tap targets.
+            val urlSpans = remember(content) { LinkDetection.findUrls(content) }
+            // Only style URLs as links while the line is NOT focused — matching when
+            // a tap actually opens them. While editing, they render as plain text so
+            // it's visually clear a tap places the cursor rather than opening.
+            val annotatedContent = remember(content, urlSpans, isFocused) {
+                buildLinkedText(content, if (isFocused) emptyList() else urlSpans)
+            }
             BasicText(
-                text = content,
+                text = annotatedContent,
                 style = textStyle,
                 onTextLayout = { layoutResult ->
                     textLayoutResultState = layoutResult
@@ -190,7 +207,7 @@ internal fun DirectiveAwareLineInput(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(content, onSymbolTap, onTapStarting, controller, onTapInsideSelection) {
+                    .pointerInput(content, urlSpans, isFocused, onSymbolTap, onTapStarting, controller, onTapInsideSelection) {
                         detectTapGestures { offset ->
                             val layout = textLayoutResultState ?: return@detectTapGestures
                             val position = layout.getOffsetForPosition(offset)
@@ -200,6 +217,13 @@ internal fun DirectiveAwareLineInput(
                                 )
                                 if (symbolIndex != null) {
                                     onSymbolTap?.invoke(lineIndex, symbolIndex)
+                                    return@detectTapGestures
+                                }
+                            }
+                            if (!isFocused && urlSpans.isNotEmpty()) {
+                                val url = LinkDetection.urlAt(urlSpans, position)
+                                if (url != null) {
+                                    openUrlInBrowser(context, url)
                                     return@detectTapGestures
                                 }
                             }

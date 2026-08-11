@@ -12,6 +12,20 @@
   line-height: 1.5rem;
 }
 
+/* http(s) links in note text. Matches the directive link color (mirrors
+ * Android's DirectiveLinkColor). break-all so a long URL wraps instead of
+ * forcing horizontal scroll. */
+.urlLink {
+  color: var(--color-link);
+  text-decoration: underline;
+  cursor: pointer;
+  word-break: break-all;
+}
+
+.urlLink:hover {
+  background-color: var(--color-link-bg);
+}
+
 .viewContent {
   display: block;
   width: 100%;

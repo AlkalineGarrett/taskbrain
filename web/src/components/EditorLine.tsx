@@ -7,7 +7,12 @@ import { isCancelledLine } from '@/data/checkbox'
 import { MENU_CANCEL_TASK, MENU_UNCANCEL_TASK } from '@/strings'
 import { structuralIndentLevels } from '@/editor/deriveParentBranchIds'
 import { hasDirectives } from '@/dsl/directives/DirectiveSegmenter'
+import { hasUrls } from '@/editor/LinkDetection'
 import { DirectiveLineContent } from './DirectiveLineContent'
+
+// Stable empty map so a URL-only line (no directive results) can still use the
+// segmented renderer without allocating a new Map every render.
+const EMPTY_DIRECTIVE_RESULTS: Map<string, DirectiveResult> = new Map()
 import { computeFocusHighlight } from '@/editor/FocusHighlight'
 import { useSelectionRects } from '@/hooks/useSelectionRects'
 import { useTextareaAutoResize } from '@/hooks/useTextareaAutoResize'
@@ -197,7 +202,10 @@ export function EditorLine({
   )
 
   const lineHasDirectives = directiveResults && hasDirectives(content)
-  const showDirectiveChips = lineHasDirectives && !isFocused
+  // Rich (segmented) rendering also covers URL-only lines so http(s) links become
+  // clickable. Links/chips render only while the line is unfocused; editing swaps
+  // back to the plain textarea (decision: open only when not editing).
+  const showRichContent = !isFocused && (lineHasDirectives || hasUrls(content))
 
   const branchIdText = line.branchIds.join(', ')
 
@@ -224,7 +232,7 @@ export function EditorLine({
           <span className={styles.prefix}>{displayPrefix}</span>
         </div>
       ) : null}
-      {showDirectiveChips ? (
+      {showRichContent ? (
         <div ref={directiveContentRef} className={`${styles.directiveContent}${hasContentSelection ? ` ${styles.grabbable}` : ''}`} data-directive-content onMouseDown={handleMouseDown} onContextMenu={handleContextMenu}>
           {selectionRects.length > 0 && (
             <div className={styles.highlightLayer} aria-hidden>
@@ -241,7 +249,7 @@ export function EditorLine({
             content={content}
             lineId={line.effectiveId}
             lineBranchId={line.branchIds[0]}
-            results={directiveResults}
+            results={directiveResults ?? EMPTY_DIRECTIVE_RESULTS}
             onDirectiveEdit={onDirectiveEdit}
             onDirectiveRefresh={onDirectiveRefresh}
             onButtonClick={onButtonClick}
