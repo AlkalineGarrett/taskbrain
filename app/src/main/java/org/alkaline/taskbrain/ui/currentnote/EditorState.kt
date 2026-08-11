@@ -506,7 +506,12 @@ class EditorState {
         linesToIndent.forEach { newDepths[it] = newDepths[it] + 1 }
         reassignParentsFromDepths(newDepths, "indent")
 
-        requestFocusUpdate()
+        // Silent: indent is a structural reparent that leaves the caret put (see
+        // comment above — offsets unaffected). A focusVersion bump would fire the
+        // focus effect and scroll the viewport to the caret; if the caret is
+        // off-screen (indent hit from the command bar while scrolled away) that
+        // yanks the view. Like move-line, structural ops don't scroll.
+        requestSilentUpdate()
         notifyChange()
     }
 
@@ -529,7 +534,8 @@ class EditorState {
         if (!changed) return
 
         reassignParentsFromDepths(newDepths, "unindent")
-        requestFocusUpdate()
+        // Silent (structural reparent, caret unaffected — see indentInternal).
+        requestSilentUpdate()
         notifyChange()
     }
 
@@ -628,7 +634,10 @@ class EditorState {
             )
         }
 
-        requestFocusUpdate()
+        // Silent: a command-bar checkbox/bullet toggle is a prefix mutation, not a
+        // caret move — the twin of the gutter toggle (toggleCheckboxOnLine). A
+        // focusVersion bump scrolls the viewport to the (possibly off-screen) caret.
+        requestSilentUpdate()
         notifyChange()
     }
 

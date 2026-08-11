@@ -1,6 +1,7 @@
 package org.alkaline.taskbrain.ui.currentnote
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Mirror of web: CancelBulkLogic.test.ts. */
@@ -153,5 +154,100 @@ class CancelBulkLogicTest {
         val (controller, state) = controllerWith("Tasks", "plain")
         controller.uncancelLine(id(state, 1))
         assertEquals("plain", state.lines[1].text)
+    }
+
+    // ============ scroll preservation: gutter ops must not grab focus ============
+    // A gutter checkbox / cancel / uncancel tap is a content mutation, NOT an edit
+    // intent — the user tapped the prefix, not the text, and the text cursor is
+    // usually on some other (earlier) line. Bumping focusVersion fires the
+    // focus-grab LaunchedEffect, whose focusable() bring-into-view scrolls the
+    // viewport to that stale focused line. On a multi-screen note that yanks the
+    // view "to the beginning" / to wherever the cursor last was. These ops must
+    // use requestSilentUpdate (stateVersion only), like move-line.
+
+    @Test
+    fun `toggling a checkbox on a non-focused line does not bump focusVersion`() {
+        val (controller, state) = controllerWith("Tasks", "☐ A", "☐ B", "☐ C")
+        state.focusedLineIndex = 0 // cursor up top; box tapped lower down
+        val focusBefore = state.focusVersion
+        val stateBefore = state.stateVersion
+        controller.toggleCheckboxOnLine(id(state, 3))
+        assertEquals("focusVersion must not change (would force a scroll)", focusBefore, state.focusVersion)
+        assertTrue("stateVersion must bump so the glyph recomposes", state.stateVersion > stateBefore)
+    }
+
+    @Test
+    fun `cancelTasks does not bump focusVersion`() {
+        val (controller, state) = controllerWith("Tasks", "☐ A", "☐ B")
+        state.focusedLineIndex = 0
+        val focusBefore = state.focusVersion
+        val stateBefore = state.stateVersion
+        controller.cancelTasks(id(state, 2))
+        assertEquals("focusVersion must not change (would force a scroll)", focusBefore, state.focusVersion)
+        assertTrue("stateVersion must bump so the glyph recomposes", state.stateVersion > stateBefore)
+    }
+
+    @Test
+    fun `uncancelLine does not bump focusVersion`() {
+        val (controller, state) = controllerWith("Tasks", "⊘ A")
+        state.focusedLineIndex = 0
+        val focusBefore = state.focusVersion
+        val stateBefore = state.stateVersion
+        controller.uncancelLine(id(state, 1))
+        assertEquals("focusVersion must not change (would force a scroll)", focusBefore, state.focusVersion)
+        assertTrue("stateVersion must bump so the glyph recomposes", state.stateVersion > stateBefore)
+    }
+
+    // Command-bar prefix/structural ops are the same class: a prefix or depth
+    // change is not a caret move, so they must not bump focusVersion either
+    // (would scroll the viewport to an off-screen caret). See the audit in
+    // EditorState (togglePrefixOnSelectedLines / indentInternal / unindentInternal).
+
+    @Test
+    fun `command-bar checkbox toggle does not bump focusVersion`() {
+        val (controller, state) = controllerWith("Tasks", "A", "B")
+        state.focusedLineIndex = 1
+        val focusBefore = state.focusVersion
+        val stateBefore = state.stateVersion
+        controller.toggleCheckbox()
+        assertEquals(focusBefore, state.focusVersion)
+        assertTrue(state.stateVersion > stateBefore)
+    }
+
+    @Test
+    fun `command-bar bullet toggle does not bump focusVersion`() {
+        val (controller, state) = controllerWith("Tasks", "A", "B")
+        state.focusedLineIndex = 1
+        val focusBefore = state.focusVersion
+        val stateBefore = state.stateVersion
+        controller.toggleBullet()
+        assertEquals(focusBefore, state.focusVersion)
+        assertTrue(state.stateVersion > stateBefore)
+    }
+
+    @Test
+    fun `indent does not bump focusVersion`() {
+        // Index 2 (B) has a preceding sibling A to indent under (first-child indent
+        // is a deliberate no-op, so a 2-line setup wouldn't exercise the path).
+        val (controller, state) = controllerWith("Root", "A", "B")
+        state.focusedLineIndex = 2
+        state.clearSelection()
+        val focusBefore = state.focusVersion
+        val stateBefore = state.stateVersion
+        controller.indent()
+        assertEquals(focusBefore, state.focusVersion)
+        assertTrue(state.stateVersion > stateBefore)
+    }
+
+    @Test
+    fun `unindent does not bump focusVersion`() {
+        val (controller, state) = controllerWith("Root", "A", "\tB")
+        state.focusedLineIndex = 2
+        state.clearSelection()
+        val focusBefore = state.focusVersion
+        val stateBefore = state.stateVersion
+        controller.unindent()
+        assertEquals(focusBefore, state.focusVersion)
+        assertTrue(state.stateVersion > stateBefore)
     }
 }

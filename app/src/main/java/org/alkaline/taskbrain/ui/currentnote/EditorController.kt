@@ -1734,7 +1734,12 @@ class EditorController(
         // resulting state (overrides cancelled — D2).
         val propagated = applySameLevelCheckedToSelection(lineIndex, isCheckedLine(line.text))
         undoManager.commitAfterCommand(state, CommandType.CHECKBOX)
-        state.requestFocusUpdate()
+        // Silent (stateVersion only): a gutter checkbox tap is a content mutation,
+        // not an edit intent — the text cursor is usually on some other, earlier
+        // line. requestFocusUpdate would grab that stale line and its focusable()
+        // bring-into-view would scroll the viewport there (the multi-screen
+        // scroll-jump bug). Mirrors move-line, which is silent for the same reason.
+        state.requestSilentUpdate()
         state.notifyChange()
         trackRecentlyChecked(lineIndex, wasUnchecked)
         propagated.forEach { trackRecentlyClosed(it) }
@@ -1769,7 +1774,9 @@ class EditorController(
         undoManager.recordCommand(state, CommandType.CHECKBOX)
         targets.forEach { state.lines.getOrNull(it)?.setCancelled() }
         undoManager.commitAfterCommand(state, CommandType.CHECKBOX)
-        state.requestFocusUpdate()
+        // Silent: cancel from the long-press menu is not an edit intent. See
+        // toggleCheckboxOnLine — a focus grab here scrolls to the stale cursor line.
+        state.requestSilentUpdate()
         state.notifyChange()
         targets.forEach { trackRecentlyClosed(it) }
     }
@@ -1782,7 +1789,8 @@ class EditorController(
         undoManager.recordCommand(state, CommandType.CHECKBOX)
         line.setCheckedState(false)
         undoManager.commitAfterCommand(state, CommandType.CHECKBOX)
-        state.requestFocusUpdate()
+        // Silent: uncancel from the long-press menu is not an edit intent (see above).
+        state.requestSilentUpdate()
         state.notifyChange()
     }
 

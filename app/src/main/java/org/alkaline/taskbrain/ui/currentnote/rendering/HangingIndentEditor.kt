@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -25,10 +26,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.ClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.text.TextStyle
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.alkaline.taskbrain.data.isClosedLine
 import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
@@ -227,6 +234,118 @@ fun HangingIndentEditor(
             lineTop < viewTop + padAbove -> scrollState.animateScrollTo((lineTop - padAbove).coerceAtLeast(0))
             lineBottom > viewBottom - padBelow -> scrollState.animateScrollTo(lineBottom + padBelow - viewport)
         }
+    }
+
+    // Blur the caret when it scrolls out of view. A focused line magnetizes the
+    // verticalScroll: Compose auto-brings the focused child back into view on any
+    // content resize (show-completed toggle, external reload, completed-line
+    // collapse), yanking the viewport to an off-screen caret. Clearing focus the
+    // moment the caret leaves the viewport removes that magnet — and dismisses the
+    // soft keyboard, which is the intended behavior. The explicit scroll effects
+    // above still work: they bring the line INTO view (visible), so they never
+    // trip this. Re-emits on every scroll frame (scrollState.value is snapshot
+    // state); distinctUntilChanged narrows to the visible↔hidden edges.
+    //
+    // Debounced (collectLatest + delay): tapping a line near the bottom pops the
+    // keyboard, which SHRINKS the viewport and transiently pushes the just-focused
+    // line below it before Compose scrolls it back up. Without the delay we'd blur
+    // that line the instant the keyboard covered it (keyboard flickers up, then
+    // retracts). The delay lets a transient hide resolve — a returning `true`
+    // emission cancels the pending blur; a real scroll-away stays hidden and blurs.
+    val focusManager = LocalFocusManager.current
+    if (scrollState != null) {
+        LaunchedEffect(scrollState) {
+            snapshotFlow {
+                val layout = state.lines.getOrNull(state.focusedLineIndex)
+                    ?.let { lineLayoutCache.get(it.effectiveId) }
+                val viewport = scrollState.viewportSize
+                // Unknown geometry (line not yet measured / hidden) → treat as
+                // visible so a stale/empty cache never triggers a spurious blur.
+                if (layout == null || layout.height <= 0f || viewport <= 0) return@snapshotFlow true
+                val lineTop = layout.yOffset + scrollOffsetPx
+                val lineBottom = lineTop + layout.height
+                val viewTop = scrollState.value.toFloat()
+                val viewBottom = viewTop + viewport
+                lineBottom > viewTop && lineTop < viewBottom
+            }
+                .distinctUntilChanged()
+                .collectLatest { visible ->
+                    if (!visible) {
+                        delay(450) // let a keyboard-driven transient hide settle
+                        focusManager.clearFocus()
+                    }
+                }
+        }
+    }
+
+    // Preserve reading position across a show-completed toggle. Toggling
+    // adds/removes completed lines, so the total content height changes a lot; with
+    // a plain verticalScroll the pixel offset then points at different content and a
+    // long note visibly shifts. We anchor on the topmost visible line that survives
+    // the toggle (a NON-completed line — completed lines are the ones that
+    // appear/vanish) and, after the relayout, restore the scroll so that line keeps
+    // the same on-screen position.
+    //
+    // The anchor MUST be captured pre-toggle: LaunchedEffect(showCompleted) runs
+    // after the relayout, so we can't read the old layout there. Instead we track
+    // the top anchor continuously WHILE THE USER SCROLLS (and once when it settles),
+    // and freeze it during the toggle — a toggle's programmatic clamp/scrollTo
+    // leaves isScrollInProgress=false, so it never overwrites the frozen anchor.
+    fun topVisibleAnchor(viewTop: Float): Pair<String, Float>? =
+        state.lines.firstNotNullOfOrNull { line ->
+            val lay = lineLayoutCache.get(line.effectiveId) ?: return@firstNotNullOfOrNull null
+            if (lay.height <= 0f || isClosedLine(line.text)) return@firstNotNullOfOrNull null
+            val top = lay.yOffset + scrollOffsetPx
+            if (top + lay.height > viewTop) line.effectiveId to (top - viewTop) else null
+        }
+
+    var scrollAnchor by remember { mutableStateOf<Pair<String, Float>?>(null) }
+    var suppressAnchorTracking by remember { mutableStateOf(false) }
+    if (scrollState != null) {
+        LaunchedEffect(scrollState) {
+            var wasScrolling = false
+            snapshotFlow { scrollState.value to scrollState.isScrollInProgress }
+                .collect { (value, scrolling) ->
+                    // Update while the user drags/flings, plus one final capture the
+                    // frame scrolling stops (settled rest position).
+                    if (!suppressAnchorTracking && (scrolling || wasScrolling)) {
+                        scrollAnchor = topVisibleAnchor(value.toFloat())
+                    }
+                    wasScrolling = scrolling
+                }
+        }
+    }
+
+    var prevShowCompleted by remember { mutableStateOf(showCompleted) }
+    LaunchedEffect(showCompleted) {
+        val sc = scrollState
+        if (sc == null || showCompleted == prevShowCompleted) {
+            prevShowCompleted = showCompleted
+            return@LaunchedEffect
+        }
+        prevShowCompleted = showCompleted
+        val anchor = scrollAnchor ?: return@LaunchedEffect
+        val anchorId = anchor.first
+        val offsetWithinViewport = anchor.second
+        // Re-pin continuously as the relayout settles. The cache is snapshot-backed,
+        // so snapshotFlow emits the moment the anchor line's yOffset changes (the
+        // toggle re-measures lines over several frames on a long note). Correcting on
+        // each change keeps the anchor glued to its screen position — a single
+        // post-hoc scrollTo would let the wrong position paint for those frames
+        // (the jump-then-jump-back flash). Bounded window so we don't fight a
+        // subsequent user scroll.
+        suppressAnchorTracking = true
+        withTimeoutOrNull(500) {
+            snapshotFlow { lineLayoutCache.get(anchorId)?.yOffset }
+                .collect { newTop ->
+                    newTop ?: return@collect
+                    val target = (newTop + scrollOffsetPx - offsetWithinViewport)
+                        .roundToInt().coerceIn(0, sc.maxValue)
+                    if (target != sc.value) sc.scrollTo(target)
+                }
+        }
+        scrollAnchor = topVisibleAnchor(sc.value.toFloat())
+        suppressAnchorTracking = false
     }
 
     val gutterOffsetPx = if (showGutter) with(density) { EditorConfig.GutterWidth.toPx() } else 0f

@@ -1085,13 +1085,15 @@ private fun DataLoadingEffects(
     }
 
     // Update content when loaded from ViewModel
+    var initialFocusDone by remember(displayedNoteId) { mutableStateOf(false) }
     LaunchedEffect(loadStatus) {
         if (loadStatus is LoadStatus.Success) {
             // Guard: only apply content if it's for the currently displayed note.
             // Stale results from a previous loadContent can arrive after a tab switch.
             if (loadStatus.noteId != displayedNoteId) return@LaunchedEffect
             val loadedContent = loadStatus.content
-            if (loadedContent != userContent) {
+            val contentChanged = loadedContent != userContent
+            if (contentChanged) {
                 onContentLoaded(loadedContent)
                 // Shared external-reload body (EditSession.reloadFrom): drops the
                 // pending-soft-delete tracker (a reload supersedes any local
@@ -1115,7 +1117,21 @@ private fun DataLoadingEffects(
                 controller.undoManager.setBaseline(editorState)
             }
             controller.undoManager.beginEditingLine(editorState, editorState.focusedLineId)
-            editorState.requestFocusUpdate()
+            // Only grab focus on the FIRST load of a note — never on a reload.
+            // requestFocusUpdate fires the focus effect, whose focusable()
+            // bring-into-view scrolls the viewport to the focused line. Every save
+            // re-emits LoadStatus.Success (VM ~1190); when the save also moved a
+            // line (e.g. a checked task sorting down) the content differs, so this
+            // is a real reload — but scrolling to the (stale, off-screen) cursor
+            // yanks a multi-screen note "to the beginning". A reload preserves the
+            // cursor in state without needing a focus-grab; genuine navigation uses
+            // the explicit focusLine + requestScrollIntoView path (~L697). External
+            // reloads only fire when not mid-edit (VM isDirty guard), so skipping
+            // the re-grab here won't drop the keyboard on an active editor.
+            if (!initialFocusDone) {
+                editorState.requestFocusUpdate()
+            }
+            initialFocusDone = true
         }
     }
     // Created-id remap after save is now applied directly on the session's editor
