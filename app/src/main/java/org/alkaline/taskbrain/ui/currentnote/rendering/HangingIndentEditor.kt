@@ -739,15 +739,22 @@ private fun EditorContent(
             CompletedLineUtils.computeFadedIndices(hiddenIndices, recentlyCheckedSnapshot, lineTexts)
         }
 
-        // Snap focus/selection when lines become newly hidden (e.g. toggling showCompleted).
-        // Track previous hidden set to only react to actual changes, not initial composition.
-        var prevEffectiveHidden by remember { mutableStateOf<Set<Int>>(emptySet()) }
-        LaunchedEffect(effectiveHidden) {
-            val newlyHidden = effectiveHidden - prevEffectiveHidden
-            prevEffectiveHidden = effectiveHidden
+        // Snap focus/selection when lines become newly hidden (e.g. toggling
+        // showCompleted, or checking the focused line). Compare by line IDENTITY,
+        // not index: a move/reorder shifts the completed (hidden) lines to new
+        // indices WITHOUT changing which lines are hidden. An index-based diff
+        // reads those relocations as "newly hidden" and wrongly clears the
+        // selection you're moving past the completed block. By id, a pure reorder
+        // yields an unchanged hidden set, so the effect doesn't fire at all.
+        val hiddenIds = effectiveHidden.mapNotNull { state.lines.getOrNull(it)?.effectiveId }.toSet()
+        var prevHiddenIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+        LaunchedEffect(hiddenIds) {
+            val newlyHidden = hiddenIds - prevHiddenIds
+            prevHiddenIds = hiddenIds
             if (newlyHidden.isEmpty()) return@LaunchedEffect
 
-            if (state.focusedLineIndex in newlyHidden) {
+            val focusedId = state.lines.getOrNull(state.focusedLineIndex)?.effectiveId
+            if (focusedId != null && focusedId in newlyHidden) {
                 val newFocus = CompletedLineUtils.nearestVisibleLine(lineTexts, state.focusedLineIndex, effectiveHidden)
                 val newFocusLine = state.lines.getOrNull(newFocus)
                 if (newFocusLine != null) controller.setCursor(newFocusLine.effectiveId, newFocusLine.cursorPosition)
