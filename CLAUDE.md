@@ -10,6 +10,7 @@ This file is loaded on every turn — keep it lean. Subsystem-specific guidance 
 * ALWAYS assume the developer could be wrong, overlooked something, or is distracted. They might not even read all of your messages. Question the their assumptions and provide counterarguments.
 * DO NOT make claims about code behavior that aren't backed by running the code. Run tests or run the app(s) with debug logs to get REAL data. Running code is truth. If anything is not empirically verifiable (like an edge case that can't be triggered), describe likelihoods in a very clear way, preferrably using numerical ranges (1% likelihood of happening over a year if there are 10 users).
   * Corollary: When fixing a bug, make a test that verifies the broken behavior before fixing it, so the claim that it is fixed is based on evidence.
+  * Corollary: For UI-framework internals (Compose scroll/focus especially), get a device trace (logcat) before theorizing — the framework's real behavior (e.g. a focused off-screen child magnetizing `verticalScroll` on relayout) isn't derivable from its API surface, and reasoning about it burns rounds.
 * The developer won't get upset about one-time mistakes, but they may if the same mistake is made multiple times, or if there is a lot of churning on a single thing. If you detect repeated mistakes or churning, step back and consider fundamentally different options.
 
 ## Development process
@@ -50,7 +51,7 @@ Scripts are idempotent.
 
 ## Foundational invariants (apply everywhere)
 
-**Authoritative type vocabulary: `docs/note-types.md`** — three core types (`Note`, `NoteBranch`, `NoteLine`) with the identity-naming convention (`noteId` vs `branchId`). Landings 1a + 1b landed 2026-05-25 and 2026-05-26: every raw Firestore record is a `NoteBranch` with fields `selfLine`/`children`/`parentId`/`rootId`/`childrenBase` (on-disk names preserved via `@PropertyName`); the reconstructed projection is a distinct user-facing `Note` type with `text` (joined multi-line) and `lines: List<NoteLine>?` (per-line, null when reconstruction healed); `NoteLine.branchId` exists; NoteStore accessors are renamed (`getBranch` returns `NoteBranch?`, `getNote` returns `Note?`, `updateNoteText` mutates `Note.text`, `snapshotChildrenBases`, `getDescendantBranchIds`). **The original 581c5a1 conflation is structurally impossible** — `NoteBranch.selfLine` (first-line-only) and `Note.text` (joined) are different fields on different types, so mixing them is a compile error. Landing 2 (auxiliary renames: `InlineEditSession.savedBaseline`, etc.) remains. The anti-pattern list in `note-types.md` is the load-bearing artifact — read it before touching `NoteStore` accessors or `InlineEditSession` baseline logic.
+**Authoritative type vocabulary: `docs/note-types.md`** — three core types (`Note`, `NoteBranch`, `NoteLine`) with the identity-naming convention (`noteId` vs `branchId`). Every raw Firestore record is a `NoteBranch` (`selfLine`/`children`/`parentId`/`rootId`); the reconstructed projection is a distinct user-facing `Note` (`text` = joined, `lines: List<NoteLine>?` = per-line, null-on-heal). **The 581c5a1 conflation is now a compile error** — `NoteBranch.selfLine` (first-line-only) and `Note.text` (joined) are different fields on different types. The anti-pattern list in `note-types.md` is the load-bearing artifact — read it before touching `NoteStore` accessors or `InlineEditSession` baseline logic.
 
 **Every branch is a Firestore document, every line is a branch:**
 - Each editor line — including empty lines — round-trips as its own Firestore doc (= one `NoteBranch`).
@@ -69,17 +70,17 @@ Scripts are idempotent.
 
 *Runtime assertion:* `planSave` throws on three classes of violation — effective-id collision, save-vs-delete conflict, spurious deletion. If you see a `planSave invariant violation [...]` error, the catalog's "Runtime assertions landed" section explains what each class means.
 
-**Note structure in Firestore** (see `docs/note-types.md` for full rename map):
-- A `Note` is a tree of `NoteBranch` records assembled by reconstruction. It's the user-facing whole, not a Firestore record itself. The `Note` type carries `text` (joined multi-line content) and `lines: List<NoteLine>?` (per-line projection; null when reconstruction had to heal — orphan drop / stray append / cycle).
-- Each `NoteBranch` is one Firestore doc holding one `selfLine` (the first line of the user-visible note; additional body lines are separate child docs) + structural pointers (`children`, `parentId`, `rootId`). Lives in `NoteStore.branches`.
-- The root branch's `selfLine` is what the user perceives as the note's "first line"; descendant branches' `selfLines` are the additional body lines, joined via tree reconstruction into `Note.text`.
+**Position is not identity (the through-line of the Stage 1–7 refactor).** Any editor state that must survive a line mutation — move, split/merge, hide, reorder, save-time id remap — keys or compares by stable line identity, never array index: render keys, `LineLayoutCache`, focus requesters, hidden/recently-checked sets, undo grouping, and change-detection (`structuralSignature`). Index-based tracking of a collection a mutation permutes is a latent bug (e.g. the selection cleared on show-completed toggle because the hidden set was diffed by index; `structuralSignature` compares parents by `branchId`, not depth/position).
+
+**Note structure in Firestore** (a `Note` is a reconstructed tree of `NoteBranch` docs — see `docs/note-types.md` for the full model + on-disk field-name map):
 - `NoteBranch.children` is the ordered list of direct child branchIds. **Empty-string entries are data corruption** — `reconstructNoteLines` logs them at error level and drops them.
-- On-disk Firestore field names (unchanged): `content`, `containedNotes`, `parentNoteId`, `rootNoteId`, `containedNotesBase`. Mapped to in-code names via `@PropertyName` (Android) and explicit `noteFromFirestore` mapping (web).
-- Deletion is soft (`state = "deleted"`). Soft-delete preserves `parentId` / `rootId` so the deletion can be inspected and undone. See subsystem docs for the per-line `deletionBatchId` design.
+- Deletion is soft (`state = "deleted"`) and preserves `parentId` / `rootId` so it can be inspected and undone; see subsystem docs for the per-line `deletionBatchId` design.
 
 **Whitespace semantics:**
 - Empty content string is a real, persisted, addressable line.
 - Whitespace-only content (`"   "`) is also content — same as any other line.
+
+**Local-first — never render or reload from the echo of your own write.** A user's own action reflects in local state optimistically; the Firestore echo (and any reload it triggers) reconciles but must be a *no-op when nothing structurally changed*. Depending on the echo to see your own write is a read-your-own-write bug — flicker, spurious reloads that rebuild the editor and drop focus, hopper/embedded staleness. The change-detection guards (`structuralSignature`, `EditSession.isDirty`) exist precisely to make the self-echo a no-op; compare structured forms, never rendered/joined strings (see `docs/note-types.md` Anti-pattern 5).
 
 ## When to read which doc
 
@@ -92,7 +93,7 @@ These triggers live here (not inside the docs) so the agent knows to load them. 
 - **Touching cold-start note loading, `NoteSnapshotStore`, the `NoteDirectiveManager` bootstrap, or `loadContent` Path 0** → `docs/cold-start-snapshots.md`. On-disk per-note snapshots decouple first paint from the O(collection) Firestore hydrate (Android only). The load-bearing invariant: **a snapshot is a non-authoritative bootstrap cache; the hydrate always reconciles.** Break it and it rots.
 - **Adding a method to `EditorController` / `EditorState`, or wiring an `onFocusChanged` / `onSelectionChanged` / `onScroll` callback** → `docs/editor-callback-intent-vs-notification.md`. There's a known IME-storm trap; the rule prevents it.
 - **Touching the content-drop guard, `planSave` deletion accounting, or its failure-diagnostics store** → `docs/content-drop-guard.md`. The guard hard-blocks saves that would delete >½ of a note's children; its trips persist to a debug-only `ContentGuardFailureStore` (Admin → Guard failures). Getting the `directToDelete` accounting wrong re-introduces the shipped bug where legitimate cuts hard-blocked autosave.
-- **Touching anything that creates, splits, merges, deletes, moves, or assigns ids to lines** → `docs/line-id-stability-catalog.md`. Two identity layers (`NoteLine.noteId` vs `LineState.noteIds`) with different contracts; the catalog enumerates every mutation path on both platforms, the `planSave` runtime assertion contract, the (now-fixed) historically-buggy paths (inline-edit `matchLinesToIds` D1, web Gap B D6 — both closed round 2), and parity vs intentional non-parity.
+- **Touching anything that creates, splits, merges, deletes, moves, or assigns ids to lines** → `docs/line-id-stability-catalog.md`. Two identity layers (`NoteLine.branchId` vs `LineState.branchIds`) with different contracts; the catalog enumerates every mutation path on both platforms, the `planSave` runtime assertion contract, the (now-fixed) historically-buggy paths, and parity vs intentional non-parity.
 - **Adding or changing a mutation that has undo/redo semantics** → `docs/undo-redo-architecture.md`, plus `app/src/main/java/org/alkaline/taskbrain/ui/currentnote/requirements.md` for the full spec.
 - **Starting a refactor** → `docs/refactoring-workflow.md` (process), `docs/refactoring-checklist.md` (what to look for), `docs/refactoring-backlog.md` (tracked items).
 - **Working on alarms / a feature listed in a `requirements.md`** → that requirements file, plus the relevant `docs/*.md` (e.g., `alarm-requirements.md`, `paste-requirements.md`).
