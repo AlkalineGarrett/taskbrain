@@ -7,8 +7,10 @@ import org.alkaline.taskbrain.data.AlarmMarkers
 import org.alkaline.taskbrain.data.AlarmStatus
 import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.NoteLine
+import org.alkaline.taskbrain.data.structuralSignature
 import org.alkaline.taskbrain.ui.currentnote.util.SymbolBadge
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
@@ -418,4 +420,68 @@ class ViewModelPureLogicTest {
         assertEquals("note-new", updates[0].lineBranchId)
     }
 
+    // ==================== structuralSignature ====================
+    // Guards the reload / echo-suppression contract: reconstruction re-prefixes
+    // depth as leading tabs while the editor is tab-free, so the signature must
+    // normalize tabs and key on (tab-free text, parentBranchId) — a note's own
+    // save echo compares equal while a real text OR structural change does not.
+
+    @Test
+    fun `structuralSignature strips leading depth tabs but keeps parent`() {
+        val lines = listOf(
+            NoteLine("Parent", "b0", null),
+            NoteLine("\tChild", "b1", "b0"),
+        )
+        assertEquals(listOf("Parent" to null, "Child" to "b0"), lines.structuralSignature())
+    }
+
+    @Test
+    fun `structuralSignature makes tab-prefixed and tab-free forms of one structure equal`() {
+        val reconstructed = listOf(NoteLine("Parent", "b0", null), NoteLine("\tChild", "b1", "b0"))
+        val editorForm = listOf(NoteLine("Parent", "b0", null), NoteLine("Child", "b1", "b0"))
+        assertEquals(reconstructed.structuralSignature(), editorForm.structuralSignature())
+    }
+
+    @Test
+    fun `structuralSignature differs on a same-depth reparent (parent-compare beats depth-compare)`() {
+        // "X" is one level deep in both, but under a different parent — a
+        // depth-only compare would call these equal; parent-compare must not.
+        val underA = listOf(NoteLine("A", "a", null), NoteLine("B", "b", null), NoteLine("\tX", "x", "a"))
+        val underB = listOf(NoteLine("A", "a", null), NoteLine("B", "b", null), NoteLine("\tX", "x", "b"))
+        assertNotEquals(underA.structuralSignature(), underB.structuralSignature())
+    }
+
+    @Test
+    fun `structuralSignature differs on a text change`() {
+        val before = listOf(NoteLine("A", "a", null))
+        val after = listOf(NoteLine("A!", "a", null))
+        assertNotEquals(before.structuralSignature(), after.structuralSignature())
+    }
+
+    @Test
+    fun `structuralSignature derives parent from parentIndex when parentBranchId absent (save path)`() {
+        // Save payload (toNoteLines) sets parentIndex (0 = root), parentBranchId null.
+        val saveForm = listOf(
+            NoteLine("Root", "b0", parentIndex = 0), // root: i==0 → null parent
+            NoteLine("Child", "b1", parentIndex = 0), // child of root → root's branchId
+        )
+        assertEquals(listOf("Root" to null, "Child" to "b0"), saveForm.structuralSignature())
+    }
+
+    @Test
+    fun `structuralSignature matches between reconstruction and save-payload forms of one structure`() {
+        // This is the fix for the edit→save jump: the save echo (parentIndex form)
+        // must compare equal to the editor/reconstruction (parentBranchId form).
+        val reconstruction = listOf(
+            NoteLine("Root", "b0", parentBranchId = null),
+            NoteLine("\tChild", "b1", parentBranchId = "b0"),
+            NoteLine("\t\tGrand", "b2", parentBranchId = "b1"),
+        )
+        val saveForm = listOf(
+            NoteLine("Root", "b0", parentIndex = 0),
+            NoteLine("Child", "b1", parentIndex = 0),
+            NoteLine("Grand", "b2", parentIndex = 1),
+        )
+        assertEquals(reconstruction.structuralSignature(), saveForm.structuralSignature())
+    }
 }

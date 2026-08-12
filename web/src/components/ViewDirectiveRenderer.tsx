@@ -267,7 +267,10 @@ function ViewNoteSection({
       if (existing) {
         noteStore.updateNoteSilently(preCreatedSession.noteId, {
           ...existing,
-          text: preCreatedSession.getText(),
+          // Tab-BEARING (note-types.md Anti-pattern 5): getText() is tab-free, but
+          // Note.text carries depth as leading tabs — write the tab-bearing form so
+          // the destination note isn't stored un-indented.
+          text: preCreatedSession.editorState.toTabBearingText(),
         })
       }
     }

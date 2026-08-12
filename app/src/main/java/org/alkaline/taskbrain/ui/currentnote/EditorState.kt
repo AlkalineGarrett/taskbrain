@@ -127,6 +127,15 @@ class EditorState {
 
     val text: String get() = lines.joinToString("\n") { it.text }
 
+    /**
+     * The editor's structural signature — per line (tab-free text, parentBranchId).
+     * The editor side of the change-detection compare; pairs with the identically
+     * shaped [NoteLine] `structuralSignature()` so a store-vs-editor equality check
+     * goes through one abstraction on both sides. See docs/note-types.md Anti-pattern 5.
+     */
+    fun structuralSignature(): List<Pair<String, String?>> =
+        lines.map { it.text to it.parentBranchId }
+
     val currentLine: LineState? get() = lines.getOrNull(focusedLineIndex)
 
     val hasSelection: Boolean get() = selection.hasSelection

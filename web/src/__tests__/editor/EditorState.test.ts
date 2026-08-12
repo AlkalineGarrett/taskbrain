@@ -453,3 +453,21 @@ describe('initFromNoteLines with preserveCursor', () => {
     expect(state.focusedLineIndex).toBe(0)
   })
 })
+
+describe('toTabBearingText (write-shape contract, note-types.md Anti-pattern 5)', () => {
+  it('re-encodes outline depth as leading tabs (tab-free editor -> tab-bearing store form)', () => {
+    const state = new EditorState()
+    // Line 0 is the note root; a direct child of the root is top-level (depth 0);
+    // nesting under a NON-root line adds depth.
+    state.initFromNoteLines([
+      { text: 'Root', branchIds: ['b0'], parentBranchId: null },
+      { text: 'A', branchIds: ['b1'], parentBranchId: 'b0' }, // depth 0
+      { text: 'A1', branchIds: ['b2'], parentBranchId: 'b1' }, // depth 1
+      { text: 'A1a', branchIds: ['b3'], parentBranchId: 'b2' }, // depth 2
+    ])
+    // The editor is tab-free; optimistic pushes into NoteStore.text must use the
+    // tab-bearing form (else the destination note is stored un-indented).
+    expect(state.text).toBe('Root\nA\nA1\nA1a')
+    expect(state.toTabBearingText()).toBe('Root\nA\n\tA1\n\t\tA1a')
+  })
+})

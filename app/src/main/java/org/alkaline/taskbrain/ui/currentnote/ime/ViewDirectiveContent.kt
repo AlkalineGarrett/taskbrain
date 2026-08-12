@@ -34,7 +34,7 @@ import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.alkaline.taskbrain.dsl.ui.DirectiveEditRow
 import org.alkaline.taskbrain.ui.currentnote.EditorConfig
 import org.alkaline.taskbrain.ui.currentnote.EditorId
-import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
+import org.alkaline.taskbrain.data.structuralSignature
 import org.alkaline.taskbrain.ui.currentnote.LocalInlineEditState
 import org.alkaline.taskbrain.ui.currentnote.LocalSaveInFlight
 import org.alkaline.taskbrain.ui.currentnote.LocalSelectionCoordinator
@@ -253,9 +253,12 @@ private fun EditableViewNoteSection(
             // getSubtreeNote resolves both a root backing and a CHILD backing
             // (hopper(branch(...))); getNote alone is root-only.
             val storeLines = NoteStore.getSubtreeNote(note.id)?.lines ?: return@LaunchedEffect
-            val fullTabBearing = storeLines.joinToString("\n") { it.content }
-            val sessionTabBearing = CompletedLineUtils.toTabIndentedTexts(session.editorState.lines).joinToString("\n")
-            if (fullTabBearing == sessionTabBearing && newVisibleIds == currentVisible) return@LaunchedEffect
+            // Structural compare (note-types.md Anti-pattern 5): (tab-free text,
+            // parentBranchId) per line, normalizing parentIndex vs parentBranchId
+            // across sources. Catches a same-depth reparent the tab-bearing string
+            // compare missed, and skips the double join.
+            val sessionSig = session.editorState.structuralSignature()
+            if (storeLines.structuralSignature() == sessionSig && newVisibleIds == currentVisible) return@LaunchedEffect
             session.setHopperVisibleIds(newVisibleIds, storeLines)
             session.editorState.initFromNoteLines(storeLines, preserveCursor = true)
             session.resetBaseline(session.editorState.text)
@@ -263,16 +266,12 @@ private fun EditableViewNoteSection(
         }
 
         // Skip only when the editor already matches the incoming content in BOTH
-        // text AND structure. Compare the editor's TAB-BEARING form (depth
-        // re-encoded from the parentBranchId chain) against `noteText`
-        // (reconstructed Note.text, also tab-bearing and reflecting optimistic
-        // updates). Stripping to tab-free and comparing to `savedBaseline` (the
-        // old code) missed a REMOTE indent/unindent — which changes the tabs but
-        // not the tab-free text — so the embedded editor went stale and the Save
-        // button lit up as if the edit were local.
-        val sessionTabBearing = CompletedLineUtils.toTabIndentedTexts(session.editorState.lines)
-            .joinToString("\n")
-        if (noteText == sessionTabBearing) return@LaunchedEffect
+        // text AND structure. Structural compare (note-types.md Anti-pattern 5):
+        // (tab-free text, parentBranchId) per line — catches a REMOTE indent/unindent
+        // (which changes only parentBranchId, not the tab-free text) that a tab-free
+        // compare against `savedBaseline` missed, and a same-depth reparent that a
+        // tab-bearing string compare against `noteText` missed. Fetch the store's
+        // lines up front so we compare structure directly rather than joined text.
         val storeLines = NoteStore.getNote(note.id)?.lines ?: run {
             // The note vanished from NoteStore, OR reconstruction had to heal
             // (orphan drop, mid-pull race). Skip; a later snapshot will trigger
@@ -285,6 +284,8 @@ private fun EditableViewNoteSection(
             )
             return@LaunchedEffect
         }
+        val sessionSig = session.editorState.structuralSignature()
+        if (storeLines.structuralSignature() == sessionSig) return@LaunchedEffect
         session.editorState.initFromNoteLines(storeLines, preserveCursor = true)
         // Phase 6 (the flip): baseline from the editor's own tab-free joined text
         // (not the tab-bearing reconstructed `noteText`) so the resynced session

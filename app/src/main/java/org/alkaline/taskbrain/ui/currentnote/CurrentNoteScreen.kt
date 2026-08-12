@@ -54,6 +54,7 @@ import org.alkaline.taskbrain.R
 import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.CloseTabResult
 import org.alkaline.taskbrain.data.ConnectivityMonitor
+import org.alkaline.taskbrain.data.structuralSignature
 import org.alkaline.taskbrain.data.InvalidNavigationTargetException
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.data.editorOwnsOrphan
@@ -304,6 +305,7 @@ fun CurrentNoteScreen(
         editorState = editorState,
         controller = controller,
         session = editorContent.session,
+        editorHasFocus = editorContent.isMainContentFocused,
         currentNoteViewModel = currentNoteViewModel,
         recentTabsViewModel = recentTabsViewModel,
         inlineEditState = inlineEditState,
@@ -1013,6 +1015,7 @@ private fun DataLoadingEffects(
     editorState: EditorState,
     controller: EditorController,
     session: EditSession,
+    editorHasFocus: Boolean,
     currentNoteViewModel: CurrentNoteViewModel,
     recentTabsViewModel: RecentTabsViewModel,
     inlineEditState: InlineEditState?,
@@ -1092,7 +1095,19 @@ private fun DataLoadingEffects(
             // Stale results from a previous loadContent can arrive after a tab switch.
             if (loadStatus.noteId != displayedNoteId) return@LaunchedEffect
             val loadedContent = loadStatus.content
-            val contentChanged = loadedContent != userContent
+            // Decide whether to reload by comparing the editor against the loaded
+            // state STRUCTURALLY — per line, tab-free text + structural parent
+            // (parentBranchId) — rather than comparing joined strings. Depth's
+            // source of truth is parentBranchId (one valid depth per direct parent),
+            // and loadStatus.content re-prefixes depth tabs while the editor is
+            // tab-free, so a string compare either fires on every indented line's
+            // own save echo (rebuild → focus drop → keyboard flicker) or, if tab-
+            // stripped, silently misses an external re-indent / reparent. Comparing
+            // editorState directly also drops the flip-floppy tab-ful/tab-free
+            // `userContent` mirror from the decision. See [structuralSignature].
+            val contentChanged = loadStatus.lines.structuralSignature() != editorState.structuralSignature()
+            // Capture focus BEFORE reloadFrom rebuilds the lines (which drops it).
+            val hadFocus = editorHasFocus
             if (contentChanged) {
                 onContentLoaded(loadedContent)
                 // Shared external-reload body (EditSession.reloadFrom): drops the
@@ -1117,18 +1132,20 @@ private fun DataLoadingEffects(
                 controller.undoManager.setBaseline(editorState)
             }
             controller.undoManager.beginEditingLine(editorState, editorState.focusedLineId)
-            // Only grab focus on the FIRST load of a note — never on a reload.
-            // requestFocusUpdate fires the focus effect, whose focusable()
-            // bring-into-view scrolls the viewport to the focused line. Every save
-            // re-emits LoadStatus.Success (VM ~1190); when the save also moved a
-            // line (e.g. a checked task sorting down) the content differs, so this
-            // is a real reload — but scrolling to the (stale, off-screen) cursor
-            // yanks a multi-screen note "to the beginning". A reload preserves the
-            // cursor in state without needing a focus-grab; genuine navigation uses
-            // the explicit focusLine + requestScrollIntoView path (~L697). External
-            // reloads only fire when not mid-edit (VM isDirty guard), so skipping
-            // the re-grab here won't drop the keyboard on an active editor.
-            if (!initialFocusDone) {
+            // Grab focus on the FIRST load of a note, and re-grab after a reload
+            // that rebuilt the lines IF the editor was focused going in (typing then
+            // saving: the save re-emits LoadStatus with re-sorted/normalized content
+            // → contentChanged → reloadFrom rebuilds the lines → focus is dropped;
+            // re-grab so the keyboard doesn't retract mid-edit). requestFocusUpdate
+            // fires the focus effect, whose focusable() bring-into-view scrolls to
+            // the focused line — but the blur-on-scroll-off effect guarantees focus
+            // only exists while the caret is ON-screen, so re-grabbing here can't
+            // scroll a multi-screen note away (the checkbox case had already blurred
+            // because the caret was scrolled off, so hadFocus is false there). A
+            // reload with focus already cleared preserves the cursor in state
+            // without a focus-grab; genuine navigation uses focusLine +
+            // requestScrollIntoView (~L697).
+            if (!initialFocusDone || (contentChanged && hadFocus)) {
                 editorState.requestFocusUpdate()
             }
             initialFocusDone = true

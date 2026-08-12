@@ -1,4 +1,4 @@
-import { type Note } from '@/data/Note'
+import { structuralSignature, signaturesEqual, type Note } from '@/data/Note'
 import { noteStore } from '@/data/NoteStore'
 import { InlineEditSession } from './InlineEditSession'
 
@@ -168,6 +168,11 @@ export class InlineSessionManager {
     // a REMOTE indent/unindent — which changes the tabs but not the tab-free
     // text — was wrongly skipped, leaving the embedded editor stale and lighting
     // up the Save button as if the edit were local.
+    // NOTE (note-types.md Anti-pattern 5): intentionally a tab-bearing string
+    // compare, NOT structuralSignature. `newContent` is Note.text (reflects
+    // optimistic writes) while the reload below uses getNote().lines (which LAGS
+    // text, D6) — comparing the lagging lines could reload stale structure.
+    // Catches indents; residual miss is a same-depth reparent (rare).
     if (newContent === session.editorState.toTabBearingText()) return
 
     const storeLines = noteStore.getNote(noteId)?.lines
@@ -213,8 +218,10 @@ export class InlineSessionManager {
     if (!storeLines) return
 
     // Nothing to do when the full note content AND the visible set both already
-    // match — avoids a reload on every directive re-eval echo.
-    const sameContent = storeLines.map((l) => l.content).join('\n') === session.editorState.toTabBearingText()
+    // match — avoids a reload on every directive re-eval echo. Structural compare
+    // (note-types.md Anti-pattern 5): (tab-free text, parentBranchId) per line;
+    // both compare and reload use the same storeLines, so no D6 divergence.
+    const sameContent = signaturesEqual(structuralSignature(storeLines), session.editorState.structuralSignature())
     const sameVisible = newVisibleIds.size === session.hopperVisibleIds.size &&
       [...newVisibleIds].every((id) => session.hopperVisibleIds!.has(id))
     if (sameContent && sameVisible) return

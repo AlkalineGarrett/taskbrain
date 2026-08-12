@@ -9,7 +9,7 @@ import * as SC from './SelectionCoordinates'
 import * as IU from './IndentationUtils'
 import { performSimilarityMatching } from './ContentSimilarity'
 import { newSentinelBranchId, isSentinelBranchId } from '@/data/BranchIdSentinel'
-import type { NoteLine } from '@/data/Note'
+import type { NoteLine, StructuralSignature } from '@/data/Note'
 import { resolveBranchIds } from './resolveBranchIds'
 import * as MTF from './MoveTargetFinder'
 import * as ME from './MoveExecutor'
@@ -642,6 +642,16 @@ export class EditorState {
   toTabBearingText(): string {
     const levels = structuralIndentLevels(this.lines)
     return this.lines.map((l, i) => '\t'.repeat(levels[i] ?? 0) + l.text).join('\n')
+  }
+
+  /**
+   * The editor's structural signature — per line (tab-free text, parentBranchId).
+   * The editor side of the change-detection compare; pairs with the identically
+   * shaped `NoteLine` `structuralSignature()` so a store-vs-editor equality check
+   * goes through one abstraction on both sides. See docs/note-types.md Anti-pattern 5.
+   */
+  structuralSignature(): StructuralSignature {
+    return this.lines.map((l) => [l.text, l.parentBranchId] as const)
   }
 
   /**

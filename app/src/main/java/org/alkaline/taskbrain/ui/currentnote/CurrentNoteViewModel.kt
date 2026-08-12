@@ -25,6 +25,7 @@ import org.alkaline.taskbrain.data.AlarmStage
 import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.DeletionSource
 import org.alkaline.taskbrain.data.NoteLine
+import org.alkaline.taskbrain.data.structuralSignature
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteSnapshot
 import org.alkaline.taskbrain.data.NoteSnapshotStore
@@ -235,14 +236,21 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 if (saving) return@collect
 
                 val storeNote = NoteStore.getNote(noteId) ?: return@collect
-                val currentContent = (_loadStatus.value as? LoadStatus.Success)?.content ?: return@collect
-                if (storeNote.text == currentContent) return@collect
+                val current = (_loadStatus.value as? LoadStatus.Success) ?: return@collect
 
                 // Null = note missing OR reconstruction had to heal. Skip the reload
                 // either way; falling through to a repo load on every echo would burn
                 // a DOC_GET per echo for orphan-bearing notes. Stale view is the
                 // accepted trade-off — notesNeedingFix banner is the user-facing cue.
                 val storeLines = storeNote.lines ?: return@collect
+
+                // Suppress the note's own echo by comparing STRUCTURE (tab-free text
+                // + parentBranchId per line), not the joined string: Note.text
+                // re-prefixes depth tabs, so a raw string compare fails to suppress
+                // an indented note's self-echo (→ spurious reload → focus loss), and
+                // a tab-stripped string compare would miss an external re-indent /
+                // reparent. See [structuralSignature].
+                if (storeLines.structuralSignature() == current.lines.structuralSignature()) return@collect
                 applyNoteContent(
                     noteId, storeLines,
                     isDeleted = storeNote.state == NoteState.DELETED,
@@ -483,10 +491,13 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 // Mirror the external-change handler's guard: never clobber
                 // unsaved edits or an in-flight save.
                 if (mainSession?.isDirty == true || saving) return@onSuccess
-                val painted = currentNoteLines.joinToString("\n") { it.content }
-                val fresh = result.lines.joinToString("\n") { it.content }
+                // Structural compare (note-types.md Anti-pattern 5): a joined-string
+                // compare both spuriously fires on tab-representation differences and
+                // misses an external re-indent/reparent. structuralSignature keys on
+                // (tab-free text, parentBranchId) and normalizes the parentIndex vs
+                // parentBranchId encoding across sources.
                 when {
-                    fresh != painted ->
+                    result.lines.structuralSignature() != currentNoteLines.structuralSignature() ->
                         applyNoteContent(noteId, result.lines, result.isDeleted, result.showCompleted)
                     result.lines != currentNoteLines ->
                         currentNoteLines = result.lines
@@ -569,12 +580,12 @@ class CurrentNoteViewModel @JvmOverloads constructor(
 
             // Background refresh for proper noteId mappings (the fire-and-forget save
             // may have created new child notes with IDs we don't have yet)
-            val cachedContent = cached.noteLines.joinToString("\n") { it.content }
+            val cachedSig = cached.noteLines.structuralSignature()
             viewModelScope.launch {
                 repository.loadNote(noteId).onSuccess { result ->
                     if (noteId != currentNoteId) return@onSuccess
-                    val freshContent = result.lines.joinToString("\n") { it.content }
-                    if (freshContent == cachedContent) {
+                    // Structural compare (note-types.md Anti-pattern 5) — see reconcile.
+                    if (result.lines.structuralSignature() == cachedSig) {
                         // Content matches — update noteId mappings without changing editor
                         currentNoteLines = result.lines
                     }

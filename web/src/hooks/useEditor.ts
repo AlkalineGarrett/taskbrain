@@ -3,7 +3,7 @@ import { EditorState } from '@/editor/EditorState'
 import { EditorController } from '@/editor/EditorController'
 import { EditSession, type BaselineSnapshot } from '@/editor/EditSession'
 import { UndoManager, type UndoManagerState } from '@/editor/UndoManager'
-import { toEditorLines, type EditorLineInput, type NoteLine } from '@/data/Note'
+import { toEditorLines, structuralSignature, signaturesEqual, type EditorLineInput, type NoteLine } from '@/data/Note'
 import { NoteRepository, type SaveResult } from '@/data/NoteRepository'
 import { DeletionSource } from '@/data/DeletionSource'
 import { noteStatsRepo } from '@/data/NoteStatsRepository'
@@ -243,12 +243,11 @@ export function useEditor(noteId: string | undefined) {
           }
           return
         }
-        // Compare tab-bearing on both sides: store content re-prefixes depth
-        // tabs, and the editor is tab-free, so a raw join-vs-join check never
-        // matched for indented notes (leaving them stuck dirty). toTabBearingText
-        // re-encodes the editor's depth so the comparison is apples-to-apples.
-        const freshContent = storeLines.map((l) => l.content).join('\n')
-        if (freshContent === editorState.toTabBearingText()) {
+        // Structural compare (note-types.md Anti-pattern 5): (tab-free text,
+        // parentBranchId) per line. Safe to use storeLines here because this path
+        // both COMPARES and re-anchors against the same storeLines — no
+        // Note.text-vs-.lines (D6) divergence to protect against.
+        if (signaturesEqual(structuralSignature(storeLines), editorState.structuralSignature())) {
           editorState.updateBranchIds(storeLines.map((l) => [l.branchId]))
           // Content matches the just-echoed save — re-anchor the baseline to the
           // now-current (real-id) state so the session is no longer dirty.
@@ -330,6 +329,12 @@ export function useEditor(noteId: string | undefined) {
       // which lags them, D6). The old `storeNote.text === currentContent`
       // compared tab-bearing vs tab-free, so for any indented note it never
       // matched (reloaded on every echo) AND it missed remote reparents.
+      // NOTE (note-types.md Anti-pattern 5): intentionally a tab-bearing string
+      // compare, NOT structuralSignature(storeNote.lines). The guard reads
+      // storeNote.text (reflects optimistic writes) while the reload below uses
+      // storeNote.lines (which LAGS text, D6); comparing the lagging lines could
+      // reload stale structure over the editor. Catches indents (via tabs); the
+      // residual miss is a same-depth reparent (rare).
       if (storeNote.text === editorState.toTabBearingText()) return
 
       // Use NoteStore's in-memory tree for noteId mappings + structure.
@@ -472,7 +477,11 @@ export function useEditor(noteId: string | undefined) {
         // will pick up the new snapshot via getSnapshot()).
         const existing = noteStore.getNote(capturedNoteId)
         if (existing) {
-          const dirtyContent = editorState.lines.map((l) => l.text).join('\n')
+          // Tab-BEARING: Note.text carries outline depth as leading tabs (see
+          // note-types.md Anti-pattern 5). Writing the editor's tab-free join here
+          // stores the wrong shape, so the destination note's directive re-eval /
+          // next reconstruction reads it un-indented until the Firestore echo.
+          const dirtyContent = editorState.toTabBearingText()
           noteStore.updateNoteSilently(capturedNoteId, { ...existing, text: dirtyContent })
         }
 

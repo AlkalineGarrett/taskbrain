@@ -97,6 +97,40 @@ export function firstLineOf(content: string): string {
   return content.split('\n', 1)[0] ?? ''
 }
 
+/** Per line: tab-free text + structural parent (parentBranchId or null). */
+export type StructuralSignature = ReadonlyArray<readonly [string, string | null]>
+
+/**
+ * Structural fingerprint of a note's lines — the canonical way to decide whether
+ * editor content differs from stored/loaded content (dirty / reload / echo
+ * suppression). Keys on (tab-free text, `parentBranchId`) per line. See
+ * `docs/note-types.md` Anti-pattern 5: comparing joined strings both fires on
+ * tab-representation-only differences and misses a structural-only change.
+ *
+ * The parent is normalized across the sources that encode it differently:
+ * reconstruction sets `parentBranchId`; the editor's save payload sets a
+ * positional `parentIndex` (0 = note root — so index 0 is the root's branchId for
+ * a non-root line, and null for the root line itself). Mirror of the Android
+ * `structuralSignature` in `CurrentNoteViewModel.kt`.
+ */
+export function structuralSignature(lines: NoteLine[]): StructuralSignature {
+  return lines.map((line, i) => {
+    const parent =
+      line.parentBranchId ??
+      (line.parentIndex == null || i === 0 ? null : lines[line.parentIndex]?.branchId ?? null)
+    return [line.content.replace(/^\t+/, ''), parent] as const
+  })
+}
+
+/** Structural equality of two signatures (element-wise; order + length matter). */
+export function signaturesEqual(a: StructuralSignature, b: StructuralSignature): boolean {
+  if (a.length !== b.length) return false
+  return a.every((s, i) => {
+    const t = b[i]
+    return t !== undefined && s[0] === t[0] && s[1] === t[1]
+  })
+}
+
 /**
  * Project the subtree rooted at `branchId` within `note` into a standalone
  * `Note`, or null if `branchId` isn't a live line of this note's tree.

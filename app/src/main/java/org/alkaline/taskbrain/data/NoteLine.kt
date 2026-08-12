@@ -30,3 +30,35 @@ data class NoteLine(
      */
     val parentIndex: Int? = null,
 )
+
+/**
+ * A structural fingerprint of a note's lines: per line, the tab-free text paired
+ * with its structural parent (`parentBranchId`).
+ *
+ * The canonical way to decide whether a loaded/echoed state differs from what the
+ * editor shows (see `docs/note-types.md` Anti-pattern 5), so a note's own save
+ * echo doesn't trigger a spurious reload (rebuild → dropped editor focus). Pairs
+ * with `EditorState.structuralSignature()` (identical shape) for store-vs-editor
+ * compares. Two subtleties it handles that a joined-string compare does NOT:
+ *  - **Tabs:** reconstruction re-prefixes outline depth as leading tabs into
+ *    `content`, but the editor (and its save payload) is tab-free (Phase 6, the
+ *    flip). `trimStart('\t')` normalizes both to the tab-free form.
+ *  - **Structure:** depth is derived from `parentBranchId` (one valid depth per
+ *    direct parent), so comparing the parent directly catches an external indent
+ *    OR a same-depth reparent — which a tab-stripped text compare would miss.
+ * Cross-platform mirror: `web/src/data/Note.ts` `structuralSignature`.
+ */
+internal fun List<NoteLine>.structuralSignature(): List<Pair<String, String?>> =
+    mapIndexed { i, line ->
+        // Normalize the parent to a real head branchId across the NoteLine sources,
+        // which encode structure differently: reconstruction sets `parentBranchId`
+        // (leaves `parentIndex` null); the editor's save payload (toNoteLines) sets
+        // `parentIndex` (0 = note root) and leaves `parentBranchId` null. For the
+        // index form, index 0 means "child of root" for a non-root line (→ the root
+        // line's branchId, matching what the editor stores) and "is root" for line 0
+        // (→ null). parentIndex is always < i (forward/cyclic pointers collapsed to
+        // 0 by structuralParentIndices), so the lookup is well-defined.
+        val parent = line.parentBranchId
+            ?: line.parentIndex?.let { pi -> if (i == 0) null else getOrNull(pi)?.branchId }
+        line.content.trimStart('\t') to parent
+    }

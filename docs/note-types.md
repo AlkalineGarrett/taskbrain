@@ -216,6 +216,23 @@ The baseline is compared against `editorState.text`. Anything written into it mu
 
 If your function operates on "any tree node," the parameter is `branchId`. If it operates on "a whole user-visible note," the parameter is `noteId`. Calling a `branchId` parameter `noteId` is the smell that originally hid the 581c5a1 bug class; naming is load-bearing.
 
+### Anti-pattern 5 — Change-detection on a *rendered* joined string instead of the *structured* form
+
+This is the same disease as Anti-pattern 1, generalized past `selfLine`. Two forms of "the note's content" exist and they are NOT interchangeable:
+
+- **Rendered / joined**: `Note.text` and `NoteLine.content` carry outline depth **re-prefixed as leading tabs** (`"\t".repeat(depth) + text`). This is the display shape.
+- **Structured / tab-free**: the editor stores text **without** tabs (`LineState.text`) and depth lives in **`parentBranchId`** (a structural pointer). Depth is *derived* from the parent chain — there is exactly one valid depth per direct parent.
+
+Any code that decides *"does the editor differ from the stored/loaded state?"* — dirty flags, reload guards, echo-suppression, optimistic-push equality — must NOT compare joined strings. It fails two ways:
+
+1. **Tab mismatch (fires constantly).** Comparing a rendered (tab-ful) string against the editor's tab-free content reports a difference for *every indented line*, even when nothing changed. On the main editor this drove a `reloadFrom` on the note's **own save echo** → the editor rebuilt its lines → focus/scroll churn on every edit-save (fixed 2026-08-12). Same shape as Anti-pattern 3's re-entrant reload.
+2. **Structure-blind (fires never, silently).** A tab-*stripped* text compare then misses an external **re-indent or same-depth reparent** — the text is identical, only `parentBranchId` changed — so the change never syncs.
+
+**Rule — compare a structural signature, write the tab-bearing form:**
+
+- **Compare** `structuralSignature()` — per line `(tab-free text, parentBranchId)`. `parentBranchId` is depth's source of truth, so it catches indents *and* same-depth reparents; the tab-free text sidesteps the representation mismatch. The three `NoteLine` sources encode the parent in different fields (reconstruction → `parentBranchId`; the editor's save payload → a positional `parentIndex`, `0` = root), so the signature normalizes both to a real head `branchId`. Reference implementations: `structuralSignature` — the store side on `List<NoteLine>` (Android `NoteLine.kt`, web `Note.ts`) and the editor side as `EditorState.structuralSignature()` (both platforms), so both sides of a compare go through one abstraction; and `EditSession.isDirty` (both platforms: `text` **and** `savedBaselineParents`).
+- **Write** the store's `Note.text` with the **tab-bearing** form (`editorState.toSavedLines` / `toTabBearingText()`), never tab-free `lines.map { it.text }.join("\n")` — that stores the wrong shape and the next reconstruction/directive-eval reads it un-indented.
+
 ## Reconstruction
 
 `NoteStore.notes` is computed from `NoteStore.branches` by walking from each root branch:
