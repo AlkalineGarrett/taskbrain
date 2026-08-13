@@ -969,22 +969,29 @@ export class EditorController {
     branchIds: string[] = [],
     preserveChecked: boolean,
     preDepths: number[],
+    inheritedPrefix?: string,
+    inheritedDepth?: number,
   ): void {
-    const newLinePrefix = this.getNewLinePrefix(currentPrefix, preserveChecked)
-    const newLineText = newLinePrefix + newLineContent
-    const newLineCursor = newLinePrefix.length
-    // Phase 6: the new line continues at the source line's indent (its prefix,
-    // including any leading tabs, is copied). `preDepths` is required and MUST be
-    // captured by the caller before any branchId reassignment — split arbitration
-    // can move the original id onto the after-half, transiently dangling a
-    // child's pointer, so a later structural read would miscompute its depth.
-    // Insert the new line at the source depth and re-derive positionally so any
-    // child of the source reattaches to the after-half.
+    // `preDepths` is required and MUST be captured by the caller before any
+    // branchId reassignment — split arbitration can move the original id onto the
+    // after-half, transiently dangling a child's pointer, so a later structural
+    // read would miscompute its depth.
     const depths = preDepths
     const srcDepth = depths[lineIndex] ?? 0
+
+    // When the source line has a first child, the caller passes that child's prefix
+    // and depth: the new line inherits them so Enter on a parent starts a new
+    // sibling of its children rather than a sibling of the parent. With no child,
+    // the new line continues at the source line's own prefix and depth.
+    const basePrefix = inheritedPrefix ?? currentPrefix
+    const insertDepth = inheritedDepth ?? srcDepth
+
+    const newLinePrefix = this.getNewLinePrefix(basePrefix, preserveChecked)
+    const newLineText = newLinePrefix + newLineContent
+    const newLineCursor = newLinePrefix.length
     this.state.lines.splice(lineIndex + 1, 0, new LineState(newLineText, newLineCursor, branchIds))
     this.state.reassignParentsFromDepths(
-      [...depths.slice(0, lineIndex + 1), srcDepth, ...depths.slice(lineIndex + 1)],
+      [...depths.slice(0, lineIndex + 1), insertDepth, ...depths.slice(lineIndex + 1)],
       'split',
     )
     this.state.focusedLineIndex = lineIndex + 1
@@ -1069,6 +1076,17 @@ export class EditorController {
     // id to the after-half, transiently dangling a child's pointer so a
     // post-split structural read would miscompute the child's depth.
     const preDepths = this.state.tabDepthsFromStructure()
+    // Detect a first child BEFORE arbitration too: the immediately-following line
+    // whose structural parent is this line's head. When present, the new line will
+    // inherit its prefix + depth. (parentBranchId still points at the pre-split head
+    // here; after arbitration it may name the after-half.)
+    const srcHead = line.branchIds[0]
+    const nextLine = this.state.lines[lineIndex + 1]
+    const firstChild = srcHead != null && nextLine != null && nextLine.parentBranchId === srcHead
+      ? nextLine
+      : null
+    const inheritedPrefix = firstChild?.prefix
+    const inheritedDepth = firstChild != null ? (preDepths[lineIndex + 1] ?? 0) : undefined
     const [currentBranchIds, newBranchIds] = splitBranchIds(
       line.branchIds,
       beforeContent.length, afterContent.length,
@@ -1077,7 +1095,10 @@ export class EditorController {
     )
     line.updateContent(beforeContent, beforeContent.length)
     line.branchIds = currentBranchIds
-    this.createNewLineWithPrefix(lineIndex, afterContent, line.prefix, newBranchIds, preserveCheckedAfter, preDepths)
+    this.createNewLineWithPrefix(
+      lineIndex, afterContent, line.prefix, newBranchIds, preserveCheckedAfter, preDepths,
+      inheritedPrefix, inheritedDepth,
+    )
   }
 
   /**

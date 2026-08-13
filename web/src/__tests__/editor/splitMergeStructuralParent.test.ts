@@ -8,7 +8,7 @@ import { controllerWithTabs, parents } from './idStabilityHelpers'
  * shallower line.
  */
 describe('Phase 6 split/merge structural parent', () => {
-  it('split reattaches a child to the after-half (positional)', () => {
+  it('mid-line split of a parent demotes the after-half to child depth', () => {
     const c = controllerWithTabs(
       { text: 'Root', branchIds: ['root'] },
       { text: 'Parent', branchIds: ['p'] },
@@ -17,13 +17,14 @@ describe('Phase 6 split/merge structural parent', () => {
     c.state.focusedLineIndex = 1
     c.state.lines[1]!.cursorPosition = 2
     c.splitLine(c.state.lines[1]!.effectiveId)
-    // 'Parent' splits into 'Pa' / 'rent'; the child C's nearest preceding
-    // shallower line is now the after-half.
+    // 'Parent' has a child (C), so under the child-inheriting split rule the
+    // after-half 'rent' is inserted at C's depth: 'Pa' stays the parent, and
+    // 'rent' + 'C' are both its children (rather than C reattaching to 'rent').
     expect(c.state.lines.map((l) => l.text)).toEqual(['Root', 'Pa', 'rent', 'C'])
-    const afterHalfHead = c.state.lines[2]!.branchIds[0]
-    expect(c.state.lines[3]!.parentBranchId).toBe(afterHalfHead)
+    const beforeHalfHead = c.state.lines[1]!.branchIds[0]
     expect(c.state.lines[1]!.parentBranchId).toBe('root')
-    expect(c.state.lines[2]!.parentBranchId).toBe('root')
+    expect(c.state.lines[2]!.parentBranchId).toBe(beforeHalfHead)
+    expect(c.state.lines[3]!.parentBranchId).toBe(beforeHalfHead)
   })
 
   it('plain split keeps both halves as siblings of the root', () => {

@@ -14,7 +14,7 @@ import org.junit.Test
 class SplitMergeStructuralParentTest {
 
     @Test
-    fun `split reattaches a child to the after-half (positional)`() {
+    fun `mid-line split of a parent demotes the after-half to child depth`() {
         val c = controllerWithTabs(
             "Root" to listOf("root"),
             "Parent" to listOf("p"),
@@ -23,13 +23,14 @@ class SplitMergeStructuralParentTest {
         c.state.focusedLineIndex = 1
         c.state.lines[1].moveCursor(2)
         c.splitLine(c.state.lines[1].effectiveId)
-        // 'Parent' splits into 'Pa' / 'rent'; the child C's nearest preceding
-        // shallower line is now the after-half.
+        // 'Parent' has a child (C), so under the child-inheriting split rule the
+        // after-half 'rent' is inserted at C's depth: 'Pa' stays the parent, and
+        // 'rent' + 'C' are both its children (rather than C reattaching to 'rent').
         assertEquals(listOf("Root", "Pa", "rent", "C"), c.state.lines.map { it.text })
-        val afterHalfHead = c.state.lines[2].branchIds.first()
-        assertEquals(afterHalfHead, c.state.lines[3].parentBranchId)
+        val beforeHalfHead = c.state.lines[1].branchIds.first()
         assertEquals("root", c.state.lines[1].parentBranchId)
-        assertEquals("root", c.state.lines[2].parentBranchId)
+        assertEquals(beforeHalfHead, c.state.lines[2].parentBranchId)
+        assertEquals(beforeHalfHead, c.state.lines[3].parentBranchId)
     }
 
     @Test

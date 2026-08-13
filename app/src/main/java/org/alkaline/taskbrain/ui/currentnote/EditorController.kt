@@ -1210,23 +1210,30 @@ class EditorController(
         branchIds: List<String> = emptyList(),
         preserveChecked: Boolean,
         preDepths: List<Int>,
+        inheritedPrefix: String? = null,
+        inheritedDepth: Int? = null,
     ) {
-        val newLinePrefix = getNewLinePrefix(currentPrefix, preserveChecked)
+        // [preDepths] is required and MUST be captured by the caller before any
+        // branchId reassignment -- split arbitration can move the original id onto
+        // the after-half, transiently dangling a child's pointer, so a later
+        // structural read would miscompute its depth.
+        val depths = preDepths
+        val srcDepth = depths.getOrElse(lineIndex) { 0 }
+
+        // When the source line has a first child, the caller passes that child's
+        // prefix and depth: the new line inherits them so Enter on a parent starts
+        // a new sibling of its children rather than a sibling of the parent. With no
+        // child, the new line continues at the source line's own prefix and depth.
+        val basePrefix = inheritedPrefix ?: currentPrefix
+        val insertDepth = inheritedDepth ?: srcDepth
+
+        val newLinePrefix = getNewLinePrefix(basePrefix, preserveChecked)
         val newLineText = newLinePrefix + newLineContent
         val newLineCursor = newLinePrefix.length
 
-        // Phase 6: the new line continues at the source line's indent (its prefix,
-        // including any leading tabs, is copied). [preDepths] is required and MUST
-        // be captured by the caller before any branchId reassignment -- split
-        // arbitration can move the original id onto the after-half, transiently
-        // dangling a child's pointer, so a later structural read would miscompute
-        // its depth. Insert the new line at the source depth and re-derive
-        // positionally so any child reattaches to the after-half.
-        val depths = preDepths
-        val srcDepth = depths.getOrElse(lineIndex) { 0 }
         state.lines.add(lineIndex + 1, LineState(newLineText, newLineCursor, branchIds))
         state.reassignParentsFromDepths(
-            depths.subList(0, lineIndex + 1) + srcDepth + depths.subList(lineIndex + 1, depths.size),
+            depths.subList(0, lineIndex + 1) + insertDepth + depths.subList(lineIndex + 1, depths.size),
             "split",
         )
         state.focusedLineIndex = lineIndex + 1
@@ -1319,6 +1326,15 @@ class EditorController(
         // id to the after-half, transiently dangling a child's pointer so a
         // post-split structural read would miscompute the child's depth.
         val preDepths = state.tabDepthsFromStructure()
+        // Detect a first child BEFORE arbitration too: the immediately-following
+        // line whose structural parent is this line's head. When present, the new
+        // line will inherit its prefix + depth. (parentBranchId still points at the
+        // pre-split head here; after arbitration it may name the after-half.)
+        val srcHead = line.branchIds.firstOrNull()
+        val firstChild = state.lines.getOrNull(lineIndex + 1)
+            ?.takeIf { srcHead != null && it.parentBranchId == srcHead }
+        val inheritedPrefix = firstChild?.prefix
+        val inheritedDepth = firstChild?.let { preDepths.getOrElse(lineIndex + 1) { 0 } }
         val (currentBranchIds, newBranchIds) = org.alkaline.taskbrain.data.splitBranchIds(
             line.branchIds,
             beforeContent.length, afterContent.length,
@@ -1327,7 +1343,10 @@ class EditorController(
         )
         line.updateContent(beforeContent, beforeContent.length)
         line.branchIds = currentBranchIds
-        createNewLineWithPrefix(lineIndex, afterContent, line.prefix, newBranchIds, preserveCheckedAfter, preDepths)
+        createNewLineWithPrefix(
+            lineIndex, afterContent, line.prefix, newBranchIds, preserveCheckedAfter, preDepths,
+            inheritedPrefix, inheritedDepth,
+        )
     }
 
     /**
