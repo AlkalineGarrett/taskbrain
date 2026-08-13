@@ -25,7 +25,7 @@ vi.mock('@/data/UserDocSignal', () => ({ UserDocSignal: { bump: vi.fn() } }))
 import { NoteRepositoryOperations } from '@/dsl/runtime/NoteRepositoryOperations'
 import type { NoteRepository } from '@/data/NoteRepository'
 import type { Note } from '@/data/Note'
-import { isSentinelBranchId } from '@/data/BranchIdSentinel'
+import { isAllocatedBranchId } from '@/__tests__/support/branchId'
 
 /**
  * Cross-platform mirror of NoteRepositoryOperationsTest.kt. Regression guard for
@@ -64,7 +64,7 @@ describe('NoteRepositoryOperations content mutations', () => {
     expect(saved[0]).toEqual({ content: 'Line 1', branchId: 'note-1' })
     expect(saved[1]).toEqual({ content: 'Line 2', branchId: 'child-1' })
     expect(saved[2]!.content).toBe('Appended')
-    expect(isSentinelBranchId(saved[2]!.branchId)).toBe(true)
+    expect(isAllocatedBranchId(saved[2]!.branchId)).toBe(true)
     // NOT the content-matching path.
     expect(repo.saveNoteFromText).not.toHaveBeenCalled()
   })

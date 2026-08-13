@@ -6,7 +6,7 @@
  * after a line split.
  */
 
-import { newSentinelBranchId } from '@/data/BranchIdSentinel'
+import { allocateBranchId } from '@/data/BranchId'
 
 /**
  * Returns the proportion of oldContent that appears in newContent,
@@ -117,18 +117,16 @@ export function splitBranchIds(
   } else if (beforeContentLen >= afterContentLen) { before = branchIds; after = [] }
   else { before = []; after = branchIds }
   // Sentinel origin distinguishes "Enter at line edge created a fresh empty
-  // line" (typed) from "true mid-line split where one fragment had no id to
-  // inherit" (split). The empty-content half is fresh; the content-bearing
-  // half came from a real split.
+  // half with no id to inherit gets a fresh real doc id.
   return [
-    stampSentinelIfNeeded(before, beforeHasContent),
-    stampSentinelIfNeeded(after, afterHasContent),
+    ensureBranchId(before),
+    ensureBranchId(after),
   ]
 }
 
-function stampSentinelIfNeeded(ids: string[], hasContent: boolean): string[] {
+function ensureBranchId(ids: string[]): string[] {
   if (ids.length > 0) return ids
-  return [newSentinelBranchId(hasContent ? 'split' : 'typed')]
+  return [allocateBranchId()]
 }
 
 function distributeBranchIdsByOverlap(

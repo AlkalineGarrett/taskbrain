@@ -1,5 +1,4 @@
 import { toEditorLines, type NoteLine } from '@/data/Note'
-import { isSentinelBranchId } from '@/data/BranchIdSentinel'
 import { hopperVisibleBranchIds, hopperNFromVisible } from '@/data/HopperSelection'
 import { EditorState } from './EditorState'
 import { EditorController } from './EditorController'
@@ -111,11 +110,11 @@ export class InlineEditSession extends EditSession {
       const hidden = new Set<number>()
       this.editorState.lines.forEach((l, i) => {
         const id = l.branchIds[0] ?? ''
-        // Visible if in the hopper set OR a freshly-inserted (sentinel) line, so a
-        // line typed in the hopper stays visible until save (Step 3d insert-after);
-        // the post-save re-derive then folds it into the backing note and the
-        // normal filter applies.
-        if (!vis.has(id) && !isSentinelBranchId(id)) hidden.add(i)
+        // Visible if in the hopper set OR a freshly-inserted (not-yet-saved) line,
+        // so a line typed in the hopper stays visible until save (Step 3d
+        // insert-after); the post-save re-derive then folds it into the backing
+        // note and the normal filter applies.
+        if (!vis.has(id) && this.editorState.isSavedBranchId(id)) hidden.add(i)
       })
       this.controller.hiddenIndices = hidden
       // Line 0 (the label) is a fixed boundary — see EditorController.protectTopLine.

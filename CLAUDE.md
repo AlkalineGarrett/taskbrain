@@ -56,17 +56,19 @@ Scripts are idempotent.
 **Every branch is a Firestore document, every line is a branch:**
 - Each editor line — including empty lines — round-trips as its own Firestore doc (= one `NoteBranch`).
 - No auto-appended trailing-empty UI line; no trailing-empty stripping on save.
-- New empty lines get a TYPED/SPLIT sentinel branchId at edit time so save can allocate fresh docs for them.
+- New lines get a **real Firestore doc id at creation** (`BranchId.allocate()` / `allocateBranchId()` — a local, offline, Firebase-free generator matching Firestore's 20-char auto-id shape). No temp-id/sentinel phase; save writes the doc under that id, creating it if absent.
 
 **Line identity invariant (two layers — see `docs/line-id-stability-catalog.md` for the full audit):**
 
-*Data layer (`NoteLine.branchId`):* non-nullable single string (`String` / `string`). Either a real Firestore doc id or a sentinel (`@<origin>_<token>`, e.g. `@typed_xxx`). The type system enforces this — null arrival is impossible without an `as any` / unsafe cast. Sentinels are never content-matched against existing siblings during save; they always allocate fresh docs.
+*Data layer (`NoteLine.branchId`):* non-nullable single string (`String` / `string`) — always a real Firestore doc id (there is no sentinel/placeholder scheme; the old `@<origin>_<token>` sentinels were removed). "Is this line saved yet?" is NOT encoded in the id; it's answered by the editor's `savedBranchIds` set (see below). Because ids are real from birth, a new line's `.lines` pushes optimistically like everything else — the old D6 lag (`.lines` trailing `.text` because a sentinel blocked the push) is gone.
+
+*Saved-id set (`EditorState.savedBranchIds`):* the store-independent "does this id have a Firestore doc yet" signal — the ids the editor loaded (`initFromNoteLines`) plus the ids it has saved (`markCurrentLinesSaved`, called from `markSaved`). Absence = freshly allocated, not yet persisted. Editor-layer identity logic — merge head-selection (keep the saved id, drop the unsaved one), hopper visibility, cut-reclaim — consults this instead of a NoteStore lookup, so it works in unit tests that only call `initFromNoteLines`. The save layer (`NoteRepository`) uses the real `NoteStore.getBranch` (doc-existence) since it runs with the store populated.
 
 *Editor layer (`LineState.branchIds`):* list-valued (`string[]` on web, `List<String>` on Android). `branchIds[0]` is the head — the line's primary identity. Trailing entries are merge-history (which docs this line *also* claims, retained for accurate re-split semantics). Mutates in place. Conversion to NoteLine at the save boundary always goes through `resolveNoteIds` (structural, longest-content-wins arbiter for collisions) — both the main editor and inline-edit sessions use this path. `matchLinesToIds` (content-matching) remains in `NoteRepository` for non-session callers (agent output, persist callbacks) that only have content + parentNoteId; new code should not reach for it from a session site.
 
 *Editor sessions* are initialized only from structurally-valid tracked lines. Inline-edit / view-directive sessions resolve real ids via `NoteRepository.loadNoteAwait` (awaits the listener, falls back to a Firestore one-shot read on timeout). Synthesizing lines from a content string is forbidden.
 
-*Split-arbitration* (content-length-wins): when a line splits, the longer half retains the original id and the shorter half gets a sentinel. This is structural identity logic, not the prohibited content-matching — it decides which child of a 1→2 topology inherits the original id, using content length as the arbiter.
+*Split-arbitration* (content-length-wins): when a line splits, the longer half retains the original id and the shorter half gets a freshly-allocated real id. This is structural identity logic, not the prohibited content-matching — it decides which child of a 1→2 topology inherits the original id, using content length as the arbiter.
 
 *Runtime assertion:* `planSave` throws on three classes of violation — effective-id collision, save-vs-delete conflict, spurious deletion. If you see a `planSave invariant violation [...]` error, the catalog's "Runtime assertions landed" section explains what each class means.
 

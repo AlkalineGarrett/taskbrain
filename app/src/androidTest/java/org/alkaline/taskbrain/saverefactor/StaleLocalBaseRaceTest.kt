@@ -2,7 +2,7 @@ package org.alkaline.taskbrain.saverefactor
 
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.EmulatorTestSupport
-import org.alkaline.taskbrain.data.BranchIdSentinel
+import org.alkaline.taskbrain.data.BranchId
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.readRawNote
@@ -68,10 +68,10 @@ class StaleLocalBaseRaceTest {
         var currentLocalBases: Map<String, List<String>> =
             NoteStore.snapshotChildrenBases(rootId)
 
-        val typedA = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
-        val typedV = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
-        val typedY = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
-        val typedB = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
+        val typedA = BranchId.allocate()
+        val typedV = BranchId.allocate()
+        val typedY = BranchId.allocate()
+        val typedB = BranchId.allocate()
         val firstSave = repo().saveNote(
             rootId,
             listOf(
@@ -88,10 +88,10 @@ class StaleLocalBaseRaceTest {
         // CurrentNoteViewModel.persistCurrentNote post-fix.
         currentLocalBases = firstSave.postSaveChildren
 
-        val aId = firstSave.createdBranchIds[1]!!
-        val vId = firstSave.createdBranchIds[2]!!
-        val ynpuLdId = firstSave.createdBranchIds[3]!!
-        val b2Id = firstSave.createdBranchIds[4]!!
+        val aId = typedA!!
+        val vId = typedV!!
+        val ynpuLdId = typedY!!
+        val b2Id = typedB!!
         waitFor { NoteStore.getBranch(rootId)?.children?.size == 4 }
 
         NoteStore.recordCut(ynpuLdId, "YnpuLd")
@@ -123,8 +123,8 @@ class StaleLocalBaseRaceTest {
         val rootId = repo().createNote().getOrThrow()
         waitForListener(rootId)
 
-        val typedA = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
-        val typedB = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
+        val typedA = BranchId.allocate()
+        val typedB = BranchId.allocate()
         val save = repo().saveNote(
             rootId,
             listOf(
@@ -136,8 +136,8 @@ class StaleLocalBaseRaceTest {
             childrenBases = NoteStore.snapshotChildrenBases(rootId),
         ).getOrThrow()
 
-        val aId = save.createdBranchIds[1]!!
-        val bId = save.createdBranchIds[2]!!
+        val aId = typedA!!
+        val bId = typedB!!
         assertEquals(
             mapOf(
                 rootId to listOf(aId, bId),

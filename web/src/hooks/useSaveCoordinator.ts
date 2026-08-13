@@ -41,7 +41,6 @@ interface SaveSlot {
 }
 
 const EMPTY_SAVE_RESULT: SaveResult = {
-  createdBranchIds: new Map(),
   postSaveChildren: new Map(),
 }
 
@@ -93,13 +92,11 @@ export function useSaveCoordinator({
     const deletionSources = session.controller.consumePendingSoftDeletes()
     const savePromise = noteStore.enqueueSave(() =>
       new NoteRepository(getDb(), auth)
-        .saveNote(session.noteId, trackedLines, null, deletionSources)
-        .then((r) => r.createdBranchIds),
+        .saveNote(session.noteId, trackedLines, null, deletionSources),
     )
     noteStore.trackSave(session.noteId, savePromise)
     try {
-      const createdBranchIds = await savePromise
-      session.applyCreatedIds(trackedLines, createdBranchIds)
+      await savePromise
       session.markSaved(content)
       invalidateAndRecompute()
       console.debug(`[useSaveCoordinator] saveInlineSession(${session.noteId}): success`)
@@ -193,7 +190,6 @@ export function useSaveCoordinator({
           childrenBases: session.getChildrenBases(),
           deletionSources: session.controller.consumePendingSoftDeletes(),
           applyResult: (result) => {
-            session.applyCreatedIds(tracked, result.createdBranchIds)
             session.markSaved(content)
             session.refreshChildrenBase(result.postSaveChildren)
           },

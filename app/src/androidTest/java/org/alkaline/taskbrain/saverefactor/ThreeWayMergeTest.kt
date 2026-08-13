@@ -3,7 +3,7 @@ package org.alkaline.taskbrain.saverefactor
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.EmulatorTestSupport
-import org.alkaline.taskbrain.data.BranchIdSentinel
+import org.alkaline.taskbrain.data.BranchId
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.firestore
@@ -67,7 +67,7 @@ class ThreeWayMergeTest {
         // Primary saves with the captured base [c1] and a new line c3.
         // Sentinel allocates fresh; planSave's 3-way merge folds the
         // remote-only c2 back into the final children.
-        val c3Sentinel = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
+        val c3Sentinel = BranchId.allocate()
         repo().saveNote(
             rootId,
             listOf(
@@ -117,7 +117,7 @@ class ThreeWayMergeTest {
         // Primary saves with the captured per-descendant base for mid =
         // [g1] and adds g3 locally. Per-descendant merge in Phase 9
         // folds in remote-only g2.
-        val g3Sentinel = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
+        val g3Sentinel = BranchId.allocate()
         repo().saveNote(
             rootId,
             listOf(

@@ -1,5 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote.ime
 
+import org.alkaline.taskbrain.isAllocatedBranchId
 import org.alkaline.taskbrain.data.LinePrefixes
 import org.alkaline.taskbrain.ui.currentnote.EditorController
 import org.alkaline.taskbrain.ui.currentnote.EditorState
@@ -201,11 +202,11 @@ class LineImeStateInvariantTest {
         // new line from the Enter. Pre-Stage-1, this could be 7+
         // (one per character).
         assertEquals("expected 2 tracked lines", 2, tracked.size)
-        val sentinelCount = tracked.count {
-            it.branchId.startsWith("@")
-        }
-        assertEquals("expected exactly 1 sentinel id (the new line)",
-            1, sentinelCount)
+        // Exactly one freshly-allocated id — the single new line from Enter —
+        // regardless of how many characters were typed after it.
+        val newLineCount = tracked.count { isAllocatedBranchId(it.branchId) }
+        assertEquals("expected exactly 1 new-line id (the new line)",
+            1, newLineCount)
     }
 
     /**

@@ -6,7 +6,6 @@ import { noteStore } from '@/data/NoteStore'
 import { editorOwnsOrphan } from '@/data/OrphanHeal'
 import { isLive, NoteState } from '@/data/NoteState'
 import { NoteRepository } from '@/data/NoteRepository'
-import { isSentinelBranchId } from '@/data/BranchIdSentinel'
 import { useAllNotes, useNoteStoreError } from '@/hooks/useNoteStore'
 import { NoteRepositoryOperations } from '@/dsl/runtime/NoteRepositoryOperations'
 import { useEditor } from '@/hooks/useEditor'
@@ -318,20 +317,14 @@ export function NoteEditorScreen() {
       }
     : undefined
 
-  // Per-focused-line copy-reference. Resolves a sentinel head id to a real
-  // Firestore doc id synchronously (allocateNewBranchId mints client-side,
-  // no round-trip) so the clipboard never holds a sentinel that would
-  // dangle if the user pastes before the originating line saves.
+  // Per-focused-line copy-reference. Every line already carries a real doc id
+  // from creation, so the reference is stable even before the line saves (the
+  // save writes the doc under that id).
   const handleCopyReferenceLine = () => {
     const state = activeController.state
     const line = state.lines[state.focusedLineIndex]
-    const headId = line?.branchIds[0]
-    if (!headId) return
-    let realId = headId
-    if (isSentinelBranchId(headId)) {
-      realId = new NoteRepository(getDb(), auth).allocateNewBranchId()
-      state.replaceSentinelIds(new Map([[headId, realId]]))
-    }
+    const realId = line?.branchIds[0]
+    if (!realId) return
     // A per-LINE reference addresses a branch — the root note only for line 0, a
     // CHILD branch for every body line. `note(id:)` is root-only (a child id
     // yields "Invalid note"), so emit `branch(id:)`, the general branch addresser

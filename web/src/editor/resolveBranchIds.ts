@@ -1,5 +1,5 @@
 import type { NoteLine } from '@/data/Note'
-import { newSentinelBranchId } from '@/data/BranchIdSentinel'
+import { allocateBranchId } from '@/data/BranchId'
 import { extractPrefix } from './LineState'
 
 /**
@@ -7,11 +7,11 @@ import { extractPrefix } from './LineState'
  *
  * When multiple lines claim the same branchId (e.g., after a split), the line with
  * the most content (excluding prefix) keeps the branchId. Others get a fresh
- * `split` sentinel so the save planner allocates a new Firestore document.
+ * real doc id so the save planner writes a new Firestore document.
  *
- * Lines arriving with no primary id at all also get a `split` sentinel — the
- * editor is supposed to stamp a sentinel at edit time, but this is the
- * defensive scaffolding so structural identity is unambiguous at save entry.
+ * Lines arriving with no primary id at all also get a fresh id — the editor is
+ * supposed to stamp a real id at edit time, but this is the defensive scaffolding
+ * so structural identity is unambiguous at save entry.
  *
  * For lines with multiple branchIds (from merges), the first (primary) branchId is used.
  */
@@ -63,7 +63,7 @@ export function resolveBranchIds(
     const resolvedId =
       primaryId != null && branchIdWinner.get(primaryId) === index
         ? primaryId
-        : newSentinelBranchId('split')
+        : allocateBranchId()
     // Phase 6: carry the positional structural parent through unchanged — this
     // map preserves array order/length, so the index stays aligned.
     const parentIndex = parentIndices?.[index]

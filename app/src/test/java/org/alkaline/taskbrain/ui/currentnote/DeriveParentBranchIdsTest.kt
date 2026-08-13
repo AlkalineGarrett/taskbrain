@@ -62,8 +62,8 @@ class DeriveParentBranchIdsTest {
     @Test
     fun `uses the parent line head branchId, including sentinels`() {
         assertEquals(
-            listOf(null, "r", "@typed_a"),
-            derive(lines("Root" to "r", "A" to "@typed_a", "\tA1" to "a1")),
+            listOf(null, "r", "a_id"),
+            derive(lines("Root" to "r", "A" to "a_id", "\tA1" to "a1")),
         )
     }
 }

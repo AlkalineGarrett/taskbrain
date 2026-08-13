@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote
 
-import org.alkaline.taskbrain.data.BranchIdSentinel
+import org.alkaline.taskbrain.isAllocatedBranchId
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.ui.currentnote.util.IndentationUtils
 import org.junit.Assert.assertEquals
@@ -98,11 +98,11 @@ class Phase6CharacterizationTest {
 
         // Root keeps its real id; pasted lines get fresh sentinels (no id reuse).
         assertEquals("root", c.state.lines[0].branchIds[0])
-        assertTrue(BranchIdSentinel.isRealBranchId(c.state.lines[0].branchIds[0]))
+        assertTrue(c.state.lines[0].branchIds.isNotEmpty())
         for (i in 1 until c.state.lines.size) {
             assertTrue(
                 "pasted line $i should carry a sentinel branchId",
-                BranchIdSentinel.isSentinel(c.state.lines[i].branchIds[0]),
+                isAllocatedBranchId(c.state.lines[i].branchIds[0]),
             )
         }
     }

@@ -22,7 +22,6 @@ import kotlinx.coroutines.launch
 import org.alkaline.taskbrain.data.Alarm
 import org.alkaline.taskbrain.data.AlarmRepository
 import org.alkaline.taskbrain.data.AlarmStage
-import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.DeletionSource
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.structuralSignature
@@ -266,45 +265,13 @@ class CurrentNoteViewModel @JvmOverloads constructor(
      * notifying the UI, and syncing alarm line content.
      */
     /**
-     * Builds a sentinel→real id map from a save's `createdBranchIds` (line-index
-     * keyed) against the prepare-time `trackedLines`. The map is keyed by
-     * sentinel id so a mid-save line insert/delete in `currentNoteLines` or
-     * `editorState.lines` doesn't land the real id on the wrong line — see
-     * `docs/line-id-stability-catalog.md` Gap B (D6).
-     */
-    private fun buildSentinelToReal(
-        trackedLines: List<NoteLine>,
-        createdBranchIds: Map<Int, String>,
-    ): Map<String, String> {
-        if (createdBranchIds.isEmpty()) return emptyMap()
-        val map = HashMap<String, String>(createdBranchIds.size)
-        for ((index, realId) in createdBranchIds) {
-            val tracked = trackedLines.getOrNull(index) ?: continue
-            if (BranchIdSentinel.isSentinel(tracked.branchId)) {
-                map[tracked.branchId] = realId
-            }
-        }
-        return map
-    }
-
-    private fun applySentinelReplacements(
-        currentLines: List<NoteLine>,
-        sentinelToReal: Map<String, String>,
-    ): List<NoteLine> {
-        if (sentinelToReal.isEmpty()) return currentLines
-        return currentLines.map { line ->
-            val realId = sentinelToReal[line.branchId]
-            if (realId != null) line.copy(branchId = realId) else line
-        }
-    }
-
-    /**
      * Optimistic post-save NoteStore update: push the editor's AUTHORITATIVE
      * tab-bearing lines (via [NoteStore.pushSavedLines]) so readers see the final
      * `.lines` immediately — no dependency on the Firestore echo's reconstruction
-     * (the D6 gap that made the hopper flicker). Falls back to text-only when a
-     * line still has a sentinel id (a new line not yet allocated a real doc); the
-     * echo fills `.lines` in that narrower case. [NoteStore.pushSavedLines] handles
+     * (the D6 gap that made the hopper flicker). Every line carries a real doc id
+     * from creation, so [EditorState.toSavedLines] returns a full list here; the
+     * text-only fallback is a bug safety-net for a line that lost its id.
+     * [NoteStore.pushSavedLines] handles
      * a root backing (replace) as well as a `branch()` child backing (splice into
      * root), so this one path covers main editor, embedded notes, and hoppers.
      * Mirror: web useSaveCoordinator.pushOptimistic.
@@ -331,15 +298,6 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 // would cross-pollinate. Saved ids are in Firestore; next load
                 // picks them up.
                 val stillCurrent = currentNoteId == noteId
-                val sentinelToReal = buildSentinelToReal(trackedLines, saveResult.createdBranchIds)
-                if (stillCurrent && sentinelToReal.isNotEmpty()) {
-                    // Remap the live editor via the session (replaces the old
-                    // _newlyAssignedBranchIds event → Screen collector path); still
-                    // patch currentNoteLines so _loadStatus echo-suppression sees
-                    // the real ids.
-                    mainSession?.applyCreatedIds(trackedLines, saveResult.createdBranchIds)
-                    currentNoteLines = applySentinelReplacements(currentNoteLines, sentinelToReal)
-                }
                 alarmManager.syncAlarmLineContent(trackedLines)
                 if (stillCurrent) {
                     // See EditSession.refreshChildrenBase.
@@ -710,9 +668,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 NoteLine(
                     content,
                     if (index == 0) currentNoteId
-                    else org.alkaline.taskbrain.data.BranchIdSentinel.new(
-                        org.alkaline.taskbrain.data.BranchIdSentinel.Origin.TYPED,
-                    ),
+                    else org.alkaline.taskbrain.data.BranchId.allocate(),
                 )
             }
             return
@@ -747,9 +703,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
             NoteLine(
                 content,
                 withParent[index].firstOrNull()
-                    ?: org.alkaline.taskbrain.data.BranchIdSentinel.new(
-                        org.alkaline.taskbrain.data.BranchIdSentinel.Origin.TYPED,
-                    ),
+                    ?: org.alkaline.taskbrain.data.BranchId.allocate(),
             )
         }
     }
@@ -1157,16 +1111,6 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 result.fold(
                     onSuccess = { resultsByNote ->
                         val mainResult = resultsByNote[savedNoteId]
-                        val mainNewIds = mainResult?.createdBranchIds ?: emptyMap()
-                        val sentinelToReal = buildSentinelToReal(trackedLines, mainNewIds)
-                        if (stillCurrent && sentinelToReal.isNotEmpty()) {
-                            // Remap the live editor via the session (replaces the old
-                            // _newlyAssignedBranchIds event → Screen collector); still
-                            // patch currentNoteLines so _loadStatus echo-suppression
-                            // sees the real ids.
-                            mainSession?.applyCreatedIds(trackedLines, mainNewIds)
-                            currentNoteLines = applySentinelReplacements(currentNoteLines, sentinelToReal)
-                        }
                         alarmManager.syncAlarmLineContent(trackedLines)
                         alarmManager.syncAlarmBranchIds(trackedLines)
 

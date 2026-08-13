@@ -51,7 +51,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import org.alkaline.taskbrain.BuildConfig
 import org.alkaline.taskbrain.R
-import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.CloseTabResult
 import org.alkaline.taskbrain.data.ConnectivityMonitor
 import org.alkaline.taskbrain.data.structuralSignature
@@ -739,19 +738,12 @@ fun CurrentNoteScreen(
         }
 
         // Copy-reference for the focused line. Resolves a sentinel head id to a
-        // real Firestore doc id synchronously (allocateNewBranchId mints client-side,
-        // no round-trip) so the clipboard never holds a sentinel that would dangle
-        // if the user pastes before the originating line saves.
+        // Every line already carries a real doc id from creation, so the reference
+        // is stable even before the line saves (the save writes the doc under
+        // that id).
         val copyLineReference: () -> Unit = handler@{
             val activeState = coordinator.activeState
-            val headId = activeState.currentLine?.branchIds?.firstOrNull() ?: return@handler
-            val realId = if (BranchIdSentinel.isSentinel(headId)) {
-                val newId = currentNoteViewModel.allocateNewBranchId()
-                activeController.applyNewlyAssignedBranchIds(mapOf(headId to newId))
-                newId
-            } else {
-                headId
-            }
+            val realId = activeState.currentLine?.branchIds?.firstOrNull() ?: return@handler
             try {
                 // A per-LINE reference addresses a branch — the root note only for
                 // line 0, a CHILD branch for every body line. `note(id:)` is
@@ -770,8 +762,24 @@ fun CurrentNoteScreen(
         CommandBar(
             onToggleBullet = { guarded { activeController.toggleBullet() } },
             onToggleCheckbox = { guarded { activeController.toggleCheckbox() } },
-            onIndent = { guarded { activeController.indent() } },
-            onUnindent = { guarded { activeController.unindent() } },
+            // Indent/unindent are structural: post-flip they change parentBranchId,
+            // NOT text, so the text-gated updateTextFieldValue can't flip the Save
+            // button. Mark unsaved here like move/recycle do. The button is enabled
+            // only when the op will actually change something (getIndentState uses
+            // the same canIndent predicate indentInternal guards on), so this can't
+            // spuriously dirty. Skip for inline sessions — their own isDirty bridges.
+            onIndent = {
+                guarded {
+                    activeController.indent()
+                    if (!inlineEditState.isActive) editorContent.markUnsaved()
+                }
+            },
+            onUnindent = {
+                guarded {
+                    activeController.unindent()
+                    if (!inlineEditState.isActive) editorContent.markUnsaved()
+                }
+            },
             indentState = activeController.getIndentState(),
             unindentState = activeController.getUnindentState(),
             onMoveUp = {

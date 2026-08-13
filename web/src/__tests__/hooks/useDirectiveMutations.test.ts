@@ -4,7 +4,7 @@ import { EditorState } from '@/editor/EditorState'
 import { EditorController } from '@/editor/EditorController'
 import { useDirectiveMutations } from '@/hooks/useDirectiveMutations'
 import { MutationType, type NoteMutation } from '@/dsl/runtime/NoteMutation'
-import { isSentinelBranchId, originOfSentinel } from '@/data/BranchIdSentinel'
+import { isAllocatedBranchId } from '@/__tests__/support/branchId'
 import { note } from "../factories"
 
 const updateNoteSpy = vi.fn()
@@ -76,8 +76,7 @@ describe('useDirectiveMutations', () => {
     const lastTwo = state.lines.slice(-2)
     expect(lastTwo.map(l => l.text)).toEqual(['appended A', 'appended B'])
     for (const l of lastTwo) {
-      expect(isSentinelBranchId(l.branchIds[0])).toBe(true)
-      expect(originOfSentinel(l.branchIds[0]!)).toBe('directive')
+      expect(isAllocatedBranchId(l.branchIds[0])).toBe(true)
     }
   })
 

@@ -5,7 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.text.AnnotatedString
-import org.alkaline.taskbrain.data.BranchIdSentinel
+import org.alkaline.taskbrain.data.BranchId
 import org.alkaline.taskbrain.data.DeletionSource
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.data.isCheckedLine
@@ -412,7 +412,7 @@ class EditorController(
         // buffer so a second paste of the same content doesn't double-claim.
         for (cl in cutLines) {
             val id = cl.branchIds.firstOrNull()
-            if (id != null && BranchIdSentinel.isRealBranchId(id)) NoteStore.clearPendingCut(id)
+            if (id != null && NoteStore.getBranch(id) != null) NoteStore.clearPendingCut(id)
         }
         // Cross-save reclaim: a pasted line whose head is a sentinel (new-line
         // marker) didn't recover from this session's sharedCutLines. Try the
@@ -420,7 +420,7 @@ class EditorController(
         // cut-delete by an intervening save.
         for (line in result.lines) {
             val head = line.branchIds.firstOrNull()
-            if (head != null && BranchIdSentinel.isSentinel(head)) {
+            if (head != null && NoteStore.getBranch(head) == null) {
                 val stripped = line.text.trimStart('\t')
                 val reclaimed = NoteStore.tryReclaim(stripped)
                 if (reclaimed != null) line.branchIds = listOf(reclaimed)
@@ -546,7 +546,7 @@ class EditorController(
 
     private fun recordRemoval(branchIds: Iterable<String>, source: DeletionSource) {
         for (id in branchIds) {
-            if (BranchIdSentinel.isRealBranchId(id)) pendingSoftDeletes[id] = source
+            pendingSoftDeletes[id] = source
         }
     }
 
@@ -584,7 +584,7 @@ class EditorController(
 
         val realIdsBefore = state.lines
             .flatMap { it.branchIds }
-            .filter { BranchIdSentinel.isRealBranchId(it) }
+            .filter { state.savedBranchIds.contains(it) }
             .toSet()
 
         executeOperation(OperationType.PASTE) {
@@ -603,7 +603,7 @@ class EditorController(
                     .map { LineState(it.text, branchIds = it.branchIds.toList()) }
                 for (line in cutLines) {
                     val id = line.branchIds.firstOrNull()
-                    if (id != null && BranchIdSentinel.isRealBranchId(id)) {
+                    if (id != null && NoteStore.getBranch(id) != null) {
                         NoteStore.recordCut(id, line.text.trimStart('\t'))
                     }
                 }
@@ -634,7 +634,7 @@ class EditorController(
                 )
                 for (cl in cutLines) {
                     val id = cl.branchIds.firstOrNull()
-                    if (id != null && BranchIdSentinel.isRealBranchId(id)) NoteStore.clearPendingCut(id)
+                    if (id != null && NoteStore.getBranch(id) != null) NoteStore.clearPendingCut(id)
                 }
                 applyPasteResult(result)
             }
@@ -642,7 +642,7 @@ class EditorController(
 
         val realIdsAfter = state.lines
             .flatMap { it.branchIds }
-            .filter { BranchIdSentinel.isRealBranchId(it) }
+            .filter { state.savedBranchIds.contains(it) }
             .toSet()
         val lost = realIdsBefore - realIdsAfter
         if (lost.isNotEmpty()) {
@@ -676,7 +676,7 @@ class EditorController(
             // paste at any indent level can match.
             for (line in sharedCutLines) {
                 val id = line.branchIds.firstOrNull()
-                if (id != null && BranchIdSentinel.isRealBranchId(id)) {
+                if (id != null && NoteStore.getBranch(id) != null) {
                     NoteStore.recordCut(id, line.text.trimStart('\t'))
                 }
             }
@@ -950,6 +950,32 @@ class EditorController(
         setCursorFromGlobalOffset(selectionStart)
     }
 
+    /**
+     * "Select children": grow the current selection to be subtree-complete — pull
+     * every selected line's descendants into the selection. One-shot, grow-down
+     * only (`min(selected) .. max{ getLogicalBlock(i).last }`); re-invoking when
+     * already complete is a no-op. Hidden (completed) descendants are included —
+     * `getLogicalBlock` walks the full line list, matching move-line's block.
+     */
+    fun selectChildren() {
+        val range = state.getSelectedLineRange()
+        val newLast = subtreeCompleteLast(range)
+        if (newLast > range.last) state.selectLineRange(range.first..newLast)
+    }
+
+    /** Whether [selectChildren] would grow the selection — the menu-item enablement. */
+    fun canSelectChildren(): Boolean {
+        val range = state.getSelectedLineRange()
+        return subtreeCompleteLast(range) > range.last
+    }
+
+    /** Last index of the subtree-complete range covering [range] (its descendants). */
+    private fun subtreeCompleteLast(range: IntRange): Int {
+        var last = range.last
+        for (i in range.first..range.last) last = maxOf(last, state.getLogicalBlock(i).last)
+        return last
+    }
+
     // =========================================================================
     // Text Input Operations
     // =========================================================================
@@ -1139,17 +1165,18 @@ class EditorController(
      */
     private fun mergeBranchIds(lineA: LineState, lineB: LineState): MergedBranchIds {
         val combined = (lineA.branchIds + lineB.branchIds).distinct()
-        // A sentinel is a "needs a fresh doc" marker. If the merge brings in a
-        // real id alongside a sentinel, the real id wins and the sentinel is
-        // dropped — we don't need a fresh allocation for this merged line.
-        val hasReal = combined.any { !BranchIdSentinel.isSentinel(it) }
-        val allIds = if (hasReal) combined.filter { !BranchIdSentinel.isSentinel(it) } else combined
+        // A freshly-allocated (not-yet-saved) id is a "needs a fresh doc" marker.
+        // If the merge brings in a saved id (one that owns a Firestore doc)
+        // alongside unsaved ones, the saved id wins and the unsaved ones are
+        // dropped — the merged line keeps the existing doc as its head instead of
+        // orphaning it.
+        val hasSaved = combined.any { state.savedBranchIds.contains(it) }
+        val allIds = if (hasSaved) combined.filter { state.savedBranchIds.contains(it) } else combined
         val contentLengths = buildMergedContentLengths(lineA) + buildMergedContentLengths(lineB)
-        // Drop contentLengths entries that corresponded to dropped sentinel ids —
-        // keep the list aligned with the filtered id list.
-        val alignedLengths = if (hasReal && contentLengths.size == combined.size) {
+        // Keep the length list aligned with the filtered id list.
+        val alignedLengths = if (hasSaved && contentLengths.size == combined.size) {
             combined.mapIndexedNotNull { idx, id ->
-                if (BranchIdSentinel.isSentinel(id)) null else contentLengths[idx]
+                if (state.savedBranchIds.contains(id)) contentLengths[idx] else null
             }
         } else contentLengths
         return MergedBranchIds(allIds, alignedLengths)
@@ -1495,7 +1522,7 @@ class EditorController(
 
         state.clearSelection()
         applyContent(line, newContent, contentCursor)
-        stampBranchIdSentinelIfNeeded(lineIndex, line)
+        stampBranchIdIfNeeded(lineIndex, line)
         state.notifyChange()
         undoManager.markContentChanged()
     }
@@ -1532,9 +1559,9 @@ class EditorController(
     // carry a bare null id — the upstream-bug shape the recovery path warns about. Line 0
     // is excluded: its id is enforced from parentId in toNoteLines, and an empty list
     // there means "fresh root doc to be allocated" for brand-new notes.
-    private fun stampBranchIdSentinelIfNeeded(lineIndex: Int, line: LineState) {
+    private fun stampBranchIdIfNeeded(lineIndex: Int, line: LineState) {
         if (lineIndex > 0 && line.branchIds.isEmpty() && line.content.isNotEmpty()) {
-            line.branchIds = listOf(BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))
+            line.branchIds = listOf(BranchId.allocate())
         }
     }
 
@@ -2041,19 +2068,6 @@ class EditorController(
         return state.lines.getOrNull(lineIndex)?.composingRange
     }
 
-    /**
-     * After a save, replace sentinel-or-empty branchIds on the editor's
-     * lines with the freshly-allocated real Firestore doc ids returned
-     * by the save (`saveNote`'s `createdBranchIds`, keyed by line
-     * index). Real ids are never overwritten.
-     *
-     * Without this, lines stay stuck on the prior sentinel and every
-     * subsequent save allocates *another* fresh doc, orphaning the
-     * previous one.
-     */
-    fun applyNewlyAssignedBranchIds(sentinelToReal: Map<String, String>) {
-        state.replaceSentinelIds(sentinelToReal)
-    }
 }
 
 /**

@@ -340,76 +340,64 @@ class NoteRepositoryTest {
     @Test
     fun `saveNote creates new child notes and returns their IDs`() = runTest {
         mockDocument("note_1", null)
-        val childRef = mockk<DocumentReference> { every { id } returns "new_child" }
-        every { mockCollection.document() } returns childRef
+        mockDocument("new_child", null)
         mockBatch()
 
         val result = repository.saveNote(
             "note_1",
-            listOf(NoteLine("Parent", "note_1"), NoteLine("\tNew child", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))),
+            listOf(NoteLine("Parent", "note_1"), NoteLine("\tNew child", "new_child")),
             extraOpsBuilder = null, childrenBases = null,
         ).getOrThrow()
 
-        assertEquals("new_child", result.createdBranchIds[1])
+        assertTrue(result.postSaveChildren.keys.contains("new_child"))
     }
 
     @Test
-    fun `saveNote does not alias sentinel to an existing line with identical content`() = runTest {
-        // A sentinel marks a brand-new line (typed/pasted/split). Even when its
-        // content happens to match an existing sibling under the same parent,
-        // the save must allocate a FRESH doc — never alias to the existing id.
-        // Identity is preserved through proper line tracking, not through
-        // content matching at save time. (Cut/paste identity preservation is
-        // handled separately via the cut-delete state in Phase 8.)
+    fun `saveNote does not alias a new line to an existing line with identical content`() = runTest {
+        // A new line carries its own fresh id. Even when its content happens to
+        // match an existing sibling under the same parent, the save writes a
+        // FRESH doc — never aliases to the existing id.
         mockDocument("note_1", NoteBranch(id = "note_1", children = listOf("c1")))
-        mockDocument("c1", null)
+        mockDocument("fresh_id", null)
         val existingChild = NoteBranch(id = "c1", selfLine = "• Item A", parentId = "note_1", rootId = "note_1")
         every { NoteStore.getDescendantBranchIds("note_1") } returns setOf("c1")
         every { NoteStore.getBranch("c1") } returns existingChild
         every { NoteStore.getLiveDescendantsByParent("note_1") } returns
             mapOf("note_1" to ArrayDeque(listOf(existingChild)))
-        val freshRef = mockk<DocumentReference> { every { id } returns "fresh_id" }
-        every { mockCollection.document() } returns freshRef
         mockBatch()
 
-        val sentinel = BranchIdSentinel.new(BranchIdSentinel.Origin.PASTE)
         val assigned = repository.saveNote(
             "note_1",
-            listOf(NoteLine("Parent", "note_1"), NoteLine("• Item A", sentinel)),
+            listOf(NoteLine("Parent", "note_1"), NoteLine("• Item A", "fresh_id")),
             extraOpsBuilder = null, childrenBases = null,
         ).getOrThrow()
 
-        assertEquals("sentinel allocates a fresh doc, never aliases to c1", "fresh_id", assigned.createdBranchIds[1])
-        // No null id was ever present, so no user-facing warning is raised.
+        // The new line writes to its OWN fresh id, never aliased onto c1.
+        assertTrue(assigned.postSaveChildren.keys.contains("fresh_id"))
+        // A real branchId carries no null-id signal, so no user-facing warning is raised.
         verify(exactly = 0) { NoteStore.raiseWarning(any()) }
     }
 
     @Test
-    fun `saveNote strips sentinel branchIds and allocates fresh docs`() = runTest {
-        // Sentinels are placeholders from creation paths (paste, split, etc.).
-        // The save must treat them as "allocate fresh", not try to use them
-        // as real Firestore doc ids.
+    fun `saveNote writes a new line's doc with userId (create-if-absent)`() = runTest {
+        // A new line carries a pre-allocated real id but no doc yet. The save's
+        // create-if-absent merge write must carry userId (+createdAt) or the
+        // Firestore `create` rule rejects it as PERMISSION_DENIED.
         mockDocument("note_1", null)
-        val childRef = mockk<DocumentReference> { every { id } returns "fresh_id" }
-        every { mockCollection.document() } returns childRef
+        val childRef = mockDocument("fresh_id", null)
         val batch = mockBatch()
+        val payload = slot<Map<String, Any?>>()
+        every { batch.set(childRef, capture(payload), any<SetOptions>()) } returns batch
 
-        val sentinel = BranchIdSentinel.new(BranchIdSentinel.Origin.PASTE)
-        val result = repository.saveNote(
+        repository.saveNote(
             "note_1",
-            listOf(NoteLine("Parent", "note_1"), NoteLine("\tPasted line", sentinel)),
+            listOf(NoteLine("Parent", "note_1"), NoteLine("\tPasted line", "fresh_id")),
             extraOpsBuilder = null, childrenBases = null,
         ).getOrThrow()
 
-        assertEquals("fresh Firestore id replaces the sentinel", "fresh_id", result.createdBranchIds[1])
-
-        // Sentinel lines must be written via the CREATE path (non-merge) with
-        // userId; otherwise Firestore rejects as PERMISSION_DENIED.
-        val createdPayload = slot<Map<String, Any?>>()
-        verify { batch.set(childRef, capture(createdPayload)) }
-        assertEquals(USER_ID, createdPayload.captured["userId"])
-        assertEquals("Pasted line", createdPayload.captured["content"])
-        verify(exactly = 0) { batch.set(childRef, any(), any<SetOptions>()) }
+        assertEquals(USER_ID, payload.captured["userId"])
+        assertEquals("Pasted line", payload.captured["content"])
+        assertNotNull(payload.captured["createdAt"])
     }
 
     @Test
@@ -481,99 +469,83 @@ class NoteRepositoryTest {
     @Test
     fun `saveNote persists trailing empty lines as docs`() = runTest {
         mockDocument("note_1", null)
-        val refs = listOf("child_1", "trailing").map { id ->
-            mockk<DocumentReference> { every { this@mockk.id } returns id }
-        }
-        every { mockCollection.document() } returnsMany refs
+        listOf("child_1", "trailing").forEach { mockDocument(it, null) }
         mockBatch()
 
         val result = repository.saveNote(
             "note_1",
             listOf(
                 NoteLine("Parent", "note_1"),
-                NoteLine("\tChild content", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
-                NoteLine("", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
+                NoteLine("\tChild content", "child_1"),
+                NoteLine("", "trailing"),
             ),
             extraOpsBuilder = null, childrenBases = null,
         ).getOrThrow()
 
-        assertEquals(2, result.createdBranchIds.size)
-        assertEquals("child_1", result.createdBranchIds[1])
-        assertEquals("trailing", result.createdBranchIds[2])
+        assertEquals(listOf("child_1", "trailing"), result.postSaveChildren["note_1"])
     }
 
     @Test
     fun `saveNote persists multiple trailing empty lines as docs`() = runTest {
         mockDocument("note_1", null)
-        val refs = listOf("child_1", "t1", "t2", "t3").map { id ->
-            mockk<DocumentReference> { every { this@mockk.id } returns id }
-        }
-        every { mockCollection.document() } returnsMany refs
+        listOf("child_1", "t1", "t2", "t3").forEach { mockDocument(it, null) }
         mockBatch()
 
         val result = repository.saveNote(
             "note_1",
             listOf(
                 NoteLine("Parent", "note_1"),
-                NoteLine("\tChild", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
-                NoteLine("", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
-                NoteLine("", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
-                NoteLine("", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))
+                NoteLine("\tChild", "child_1"),
+                NoteLine("", "t1"),
+                NoteLine("", "t2"),
+                NoteLine("", "t3")
             ),
             extraOpsBuilder = null, childrenBases = null,
         ).getOrThrow()
 
-        assertEquals(4, result.createdBranchIds.size)
-        assertEquals("child_1", result.createdBranchIds[1])
-        assertEquals("t1", result.createdBranchIds[2])
-        assertEquals("t2", result.createdBranchIds[3])
-        assertEquals("t3", result.createdBranchIds[4])
+        // Every saved line (root + descendants) gets a postSaveChildren key.
+        assertTrue(result.postSaveChildren.keys.containsAll(listOf("child_1", "t1", "t2", "t3")))
     }
 
     @Test
     fun `saveNote preserves empty lines in the middle`() = runTest {
         mockDocument("note_1", null)
-        // One ref per new line (mid-spacer + child + trailing).
-        val refs = listOf("middle", "child_1", "trailing").map { id ->
-            mockk<DocumentReference> { every { this@mockk.id } returns id }
-        }
-        every { mockCollection.document() } returnsMany refs
+        listOf("middle", "child_1", "trailing").forEach { mockDocument(it, null) }
         mockBatch()
 
         val result = repository.saveNote(
             "note_1",
             listOf(
                 NoteLine("Parent", "note_1"),
-                NoteLine("\t", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
-                NoteLine("\tChild", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
-                NoteLine("", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
+                NoteLine("\t", "middle"),
+                NoteLine("\tChild", "child_1"),
+                NoteLine("", "trailing"),
             ),
             extraOpsBuilder = null, childrenBases = null,
         ).getOrThrow()
 
-        assertEquals(3, result.createdBranchIds.size)
-        assertEquals("middle", result.createdBranchIds[1])
-        assertEquals("child_1", result.createdBranchIds[2])
-        assertEquals("trailing", result.createdBranchIds[3])
+        assertTrue(result.postSaveChildren.keys.containsAll(listOf("middle", "child_1", "trailing")))
     }
 
     @Test
     fun `saveNote treats whitespace-only lines as content`() = runTest {
         mockDocument("note_1", null)
-        val childRef = mockk<DocumentReference> { every { id } returns "new_child" }
-        every { mockCollection.document() } returns childRef
-        mockBatch()
+        mockDocument("new_child", null)
+        val batch = mockBatch()
+        val captured = mutableListOf<Map<String, Any?>>()
+        every { batch.set(any(), capture(captured), any<SetOptions>()) } returns batch
 
-        val result = repository.saveNote(
+        repository.saveNote(
             "note_1",
             listOf(
                 NoteLine("Parent", "note_1"),
-                NoteLine("\t   ", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))  // Tab + whitespace — whitespace is content
+                NoteLine("\t   ", "new_child")  // Tab + whitespace — whitespace is content
             ),
             extraOpsBuilder = null, childrenBases = null,
         ).getOrThrow()
 
-        assertEquals("new_child", result.createdBranchIds[1])
+        // Whitespace survives as the written content.
+        assertEquals("   ", captured.first { it["content"] == "   " }["content"])
     }
 
     // region Save diff/skip Tests
@@ -804,8 +776,7 @@ class NoteRepositoryTest {
         mockDocument("note_1", root)
         mockDocument("c1", c1)
         mockDocument("c2", c2)
-        val newRef = mockk<DocumentReference> { every { id } returns "c3" }
-        every { mockCollection.document() } returns newRef
+        mockDocument("c3", null)
         val batch = mockBatch()
         val captured = mutableListOf<Map<String, Any?>>()
         every { batch.set(any(), capture(captured), any<SetOptions>()) } returns batch
@@ -816,7 +787,7 @@ class NoteRepositoryTest {
             listOf(
                 NoteLine("parent", "note_1"),
                 NoteLine("\tfirst", "c1"),
-                NoteLine("\tour-add", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
+                NoteLine("\tour-add", "c3"),
             ),
             extraOpsBuilder = null,
             childrenBases = mapOf("note_1" to listOf("c1")),
@@ -929,8 +900,7 @@ class NoteRepositoryTest {
         mockDocument("c1", c1)
         mockDocument("g1", g1)
         mockDocument("g2", g2)
-        val newRef = mockk<DocumentReference> { every { id } returns "g3" }
-        every { mockCollection.document() } returns newRef
+        mockDocument("g3", null)
         val batch = mockBatch()
         val capturedRefs = mutableListOf<DocumentReference>()
         val capturedData = mutableListOf<Map<String, Any?>>()
@@ -943,7 +913,7 @@ class NoteRepositoryTest {
                 NoteLine("parent", "note_1"),
                 NoteLine("\tmid", "c1"),
                 NoteLine("\t\tg1", "g1"),
-                NoteLine("\t\tour-add", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
+                NoteLine("\t\tour-add", "g3"),
             ),
             extraOpsBuilder = null,
             childrenBases = mapOf("note_1" to listOf("c1"), "c1" to listOf("g1")),
@@ -1028,8 +998,7 @@ class NoteRepositoryTest {
         every { NoteStore.getDescendantBranchIds("note_1") } returns setOf("c1")
         mockDocument("note_1", root)
         mockDocument("c1", c1)
-        val newRef = mockk<DocumentReference> { every { id } returns "g1" }
-        every { mockCollection.document() } returns newRef
+        mockDocument("g1", null)
         val batch = mockBatch()
         val capturedData = mutableListOf<Map<String, Any?>>()
         every { batch.set(any(), capture(capturedData), any<SetOptions>()) } returns batch
@@ -1040,7 +1009,7 @@ class NoteRepositoryTest {
             listOf(
                 NoteLine("parent", "note_1"),
                 NoteLine("\tmid", "c1"),
-                NoteLine("\t\tnew-grandchild", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
+                NoteLine("\t\tnew-grandchild", "g1"),
             ),
             extraOpsBuilder = null,
             // c1 NOT in childrenBases (only the root) — no anchor for it.
@@ -1542,32 +1511,26 @@ class NoteRepositoryTest {
     @Test
     fun `saveNote saves nested tree structure`() = runTest {
         mockDocument("root", null)
-        val refs = listOf("child_a", "child_b").map { id ->
-            mockk<DocumentReference> { every { this@mockk.id } returns id }
-        }
-        var refIndex = 0
-        every { mockCollection.document() } answers { refs[refIndex++] }
+        listOf("child_a", "child_b").forEach { mockDocument(it, null) }
         mockBatch()
 
         val result = repository.saveNote(
             "root",
             listOf(
                 NoteLine("Root", "root"),
-                NoteLine("\tA", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
-                NoteLine("\t\tB", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
+                NoteLine("\tA", "child_a"),
+                NoteLine("\t\tB", "child_b"),
             ),
             extraOpsBuilder = null, childrenBases = null,
         ).getOrThrow()
 
-        assertEquals("child_a", result.createdBranchIds[1])
-        assertEquals("child_b", result.createdBranchIds[2])
+        assertTrue(result.postSaveChildren.keys.containsAll(listOf("child_a", "child_b")))
     }
 
     @Test
     fun `saveNote returns empty map for empty lines`() = runTest {
         val result = repository.saveNote("note_1", emptyList(), extraOpsBuilder = null, childrenBases = null).getOrThrow()
 
-        assertEquals(emptyMap<Int, String>(), result.createdBranchIds)
         assertEquals(emptyMap<String, List<String>>(), result.postSaveChildren)
     }
 
@@ -1575,21 +1538,18 @@ class NoteRepositoryTest {
     fun `saveNote uses multiple batches for many children`() = runTest {
         mockDocument("root", null)
         // Create 501 child lines (exceeds 500-op batch limit when combined with root write)
-        val childRefs = (1..501).map { i ->
-            mockk<DocumentReference> { every { id } returns "child_$i" }
-        }
-        var refIndex = 0
-        every { mockCollection.document() } answers { childRefs[refIndex++] }
+        for (i in 1..501) mockDocument("child_$i", null)
         val batch = mockBatch()
 
         val lines = mutableListOf(NoteLine("Root", "root"))
         for (i in 1..501) {
-            lines.add(NoteLine("\tChild $i", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)))
+            lines.add(NoteLine("\tChild $i", "child_$i"))
         }
 
         val result = repository.saveNote("root", lines, extraOpsBuilder = null, childrenBases = null).getOrThrow()
 
-        assertEquals(501, result.createdBranchIds.size)
+        // root + 501 children each get a postSaveChildren key.
+        assertEquals(502, result.postSaveChildren.keys.size)
         // Should commit multiple batches (502 ops: 1 root + 501 children)
         verify(atLeast = 2) { batch.commit() }
     }

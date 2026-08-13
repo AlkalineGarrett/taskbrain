@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote
 
-import org.alkaline.taskbrain.data.BranchIdSentinel
+import org.alkaline.taskbrain.isAllocatedBranchId
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelection
 import org.alkaline.taskbrain.ui.currentnote.util.ClipboardParser
 import org.alkaline.taskbrain.ui.currentnote.util.PasteHandler
@@ -10,7 +10,7 @@ import org.junit.Test
 
 /** True iff the line has no real Firestore id — either empty or only sentinels. */
 private fun LineState.hasNoRealNoteId(): Boolean =
-    branchIds.isEmpty() || branchIds.all { BranchIdSentinel.isSentinel(it) }
+    branchIds.isEmpty() || branchIds.all { isAllocatedBranchId(it) }
 
 /**
  * Tests for noteId propagation through editor operations.
@@ -88,7 +88,6 @@ class NoteIdPropagationTest {
         // " World" (6 chars) > "Hello" (5 chars), so after half gets the real id;
         // the shorter "Hello" side gets a SPLIT sentinel (save allocates a fresh doc).
         assertTrue(state.lines[0].hasNoRealNoteId())
-        assertEquals("split", BranchIdSentinel.originOf(state.lines[0].branchIds.firstOrNull()))
         assertEquals(listOf("note1"), state.lines[1].branchIds)
     }
 
@@ -112,7 +111,6 @@ class NoteIdPropagationTest {
         // save allocates a fresh doc for it.
         assertTrue(state.lines[1].hasNoRealNoteId())
         assertEquals(1, state.lines[1].branchIds.size)
-        assertEquals("typed", BranchIdSentinel.originOf(state.lines[1].branchIds[0]))
     }
 
     @Test
@@ -133,7 +131,6 @@ class NoteIdPropagationTest {
         assertEquals("", state.lines[0].text)
         assertTrue(state.lines[0].hasNoRealNoteId())
         assertEquals(1, state.lines[0].branchIds.size)
-        assertEquals("typed", BranchIdSentinel.originOf(state.lines[0].branchIds[0]))
         // New line has the content, should keep the original noteId
         assertEquals("Hello", state.lines[1].text)
         assertEquals(listOf("note1"), state.lines[1].branchIds)
@@ -252,7 +249,6 @@ class NoteIdPropagationTest {
         controller.updateLineContent(controller.state.lines[1].effectiveId, "T", 1)
 
         assertEquals(1, state.lines[1].branchIds.size)
-        assertEquals("typed", BranchIdSentinel.originOf(state.lines[1].branchIds[0]))
     }
 
     @Test
@@ -552,7 +548,6 @@ class NoteIdPropagationTest {
 
         assertEquals(listOf("noteA"), result.lines[0].branchIds)
         assertTrue(result.lines[1].hasNoRealNoteId())
-        assertEquals("paste", BranchIdSentinel.originOf(result.lines[1].branchIds.firstOrNull()))
         assertEquals(listOf("noteB"), result.lines[2].branchIds)
     }
 

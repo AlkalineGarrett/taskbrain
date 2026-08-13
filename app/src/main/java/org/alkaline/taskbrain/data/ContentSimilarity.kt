@@ -128,17 +128,13 @@ fun splitBranchIds(
         beforeContentLen >= afterContentLen -> branchIds to emptyList()
         else -> emptyList<String>() to branchIds
     }
-    // Sentinel origin distinguishes "Enter at line edge created a fresh empty
-    // line" (typed) from "true mid-line split where one fragment had no id to
-    // inherit" (split). The empty-content half is fresh; the content-bearing
-    // half came from a real split.
-    return stampSentinelIfNeeded(before, beforeHasContent) to stampSentinelIfNeeded(after, afterHasContent)
+    // A half with no id to inherit gets a fresh real doc id.
+    return ensureBranchId(before) to ensureBranchId(after)
 }
 
-private fun stampSentinelIfNeeded(ids: List<String>, hasContent: Boolean): List<String> {
+private fun ensureBranchId(ids: List<String>): List<String> {
     if (ids.isNotEmpty()) return ids
-    val origin = if (hasContent) BranchIdSentinel.Origin.SPLIT else BranchIdSentinel.Origin.TYPED
-    return listOf(BranchIdSentinel.new(origin))
+    return listOf(BranchId.allocate())
 }
 
 /**

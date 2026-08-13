@@ -6,7 +6,7 @@ import { NoteRepository } from '@/data/NoteRepository'
 import { noteStore } from '@/data/NoteStore'
 import { firestoreUsage } from '@/data/FirestoreUsage'
 import { NoteState } from '@/data/NoteState'
-import { newSentinelBranchId } from '@/data/BranchIdSentinel'
+import { allocateBranchId } from '@/data/BranchId'
 import styles from './RecoverScreen.module.css'
 
 /** Max gap between consecutive timestamps to be considered the same batch. */
@@ -209,7 +209,7 @@ export function RecoverScreen() {
       const noteId = await repo.createNote()
       const trackedLines = [
         { content: title, branchId: noteId },
-        ...group.notes.map(n => ({ content: n.selfLine, branchId: newSentinelBranchId('recover') })),
+        ...group.notes.map(n => ({ content: n.selfLine, branchId: allocateBranchId() })),
       ]
       // Fresh note — no pre-existing edit-session anchor.
       await noteStore.enqueueSave(() => repo.saveNote(noteId, trackedLines, null))

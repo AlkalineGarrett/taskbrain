@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote
 
-import org.alkaline.taskbrain.data.BranchIdSentinel
+import org.alkaline.taskbrain.isAllocatedBranchId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -44,7 +44,7 @@ class MoveSelectionToTest {
             "no line should carry a sentinel after a pure move " +
                 "(branchIds: ${state.lines.map { it.branchIds }})",
             state.lines.any { line ->
-                line.branchIds.any { BranchIdSentinel.isSentinel(it) }
+                line.branchIds.any { isAllocatedBranchId(it) }
             },
         )
         assertEquals(

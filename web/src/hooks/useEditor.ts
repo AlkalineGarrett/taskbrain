@@ -394,11 +394,8 @@ export function useEditor(noteId: string | undefined) {
 
     const applyResult = (result: SaveResult) => {
       if (currentNoteIdRef.current !== targetNoteId) return
-      // Order matters: remap sentinels → real ids FIRST (this also rewrites
-      // parentBranchId heads), THEN markSaved captures the post-remap parent
-      // chain as the baseline — else baseline (sentinels) vs editor (real ids)
-      // reads spuriously dirty. See docs/line-id-stability-catalog.md Gap B (D6).
-      session?.applyCreatedIds(newTracked, result.createdBranchIds)
+      // Lines carry real doc ids from creation, so there's no post-save id remap;
+      // the baseline the editor holds already matches what was written.
       session?.refreshChildrenBase(result.postSaveChildren)
       session?.markSaved(text)
       setRenderVersion((v) => v + 1)

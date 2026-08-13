@@ -2,7 +2,6 @@ package org.alkaline.taskbrain.saverefactor
 
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.EmulatorTestSupport
-import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.forgetListenerSnapshot
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.repo
@@ -46,12 +45,11 @@ class LoadNoteAwaitTest {
         val lines = repo().loadNoteAwait(rootId).getOrThrow().lines!!
         assertEquals(3, lines.size)
         assertEquals(rootId, lines[0].branchId)
-        // Descendants must carry real ids — never sentinels, never the
-        // (now-impossible) null.
+        // Descendants must carry real, non-blank ids.
         assertTrue("descendant 1 must have a real id, got ${lines[1].branchId}",
-            !BranchIdSentinel.isSentinel(lines[1].branchId))
+            lines[1].branchId.isNotEmpty())
         assertTrue("descendant 2 must have a real id, got ${lines[2].branchId}",
-            !BranchIdSentinel.isSentinel(lines[2].branchId))
+            lines[2].branchId.isNotEmpty())
     }
 
     /**
@@ -76,7 +74,7 @@ class LoadNoteAwaitTest {
         assertEquals(2, lines.size)
         assertEquals(rootId, lines[0].branchId)
         assertNotNull(lines[1].branchId)
-        assertTrue(!BranchIdSentinel.isSentinel(lines[1].branchId))
+        assertTrue(lines[1].branchId.isNotEmpty())
     }
 
     /**
@@ -96,7 +94,7 @@ class LoadNoteAwaitTest {
         // accidentally allocate fresh ids due to a missed echo.
         waitFor(timeoutMs = 5_000) {
             val lines = NoteStore.getNote(rootId)?.lines
-            lines != null && lines.size == 2 && !BranchIdSentinel.isSentinel(lines[1].branchId)
+            lines != null && lines.size == 2 && lines[1].branchId.isNotEmpty()
         }
     }
 

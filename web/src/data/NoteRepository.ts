@@ -19,7 +19,7 @@ import { reconstructNote, reconstructNoteLines } from './NoteReconstruction'
 import { noteStore, NoteStoreNotLoadedError } from './NoteStore'
 import { firestoreUsage } from './FirestoreUsage'
 import { contentGuardFailureStore } from './ContentGuardFailureStore'
-import { isRealBranchId, newSentinelBranchId } from './BranchIdSentinel'
+import { allocateBranchId } from './BranchId'
 import { isLive, NoteState } from './NoteState'
 import { DeletionSource, newDeletionBatchId } from './DeletionSource'
 import { UserDocSignal } from './UserDocSignal'
@@ -62,7 +62,6 @@ interface BatchWriteOp {
 interface SavePlan {
   noteId: string
   ops: BatchWriteOp[]
-  createdBranchIds: Map<number, string>
   /** Doc ids the plan keeps alive: local survivors + concurrent-subtree
    *  preservation. Used by [NoteRepository.buildCutDeleteOps] to decide
    *  whether a pendingCut is being revived in this batch. */
@@ -78,13 +77,12 @@ interface SavePlan {
 }
 
 /**
- * Outcome of a successful save: the line-index → newly-allocated-id
- * map [createdBranchIds], plus [postSaveChildren] (see [SavePlan])
- * which the editor uses to refresh its childrenBases without going
- * through the listener cache.
+ * Outcome of a successful save: [postSaveChildren] (see [SavePlan]) which the
+ * editor uses to refresh its childrenBases without going through the listener
+ * cache. (Lines carry real doc ids from creation, so there are no
+ * newly-allocated ids to report back.)
  */
 export interface SaveResult {
-  createdBranchIds: Map<number, string>
   postSaveChildren: Map<string, string[]>
 }
 
@@ -239,7 +237,7 @@ function assertPlanInvariants(
     }
     seenEffective.add(eid)
     const declared = linesToSave[i]!.branchId
-    if (declared != null && isRealBranchId(declared) && toDelete.has(declared)) {
+    if (declared != null && toDelete.has(declared)) {
       throw new Error(
         `planSave invariant violation [save-vs-delete]: line ${i} of note ${noteId} ` +
         `has real id '${declared}' but the same id is in toDelete.`,
@@ -683,7 +681,7 @@ export class NoteRepository {
     return this.logged('saveNote', async () => {
       console.debug(`[NoteRepository] saveNote(${noteId}): start (${trackedLines.length} lines)`)
       if (trackedLines.length === 0) {
-        return { createdBranchIds: new Map(), postSaveChildren: new Map() }
+        return { postSaveChildren: new Map() }
       }
       const userId = this.requireUserId()
       // Single-note save: no cross-session reparent coordination needed.
@@ -697,10 +695,7 @@ export class NoteRepository {
       const cutDeleteOps = this.buildCutDeleteOps([plan.survivingBranchIds], ctx)
       await this.commitInBatches('saveNote', [...plan.ops, ...cutDeleteOps.ops])
       for (const id of cutDeleteOps.committedCutIds) noteStore.clearPendingCut(id)
-      return {
-        createdBranchIds: plan.createdBranchIds,
-        postSaveChildren: plan.postSaveChildren,
-      }
+      return { postSaveChildren: plan.postSaveChildren }
     })
   }
 
@@ -725,7 +720,7 @@ export class NoteRepository {
       const globalSurvivingBranchIds = new Set<string>()
       for (const item of items) {
         for (const line of item.trackedLines) {
-          if (isRealBranchId(line.branchId)) globalSurvivingBranchIds.add(line.branchId!)
+          if (line.branchId != null) globalSurvivingBranchIds.add(line.branchId)
         }
       }
       const baseCtx: SaveContext = {
@@ -748,10 +743,7 @@ export class NoteRepository {
       for (const id of cutDeleteOps.committedCutIds) noteStore.clearPendingCut(id)
       const result = new Map<string, SaveResult>()
       for (const plan of plans) {
-        result.set(plan.noteId, {
-          createdBranchIds: plan.createdBranchIds,
-          postSaveChildren: plan.postSaveChildren,
-        })
+        result.set(plan.noteId, { postSaveChildren: plan.postSaveChildren })
       }
       return result
     })
@@ -812,19 +804,10 @@ export class NoteRepository {
     const rootContent = trackedLines[0]!.content.replace(/^\t+/, '')
     const linesToSave = trackedLines
 
-    // Pre-allocate refs for sentinel lines — they mark "new doc, needs
-    // allocation" (typed/paste/split). Real ids refer to existing docs.
-    const newRefs = new Map<number, DocumentReference>()
-    for (let i = 1; i < linesToSave.length; i++) {
-      if (!isRealBranchId(linesToSave[i]!.branchId)) {
-        newRefs.set(i, doc(this.notesRef))
-      }
-    }
-
+    // Every line carries a real doc id from creation (see `allocateBranchId`);
+    // the save writes each id, creating the doc when it doesn't exist yet.
     function effectiveId(lineIndex: number): string {
-      if (lineIndex === 0) return noteId
-      if (isRealBranchId(linesToSave[lineIndex]!.branchId)) return linesToSave[lineIndex]!.branchId!
-      return newRefs.get(lineIndex)!.id
+      return lineIndex === 0 ? noteId : linesToSave[lineIndex]!.branchId!
     }
 
     // Empty lines don't push the indent stack — indented children below
@@ -909,9 +892,9 @@ export class NoteRepository {
     // real-id descendant: combine our local children list with the doc's
     // remote `children` using its base from edit-session start. Picks
     // up concurrent additions by other clients and respects their removals.
-    // Sentinel (new) lines have no remote — fall through to the local list.
+    // Brand-new lines (no doc yet) have no remote — fall through to the local list.
     const mergedContained: string[][] = childrenOfLine.map((local, i) => {
-      if (i > 0 && !isRealBranchId(linesToSave[i]!.branchId)) return local
+      if (i > 0 && noteStore.getBranch(effectiveId(i)) == null) return local
       const id = effectiveId(i)
       const base = childrenBases?.get(id) ?? null
       const remote = noteStore.getBranch(id)?.children ?? []
@@ -950,7 +933,6 @@ export class NoteRepository {
       existingRoot.state == null
     const descendantSkipped = new Set<number>()
     for (let i = 1; i < linesToSave.length; i++) {
-      if (!isRealBranchId(linesToSave[i]!.branchId)) continue
       const existing = noteStore.getBranch(effectiveId(i))
       const newContent = linesToSave[i]!.content.replace(/^\t+/, '')
       const newParentId = effectiveId(parentOfLine[i]!)
@@ -1019,42 +1001,26 @@ export class NoteRepository {
       const id = effectiveId(i)
       const parentId = effectiveId(parentOfLine[i]!)
 
-      if (isRealBranchId(linesToSave[i]!.branchId)) {
-        const base = childrenBases?.get(id) ?? null
-        const data: Record<string, unknown> = {
-          content,
-          parentNoteId: parentId,
-          rootNoteId: effectiveRootId,
-          containedNotes: mergedContained[i]!,
-          state: null, // Clear deleted state for reparented notes
-          updatedAt: serverTimestamp(),
-        }
-        if (base != null) data.containedNotesBase = base
-        // A real id whose doc doesn't exist yet was pre-allocated without a save
-        // (e.g. copy-reference on an unsaved line: newNoteRef().id). This merge
-        // write CREATES the doc, so it must carry userId (+createdAt) or the
-        // Firestore `create` rule denies it in prod. Genuinely-existing docs
-        // already own their userId and take the plain update.
-        if (noteStore.getBranch(id) == null) {
-          data.userId = userId
-          data.createdAt = serverTimestamp()
-        }
-        ops.push({ ref: this.noteRef(id), data, merge: true })
-      } else {
-        ops.push({
-          ref: newRefs.get(i)!,
-          data: {
-            userId,
-            content,
-            parentNoteId: parentId,
-            rootNoteId: effectiveRootId,
-            containedNotes: mergedContained[i]!,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          },
-          merge: false,
-        })
+      const base = childrenBases?.get(id) ?? null
+      const data: Record<string, unknown> = {
+        content,
+        parentNoteId: parentId,
+        rootNoteId: effectiveRootId,
+        containedNotes: mergedContained[i]!,
+        state: null, // Clear deleted state for reparented notes
+        updatedAt: serverTimestamp(),
       }
+      if (base != null) data.containedNotesBase = base
+      // A pre-allocated id whose doc doesn't exist yet (a brand-new line, or
+      // copy-reference on an unsaved line). This merge write CREATES the doc, so
+      // it must carry userId (+createdAt) or the Firestore `create` rule denies
+      // it in prod. Genuinely-existing docs already own their userId and take
+      // the plain update.
+      if (noteStore.getBranch(id) == null) {
+        data.userId = userId
+        data.createdAt = serverTimestamp()
+      }
+      ops.push({ ref: this.noteRef(id), data, merge: true })
     }
 
     // Soft-delete removed notes. Preserve parentId/rootId so the
@@ -1082,10 +1048,6 @@ export class NoteRepository {
       })
     }
 
-    const createdBranchIds = new Map<number, string>()
-    for (const [lineIndex, ref] of newRefs) {
-      createdBranchIds.set(lineIndex, ref.id)
-    }
     const postSaveChildren = new Map<string, string[]>()
     postSaveChildren.set(noteId, mergedContained[0]!)
     for (let i = 1; i < linesToSave.length; i++) {
@@ -1093,7 +1055,7 @@ export class NoteRepository {
     }
 
     assertPlanInvariants(noteId, linesToSave, toDelete, effectiveId)
-    return { noteId, ops, createdBranchIds: createdBranchIds, survivingBranchIds: survivingBranchIds, postSaveChildren: postSaveChildren }
+    return { noteId, ops, survivingBranchIds: survivingBranchIds, postSaveChildren: postSaveChildren }
   }
 
   /**
@@ -1295,15 +1257,14 @@ export class NoteRepository {
     noteId: string,
     text: string,
     editorBranchIds?: (string | null)[],
-  ): Promise<Map<number, string>> {
+  ): Promise<void> {
     return this.logged('saveNoteFromText', async () => {
       console.debug(`[NoteRepository] saveNoteFromText(${noteId}): start (${text.length} chars)`)
       const trackedLines = await this.prepareInlineEditTrackedLines(
         noteId, text, 'saveNoteFromText', editorBranchIds,
       )
       // No edit-session anchor on this legacy path — skip the 3-way merge.
-      const result = await this.saveNote(noteId, trackedLines, null)
-      return result.createdBranchIds
+      await this.saveNote(noteId, trackedLines, null)
     })
   }
 
@@ -1673,7 +1634,7 @@ export function matchLinesToIds(
   if (existingLines.length === 0 && !editorBranchIds) {
     return newLinesContent.map((content, index) => ({
       content,
-      branchId: index === 0 ? parentId : newSentinelBranchId('typed'),
+      branchId: index === 0 ? parentId : allocateBranchId(),
     }))
   }
 
@@ -1693,15 +1654,14 @@ export function matchLinesToIds(
   const newIds: (string | null)[] = new Array(newLinesContent.length).fill(null) as (string | null)[]
   const oldConsumed = new Array(existingLines.length).fill(false) as boolean[]
 
-  // Phase 0: Use editor-provided branchIds for foreign notes (reparented from another tree).
-  // Only trust real ids that aren't already in this tree's existing lines —
-  // existing notes are matched more reliably by content in phases 1-3, and
-  // sentinels are per-allocation unique so they'd spuriously pass the set
-  // check; the save planner resolves them.
+  // Phase 0: Use editor-provided branchIds for lines that aren't already in this
+  // tree's existing lines — a reparented note (foreign id) or a brand-new line
+  // (fresh id) both save under their own id. Existing notes are in the set and
+  // are matched more reliably by content in phases 1-3.
   if (editorBranchIds) {
     for (let i = 0; i < newLinesContent.length; i++) {
       const editorId = editorBranchIds[i]
-      if (editorId && isRealBranchId(editorId) && !existingNoteIdSet.has(editorId)) {
+      if (editorId && !existingNoteIdSet.has(editorId)) {
         newIds[i] = editorId
       }
     }
@@ -1762,7 +1722,7 @@ export function matchLinesToIds(
 
   const trackedLines = newLinesContent.map((content, index) => ({
     content,
-    branchId: newIds[index] ?? newSentinelBranchId('typed'),
+    branchId: newIds[index] ?? allocateBranchId(),
   }))
 
   if (trackedLines.length > 0 && trackedLines[0]!.branchId !== parentId) {

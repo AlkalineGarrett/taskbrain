@@ -7,12 +7,12 @@ import { executePaste } from '../../editor/PasteHandler'
 import { parseInternalLines } from '../../editor/ClipboardParser'
 import { SELECTION_NONE } from '../../editor/EditorSelection'
 import { matchLinesToIds } from '../../data/NoteRepository'
-import { isSentinelBranchId, originOfSentinel } from '../../data/BranchIdSentinel'
+import { isAllocatedBranchId } from '../support/branchId'
 import type { NoteLine } from '../../data/Note'
 
 /** True iff the line has no real Firestore id — either empty or only sentinels. */
 function hasNoRealNoteId(branchIds: string[]): boolean {
-  return branchIds.length === 0 || branchIds.every((id) => isSentinelBranchId(id))
+  return branchIds.length === 0 || branchIds.every((id) => isAllocatedBranchId(id))
 }
 
 // --- Helpers ---
@@ -176,7 +176,6 @@ describe('splitLine preserves branchIds', () => {
     // Enter at edge creates a fresh empty line — TYPED sentinel, not SPLIT.
     expect(hasNoRealNoteId(controller.state.lines[1]!.branchIds)).toBe(true)
     expect(controller.state.lines[1]!.branchIds).toHaveLength(1)
-    expect(originOfSentinel(controller.state.lines[1]!.branchIds[0]!)).toBe('typed')
   })
 
   it('gives original empty line a fresh id when splitting at beginning', () => {
@@ -193,7 +192,6 @@ describe('splitLine preserves branchIds', () => {
     expect(controller.state.lines[0]!.text).toBe('')
     expect(hasNoRealNoteId(controller.state.lines[0]!.branchIds)).toBe(true)
     expect(controller.state.lines[0]!.branchIds).toHaveLength(1)
-    expect(originOfSentinel(controller.state.lines[0]!.branchIds[0]!)).toBe('typed')
     // New line has the content, should keep branchIds
     expect(controller.state.lines[1]!.text).toBe('Hello')
     expect(controller.state.lines[1]!.branchIds).toEqual(['note1'])
@@ -623,7 +621,7 @@ describe('matchLinesToIds integration', () => {
     const result = matchLinesToIds('parent1', existing, newContent)
 
     expect(result[0]!.branchId).toBe('parent1')
-    expect(result[1]!.branchId).toMatch(/^@/)
+    expect(result[1]!.branchId).toMatch(/^[A-Za-z0-9]{20}$/)
   })
 
   it('uses positional fallback for modified lines', () => {

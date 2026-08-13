@@ -1,11 +1,11 @@
 package org.alkaline.taskbrain.ui.currentnote
 
+import org.alkaline.taskbrain.data.BranchId
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.test.runTest
 import org.alkaline.taskbrain.data.Alarm
 import org.alkaline.taskbrain.data.AlarmMarkers
 import org.alkaline.taskbrain.data.AlarmStatus
-import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.structuralSignature
 import org.alkaline.taskbrain.ui.currentnote.util.SymbolBadge
@@ -52,10 +52,11 @@ class ViewModelPureLogicTest {
     }
 
     @Test
-    fun `findAlarmBranchIdUpdates skips lines without real branchId`() = runTest {
+    fun `findAlarmBranchIdUpdates makes no update when the line id already matches`() = runTest {
         val lines = listOf(
-            NoteLine("Task {alarm(\"alarm1\")}", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))
+            NoteLine("Task {alarm(\"alarm1\")}", "note1")
         )
+        // The alarm's stored branchId already equals the line's id → no update.
         val updates = findAlarmBranchIdUpdates(lines) { "note1" }
         assertTrue(updates.isEmpty())
     }
@@ -158,8 +159,8 @@ class ViewModelPureLogicTest {
     fun `plus deduplicates alarm IDs across parent and supplemental`() {
         val parent = extractAlarmIds(listOf(NoteLine("Task {alarm(\"a1\")}", "note1")))
         val supplemental = extractAlarmIds(listOf(
-            NoteLine("Child {alarm(\"a2\")}", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
-            NoteLine("Child {alarm(\"a1\")}", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))  // duplicate with parent
+            NoteLine("Child {alarm(\"a2\")}", BranchId.allocate()),
+            NoteLine("Child {alarm(\"a1\")}", BranchId.allocate())  // duplicate with parent
         ))
         val combined = parent + supplemental
         assertEquals(listOf("a1", "a2"), combined.alarmIds)
@@ -167,10 +168,10 @@ class ViewModelPureLogicTest {
 
     @Test
     fun `plus combines recurring IDs from both sources`() {
-        val parent = extractAlarmIds(listOf(NoteLine("No alarms here", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))))
+        val parent = extractAlarmIds(listOf(NoteLine("No alarms here", BranchId.allocate())))
         val supplemental = extractAlarmIds(listOf(
-            NoteLine("Child {recurringAlarm(\"rec1\")}", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)),
-            NoteLine("Child {alarm(\"a1\")}", BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))
+            NoteLine("Child {recurringAlarm(\"rec1\")}", BranchId.allocate()),
+            NoteLine("Child {alarm(\"a1\")}", BranchId.allocate())
         ))
         val combined = parent + supplemental
         assertEquals(listOf("a1"), combined.alarmIds)

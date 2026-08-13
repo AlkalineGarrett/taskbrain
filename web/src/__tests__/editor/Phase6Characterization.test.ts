@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { controllerWith } from './idStabilityHelpers'
 import { resolveBranchIds } from '../../editor/resolveBranchIds'
-import { isSentinelBranchId, isRealBranchId } from '../../data/BranchIdSentinel'
+import { isAllocatedBranchId } from '../support/branchId'
 import { getIndentLevel } from '../../editor/IndentationUtils'
 
 /**
@@ -79,10 +79,10 @@ describe('Phase 6 characterization (editor layer)', () => {
       expect(levels).toEqual([0, 0, 1, 2])
 
       // Root keeps its real id; pasted lines get fresh sentinels (no id reuse).
-      expect(isRealBranchId(c.state.lines[0]!.branchIds[0]!)).toBe(true)
+      expect(c.state.lines[0]!.branchIds[0]).toBeTruthy()
       expect(c.state.lines[0]!.branchIds[0]).toBe('root')
       for (let i = 1; i < c.state.lines.length; i++) {
-        expect(isSentinelBranchId(c.state.lines[i]!.branchIds[0]!)).toBe(true)
+        expect(isAllocatedBranchId(c.state.lines[i]!.branchIds[0]!)).toBe(true)
       }
 
       // Save-boundary projection preserves the (now tab-free) content; depth is

@@ -2,7 +2,6 @@ package org.alkaline.taskbrain.saverefactor
 
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.EmulatorTestSupport
-import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteState
 import org.alkaline.taskbrain.data.NoteStore
@@ -174,7 +173,7 @@ class CutPasteRoundTripTest {
             revived["state"],
         )
         assertEquals(bId, revived["parentNoteId"])
-        // Doc id was preserved across the round-trip — never a sentinel.
-        assertTrue(!BranchIdSentinel.isSentinel(originalChildId))
+        // Doc id was preserved across the round-trip — a real, non-blank id.
+        assertTrue(originalChildId.isNotEmpty())
     }
 }

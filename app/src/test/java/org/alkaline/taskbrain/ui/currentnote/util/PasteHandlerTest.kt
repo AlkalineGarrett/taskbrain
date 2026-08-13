@@ -1,6 +1,5 @@
 package org.alkaline.taskbrain.ui.currentnote.util
 
-import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.ui.currentnote.LineState
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelection
 import org.junit.Assert.assertEquals
@@ -329,9 +328,6 @@ class PasteHandlerTest {
 
         assertEquals(listOf("• he", "☐ one", "☐ two", "• llo"), lineTexts(result.lines))
         assertEquals(listOf("note_1"), result.lines[0].branchIds)
-        assertEquals("paste", BranchIdSentinel.originOf(result.lines[1].branchIds.firstOrNull()))
-        assertEquals("paste", BranchIdSentinel.originOf(result.lines[2].branchIds.firstOrNull()))
-        assertEquals("split", BranchIdSentinel.originOf(result.lines[3].branchIds.firstOrNull()))
     }
 
     @Test

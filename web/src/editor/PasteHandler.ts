@@ -8,7 +8,8 @@ import {
 import { getLineStartOffset, getLineAndLocalOffset } from './SelectionCoordinates'
 import { type ParsedLine, parsedLineHasPrefix, buildLineText } from './ClipboardParser'
 import { performSimilarityMatching } from './ContentSimilarity'
-import { newSentinelBranchId, isRealBranchId } from '@/data/BranchIdSentinel'
+import { allocateBranchId } from '@/data/BranchId'
+import { noteStore } from '@/data/NoteStore'
 
 export interface PasteResult {
   lines: LineState[]
@@ -185,7 +186,7 @@ function buildMergedPastedLines(destLine: LineState, parsed: ParsedLine[]): Line
     return new LineState(
       buildLineText({ indent: newIndent, bullet, content: p.content }),
       undefined,
-      [newSentinelBranchId('paste')],
+      [allocateBranchId()],
     )
   })
 }
@@ -282,7 +283,7 @@ function applyStructuredPaste(
     const trailingLine = trailingPrefix + trailingContent
     const trailingBranchIds = !hasLeadingContent
       ? trailingSourceLine.branchIds
-      : [newSentinelBranchId('split')]
+      : [allocateBranchId()]
     result.push(new LineState(trailingLine, undefined, trailingBranchIds))
   }
 
@@ -313,9 +314,12 @@ function recoverCutBranchIds(resultLines: LineState[], cutLines: LineState[]): v
   }
 
   for (const line of resultLines) {
-    // Sentinels are placeholders that should be replaced by cut ids, same as
-    // empty branchIds. Only skip lines with a real doc id already.
-    if (isRealBranchId(line.branchIds[0])) continue
+    // A freshly-allocated id whose doc doesn't exist yet is a placeholder that
+    // should adopt the moved (cut) line's real doc id — same as an empty id.
+    // Only skip a line that already maps to a persisted doc (a genuine existing
+    // line matched during rebuild), which we must not clobber.
+    const head = line.branchIds[0]
+    if (head && noteStore.getBranch(head) != null) continue
     const content = line.text.substring(extractPrefix(line.text).length)
     const entries = contentToBranchIds.get(content)
     if (entries && entries.length > 0) {
@@ -359,9 +363,8 @@ function rebuildWithBranchIds(newTexts: string[], oldLines: LineState[]): LineSt
   )
 
   return newTexts.map((t, i) => {
-    // If content-match didn't find a prior id, stamp a PASTE sentinel so
-    // save-time attribution can trace this back to the paste path.
-    const ids = matchedBranchIds[i] ?? [newSentinelBranchId('paste')]
+    // If content-match didn't find a prior id, mint a fresh real doc id.
+    const ids = matchedBranchIds[i] ?? [allocateBranchId()]
     return new LineState(t, undefined, ids)
   })
 }

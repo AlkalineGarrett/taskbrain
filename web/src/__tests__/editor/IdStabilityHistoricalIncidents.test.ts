@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { EditorState } from '../../editor/EditorState'
 import { resolveBranchIds } from '../../editor/resolveBranchIds'
-import { isSentinelBranchId, newSentinelBranchId } from '../../data/BranchIdSentinel'
+import { allocateBranchId } from '../../data/BranchId'
+import { isAllocatedBranchId } from '../support/branchId'
 import { matchLinesToIds } from '../../data/NoteRepository'
 import type { NoteLine } from '../../data/Note'
 import { controllerWith, snapshotIds, expectStrictlyPreserved } from './idStabilityHelpers'
@@ -38,7 +39,7 @@ describe('regression: feedback_save_after_switch_gate (id-match-by-sentinel-not-
     // Longer content wins the real id.
     expect(result[1]!.branchId).toBe('shared_real_id')
     // Loser gets a fresh `split` sentinel — not a positional reassignment.
-    expect(isSentinelBranchId(result[0]!.branchId)).toBe(true)
+    expect(isAllocatedBranchId(result[0]!.branchId)).toBe(true)
   })
 
   it('resolveBranchIds leaves position-based assignment alone; loser is a fresh sentinel', () => {
@@ -51,7 +52,7 @@ describe('regression: feedback_save_after_switch_gate (id-match-by-sentinel-not-
     expect(result[0]!.branchId).toBe('real_a')
     expect(result[2]!.branchId).toBe('real_c')
     // Middle line had no id; resolveBranchIds gives it a `split` sentinel.
-    expect(isSentinelBranchId(result[1]!.branchId)).toBe(true)
+    expect(isAllocatedBranchId(result[1]!.branchId)).toBe(true)
   })
 
   it('sentinel replacement uses sentinel id, not array index', () => {
@@ -59,7 +60,7 @@ describe('regression: feedback_save_after_switch_gate (id-match-by-sentinel-not-
     // index 0 has the real id. The post-save apply must use the sentinel id
     // as the key, so even if more lines are inserted before applyResult
     // runs, the mapping still goes to the correct line.
-    const sentinelId = newSentinelBranchId('typed')
+    const sentinelId = allocateBranchId()
     const contentLines = ['parent line', 'new line']
     const lineBranchIds = [['parent_real'], [sentinelId]]
     const result = resolveBranchIds(contentLines, lineBranchIds)
@@ -159,7 +160,7 @@ describe('regression: matchLinesToIds does not alias a sentinel to an existing l
     // 'dup_id' already consumed by existing[1] for index 1, so it doesn't
     // alias to index 2. Phase 3 positional doesn't apply because index 2 >
     // existing.length. Result: new line gets a fresh sentinel.
-    const editorNoteIds = [null, null, newSentinelBranchId('typed')]
+    const editorNoteIds = [null, null, allocateBranchId()]
     const result = matchLinesToIds(
       'root_id',
       existing,
@@ -170,6 +171,6 @@ describe('regression: matchLinesToIds does not alias a sentinel to an existing l
     expect(result[1]!.branchId).toBe('dup_id')
     // The KEY assertion: result[2] is a sentinel, NOT dup_id.
     expect(result[2]!.branchId).not.toBe('dup_id')
-    expect(isSentinelBranchId(result[2]!.branchId)).toBe(true)
+    expect(isAllocatedBranchId(result[2]!.branchId)).toBe(true)
   })
 })

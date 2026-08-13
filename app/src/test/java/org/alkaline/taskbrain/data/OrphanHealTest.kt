@@ -47,7 +47,7 @@ class OrphanHealTest {
     @Test
     fun `ignores root line and unsaved sentinels`() {
         val getBranch = store(NoteBranch(id = "note_1"))
-        assertFalse(editorOwnsOrphan(listOf("note_1", "@typed_abc"), getBranch))
+        assertFalse(editorOwnsOrphan(listOf("note_1", "unsavedLineId0000000"), getBranch))
     }
 
     @Test

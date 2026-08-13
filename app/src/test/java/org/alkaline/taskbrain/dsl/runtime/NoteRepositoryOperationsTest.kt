@@ -1,5 +1,6 @@
 package org.alkaline.taskbrain.dsl.runtime
 
+import org.alkaline.taskbrain.isAllocatedBranchId
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -8,7 +9,6 @@ import io.mockk.mockkObject
 import io.mockk.slot
 import io.mockk.unmockkObject
 import kotlinx.coroutines.test.runTest
-import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.data.NoteLine
@@ -85,7 +85,7 @@ class NoteRepositoryOperationsTest {
         assertEquals("Appended", saved[2].content)
         assertTrue(
             "appended line must carry a sentinel id, not a real/duplicate one",
-            BranchIdSentinel.isSentinel(saved[2].branchId),
+            isAllocatedBranchId(saved[2].branchId),
         )
     }
 

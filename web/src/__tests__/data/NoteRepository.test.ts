@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { NoteRepository, matchLinesToIds, ContentDropAbortError } from '../../data/NoteRepository'
 import { noteStore } from '../../data/NoteStore'
-import { newSentinelBranchId } from '../../data/BranchIdSentinel'
 import type { Firestore, DocumentReference } from 'firebase/firestore'
 import type { Auth } from 'firebase/auth'
 import type { NoteLine } from '../../data/Note'
@@ -263,112 +262,88 @@ describe('NoteRepository', () => {
       const { batch } = setupSaveBatch()
       vi.mocked(mockDoc).mockReturnValue({ id: 'note_1' } as any)
 
-      const result = await repository.saveNote('note_1', [
+      await repository.saveNote('note_1', [
         { content: 'Content', branchId: 'note_1' },
       ], null)
 
-      expect(result.createdBranchIds).toBeInstanceOf(Map)
       expect(batch.commit).toHaveBeenCalled()
     })
 
-    it('creates new child notes and returns their IDs', async () => {
-      vi.mocked(mockDoc).mockImplementation((...args: any[]) => {
-        if (args.length === 1) {
-          return { id: 'new_child' } as any
-        }
-        return { id: args[args.length - 1] } as any
-      })
-
-      setupSaveBatch()
-
-      const result = await repository.saveNote('note_1', [
-        { content: 'Parent', branchId: 'note_1' },
-        { content: '\tNew child', branchId: newSentinelBranchId('typed') },
-      ], null)
-
-      expect(result.createdBranchIds.get(1)).toBe('new_child')
-    })
-
-    it('persists trailing empty lines as docs', async () => {
-      let counter = 0
-      vi.mocked(mockDoc).mockImplementation((...args: any[]) => {
-        if (args.length === 1) return { id: `new_${++counter}` } as any
-        return { id: args[args.length - 1] } as any
-      })
-
-      setupSaveBatch()
-
-      const result = await repository.saveNote('note_1', [
-        { content: 'Parent', branchId: 'note_1' },
-        { content: '\tChild content', branchId: newSentinelBranchId('typed') },
-        { content: '', branchId: newSentinelBranchId('typed') },
-      ], null)
-
-      expect(result.createdBranchIds.size).toBe(2)
-      expect(result.createdBranchIds.get(1)).toBe('new_1')
-      expect(result.createdBranchIds.get(2)).toBe('new_2')
-    })
-
-    it('persists multiple trailing empty lines as docs', async () => {
-      let counter = 0
-      vi.mocked(mockDoc).mockImplementation((...args: any[]) => {
-        if (args.length === 1) return { id: `new_${++counter}` } as any
-        return { id: args[args.length - 1] } as any
-      })
-
-      setupSaveBatch()
-
-      const result = await repository.saveNote('note_1', [
-        { content: 'Parent', branchId: 'note_1' },
-        { content: '\tChild', branchId: newSentinelBranchId('typed') },
-        { content: '', branchId: newSentinelBranchId('typed') },
-        { content: '', branchId: newSentinelBranchId('typed') },
-        { content: '', branchId: newSentinelBranchId('typed') },
-      ], null)
-
-      // Child + 3 trailing empties = 4 new docs.
-      expect(result.createdBranchIds.size).toBe(4)
-      expect(result.createdBranchIds.get(1)).toBe('new_1')
-      expect(result.createdBranchIds.get(2)).toBe('new_2')
-      expect(result.createdBranchIds.get(3)).toBe('new_3')
-      expect(result.createdBranchIds.get(4)).toBe('new_4')
-    })
-
-    it('sentinel branchIds are written to a fresh ref via CREATE with userId', async () => {
-      // Sentinels routed through the UPDATE (merge) path land on a nonexistent
-      // doc with no userId — Firestore rejects as PERMISSION_DENIED.
-      const freshRef = { id: 'fresh_id' } as any
-      vi.mocked(mockDoc).mockImplementation((...args: any[]) => {
-        if (args.length === 1) return freshRef
-        return { id: args[args.length - 1] } as any
-      })
+    it('creates new child docs under their pre-allocated ids', async () => {
+      vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] }) as any)
 
       const { setSpy } = setupSaveBatch()
 
-      const sentinel = '@paste_abc123'
-      const result = await repository.saveNote('note_1', [
+      await repository.saveNote('note_1', [
         { content: 'Parent', branchId: 'note_1' },
-        { content: '\tPasted line', branchId: sentinel },
+        { content: '\tNew child', branchId: 'new_child' },
       ], null)
 
-      expect(result.createdBranchIds.get(1)).toBe('fresh_id')
-
-      const writeToFreshRef = setSpy.mock.calls.find((c) => c[0] === freshRef)
-      expect(writeToFreshRef).toBeDefined()
-      expect(writeToFreshRef![1].userId).toBe(USER_ID)
-      expect(writeToFreshRef![1].content).toBe('Pasted line')
-      // No merge option → CREATE path.
-      expect(writeToFreshRef!.length).toBe(2)
-
-      // And no write was addressed to the sentinel id itself.
-      const writeToSentinel = setSpy.mock.calls.find((c) => c[0]?.id === sentinel)
-      expect(writeToSentinel).toBeUndefined()
+      const childWrite = setSpy.mock.calls.find((c: any[]) => c[0]?.id === 'new_child')
+      expect(childWrite).toBeDefined()
+      expect(childWrite![1].content).toBe('New child')
+      expect(childWrite![1].userId).toBe(USER_ID)
     })
 
-    it('does not alias sentinel to an existing line with identical content', async () => {
-      // A sentinel marks a brand-new line (typed/pasted/split). Even when its
-      // content happens to match an existing sibling under the same parent,
-      // the save must allocate a FRESH doc — never alias to the existing id.
+    it('persists trailing empty lines as docs', async () => {
+      vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] }) as any)
+
+      const { setSpy } = setupSaveBatch()
+
+      await repository.saveNote('note_1', [
+        { content: 'Parent', branchId: 'note_1' },
+        { content: '\tChild content', branchId: 'new_1' },
+        { content: '', branchId: 'new_2' },
+      ], null)
+
+      for (const id of ['new_1', 'new_2']) {
+        expect(setSpy.mock.calls.find((c: any[]) => c[0]?.id === id)).toBeDefined()
+      }
+    })
+
+    it('persists multiple trailing empty lines as docs', async () => {
+      vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] }) as any)
+
+      const { setSpy } = setupSaveBatch()
+
+      await repository.saveNote('note_1', [
+        { content: 'Parent', branchId: 'note_1' },
+        { content: '\tChild', branchId: 'new_1' },
+        { content: '', branchId: 'new_2' },
+        { content: '', branchId: 'new_3' },
+        { content: '', branchId: 'new_4' },
+      ], null)
+
+      // Child + 3 trailing empties = 4 new docs written.
+      for (const id of ['new_1', 'new_2', 'new_3', 'new_4']) {
+        expect(setSpy.mock.calls.find((c: any[]) => c[0]?.id === id)).toBeDefined()
+      }
+    })
+
+    it('a new line whose doc does not exist yet is created with userId', async () => {
+      // A new line carries a pre-allocated real id but no doc yet. The save's
+      // create-if-absent merge write must carry userId (+createdAt) or the
+      // Firestore `create` rule rejects it as PERMISSION_DENIED.
+      vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] }) as any)
+
+      const { setSpy } = setupSaveBatch()
+
+      await repository.saveNote('note_1', [
+        { content: 'Parent', branchId: 'note_1' },
+        { content: '\tPasted line', branchId: 'fresh_id' },
+      ], null)
+
+      const writeToFresh = setSpy.mock.calls.find((c) => c[0]?.id === 'fresh_id')
+      expect(writeToFresh).toBeDefined()
+      expect(writeToFresh![1].userId).toBe(USER_ID)
+      expect(writeToFresh![1].content).toBe('Pasted line')
+      expect(writeToFresh![1].createdAt).toBeDefined()
+    })
+
+    it('does not alias a new line to an existing line with identical content', async () => {
+      // A new line carries its own fresh id. Even when its content happens to
+      // match an existing sibling under the same parent, the save writes a
+      // FRESH doc — never aliases to the existing id.
       // Identity is preserved through proper line tracking, not through
       // content matching at save time. (Cut/paste identity preservation is
       // handled separately via the cut-delete state in Phase 8.)
@@ -388,21 +363,17 @@ describe('NoteRepository', () => {
       )
       const raiseWarningSpy = vi.spyOn(noteStore, 'raiseWarning').mockImplementation(() => {})
 
-      const freshRef = { id: 'fresh_id' } as any
-      vi.mocked(mockDoc).mockImplementation((...args: any[]) => {
-        if (args.length === 1) return freshRef
-        return { id: args[args.length - 1] } as any
-      })
-      setupSaveBatch()
+      vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] }) as any)
+      const { setSpy } = setupSaveBatch()
 
-      const sentinel = '@paste_abc123'
-      const result = await repository.saveNote('note_1', [
+      await repository.saveNote('note_1', [
         { content: 'Parent', branchId: 'note_1' },
-        { content: '• Item A', branchId: sentinel },
+        { content: '• Item A', branchId: 'fresh_id' },
       ], null)
 
-      expect(result.createdBranchIds.get(1)).toBe('fresh_id')
-      // Sentinels carry no null-id signal, so no user-facing warning is raised.
+      // The new line writes to its OWN fresh id, never aliased onto 'c1'.
+      expect(setSpy.mock.calls.find((c: any[]) => c[0]?.id === 'fresh_id')).toBeDefined()
+      // A real branchId carries no null-id signal, so no user-facing warning is raised.
       expect(raiseWarningSpy).not.toHaveBeenCalled()
     })
 
@@ -463,19 +434,18 @@ describe('NoteRepository', () => {
     })
 
     it('treats whitespace-only lines as content', async () => {
-      vi.mocked(mockDoc).mockImplementation((...args: any[]) => {
-        if (args.length === 1) return { id: 'new_child' } as any
-        return { id: args[args.length - 1] } as any
-      })
+      vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] }) as any)
 
-      setupSaveBatch()
+      const { setSpy } = setupSaveBatch()
 
-      const result = await repository.saveNote('note_1', [
+      await repository.saveNote('note_1', [
         { content: 'Parent', branchId: 'note_1' },
-        { content: '\t   ', branchId: newSentinelBranchId('typed') }, // Tab + whitespace — whitespace is content
+        { content: '\t   ', branchId: 'new_child' }, // Tab + whitespace — whitespace is content
       ], null)
 
-      expect(result.createdBranchIds.get(1)).toBe('new_child')
+      const childWrite = setSpy.mock.calls.find((c: any[]) => c[0]?.id === 'new_child')
+      expect(childWrite).toBeDefined()
+      expect(childWrite![1].content).toBe('   ')
     })
 
     it('stamps userId + createdAt when a real-id line has no existing doc (pre-allocated)', async () => {
@@ -868,7 +838,7 @@ describe('NoteRepository', () => {
         [
           { content: 'parent', branchId: 'note_1' },
           { content: '\tfirst', branchId: 'c1' },
-          { content: '\tour-add', branchId: newSentinelBranchId('typed') },
+          { content: '\tour-add', branchId: 'c3' },
         ],
         new Map([['note_1', ['c1']]]), // editor saw [c1] under note_1 only
       )
@@ -988,7 +958,7 @@ describe('NoteRepository', () => {
           { content: 'parent', branchId: 'note_1' },
           { content: '\tmid', branchId: 'c1' },
           { content: '\t\tg1', branchId: 'g1' },
-          { content: '\t\tour-add', branchId: newSentinelBranchId('typed') },
+          { content: '\t\tour-add', branchId: 'g3' },
         ],
         new Map<string, string[]>([['note_1', ['c1']], ['c1', ['g1']]]),
       )
@@ -1072,7 +1042,7 @@ describe('NoteRepository', () => {
         [
           { content: 'parent', branchId: 'note_1' },
           { content: '\tmid', branchId: 'c1' },
-          { content: '\t\tnew-grandchild', branchId: newSentinelBranchId('typed') },
+          { content: '\t\tnew-grandchild', branchId: 'g1' },
         ],
         // c1 NOT in childrenBases (only the root) — no anchor for it.
         new Map([['note_1', ['c1']]]),
@@ -1658,20 +1628,20 @@ describe('NoteRepository', () => {
         return { id: args[args.length - 1] } as any
       })
 
-      const result = await repository.saveNote('root', [
+      const { setSpy } = setupSaveBatch()
+      await repository.saveNote('root', [
         { content: 'Root', branchId: 'root' },
-        { content: '\tA', branchId: newSentinelBranchId('typed') },
-        { content: '\t\tB', branchId: newSentinelBranchId('typed') },
+        { content: '\tA', branchId: 'child_a' },
+        { content: '\t\tB', branchId: 'child_b' },
       ], null)
 
-      expect(result.createdBranchIds.get(1)).toBe('child_a')
-      expect(result.createdBranchIds.get(2)).toBe('child_b')
+      expect(setSpy.mock.calls.find((c: any[]) => c[0]?.id === 'child_a')).toBeDefined()
+      expect(setSpy.mock.calls.find((c: any[]) => c[0]?.id === 'child_b')).toBeDefined()
     })
 
     it('returns empty map for empty lines', async () => {
       const result = await repository.saveNote('note_1', [], null)
 
-      expect(result.createdBranchIds.size).toBe(0)
       expect(result.postSaveChildren.size).toBe(0)
     })
 
@@ -1680,26 +1650,18 @@ describe('NoteRepository', () => {
     // without going through the listener cache, side-stepping the race
     // where branches can lag behind a just-committed write.
     it('returns postSaveChildren for the root and every saved descendant', async () => {
-      let counter = 0
-      vi.mocked(mockDoc).mockImplementation((...args: any[]) => {
-        if (args.length === 1) return { id: `child_${++counter}` } as any
-        return { id: args[args.length - 1] } as any
-      })
+      vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] }) as any)
       setupSaveBatch()
 
       const result = await repository.saveNote('note_1', [
         { content: 'Parent', branchId: 'note_1' },
-        { content: '\tA', branchId: newSentinelBranchId('typed') },
-        { content: '\tB', branchId: newSentinelBranchId('typed') },
+        { content: '\tA', branchId: 'child_1' },
+        { content: '\tB', branchId: 'child_2' },
       ], null)
 
-      const aId = result.createdBranchIds.get(1)!
-      const bId = result.createdBranchIds.get(2)!
-      expect(aId).toBe('child_1')
-      expect(bId).toBe('child_2')
-      expect(result.postSaveChildren.get('note_1')).toEqual([aId, bId])
-      expect(result.postSaveChildren.get(aId)).toEqual([])
-      expect(result.postSaveChildren.get(bId)).toEqual([])
+      expect(result.postSaveChildren.get('note_1')).toEqual(['child_1', 'child_2'])
+      expect(result.postSaveChildren.get('child_1')).toEqual([])
+      expect(result.postSaveChildren.get('child_2')).toEqual([])
     })
   })
 
@@ -1809,7 +1771,7 @@ describe('NoteRepository', () => {
         { content: '\tc1', branchId: 'c1' },
         { content: '\tc2', branchId: 'c2' },
       ], null)
-      expect(result.createdBranchIds).toBeInstanceOf(Map)
+      expect(result.postSaveChildren).toBeInstanceOf(Map)
     })
 
     it('does not trip when fewer than 3 declared children exist', async () => {
@@ -1824,7 +1786,7 @@ describe('NoteRepository', () => {
       const result = await repository.saveNote(
         'root', [{ content: 'Root', branchId: 'root' }], null,
       )
-      expect(result.createdBranchIds).toBeInstanceOf(Map)
+      expect(result.postSaveChildren).toBeInstanceOf(Map)
     })
 
     it('ignores orphan children refs (declared but not in NoteStore)', async () => {
@@ -1842,7 +1804,7 @@ describe('NoteRepository', () => {
         { content: 'Root', branchId: 'root' },
         { content: '\tc1', branchId: 'c1' },
       ], null)
-      expect(result.createdBranchIds).toBeInstanceOf(Map)
+      expect(result.postSaveChildren).toBeInstanceOf(Map)
     })
   })
 
@@ -1915,7 +1877,7 @@ describe('matchLinesToIds', () => {
     // The descendant id is a fresh sentinel — content matches the regex but
     // every call produces a different token, so we can only check the kind.
     expect(typeof result[1]!.branchId).toBe('string')
-    expect(result[1]!.branchId).toMatch(/^@typed_/)
+    expect(result[1]!.branchId).toMatch(/^[A-Za-z0-9]{20}$/)
   })
 
   it('matches lines by exact content first', () => {
@@ -1962,7 +1924,7 @@ describe('matchLinesToIds', () => {
     const result = matchLinesToIds('root', existing, ['Root', '\tBrand new line'])
 
     expect(result[0]!.branchId).toBe('root')
-    expect(result[1]!.branchId).toMatch(/^@/)
+    expect(result[1]!.branchId).toMatch(/^[A-Za-z0-9]{20}$/)
   })
 
   it('uses editor branchIds for foreign notes (reparenting from another tree)', () => {

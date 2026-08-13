@@ -5,7 +5,7 @@ import type { EditorController } from '@/editor/EditorController'
 import type { EditorState } from '@/editor/EditorState'
 import { LineState } from '@/editor/LineState'
 import { tabDepth } from '@/editor/deriveParentBranchIds'
-import { newSentinelBranchId } from '@/data/BranchIdSentinel'
+import { allocateBranchId } from '@/data/BranchId'
 
 /**
  * Applies mutations produced by directive execution to the note store and,
@@ -51,7 +51,7 @@ export function useDirectiveMutations(
               for (const lineText of newLines) {
                 const tabs = tabDepth(lineText)
                 appendedDepths.push(tabs)
-                editorState.lines.push(new LineState(lineText.slice(tabs), undefined, [newSentinelBranchId('directive')]))
+                editorState.lines.push(new LineState(lineText.slice(tabs), undefined, [allocateBranchId()]))
               }
               editorState.reassignParentsFromDepths([...preDepths, ...appendedDepths], 'directive-append')
               editorState.requestFocusUpdate()

@@ -1,6 +1,7 @@
 package org.alkaline.taskbrain.ui.currentnote.util
 
-import org.alkaline.taskbrain.data.BranchIdSentinel
+import org.alkaline.taskbrain.data.BranchId
+import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.ui.currentnote.LineState
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelection
 import org.alkaline.taskbrain.ui.currentnote.selection.SelectionCoordinates
@@ -166,7 +167,7 @@ object PasteHandler {
             val bullet = p.bullet.ifEmpty { destBullet }
             LineState(
                 ParsedLine(newIndent, bullet, p.content).toLineText(),
-                branchIds = listOf(BranchIdSentinel.new(BranchIdSentinel.Origin.PASTE)),
+                branchIds = listOf(BranchId.allocate()),
             )
         }
     }
@@ -256,7 +257,7 @@ object PasteHandler {
         // content replaces them.
         if (hasTrailingContent) {
             val trailingBranchIds = if (!hasLeadingContent) trailingSourceLine.branchIds
-                else listOf(BranchIdSentinel.new(BranchIdSentinel.Origin.SPLIT))
+                else listOf(BranchId.allocate())
             result.add(LineState(trailingPrefix + trailingContent, branchIds = trailingBranchIds))
         }
 
@@ -282,9 +283,11 @@ object PasteHandler {
         }
 
         for (line in resultLines) {
-            // Sentinels are placeholders that should be replaced by cut ids,
-            // same as empty branchIds. Only skip lines with a real doc id already.
-            if (BranchIdSentinel.isRealBranchId(line.branchIds.firstOrNull())) continue
+            // A freshly-allocated id whose doc doesn't exist yet is a placeholder
+            // that should adopt the moved (cut) line's real doc id — same as an
+            // empty id. Only skip a line that already maps to a persisted doc.
+            val head = line.branchIds.firstOrNull()
+            if (head != null && NoteStore.getBranch(head) != null) continue
             val content = line.text.drop(LineState.extractPrefix(line.text).length)
             val entries = contentToBranchIds[content]
             if (entries != null && entries.isNotEmpty()) {
@@ -320,7 +323,7 @@ object PasteHandler {
             }
             // If content-match didn't find a prior id, stamp a PASTE sentinel
             // so save-time attribution can trace this back to the paste path.
-            val finalIds = branchIds.ifEmpty { listOf(BranchIdSentinel.new(BranchIdSentinel.Origin.PASTE)) }
+            val finalIds = branchIds.ifEmpty { listOf(BranchId.allocate()) }
             LineState(lineText, lineText.length, finalIds)
         }
     }

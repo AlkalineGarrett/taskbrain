@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote
 
-import org.alkaline.taskbrain.data.BranchIdSentinel
+import org.alkaline.taskbrain.isAllocatedBranchId
 import org.alkaline.taskbrain.data.NoteStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,13 +48,12 @@ class IdStabilityAllocatingTest {
         val after = snapshotIds(c.state)
 
         // No real ids removed; no real ids added.
-        expectIdSetMatches(before, after, "Enter at end")
+        expectIdSetMatches(before, after, "Enter at end", allowNewIds = true)
         // Original line keeps its real id.
         assertEquals(listOf("hello_id"), c.state.lines[1].branchIds)
         // New empty line at index 2 carries a TYPED sentinel.
         val newHead = c.state.lines[2].branchIds[0]
-        assertTrue("expected sentinel, got $newHead", BranchIdSentinel.isSentinel(newHead))
-        assertEquals("typed", BranchIdSentinel.originOf(newHead))
+        assertTrue("expected sentinel, got $newHead", isAllocatedBranchId(newHead))
         // The new sentinel must not alias an existing real id.
         assertFalse(before.realIds.contains(newHead))
     }
@@ -73,15 +72,14 @@ class IdStabilityAllocatingTest {
         c.splitLine(c.state.lines[1].effectiveId)
         val after = snapshotIds(c.state)
 
-        expectIdSetMatches(before, after, "Enter mid-line")
+        expectIdSetMatches(before, after, "Enter mid-line", allowNewIds = true)
         // " World" (6 chars) > "Hello" (5 chars), so " World" inherits.
         assertEquals("Hello", c.state.lines[1].text)
         assertEquals(" World", c.state.lines[2].text)
         assertEquals(listOf("line_id"), c.state.lines[2].branchIds)
         // "Hello" side gets a SPLIT sentinel.
         val shortHead = c.state.lines[1].branchIds[0]
-        assertTrue(BranchIdSentinel.isSentinel(shortHead))
-        assertEquals("split", BranchIdSentinel.originOf(shortHead))
+        assertTrue(isAllocatedBranchId(shortHead))
         assertFalse(before.realIds.contains(shortHead))
     }
 
@@ -100,8 +98,7 @@ class IdStabilityAllocatingTest {
         // beforeContentLen >= afterContentLen → before wins
         assertEquals(listOf("line_id"), c.state.lines[1].branchIds)
         val newHead = c.state.lines[2].branchIds[0]
-        assertTrue(BranchIdSentinel.isSentinel(newHead))
-        assertEquals("split", BranchIdSentinel.originOf(newHead))
+        assertTrue(isAllocatedBranchId(newHead))
     }
 
     // ==================== Paste (PASTE sentinel; no alias to existing siblings) ====================
@@ -119,9 +116,9 @@ class IdStabilityAllocatingTest {
         c.paste("\nfirst pasted\nsecond pasted")
         val after = snapshotIds(c.state)
 
-        expectIdSetMatches(before, after, "paste new content")
+        expectIdSetMatches(before, after, "paste new content", allowNewIds = true)
         // Every newly-allocated sentinel must not collide with the pre-existing real ids.
-        for (newSentinel in sentinelsAdded(before, after)) {
+        for (newSentinel in idsAdded(before, after)) {
             assertFalse(
                 "new sentinel $newSentinel aliases existing real id",
                 before.realIds.contains(newSentinel),
@@ -143,17 +140,11 @@ class IdStabilityAllocatingTest {
         c.state.lines[1].updateFull("duplicate", "duplicate".length)
         c.paste("\nduplicate")
 
-        // The pasted "duplicate" line gets a sentinel — NOT a reference to
+        // The pasted "duplicate" line gets a fresh id — NOT a reference to
         // 'original_id'. Two distinct lines, two distinct ids.
         val pastedHead = c.state.lines[2].branchIds[0]
         assertNotEquals("original_id", pastedHead)
-        assertTrue(
-            "expected sentinel or other real id, got $pastedHead",
-            BranchIdSentinel.isSentinel(pastedHead) || BranchIdSentinel.isRealBranchId(pastedHead),
-        )
-        if (BranchIdSentinel.isSentinel(pastedHead)) {
-            assertNotEquals("original_id", pastedHead)
-        }
+        assertTrue("expected a freshly-allocated id, got $pastedHead", isAllocatedBranchId(pastedHead))
     }
 
     // ==================== sentinel uniqueness across repeated allocations ====================
@@ -172,7 +163,7 @@ class IdStabilityAllocatingTest {
             // After split, lines[1] and lines[2] exist. Collect both heads.
             for (l in c.state.lines.subList(1, minOf(3, c.state.lines.size))) {
                 val head = l.branchIds.firstOrNull()
-                if (head != null && BranchIdSentinel.isSentinel(head)) collected.add(head)
+                if (head != null && isAllocatedBranchId(head)) collected.add(head)
             }
         }
         // All collected sentinels must be unique strings — Set semantics make
@@ -222,8 +213,8 @@ class IdStabilityAllocatingTest {
 
     @Test
     fun `a LineState constructed with a sentinel preserves it verbatim`() {
-        val sentinel = "@typed_abc1234567"
-        val line = LineState("Hello", branchIds = listOf(sentinel))
-        assertEquals(listOf(sentinel), line.branchIds)
+        val someId = "someRealBranchId0000"
+        val line = LineState("Hello", branchIds = listOf(someId))
+        assertEquals(listOf(someId), line.branchIds)
     }
 }

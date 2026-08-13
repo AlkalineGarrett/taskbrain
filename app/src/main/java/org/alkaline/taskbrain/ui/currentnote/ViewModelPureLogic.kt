@@ -1,11 +1,11 @@
 package org.alkaline.taskbrain.ui.currentnote
 
 import com.google.firebase.Timestamp
+import org.alkaline.taskbrain.data.BranchId
 import org.alkaline.taskbrain.data.Alarm
 import org.alkaline.taskbrain.data.AlarmMarkers
 import org.alkaline.taskbrain.data.AlarmRepository
 import org.alkaline.taskbrain.data.AlarmStatus
-import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.ui.currentnote.util.AlarmOverlayMapping
 import org.alkaline.taskbrain.ui.currentnote.util.SymbolBadge
@@ -31,9 +31,8 @@ internal suspend fun findAlarmBranchIdUpdates(
 ): List<AlarmBranchIdUpdate> {
     val updates = mutableListOf<AlarmBranchIdUpdate>()
     for (line in trackedLines) {
-        // Sentinel ids mark not-yet-allocated lines; alarm bindings only
-        // apply to lines with real Firestore doc ids.
-        if (BranchIdSentinel.isSentinel(line.branchId)) continue
+        // Every tracked line carries a real doc id (it's being saved here), so
+        // its alarm bindings bind to a valid branch id.
         val lineBranchId = line.branchId
         for (occurrence in AlarmMarkers.findDirectiveOccurrences(line.content)) {
             val alarmId = occurrence.id
@@ -88,7 +87,7 @@ internal fun extractAlarmIds(trackedLines: List<NoteLine>): ExtractedAlarmIds {
 internal fun extractAlarmIdsFromContent(contentLines: List<String>): ExtractedAlarmIds {
     if (contentLines.isEmpty()) return ExtractedAlarmIds.EMPTY
     // Synthetic sentinel: extractAlarmIds reads `content` only.
-    return extractAlarmIds(contentLines.map { NoteLine(it, BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)) })
+    return extractAlarmIds(contentLines.map { NoteLine(it, BranchId.allocate()) })
 }
 
 // ==================== Recurring alarm instance resolution ====================
@@ -216,7 +215,7 @@ internal fun resolveBranchIds(
             // sentinel so the save planner allocates a new doc. Null is no
             // longer legal at save entry under the structural-identity
             // contract (see NoteRepository.planSave).
-            BranchIdSentinel.new(BranchIdSentinel.Origin.SPLIT)
+            BranchId.allocate()
         }
         // Phase 6: carry the positional structural parent through unchanged --
         // this map preserves array order/length, so the index stays aligned.

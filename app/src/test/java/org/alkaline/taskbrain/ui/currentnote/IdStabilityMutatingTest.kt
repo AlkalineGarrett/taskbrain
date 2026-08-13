@@ -1,9 +1,10 @@
 package org.alkaline.taskbrain.ui.currentnote
 
+import org.alkaline.taskbrain.data.BranchId
+import org.alkaline.taskbrain.isAllocatedBranchId
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import io.mockk.mockk
-import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.DeletionSource
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteRepository
@@ -251,7 +252,7 @@ class IdStabilityMutatingTest {
         val resolved = result[1].branchId
         assertTrue(
             "expected orig_id (similarity) or sentinel, got $resolved",
-            resolved == "orig_id" || BranchIdSentinel.isSentinel(resolved),
+            resolved == "orig_id" || isAllocatedBranchId(resolved),
         )
     }
 
@@ -272,8 +273,7 @@ class IdStabilityMutatingTest {
         assertEquals("root_id", result[0].branchId)
         assertEquals("existing_id", result[1].branchId)
         // result[2] is past existingLines → fresh sentinel.
-        assertTrue(BranchIdSentinel.isSentinel(result[2].branchId))
-        assertEquals("typed", BranchIdSentinel.originOf(result[2].branchId))
+        assertTrue(isAllocatedBranchId(result[2].branchId))
     }
 
     @Test
@@ -327,7 +327,7 @@ class IdStabilityMutatingTest {
         val editorNoteIds = listOf<String?>(
             null,
             null,
-            BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED),
+            BranchId.allocate(),
         )
         val result = repo().matchLinesToIds(
             "root_id",
@@ -339,7 +339,7 @@ class IdStabilityMutatingTest {
         assertEquals("dup_id", result[1].branchId)
         // The KEY assertion: result[2] is a sentinel, NOT dup_id.
         assertNotEquals("dup_id", result[2].branchId)
-        assertTrue(BranchIdSentinel.isSentinel(result[2].branchId))
+        assertTrue(isAllocatedBranchId(result[2].branchId))
     }
 
     // ==================== Save round-trip via initFromNoteLines (echo path) ====================
@@ -401,7 +401,7 @@ class IdStabilityMutatingTest {
         // Longer content wins the real id.
         assertEquals("shared_real_id", result[1].branchId)
         // Loser gets a fresh `split` sentinel — not a positional reassignment.
-        assertTrue(BranchIdSentinel.isSentinel(result[0].branchId))
+        assertTrue(isAllocatedBranchId(result[0].branchId))
     }
 
     @Test
@@ -415,7 +415,7 @@ class IdStabilityMutatingTest {
         assertEquals("real_a", result[0].branchId)
         assertEquals("real_c", result[2].branchId)
         // Middle line had no id; resolveBranchIds gives it a `split` sentinel.
-        assertTrue(BranchIdSentinel.isSentinel(result[1].branchId))
+        assertTrue(isAllocatedBranchId(result[1].branchId))
     }
 
     @Test
@@ -424,7 +424,7 @@ class IdStabilityMutatingTest {
         // the real id. The post-save apply must use the sentinel id as the
         // key, so even if more lines are inserted before applyResult runs,
         // the mapping still goes to the correct line.
-        val sentinelId = BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED)
+        val sentinelId = BranchId.allocate()
         val contentLines = listOf("parent line", "new line")
         val lineBranchIds = listOf(listOf("parent_real"), listOf(sentinelId))
         val result = resolveBranchIds(contentLines, lineBranchIds)
@@ -528,7 +528,7 @@ class IdStabilityMutatingTest {
         val pastedHead = c.state.lines[2].branchIds[0]
         assertTrue(
             "expected sentinel after paste with no reclaim, got $pastedHead",
-            BranchIdSentinel.isSentinel(pastedHead),
+            isAllocatedBranchId(pastedHead),
         )
         // And it must not alias the existing sibling's id.
         assertFalse(pastedHead == "existing_id")

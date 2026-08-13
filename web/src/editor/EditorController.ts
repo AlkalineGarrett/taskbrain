@@ -8,7 +8,6 @@ import { sortCompletedToBottomIndexed, toTabIndentedTexts } from './CompletedLin
 import { executePaste } from './PasteHandler'
 import { splitBranchIds } from './ContentSimilarity'
 import { tabDepth, findStructuralPointerAnomalies, structuralIndentLevels } from './deriveParentBranchIds'
-import { isSentinelBranchId, isRealBranchId } from '@/data/BranchIdSentinel'
 import { noteStore } from '@/data/NoteStore'
 import { DeletionSource } from '@/data/DeletionSource'
 
@@ -50,7 +49,9 @@ function snapshotSelectedLineStates(state: EditorState): LineState[] {
 function parkCutIdsForReclaim(cutLines: LineState[]): void {
   for (const line of cutLines) {
     const id = line.branchIds[0]
-    if (id != null && isRealBranchId(id)) {
+    // Only park an id that maps to a persisted doc — a never-saved line has
+    // nothing to reclaim across a save.
+    if (id != null && noteStore.getBranch(id) != null) {
       noteStore.recordCut(id, line.text.replace(/^\t+/, ''))
     }
   }
@@ -58,15 +59,15 @@ function parkCutIdsForReclaim(cutLines: LineState[]): void {
 
 /** After a paste with `cutLines`, drop reclaim entries for any id recovered
  *  in-memory (so a duplicate-content paste doesn't double-claim it), and
- *  cross-save reclaim any pasted line still carrying a sentinel head. */
+ *  cross-save reclaim any pasted line whose fresh id has no doc yet. */
 function reclaimRecoveredCutIds(cutLines: LineState[], pastedLines: LineState[]): void {
   for (const cl of cutLines) {
     const id = cl.branchIds[0]
-    if (id != null && isRealBranchId(id)) noteStore.clearPendingCut(id)
+    if (id != null && noteStore.getBranch(id) != null) noteStore.clearPendingCut(id)
   }
   for (const line of pastedLines) {
     const head = line.branchIds[0]
-    if (head != null && isSentinelBranchId(head)) {
+    if (head != null && noteStore.getBranch(head) == null) {
       const stripped = line.text.replace(/^\t+/, '')
       const reclaimed = noteStore.tryReclaim(stripped)
       if (reclaimed != null) line.branchIds = [reclaimed]
@@ -199,8 +200,12 @@ export class EditorController {
   }
 
   private recordRemoval(branchIds: Iterable<string>, source: DeletionSource): void {
+    // Records a deletion SOURCE tag per id. The actual delete set is computed at
+    // save time (existing descendants − survivors), which already excludes a
+    // never-saved line (id minted but no doc yet), so tagging every removed id
+    // here is harmless — an untagged, undeleted id is simply never looked up.
     for (const id of branchIds) {
-      if (isRealBranchId(id)) this.pendingSoftDeletes.set(id, source)
+      this.pendingSoftDeletes.set(id, source)
     }
   }
 
@@ -795,6 +800,31 @@ export class EditorController {
     this.setCursorFromGlobalOffset(selectionStart)
   }
 
+  /**
+   * "Select children": grow the current selection to be subtree-complete — pull
+   * every selected line's descendants in. One-shot, grow-down only
+   * (`min(selected) .. max{ getLogicalBlock(i)[1] }`); a no-op when already
+   * complete. Hidden (completed) descendants are included — getLogicalBlock walks
+   * the full line list, matching move-line's block. Mirror of Android.
+   */
+  selectChildren(): void {
+    const [first, last] = this.state.getSelectedLineRange()
+    const newLast = this.subtreeCompleteLast(first, last)
+    if (newLast > last) this.state.selectLineRange(first, newLast)
+  }
+
+  /** Whether selectChildren would grow the selection — the menu-item enablement. */
+  canSelectChildren(): boolean {
+    const [first, last] = this.state.getSelectedLineRange()
+    return this.subtreeCompleteLast(first, last) > last
+  }
+
+  private subtreeCompleteLast(first: number, last: number): number {
+    let result = last
+    for (let i = first; i <= last; i++) result = Math.max(result, this.state.getLogicalBlock(i)[1])
+    return result
+  }
+
   // --- Text Input ---
 
   insertText(lineIndex: number, text: string): void {
@@ -1064,7 +1094,7 @@ export class EditorController {
     // depth and any child of the removed line reattaches positionally to the
     // nearest surviving shallower line (decision: merge-with-children promotes).
     const depths = this.state.tabDepthsFromStructure()
-    const merged = mergeBranchIds(survivor, other)
+    const merged = mergeBranchIds(survivor, other, this.state.savedBranchIds)
     survivor.branchIds = merged.branchIds
     survivor.branchIdContentLengths = merged.contentLengths
     this.state.lines.splice(removeIndex, 1)
@@ -1087,7 +1117,7 @@ export class EditorController {
     if (!currentLine || !previousLine) return
 
     const depths = this.state.tabDepthsFromStructure()
-    const merged = mergeBranchIds(previousLine, currentLine)
+    const merged = mergeBranchIds(previousLine, currentLine, this.state.savedBranchIds)
     const previousLength = previousLine.text.length
     previousLine.updateFull(previousLine.text + currentLine.content, previousLength)
     previousLine.branchIds = merged.branchIds
@@ -1113,7 +1143,7 @@ export class EditorController {
     if (!currentLine || !nextLine) return
 
     const depths = this.state.tabDepthsFromStructure()
-    const merged = mergeBranchIds(currentLine, nextLine)
+    const merged = mergeBranchIds(currentLine, nextLine, this.state.savedBranchIds)
     const currentLength = currentLine.text.length
     currentLine.updateFull(currentLine.text + nextLine.content, currentLength)
     currentLine.branchIds = merged.branchIds
@@ -1405,23 +1435,22 @@ interface MergedBranchIds {
  * Combines branchIds from two lines being merged, in text order (lineA first),
  * and records per-noteId content lengths for correct distribution on re-split.
  */
-function mergeBranchIds(lineA: LineState, lineB: LineState): MergedBranchIds {
+function mergeBranchIds(lineA: LineState, lineB: LineState, savedIds: Set<string>): MergedBranchIds {
   const combined = [...new Set([...lineA.branchIds, ...lineB.branchIds])]
   const contentLengths = [...buildMergedContentLengths(lineA), ...buildMergedContentLengths(lineB)]
-  // A sentinel is a "needs a fresh doc" marker. If the merge brings in a real
-  // id alongside a sentinel, the real id wins and the sentinel is dropped.
-  const hasReal = combined.some(id => !isSentinelBranchId(id))
-  if (!hasReal) return { branchIds: combined, contentLengths }
+  // A freshly-allocated (not-yet-saved) id is a "needs a fresh doc" marker. If
+  // the merge brings in a saved id (one that owns a Firestore doc) alongside
+  // unsaved ones, the saved id wins and the unsaved ones are dropped — the
+  // merged line keeps the existing doc as its head instead of orphaning it.
+  const hasSaved = combined.some(id => savedIds.has(id))
+  if (!hasSaved) return { branchIds: combined, contentLengths }
   const alignedLengths = contentLengths.length === combined.length
     ? combined
         .map((id, i): [string, number] => [id, contentLengths[i]!])
-        .filter(([id]) => !isSentinelBranchId(id))
+        .filter(([id]) => savedIds.has(id))
         .map(([, len]) => len)
     : contentLengths
-  return {
-    branchIds: combined.filter(id => !isSentinelBranchId(id)),
-    contentLengths: alignedLengths,
-  }
+  return { branchIds: combined.filter(id => savedIds.has(id)), contentLengths: alignedLengths }
 }
 
 /**

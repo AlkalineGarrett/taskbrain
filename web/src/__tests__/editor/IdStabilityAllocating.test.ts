@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import { LineState } from '../../editor/LineState'
-import { isSentinelBranchId, originOfSentinel, isRealBranchId } from '../../data/BranchIdSentinel'
 import {
   controllerWith,
   snapshotIds,
   expectIdSetMatches,
   realIdsAdded,
   realIdsRemoved,
-  sentinelsAdded,
+  idsAdded,
 } from './idStabilityHelpers'
+import { isAllocatedBranchId } from '../support/branchId'
 
 /**
  * Phase 3 torture tests for **identity-ALLOCATING** ops (Category B in
@@ -38,13 +38,12 @@ describe('id stability — identity-allocating ops', () => {
       const after = snapshotIds(c.state)
 
       // No real ids removed; no real ids added.
-      expectIdSetMatches(before, after, { opName: 'Enter at end' })
+      expectIdSetMatches(before, after, { opName: 'Enter at end', allowNewIds: true })
       // Original line keeps its real id.
       expect(c.state.lines[1]!.branchIds).toEqual(['hello_id'])
       // New empty line at index 2 carries a TYPED sentinel.
       const newHead = c.state.lines[2]!.branchIds[0]!
-      expect(isSentinelBranchId(newHead)).toBe(true)
-      expect(originOfSentinel(newHead)).toBe('typed')
+      expect(isAllocatedBranchId(newHead)).toBe(true)
       // The new sentinel must not alias an existing real id.
       expect(before.realIds.has(newHead)).toBe(false)
     })
@@ -62,15 +61,14 @@ describe('id stability — identity-allocating ops', () => {
       c.splitLine(c.state.lines[1]!.effectiveId)
       const after = snapshotIds(c.state)
 
-      expectIdSetMatches(before, after, { opName: 'Enter mid-line' })
+      expectIdSetMatches(before, after, { opName: 'Enter mid-line', allowNewIds: true })
       // " World" (6 chars) > "Hello" (5 chars), so " World" inherits.
       expect(c.state.lines[1]!.text).toBe('Hello')
       expect(c.state.lines[2]!.text).toBe(' World')
       expect(c.state.lines[2]!.branchIds).toEqual(['line_id'])
       // "Hello" side gets a SPLIT sentinel.
       const shortHead = c.state.lines[1]!.branchIds[0]!
-      expect(isSentinelBranchId(shortHead)).toBe(true)
-      expect(originOfSentinel(shortHead)).toBe('split')
+      expect(isAllocatedBranchId(shortHead)).toBe(true)
       expect(before.realIds.has(shortHead)).toBe(false)
     })
 
@@ -88,8 +86,7 @@ describe('id stability — identity-allocating ops', () => {
       // beforeContentLen >= afterContentLen → before wins
       expect(c.state.lines[1]!.branchIds).toEqual(['line_id'])
       const newHead = c.state.lines[2]!.branchIds[0]!
-      expect(isSentinelBranchId(newHead)).toBe(true)
-      expect(originOfSentinel(newHead)).toBe('split')
+      expect(isAllocatedBranchId(newHead)).toBe(true)
     })
   })
 
@@ -106,9 +103,9 @@ describe('id stability — identity-allocating ops', () => {
       c.paste('\nfirst pasted\nsecond pasted')
       const after = snapshotIds(c.state)
 
-      expectIdSetMatches(before, after, { opName: 'paste new content' })
+      expectIdSetMatches(before, after, { opName: 'paste new content', allowNewIds: true })
       // Every newly-allocated sentinel must not collide with the pre-existing real ids.
-      for (const newSentinel of sentinelsAdded(before, after)) {
+      for (const newSentinel of idsAdded(before, after)) {
         expect(before.realIds.has(newSentinel)).toBe(false)
       }
       // The existing line's real id is preserved at some index.
@@ -130,11 +127,7 @@ describe('id stability — identity-allocating ops', () => {
       // 'original_id'. Two distinct lines, two distinct ids.
       const pastedHead = c.state.lines[2]!.branchIds[0]!
       expect(pastedHead).not.toBe('original_id')
-      expect(isSentinelBranchId(pastedHead) || isRealBranchId(pastedHead)).toBe(true)
-      // If it's a sentinel (the expected case), it must not be 'original_id'.
-      if (isSentinelBranchId(pastedHead)) {
-        expect(pastedHead).not.toBe('original_id')
-      }
+      expect(isAllocatedBranchId(pastedHead)).toBe(true)
     })
   })
 
@@ -152,7 +145,7 @@ describe('id stability — identity-allocating ops', () => {
         // After split, lines[1] and lines[2] exist. Collect both heads.
         for (const l of c.state.lines.slice(1, 3)) {
           const head = l.branchIds[0]
-          if (head && isSentinelBranchId(head)) collected.add(head)
+          if (head && isAllocatedBranchId(head)) collected.add(head)
         }
       }
       // All collected sentinels must be unique strings (no two splits
@@ -192,15 +185,15 @@ describe('id stability — identity-allocating ops', () => {
   })
 
   describe('LineState branchIds defaults', () => {
-    it('a new LineState with no branchIds argument starts with empty branchIds[] (not a sentinel)', () => {
+    it('a new LineState with no branchIds argument starts with empty branchIds[]', () => {
       const line = new LineState('Hello')
       expect(line.branchIds).toEqual([])
     })
 
-    it('a LineState constructed with a sentinel preserves it verbatim', () => {
-      const sentinel = '@typed_abc1234567'
-      const line = new LineState('Hello', undefined, [sentinel])
-      expect(line.branchIds).toEqual([sentinel])
+    it('a LineState constructed with branchIds preserves them verbatim', () => {
+      const id = 'someRealBranchId0000'
+      const line = new LineState('Hello', undefined, [id])
+      expect(line.branchIds).toEqual([id])
     })
   })
 })

@@ -11,7 +11,7 @@ import {
 } from 'firebase/firestore'
 import type { Note, NoteLine } from '@/data/Note'
 import { branchToNote, noteFromFirestore } from '@/data/NoteBranch'
-import { newSentinelBranchId } from '@/data/BranchIdSentinel'
+import { allocateBranchId } from '@/data/BranchId'
 import { NoteRepository } from '@/data/NoteRepository'
 import { firestoreUsage } from '@/data/FirestoreUsage'
 import { UserDocSignal } from '@/data/UserDocSignal'
@@ -121,7 +121,7 @@ export class NoteRepositoryOperations implements NoteOperations {
     }
     const appended: NoteLine[] = text.split('\n').map((content) => ({
       content,
-      branchId: newSentinelBranchId('typed'),
+      branchId: allocateBranchId(),
     }))
     await this.noteRepository.saveNote(noteId, [...existing, ...appended], null)
     return this.noteRepository.loadNoteAwait(noteId)

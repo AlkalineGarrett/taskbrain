@@ -8,7 +8,7 @@ import {
 import * as SC from './SelectionCoordinates'
 import * as IU from './IndentationUtils'
 import { performSimilarityMatching } from './ContentSimilarity'
-import { newSentinelBranchId, isSentinelBranchId } from '@/data/BranchIdSentinel'
+import { allocateBranchId } from '@/data/BranchId'
 import type { NoteLine, StructuralSignature } from '@/data/Note'
 import { resolveBranchIds } from './resolveBranchIds'
 import * as MTF from './MoveTargetFinder'
@@ -32,6 +32,16 @@ export class EditorState {
    */
   focusedLineId = ''
   parentId: string = ''
+  /**
+   * Branch ids the editor knows have a Firestore doc — the ids it loaded, plus
+   * the ids it has saved. A branch id NOT in this set is freshly allocated and
+   * not yet persisted. This is the store-independent "is this line/id saved?"
+   * signal (see `isSavedBranchId`): identity logic (merge head-selection, hopper
+   * visibility, cut-reclaim) consults it without a NoteStore lookup, so it works
+   * under unit tests that only call `initFromNoteLines`. Populated at load and on
+   * save; every id created by an edit is simply absent until its next save.
+   */
+  savedBranchIds: Set<string> = new Set()
   selection: EditorSelection = SELECTION_NONE
   /** Anchor point for shift+click/arrow selection. Global character offset. */
   selectionAnchor = -1
@@ -227,17 +237,16 @@ export class EditorState {
 
       if (lineA === lineB) {
         // One line split into multiple: everything after offsetA becomes new lines.
-        // Stamp a sentinel on each newly introduced LineState so the save layer
-        // can attribute fresh-doc allocations to the surgical-replace path.
-        const newLast = new LineState(last + suffix, last.length, [newSentinelBranchId('surgical')])
-        const mid = middle.map(t => new LineState(t, undefined, [newSentinelBranchId('surgical')]))
+        // Each newly introduced LineState gets a fresh real doc id.
+        const newLast = new LineState(last + suffix, last.length, [allocateBranchId()])
+        const mid = middle.map(t => new LineState(t, undefined, [allocateBranchId()]))
         this.lines.splice(lineA + 1, 0, ...mid, newLast)
         this.focusedLineIndex = lineA + 1 + middle.length
       } else {
         // Multi-line selection: reuse lineB as the trailing line so we retain its
         // branchIds for the suffix that survived the selection.
         b.updateFull(last + suffix, last.length)
-        const mid = middle.map(t => new LineState(t, undefined, [newSentinelBranchId('surgical')]))
+        const mid = middle.map(t => new LineState(t, undefined, [allocateBranchId()]))
         this.lines.splice(lineA + 1, lineB - lineA - 1, ...mid)
         this.focusedLineIndex = lineA + 1 + middle.length
       }
@@ -277,6 +286,22 @@ export class EditorState {
     if (fullText.length > 0) {
       this.setSelection(0, fullText.length)
     }
+  }
+
+  /**
+   * Full-line selection from the start of line [first] through the end of line
+   * [last] (including the trailing newline when not the last line), matching what
+   * a gutter drag produces. No-op if the range is out of bounds. Mirror of Android
+   * `EditorState.selectLineRange`.
+   */
+  selectLineRange(first: number, last: number): void {
+    if (first < 0 || last >= this.lines.length || last < first) return
+    const selStart = this.getLineStartOffset(first)
+    const selEnd =
+      last < this.lines.length - 1
+        ? this.getLineStartOffset(last + 1)
+        : this.getLineStartOffset(last) + this.lines[last]!.text.length
+    if (selEnd > selStart) this.setSelection(selStart, selEnd)
   }
 
   handleSpaceWithSelectionInternal(): boolean {
@@ -659,12 +684,12 @@ export class EditorState {
    * reconstruction), for the optimistic post-save push into the store
    * (`NoteStore.pushSavedLines`) so readers see the final `.lines` without the
    * Firestore-echo round-trip. Line 0 is pinned to [rootId] (its own doc id),
-   * mirroring `toTrackedLines`. Returns null if ANY line still carries a sentinel
-   * id (a new line not yet allocated a real doc) — the caller then falls back to
-   * the text-only optimistic path and lets the echo fill `.lines`.
+   * mirroring `toTrackedLines`. Every line carries a real doc id from creation
+   * (see `allocateBranchId`), so this normally returns a full list; the null path
+   * is a bug safety-net for a line that somehow lost its id.
    */
   toSavedLines(rootId: string): NoteLine[] | null {
-    if (this.lines.some((l) => { const id = l.branchIds[0]; return !id || isSentinelBranchId(id) })) return null
+    if (this.lines.some((l) => !l.branchIds[0])) return null
     const levels = structuralIndentLevels(this.lines)
     return this.lines.map((l, i) => ({
       content: '\t'.repeat(levels[i] ?? 0) + l.text,
@@ -713,6 +738,8 @@ export class EditorState {
       return line
     })
     this.parentId = noteLines[0]?.branchIds[0] ?? ''
+    // These lines came from the store, so every id they carry is persisted.
+    this.savedBranchIds = new Set(noteLines.flatMap((nl) => nl.branchIds))
     this.clearSelection()
 
     if (preserveCursor && prevBranchId) {
@@ -728,6 +755,22 @@ export class EditorState {
     }
   }
 
+  /** True iff [id] is known to have a Firestore doc (loaded or previously saved). */
+  isSavedBranchId(id: string | null | undefined): boolean {
+    return id != null && this.savedBranchIds.has(id)
+  }
+
+  /**
+   * Mark every id currently on a line as persisted — called after a successful
+   * save, when all current lines have just been written. (A line inserted during
+   * the async save window is also marked; it re-saves harmlessly next time.)
+   */
+  markCurrentLinesSaved(): void {
+    for (const line of this.lines) {
+      for (const id of line.branchIds) this.savedBranchIds.add(id)
+    }
+  }
+
   /** Updates branchIds on existing lines without disturbing editor state. */
   updateBranchIds(lineBranchIds: string[][]): void {
     // Capture positional depth BEFORE the heads change — `parentBranchId` points
@@ -740,38 +783,6 @@ export class EditorState {
     this.reassignParentsFromDepths(depths)
   }
 
-  /**
-   * Replaces sentinel head ids with their newly-allocated real ids, looked up
-   * by sentinel id rather than by line index. Robust to mid-save edits that
-   * insert / delete / reorder lines between save-prepare and apply — index-
-   * keyed assignment (the old approach) would land the new ids on the wrong
-   * lines. See `docs/line-id-stability-catalog.md` Gap B (D6).
-   *
-   * A line whose head sentinel isn't in the map is left untouched — it was
-   * added between prepare and apply and will be picked up by the next save.
-   */
-  replaceSentinelIds(sentinelToReal: Map<string, string>): void {
-    if (sentinelToReal.size === 0) return
-    for (const line of this.lines) {
-      const head = line.branchIds[0]
-      if (head == null) continue
-      const realId = sentinelToReal.get(head)
-      if (realId !== undefined) {
-        line.branchIds = [realId]
-      }
-    }
-    // Phase 6: a child's parentBranchId references its parent's head — remap any
-    // that pointed at a now-renamed sentinel so pointers stay consistent.
-    for (const line of this.lines) {
-      if (line.parentBranchId == null) continue
-      const realId = sentinelToReal.get(line.parentBranchId)
-      if (realId !== undefined) line.parentBranchId = realId
-    }
-    // `focusedLineId` is long-lived; if it was a sentinel just allocated a real
-    // id, follow it so focus doesn't silently jump after the first save.
-    const realFocus = sentinelToReal.get(this.focusedLineId)
-    if (realFocus !== undefined) this.focusedLineId = realFocus
-  }
 
   private removeEmptyLineAtCursor(cursorPosition: number): void {
     if (this.lines.length <= 1) return

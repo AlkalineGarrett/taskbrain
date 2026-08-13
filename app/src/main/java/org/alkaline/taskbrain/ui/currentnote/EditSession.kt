@@ -4,7 +4,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteStore
 
@@ -97,6 +96,9 @@ open class EditSession(
     fun markSaved(savedContent: String? = null) {
         savedBaseline = savedContent ?: editorState.text
         savedBaselineParents = currentParents()
+        // Every current line was just persisted — record its ids so identity logic
+        // (merge head-selection, hopper, cut-reclaim) treats them as saved.
+        editorState.markCurrentLinesSaved()
     }
 
     /** Update the baseline content after an external change was applied to the EditorState. */
@@ -119,24 +121,6 @@ open class EditSession(
      * save instead of re-allocating a fresh doc.
      */
     fun getEditorBranchIds(): List<String?> = editorState.lines.map { it.branchIds.firstOrNull() }
-
-    /**
-     * Replaces sentinel head ids with the real Firestore ids the save just
-     * allocated, looked up by sentinel id (not by line index) so a mid-save line
-     * insert/delete doesn't land the real id on the wrong line. See
-     * `docs/line-id-stability-catalog.md` Gap B (D6).
-     */
-    fun applyCreatedIds(trackedLines: List<NoteLine>, createdBranchIds: Map<Int, String>) {
-        if (createdBranchIds.isEmpty()) return
-        val sentinelToReal = HashMap<String, String>(createdBranchIds.size)
-        for ((index, realId) in createdBranchIds) {
-            val tracked = trackedLines.getOrNull(index) ?: continue
-            if (BranchIdSentinel.isSentinel(tracked.branchId)) {
-                sentinelToReal[tracked.branchId] = realId
-            }
-        }
-        if (sentinelToReal.isNotEmpty()) editorState.replaceSentinelIds(sentinelToReal)
-    }
 
     /**
      * Re-initialize the editor from an authoritative external state (NoteStore

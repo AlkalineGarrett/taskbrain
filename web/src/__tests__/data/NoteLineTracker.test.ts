@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { matchLinesToIds } from '../../data/NoteRepository'
 import type { NoteLine } from '../../data/Note'
-import { isSentinelBranchId } from '../../data/BranchIdSentinel'
+import { isAllocatedBranchId } from '../support/branchId'
 
 const parentId = 'parent_123'
 
@@ -21,10 +21,12 @@ function lines(...pairs: [string, string | null][]): FixtureLine[] {
   return pairs.map(([content, branchId]) => ({ content, branchId }))
 }
 
+// A new line now gets a freshly-allocated real id (20-char) instead of null;
+// fold those back to null so fixtures can express "new line" as null.
 function unsentinelize(actual: NoteLine[]): FixtureLine[] {
   return actual.map((l) => ({
     content: l.content,
-    branchId: isSentinelBranchId(l.branchId) ? null : l.branchId,
+    branchId: isAllocatedBranchId(l.branchId) ? null : l.branchId,
   }))
 }
 

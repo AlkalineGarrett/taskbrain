@@ -27,6 +27,8 @@ data class SelectionMenuActions(
     val onCopy: () -> Unit,
     val onCut: () -> Unit,
     val onSelectAll: () -> Unit,
+    val onSelectChildren: () -> Unit,
+    val canSelectChildren: Boolean,
     val onUnselect: () -> Unit,
     val onDelete: () -> Unit
 )
@@ -152,6 +154,18 @@ fun SelectionContextMenu(
             onClick = actions.onSelectAll
         )
         DropdownMenuItem(
+            text = { Text(stringResource(R.string.action_select_children)) },
+            enabled = actions.canSelectChildren,
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_select_children),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+            },
+            onClick = actions.onSelectChildren
+        )
+        DropdownMenuItem(
             text = { Text(stringResource(R.string.action_unselect)) },
             leadingIcon = {
                 Icon(
@@ -202,6 +216,11 @@ fun createMenuActions(
         state.selectAll()
         onDismiss()
     },
+    onSelectChildren = {
+        controller.selectChildren()
+        onDismiss()
+    },
+    canSelectChildren = controller.canSelectChildren(),
     onUnselect = {
         controller.clearSelection()
         onDismiss()

@@ -37,9 +37,9 @@ describe('editorOwnsOrphan', () => {
     expect(editorOwnsOrphan(['note_1', 'a1', 'g1'], getBranch)).toBe(false)
   })
 
-  it('ignores the root line and unsaved sentinel lines (not in the store)', () => {
+  it('ignores the root line and unsaved lines (not in the store)', () => {
     const getBranch = store({ note_1: { parentId: null, children: [] } })
-    expect(editorOwnsOrphan(['note_1', '@typed_abc'], getBranch)).toBe(false)
+    expect(editorOwnsOrphan(['note_1', 'unsavedLineId0000000'], getBranch)).toBe(false)
   })
 
   it('detects a deep stray (grandchild dropped from its parent)', () => {

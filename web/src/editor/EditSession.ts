@@ -1,6 +1,5 @@
 import { toEditorLines, type NoteLine } from '@/data/Note'
 import { noteStore } from '@/data/NoteStore'
-import { isSentinelBranchId } from '@/data/BranchIdSentinel'
 import type { EditorState } from './EditorState'
 import type { EditorController } from './EditorController'
 
@@ -120,6 +119,9 @@ export class EditSession {
   markSaved(savedContent?: string): void {
     this.savedBaseline = savedContent ?? this.getText()
     this.savedBaselineParents = this.currentParents()
+    // Every current line was just persisted — record its ids so identity logic
+    // (merge head-selection, hopper, cut-reclaim) treats them as saved.
+    this.editorState.markCurrentLinesSaved()
   }
 
   /** Update the baseline content after an external change was applied to the EditorState. */
@@ -168,24 +170,6 @@ export class EditSession {
    */
   getTrackedLines(): NoteLine[] {
     return this.editorState.toTrackedLines(this.noteId)
-  }
-
-  /**
-   * Replaces sentinel placeholders with the real Firestore ids the save
-   * just allocated, looked up by sentinel id (not by line index) so a
-   * mid-save line insert/delete doesn't land the real id on the wrong
-   * line. See `docs/line-id-stability-catalog.md` Gap B (D6).
-   */
-  applyCreatedIds(trackedLines: NoteLine[], createdBranchIds: Map<number, string>): void {
-    if (createdBranchIds.size === 0) return
-    const sentinelToReal = new Map<string, string>()
-    for (const [lineIndex, realId] of createdBranchIds) {
-      const tracked = trackedLines[lineIndex]
-      if (tracked && isSentinelBranchId(tracked.branchId)) {
-        sentinelToReal.set(tracked.branchId, realId)
-      }
-    }
-    this.editorState.replaceSentinelIds(sentinelToReal)
   }
 
   /**

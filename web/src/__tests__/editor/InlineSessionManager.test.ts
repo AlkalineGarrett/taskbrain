@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { InlineSessionManager } from '../../editor/InlineSessionManager'
 import { noteStore } from '../../data/NoteStore'
-import { isSentinelBranchId } from '../../data/BranchIdSentinel'
+import { isAllocatedBranchId } from '../support/branchId'
 import { branch, note } from "../factories"
 
 /**
@@ -201,7 +201,7 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     // The new line is a sentinel and is NOT hidden — without the insert-after fix
     // the filter (visible-ids-only) would hide it and it would vanish as you type.
     const newLine = session.editorState.lines[2]!
-    expect(isSentinelBranchId(newLine.branchIds[0]!)).toBe(true)
+    expect(isAllocatedBranchId(newLine.branchIds[0]!)).toBe(true)
     expect(session.controller.hiddenIndices.has(2)).toBe(false)
   })
 

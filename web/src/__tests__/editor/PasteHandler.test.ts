@@ -282,9 +282,9 @@ describe('noteId preservation across paste', () => {
 
     expect(lineTexts(result.lines)).toEqual(['• he', '☐ one', '☐ two', '• llo'])
     expect(result.lines[0]!.branchIds).toEqual(['note_1'])
-    expect(result.lines[1]!.branchIds[0]).toMatch(/^@paste_/)
-    expect(result.lines[2]!.branchIds[0]).toMatch(/^@paste_/)
-    expect(result.lines[3]!.branchIds[0]).toMatch(/^@split_/)
+    expect(result.lines[1]!.branchIds[0]).toMatch(/^[A-Za-z0-9]{20}$/)
+    expect(result.lines[2]!.branchIds[0]).toMatch(/^[A-Za-z0-9]{20}$/)
+    expect(result.lines[3]!.branchIds[0]).toMatch(/^[A-Za-z0-9]{20}$/)
   })
 
   it('paste at start of content keeps destLine noteId on trailing half', () => {

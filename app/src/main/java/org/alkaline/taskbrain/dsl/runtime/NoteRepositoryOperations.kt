@@ -4,7 +4,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
-import org.alkaline.taskbrain.data.BranchIdSentinel
+import org.alkaline.taskbrain.data.BranchId
 import org.alkaline.taskbrain.data.FirestoreUsage
 import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteBranch
@@ -154,7 +154,7 @@ class NoteRepositoryOperations(
                 "Cannot append to note $noteId: its lines could not be reconstructed",
             )
         val appended = text.split("\n").map {
-            NoteLine(it, BranchIdSentinel.new(BranchIdSentinel.Origin.TYPED))
+            NoteLine(it, BranchId.allocate())
         }
         noteRepository.saveNote(noteId, existing + appended, null, null).getOrThrow()
         return getNoteById(noteId)

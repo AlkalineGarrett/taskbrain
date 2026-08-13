@@ -8,7 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
-import org.alkaline.taskbrain.data.BranchIdSentinel
+import org.alkaline.taskbrain.data.BranchId
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.ui.currentnote.move.MoveExecutor
 import org.alkaline.taskbrain.ui.currentnote.move.MoveTargetFinder
@@ -21,6 +21,17 @@ import org.alkaline.taskbrain.ui.currentnote.util.IndentationUtils
  */
 class EditorState {
     internal val lines: SnapshotStateList<LineState> = mutableStateListOf(LineState(""))
+
+    /**
+     * Branch ids the editor knows have a Firestore doc — the ids it loaded, plus
+     * the ids it has saved. A branch id NOT in this set is freshly allocated and
+     * not yet persisted. This is the store-independent "is this line/id saved?"
+     * signal ([isSavedBranchId]): identity logic (merge head-selection, hopper
+     * visibility) consults it without a NoteStore lookup, so it works under unit
+     * tests that only call [initFromNoteLines]. Populated at load and on save;
+     * every id created by an edit is simply absent until its next save.
+     */
+    internal val savedBranchIds: MutableSet<String> = mutableSetOf()
 
     /**
      * Stable identity of the focused line ([LineState.effectiveId]). Source of
@@ -383,7 +394,7 @@ class EditorState {
         for (i in 1 until replacementLines.size - 1) {
             lines.add(insertAt, LineState(
                 replacementLines[i], replacementLines[i].length,
-                listOf(BranchIdSentinel.new(BranchIdSentinel.Origin.SURGICAL)),
+                listOf(BranchId.allocate()),
             ))
             insertAt++
         }
@@ -395,7 +406,7 @@ class EditorState {
         // (we mutated it in place above), so the tail here is new content.
         lines.add(insertAt, LineState(
             lastLineText, lastReplacement.length,
-            listOf(BranchIdSentinel.new(BranchIdSentinel.Origin.SURGICAL)),
+            listOf(BranchId.allocate()),
         ))
 
         return insertAt to lastReplacement.length
@@ -840,7 +851,7 @@ class EditorState {
             for (i in 1 until newLines.size) {
                 val d = tabDepth(newLines[i])
                 lines.add(LineState(newLines[i].substring(d), newLines[i].length - d, listOf(
-                    BranchIdSentinel.new(BranchIdSentinel.Origin.DIRECTIVE)
+                    BranchId.allocate()
                 )))
             }
             reassignParentsFromDepths(newLines.map { tabDepth(it) }, "directive-append")
@@ -858,7 +869,7 @@ class EditorState {
             val d = tabDepth(newLines[i])
             insertedDepths.add(d)
             lines.add(i, LineState(newLines[i].substring(d), newLines[i].length - d, listOf(
-                BranchIdSentinel.new(BranchIdSentinel.Origin.DIRECTIVE)
+                BranchId.allocate()
             )))
         }
         // New depth array: line 0 keeps its depth; the inserted lines (positions 1..n)
@@ -889,7 +900,7 @@ class EditorState {
             val d = tabDepth(line)
             appendedDepths.add(d)
             lines.add(LineState(line.substring(d), line.length - d, listOf(
-                BranchIdSentinel.new(BranchIdSentinel.Origin.DIRECTIVE)
+                BranchId.allocate()
             )))
         }
         reassignParentsFromDepths(preDepths + appendedDepths, "directive-append")
@@ -963,6 +974,9 @@ class EditorState {
                 it.parentBranchId = parentBranchIds?.getOrNull(i)
             })
         }
+        // These lines came from the store, so every id they carry is persisted.
+        savedBranchIds.clear()
+        noteLines.forEach { (_, branchIds) -> savedBranchIds.addAll(branchIds) }
 
         if (preserveCursor && prevBranchId != null) {
             // Find the line with the same noteId
@@ -979,30 +993,16 @@ class EditorState {
         }
     }
 
+    /** True iff [id] is known to have a Firestore doc (loaded or previously saved). */
+    internal fun isSavedBranchId(id: String?): Boolean = id != null && savedBranchIds.contains(id)
+
     /**
-     * Replaces sentinel head ids with their newly-allocated real ids, looked
-     * up by sentinel id rather than by line index. Robust to mid-save edits
-     * that insert / delete / reorder lines between save-prepare and apply.
-     * See `docs/line-id-stability-catalog.md` Gap B (D6) and the web twin
-     * `EditorState.replaceSentinelIds`.
+     * Mark every id currently on a line as persisted — called after a successful
+     * save, when all current lines have just been written. (A line inserted during
+     * the async save window is also marked; it re-saves harmlessly next time.)
      */
-    internal fun replaceSentinelIds(sentinelToReal: Map<String, String>) {
-        if (sentinelToReal.isEmpty()) return
-        for (line in lines) {
-            val head = line.branchIds.firstOrNull() ?: continue
-            val realId = sentinelToReal[head] ?: continue
-            line.branchIds = listOf(realId)
-        }
-        // Phase 6: a child's parentBranchId references its parent's head — remap
-        // any that pointed at a now-renamed sentinel so pointers stay consistent.
-        for (line in lines) {
-            val parent = line.parentBranchId ?: continue
-            val realId = sentinelToReal[parent] ?: continue
-            line.parentBranchId = realId
-        }
-        // `focusedLineId` is long-lived; if it was a sentinel just allocated a real
-        // id, follow it so focus doesn't silently jump after the first save.
-        sentinelToReal[focusedLineId]?.let { focusedLineId = it }
+    internal fun markCurrentLinesSaved() {
+        for (line in lines) savedBranchIds.addAll(line.branchIds)
     }
 
     /**
@@ -1080,18 +1080,14 @@ class EditorState {
      * reconstruction), for the optimistic post-save push into the store
      * ([NoteStore.pushSavedLines]) so readers see the final `.lines` without the
      * Firestore-echo round-trip. Line 0 is pinned to [rootId] (its own doc id),
-     * mirroring [toNoteLines]. Returns null if ANY line still carries a sentinel
-     * id (a new line not yet allocated a real doc) — the caller then falls back to
-     * the text-only optimistic path and lets the echo fill `.lines`.
+     * mirroring [toNoteLines]. Every line carries a real doc id from creation
+     * (see [BranchId]), so this normally returns a full list; the null path is a
+     * bug safety-net for a line that somehow lost its id.
      *
      * Cross-platform mirror: web EditorState.toSavedLines.
      */
     fun toSavedLines(rootId: String): List<NoteLine>? {
-        if (lines.any {
-                val id = it.branchIds.firstOrNull()
-                id == null || BranchIdSentinel.isSentinel(id)
-            }
-        ) return null
+        if (lines.any { it.branchIds.firstOrNull().isNullOrEmpty() }) return null
         val levels = tabDepthsFromStructure()
         return lines.mapIndexed { i, l ->
             NoteLine(

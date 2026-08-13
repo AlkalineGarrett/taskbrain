@@ -19,7 +19,6 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.TextStyle
-import org.alkaline.taskbrain.data.BranchIdSentinel
 import org.alkaline.taskbrain.dsl.ui.DirectiveEditRow
 import org.alkaline.taskbrain.ui.currentnote.InlineEditSession
 import org.alkaline.taskbrain.ui.currentnote.LocalInlineEditState
@@ -167,10 +166,10 @@ internal fun InlineNoteEditor(
             hopperVisibleIds != null -> editorState.lines.indices
                 .filter {
                     val id = editorState.lines[it].branchIds.firstOrNull() ?: ""
-                    // Visible if in the hopper set OR a freshly-inserted (sentinel)
-                    // line, so a line typed in the hopper stays visible until save
-                    // (Step 3d insert-after); the re-derive folds it in on save.
-                    id !in hopperVisibleIds && !BranchIdSentinel.isSentinel(id)
+                    // Visible if in the hopper set OR a freshly-inserted (not-yet-
+                    // saved) line, so a line typed in the hopper stays visible until
+                    // save (Step 3d insert-after); the re-derive folds it in on save.
+                    id !in hopperVisibleIds && editorState.isSavedBranchId(id)
                 }
                 .toSet()
             parentShowCompleted == false -> CompletedLineUtils.computeHiddenIndices(lineTexts, false)

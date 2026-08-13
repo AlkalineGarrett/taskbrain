@@ -9,6 +9,7 @@ import { structuralIndentLevels } from '@/editor/deriveParentBranchIds'
 import { hasDirectives } from '@/dsl/directives/DirectiveSegmenter'
 import { hasUrls } from '@/editor/LinkDetection'
 import { DirectiveLineContent } from './DirectiveLineContent'
+import { SelectionContextMenu } from './SelectionContextMenu'
 
 // Stable empty map so a URL-only line (no directive results) can still use the
 // segmented renderer without allocating a new Map every render.
@@ -142,6 +143,21 @@ export function EditorLine({
 
   // Cancel/uncancel menu opened by right-click or long-press on the checkbox.
   const [cancelMenuPos, setCancelMenuPos] = useState<{ x: number; y: number } | null>(null)
+
+  // Right-click on a selection opens the selection context menu (copy / cut /
+  // select children / …); with no selection, fall back to placing the cursor.
+  const [selectionMenuPos, setSelectionMenuPos] = useState<{ x: number; y: number } | null>(null)
+  const handleContentContextMenu = useCallback(
+    (e: MouseEvent<HTMLTextAreaElement | HTMLDivElement>) => {
+      if (editorState.hasSelection) {
+        e.preventDefault()
+        setSelectionMenuPos({ x: e.clientX, y: e.clientY })
+      } else {
+        handleContextMenu(e)
+      }
+    },
+    [editorState, handleContextMenu],
+  )
   const longPressTimer = useRef<number | null>(null)
   const longPressFired = useRef(false)
 
@@ -233,7 +249,7 @@ export function EditorLine({
         </div>
       ) : null}
       {showRichContent ? (
-        <div ref={directiveContentRef} className={`${styles.directiveContent}${hasContentSelection ? ` ${styles.grabbable}` : ''}`} data-directive-content onMouseDown={handleMouseDown} onContextMenu={handleContextMenu}>
+        <div ref={directiveContentRef} className={`${styles.directiveContent}${hasContentSelection ? ` ${styles.grabbable}` : ''}`} data-directive-content onMouseDown={handleMouseDown} onContextMenu={handleContentContextMenu}>
           {selectionRects.length > 0 && (
             <div className={styles.highlightLayer} aria-hidden>
               {selectionRects.map((r, i) => (
@@ -266,7 +282,7 @@ export function EditorLine({
             onChange={handleChange}
             onKeyDown={handleKeyDown}
             onMouseDown={handleMouseDown}
-            onContextMenu={handleContextMenu}
+            onContextMenu={handleContentContextMenu}
             onPaste={handlePaste}
             onFocus={handleFocus}
             onCompositionStart={handleCompositionStart}
@@ -316,6 +332,14 @@ export function EditorLine({
             )}
           </div>
         </>
+      )}
+      {selectionMenuPos && (
+        <SelectionContextMenu
+          pos={selectionMenuPos}
+          onClose={() => setSelectionMenuPos(null)}
+          controller={controller}
+          state={editorState}
+        />
       )}
     </div>
   )

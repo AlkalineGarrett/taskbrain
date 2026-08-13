@@ -4,6 +4,7 @@ import { EditorController } from '../../editor/EditorController'
 import { UndoManager } from '../../editor/UndoManager'
 import { matchLinesToIds } from '../../data/NoteRepository'
 import { toEditorLines, type NoteLine } from '../../data/Note'
+import { isAllocatedBranchId } from '../support/branchId'
 
 /**
  * Fake in-memory note repository that mimics Firestore's save/load contract.
@@ -151,7 +152,7 @@ describe('load → save round-trip preserves identity', () => {
     // New line should have gotten an ID
     const newChildLine = updatedTracked.find((l) => l.content === 'New child')
     expect(newChildLine).toBeDefined()
-    expect(newChildLine!.branchId).toMatch(/^generated_/)
+    expect(isAllocatedBranchId(newChildLine!.branchId)).toBe(true)
 
     // Reload and verify it persists
     const reloaded = await repo.loadNote('root')
@@ -233,7 +234,7 @@ describe('edit operations preserve identity through save cycle', () => {
     expect(state.lines[1]!.text).toBe('Hello')
     expect(state.lines[2]!.text).toBe(' World')
     expect(state.lines[1]!.branchIds.length).toBe(1)
-    expect(state.lines[1]!.branchIds[0]).toMatch(/^@split_/)
+    expect(state.lines[1]!.branchIds[0]).toMatch(/^[A-Za-z0-9]{20}$/)
     expect(state.lines[2]!.branchIds).toEqual(['task1'])
 
     // Save — matchLinesToIds uses similarity-based matching
@@ -242,7 +243,7 @@ describe('edit operations preserve identity through save cycle', () => {
     const stored = repo.getStored('root')
     // One of the fragments should get task1, the other gets a new ID
     const task1Lines = stored.filter((l) => l.branchId === 'task1')
-    const generatedLines = stored.filter((l) => l.branchId?.startsWith('generated_'))
+    const generatedLines = stored.filter((l) => isAllocatedBranchId(l.branchId))
     expect(task1Lines.length).toBe(1)
     expect(generatedLines.length).toBe(1)
   })
@@ -329,7 +330,7 @@ describe('multi-save cycles maintain stable identity', () => {
 
     const newLine = repo.getStored('root').find((l) => l.content === 'Task A.5')
     expect(newLine).toBeDefined()
-    expect(newLine!.branchId).toMatch(/^generated_/)
+    expect(isAllocatedBranchId(newLine!.branchId)).toBe(true)
     const newLineId = newLine!.branchId!
 
     // Edit 3: reorder — move the new line to the end

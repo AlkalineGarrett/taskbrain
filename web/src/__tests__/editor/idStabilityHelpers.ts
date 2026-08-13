@@ -1,13 +1,16 @@
 import { EditorState } from '../../editor/EditorState'
 import { EditorController } from '../../editor/EditorController'
-import { isSentinelBranchId, isRealBranchId } from '../../data/BranchIdSentinel'
 import { deriveParentsFromDepths, tabDepth } from '../../editor/deriveParentBranchIds'
 
 /**
  * Phase 3 line-id stability torture-test helpers. The goal: given any
  * line-mutation op, take a snapshot of every line's branchIds before, run the
  * op, take a snapshot after, and assert which ids must be preserved, which
- * may be deleted, and what new sentinels are acceptable.
+ * may be deleted, and which newly-allocated ids are acceptable.
+ *
+ * Every id is a real Firestore doc id from creation (see `allocateBranchId`);
+ * there is no sentinel/real distinction. A "newly allocated" id is simply one
+ * present in the after-snapshot but not the before-snapshot.
  *
  * See docs/line-id-stability-catalog.md for the categorization of ops and
  * their id-preservation contracts.
@@ -18,25 +21,20 @@ export interface IdSnapshot {
   head: (string | undefined)[]
   /** Full branchIds arrays per line, cloned (so mutations don't pollute the snapshot). */
   all: string[][]
-  /** Every real (non-sentinel) noteId reachable from any line, head or trailing. */
+  /** Every noteId reachable from any line, head or trailing. */
   realIds: Set<string>
-  /** Every sentinel noteId reachable from any line, head or trailing. */
-  sentinels: Set<string>
 }
 
 export function snapshotIds(state: EditorState): IdSnapshot {
   const head = state.lines.map((l) => l.branchIds[0])
   const all = state.lines.map((l) => [...l.branchIds])
   const realIds = new Set<string>()
-  const sentinels = new Set<string>()
   for (const ids of all) {
     for (const id of ids) {
-      if (id == null) continue
-      if (isSentinelBranchId(id)) sentinels.add(id)
-      else if (isRealBranchId(id)) realIds.add(id)
+      if (id != null) realIds.add(id)
     }
   }
-  return { head, all, realIds, sentinels }
+  return { head, all, realIds }
 }
 
 export function realIdsRemoved(before: IdSnapshot, after: IdSnapshot): string[] {
@@ -47,14 +45,15 @@ export function realIdsAdded(before: IdSnapshot, after: IdSnapshot): string[] {
   return [...after.realIds].filter((id) => !before.realIds.has(id))
 }
 
-export function sentinelsAdded(before: IdSnapshot, after: IdSnapshot): string[] {
-  return [...after.sentinels].filter((id) => !before.sentinels.has(id))
+/** Newly-allocated ids: present after the op but not before. */
+export function idsAdded(before: IdSnapshot, after: IdSnapshot): string[] {
+  return realIdsAdded(before, after)
 }
 
 /**
- * Strict assertion for identity-preserving ops: every real id present before
- * must still be present after; no new real ids can appear; new sentinels are
- * a violation (preserving ops never allocate).
+ * Strict assertion for identity-preserving ops: every id present before must
+ * still be present after, and no new ids can appear (preserving ops never
+ * allocate).
  */
 export function expectStrictlyPreserved(
   before: IdSnapshot,
@@ -63,11 +62,9 @@ export function expectStrictlyPreserved(
 ): void {
   const removed = realIdsRemoved(before, after)
   const added = realIdsAdded(before, after)
-  const newSentinels = sentinelsAdded(before, after)
   const problems: string[] = []
-  if (removed.length > 0) problems.push(`vanished real ids: [${removed.join(', ')}]`)
-  if (added.length > 0) problems.push(`unexpected new real ids: [${added.join(', ')}]`)
-  if (newSentinels.length > 0) problems.push(`unexpected new sentinels: [${newSentinels.join(', ')}]`)
+  if (removed.length > 0) problems.push(`vanished ids: [${removed.join(', ')}]`)
+  if (added.length > 0) problems.push(`unexpected new ids: [${added.join(', ')}]`)
   if (problems.length > 0) {
     throw new Error(`${opName}: id set must be preserved exactly. ${problems.join('; ')}`)
   }
@@ -75,11 +72,11 @@ export function expectStrictlyPreserved(
 
 /**
  * Assertion for ops with a controlled id-set delta. Use when the op is
- * expected to remove specific real ids (e.g. an op that recreates a delete)
- * or add specific real ids (rare — only at apply-result time post-save).
+ * expected to remove specific ids (e.g. an op that recreates a delete) or add
+ * specific ids.
  *
- * New sentinels are *allowed* by default for allocating ops; pass
- * `forbidNewSentinels: true` for stricter checks.
+ * Allocating ops mint random new ids that the test can't name in advance; pass
+ * `allowNewIds: true` to accept any number of freshly-allocated ids.
  */
 export function expectIdSetMatches(
   before: IdSnapshot,
@@ -88,25 +85,23 @@ export function expectIdSetMatches(
     opName: string
     expectedRemovedReals?: string[]
     expectedAddedReals?: string[]
-    forbidNewSentinels?: boolean
+    allowNewIds?: boolean
   },
 ): void {
   const expectedRemoved = new Set(opts.expectedRemovedReals ?? [])
   const expectedAdded = new Set(opts.expectedAddedReals ?? [])
   const removed = realIdsRemoved(before, after).filter((id) => !expectedRemoved.has(id))
-  const added = realIdsAdded(before, after).filter((id) => !expectedAdded.has(id))
+  const added = opts.allowNewIds
+    ? []
+    : realIdsAdded(before, after).filter((id) => !expectedAdded.has(id))
   const problems: string[] = []
-  if (removed.length > 0) problems.push(`unexpectedly removed real ids: [${removed.join(', ')}]`)
-  if (added.length > 0) problems.push(`unexpectedly added real ids: [${added.join(', ')}]`)
-  if (opts.forbidNewSentinels) {
-    const sentinels = sentinelsAdded(before, after)
-    if (sentinels.length > 0) problems.push(`unexpected new sentinels: [${sentinels.join(', ')}]`)
-  }
+  if (removed.length > 0) problems.push(`unexpectedly removed ids: [${removed.join(', ')}]`)
+  if (added.length > 0) problems.push(`unexpectedly added ids: [${added.join(', ')}]`)
   for (const id of expectedRemoved) {
-    if (after.realIds.has(id)) problems.push(`expected real id [${id}] to be removed but it survived`)
+    if (after.realIds.has(id)) problems.push(`expected id [${id}] to be removed but it survived`)
   }
   for (const id of expectedAdded) {
-    if (!after.realIds.has(id)) problems.push(`expected real id [${id}] to be added but it's absent`)
+    if (!after.realIds.has(id)) problems.push(`expected id [${id}] to be added but it's absent`)
   }
   if (problems.length > 0) {
     throw new Error(`${opts.opName}: id-set diverged. ${problems.join('; ')}`)

@@ -59,6 +59,7 @@
     <string name="action_copy">Copy</string>
     <string name="action_cut">Cut</string>
     <string name="action_select_all">Select All</string>
+    <string name="action_select_children">Select children</string>
     <string name="action_unselect">Unselect</string>
     <string name="action_paste">Paste</string>
     <string name="action_send">Send</string>

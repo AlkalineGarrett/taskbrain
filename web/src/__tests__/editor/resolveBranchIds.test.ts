@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { resolveBranchIds } from '../../editor/resolveBranchIds'
-import { isSentinelBranchId, originOfSentinel } from '../../data/BranchIdSentinel'
+import { isAllocatedBranchId } from '../support/branchId'
 
 describe('resolveBranchIds', () => {
   it('passes through unique branchIds unchanged', () => {
@@ -19,18 +19,16 @@ describe('resolveBranchIds', () => {
       [['id1'], [], ['id3']],
     )
     expect(result[0]!.branchId).toBe('id1')
-    expect(isSentinelBranchId(result[1]!.branchId)).toBe(true)
-    expect(originOfSentinel(result[1]!.branchId)).toBe('split')
+    expect(isAllocatedBranchId(result[1]!.branchId)).toBe(true)
     expect(result[2]!.branchId).toBe('id3')
   })
 
-  it('resolves duplicate branchIds by longest content (loser becomes split sentinel)', () => {
+  it('resolves duplicate branchIds by longest content (loser gets a fresh id)', () => {
     const result = resolveBranchIds(
       ['He', 'Hello World'],
       [['id1'], ['id1']],
     )
-    expect(isSentinelBranchId(result[0]!.branchId)).toBe(true)
-    expect(originOfSentinel(result[0]!.branchId)).toBe('split')
+    expect(isAllocatedBranchId(result[0]!.branchId)).toBe(true)
     expect(result[1]!.branchId).toBe('id1')
   })
 
@@ -41,7 +39,7 @@ describe('resolveBranchIds', () => {
     )
     // "\tShort" content = "Short" (5 chars)
     // "Much longer content here" content = 24 chars
-    expect(isSentinelBranchId(result[0]!.branchId)).toBe(true)
+    expect(isAllocatedBranchId(result[0]!.branchId)).toBe(true)
     expect(result[1]!.branchId).toBe('id1')
   })
 
@@ -59,7 +57,7 @@ describe('resolveBranchIds', () => {
       [['idA', 'idB'], ['idA']],
     )
     expect(result[0]!.branchId).toBe('idA')
-    expect(isSentinelBranchId(result[1]!.branchId)).toBe(true)
+    expect(isAllocatedBranchId(result[1]!.branchId)).toBe(true)
   })
 
   it('returns empty for empty inputs', () => {
@@ -73,8 +71,8 @@ describe('resolveBranchIds', () => {
       [['id1']],
     )
     expect(result[0]!.branchId).toBe('id1')
-    expect(isSentinelBranchId(result[1]!.branchId)).toBe(true)
-    expect(isSentinelBranchId(result[2]!.branchId)).toBe(true)
+    expect(isAllocatedBranchId(result[1]!.branchId)).toBe(true)
+    expect(isAllocatedBranchId(result[2]!.branchId)).toBe(true)
   })
 
   it('preserves content in output', () => {

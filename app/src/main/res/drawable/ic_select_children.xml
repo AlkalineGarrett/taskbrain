@@ -1,0 +1,20 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="?attr/colorControlNormal">
+    <!-- Dashed bracket: top, left, and bottom edges only (right side open). Each
+         dash is a short stroked segment (VectorDrawable has no native dash). -->
+    <path
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="1.5"
+        android:pathData="M5,5 L7,5 M9,5 L11,5 M13,5 L15,5 M17,5 L19,5
+                          M5,5 L5,7 M5,9 L5,11 M5,13 L5,15 M5,17 L5,19
+                          M5,19 L7,19 M9,19 L11,19 M13,19 L15,19 M17,19 L19,19"/>
+    <!-- Two solid horizontal lines inside the bracket (the children). -->
+    <path
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2"
+        android:pathData="M8,10 L19,10 M8,14 L19,14"/>
+</vector>
