@@ -7,6 +7,10 @@ import type { Note } from "@/data/Note"
  */
 export interface NoteOperations {
   createNote(path: string, content: string): Promise<Note>
+  /** Create a note from content alone, without stamping a `path`. Used by the
+   *  path-less form of `new` / `maybe_new` (dedup is on the first line, handled
+   *  by the builtin). */
+  createNoteWithoutPath(content: string): Promise<Note>
   getNoteById(noteId: string): Promise<Note | null>
   findByPath(path: string): Promise<Note | null>
   noteExistsAtPath(path: string): Promise<boolean>

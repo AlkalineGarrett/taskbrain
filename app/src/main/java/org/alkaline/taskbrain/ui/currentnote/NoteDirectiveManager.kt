@@ -6,7 +6,9 @@ import androidx.lifecycle.MutableLiveData
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -524,65 +526,80 @@ class NoteDirectiveManager(
         scope.launch {
             ensureNotesLoaded()
 
-            // Set loading state
+            // Set loading state (grays the button out until the action completes).
             updateButtonState(directiveKey, ButtonExecutionState.LOADING)
+            val loadingStart = System.currentTimeMillis()
 
             try {
-                // Create fresh environment for button execution with current context
-                // This ensures mutations are properly captured
-                val env = Environment(
-                    NoteContext(
-                        notes = NoteStore.notes.value,
-                        currentNote = NoteStore.getNote(capturedNoteId),
-                        noteOperations = noteOperations,
-                        // The tapped button lives in the note open in THIS editor, which
-                        // consumes the CONTENT_APPENDED mutation and persists it. So DSL
-                        // content ops must not also persist the current note (that caused
-                        // the duplicate/reorder + a main-thread Firestore commit → ANR).
-                        liveEditorForCurrentNote = true,
+                // Run the DSL action OFF the main thread. The note-op builtins block
+                // on Firestore via `runBlocking`; doing that on the main dispatcher
+                // (viewModelScope) both risks an ANR and prevents the LOADING frame
+                // from ever painting (the button appeared to do nothing). State
+                // updates and `processMutations` (which touches the editor) stay on
+                // the main thread.
+                val mutations = withContext(Dispatchers.IO) {
+                    // Create fresh environment for button execution with current context
+                    // This ensures mutations are properly captured
+                    val env = Environment(
+                        NoteContext(
+                            notes = NoteStore.notes.value,
+                            currentNote = NoteStore.getNote(capturedNoteId),
+                            noteOperations = noteOperations,
+                            // The tapped button lives in the note open in THIS editor, which
+                            // consumes the CONTENT_APPENDED mutation and persists it. So DSL
+                            // content ops must not also persist the current note (that caused
+                            // the duplicate/reorder + a main-thread Firestore commit → ANR).
+                            liveEditorForCurrentNote = true,
+                        )
                     )
-                )
 
-                // Re-parse the directive source to get the fresh ButtonVal with real lambda
-                // The deserialized buttonVal has a placeholder lambda that can't execute the real action
-                if (sourceText != null) {
-                    val tokens = Lexer(sourceText).tokenize()
-                    val directive = Parser(tokens, sourceText).parseDirective()
-                    val executor = Executor()
-                    val freshValue = executor.execute(directive, env)
+                    // Re-parse the directive source to get the fresh ButtonVal with real lambda
+                    // The deserialized buttonVal has a placeholder lambda that can't execute the real action
+                    if (sourceText != null) {
+                        val tokens = Lexer(sourceText).tokenize()
+                        val directive = Parser(tokens, sourceText).parseDirective()
+                        val executor = Executor()
+                        val freshValue = executor.execute(directive, env)
 
-                    // The freshValue should be a ButtonVal with the real lambda
-                    if (freshValue is ButtonVal) {
-                        // Execute the button's lambda in the environment
-                        executor.evaluate(freshValue.action.body, env)
+                        // The freshValue should be a ButtonVal with the real lambda
+                        if (freshValue is ButtonVal) {
+                            // Execute the button's lambda in the environment
+                            executor.evaluate(freshValue.action.body, env)
+                        } else {
+                            Log.w(TAG, "Re-parsed directive did not produce ButtonVal: ${freshValue::class.simpleName}")
+                        }
                     } else {
-                        Log.w(TAG, "Re-parsed directive did not produce ButtonVal: ${freshValue::class.simpleName}")
+                        // Fallback: try to use the placeholder (will likely fail or do nothing)
+                        Log.w(TAG, "No sourceText provided, using placeholder lambda")
+                        val executor = Executor()
+                        executor.evaluate(buttonVal.action.body, env)
                     }
-                } else {
-                    // Fallback: try to use the placeholder (will likely fail or do nothing)
-                    Log.w(TAG, "No sourceText provided, using placeholder lambda")
-                    val executor = Executor()
-                    executor.evaluate(buttonVal.action.body, env)
-                }
 
-                // Get and process mutations from the fresh environment
-                // For button clicks, we DO want to update the editor since we're not
-                // in the middle of an editing operation (unlike live directive execution).
-                // alreadyPersisted stays false: for the CURRENT note the DSL op did NOT
-                // persist (the editor owns that note's save — see NoteMethodHandler),
-                // so the editor must apply + save the mutation normally. For non-current
-                // notes the op persisted but the current-note editor callback doesn't
-                // fire, so the flag is moot.
-                val mutations = env.getMutations()
+                    // Get mutations from the fresh environment.
+                    // For button clicks, we DO want to update the editor since we're not
+                    // in the middle of an editing operation (unlike live directive execution).
+                    // alreadyPersisted stays false: for the CURRENT note the DSL op did NOT
+                    // persist (the editor owns that note's save — see NoteMethodHandler),
+                    // so the editor must apply + save the mutation normally. For non-current
+                    // notes the op persisted but the current-note editor callback doesn't
+                    // fire, so the flag is moot.
+                    env.getMutations()
+                }
                 if (mutations.isNotEmpty()) {
                     processMutations(mutations, skipEditorCallback = false)
                 }
 
-                // Clear any previous error and flash success state
+                // Keep the grayed-out loading state on screen for a perceptible
+                // minimum — an optimistic Firestore write can finish in a few ms,
+                // which would otherwise make the gray-out invisible.
+                val elapsed = System.currentTimeMillis() - loadingStart
+                if (elapsed < MIN_LOADING_MS) delay(MIN_LOADING_MS - elapsed)
+
+                // Persist the SUCCESS state: it renders a green check badge on the
+                // button (not a background flash) that stays until the note is left
+                // or the button is tapped again (which flips it to LOADING).
                 clearButtonError(directiveKey)
                 updateButtonState(directiveKey, ButtonExecutionState.SUCCESS)
-                delay(500)
-                updateButtonState(directiveKey, ButtonExecutionState.IDLE)
             } catch (e: Exception) {
                 Log.e(TAG, "Button execution failed: ${e.message}", e)
                 // Keep button in error state (don't reset to IDLE)
@@ -614,6 +631,16 @@ class NoteDirectiveManager(
         val current = _buttonErrors.value?.toMutableMap() ?: mutableMapOf()
         current.remove(directiveKey)
         _buttonErrors.value = current
+    }
+
+    /**
+     * Clear all persistent button result badges (success checks / error crosses).
+     * Called when leaving the note (a different note is loaded) so a badge doesn't
+     * outlive the visit. App restart clears them for free (fresh in-memory state).
+     */
+    fun clearButtonStates() {
+        _buttonExecutionStates.value = emptyMap()
+        _buttonErrors.value = emptyMap()
     }
 
     fun clearSaveWarning() {
@@ -1081,5 +1108,9 @@ class NoteDirectiveManager(
 
     companion object {
         private const val TAG = "NoteDirectiveManager"
+
+        /** Minimum time a button stays grayed-out on tap, so the feedback is
+         *  perceptible even when the action completes near-instantly. */
+        private const val MIN_LOADING_MS = 300L
     }
 }

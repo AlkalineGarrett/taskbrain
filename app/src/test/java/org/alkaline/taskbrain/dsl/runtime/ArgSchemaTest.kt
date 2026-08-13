@@ -1,6 +1,7 @@
 package org.alkaline.taskbrain.dsl.runtime
 
 import org.alkaline.taskbrain.dsl.runtime.values.BooleanVal
+import org.alkaline.taskbrain.dsl.runtime.values.DateVal
 import org.alkaline.taskbrain.dsl.runtime.values.ListVal
 import org.alkaline.taskbrain.dsl.runtime.values.NumberVal
 import org.alkaline.taskbrain.dsl.runtime.values.StringVal
@@ -189,6 +190,31 @@ class ArgSchemaTest {
         val bound = bindArgs("find", argsWith(), schema)
         assertTrue("where" in bound.named)
         assertNull(bound.named["where"])
+    }
+
+    @Test
+    fun `coerces a date passed where a string is expected`() {
+        val schema = ArgSchema(named = listOf(NamedSpec("maybe_content", ArgType.STRING)))
+        val bound = bindArgs("maybe_new", argsWith(named = mapOf("maybe_content" to DateVal("2026-08-13"))), schema)
+        assertEquals(StringVal("2026-08-13"), bound.named["maybe_content"])
+    }
+
+    @Test
+    fun `does NOT coerce a number where a string is expected`() {
+        val schema = ArgSchema(named = listOf(NamedSpec("content", ArgType.STRING)))
+        val ex = assertThrows(ExecutionException::class.java) {
+            bindArgs("new", argsWith(named = mapOf("content" to NumberVal(42.0))), schema)
+        }
+        assertTrue(ex.message!!, ex.message!!.contains("must be a string"))
+    }
+
+    @Test
+    fun `still rejects a boolean where a string is expected`() {
+        val schema = ArgSchema(named = listOf(NamedSpec("content", ArgType.STRING)))
+        val ex = assertThrows(ExecutionException::class.java) {
+            bindArgs("new", argsWith(named = mapOf("content" to BooleanVal(true))), schema)
+        }
+        assertTrue(ex.message!!, ex.message!!.contains("must be a string"))
     }
 
     @Test

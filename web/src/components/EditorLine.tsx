@@ -28,7 +28,7 @@ interface EditorLineProps {
   directiveResults?: Map<string, DirectiveResult>
   onDirectiveEdit?: (key: string, newSourceText: string) => void
   onDirectiveRefresh?: (key: string, sourceText: string) => void
-  onButtonClick?: (sourceText: string) => void
+  onButtonClick?: (sourceText: string) => Promise<void> | void
   onLinkClick?: (noteId: string) => void
   onDragStart?: (anchorGlobalOffset: number) => void
   onGutterDragStart?: (lineIndex: number, clientY?: number) => void

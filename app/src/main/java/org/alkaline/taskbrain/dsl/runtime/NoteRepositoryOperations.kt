@@ -99,6 +99,20 @@ class NoteRepositoryOperations(
         ).toNote()
     }
 
+    override suspend fun createNoteWithoutPath(content: String): Note {
+        // Same branch-aware create as createNote, minus the path stamp.
+        // createMultiLineNote already bumps the sync signal.
+        val noteId = noteRepository.createMultiLineNote(content).getOrThrow()
+        val firstLine = content.lineSequence().firstOrNull()?.trimStart('\t') ?: ""
+        return NoteBranch(
+            id = noteId,
+            userId = userId,
+            selfLine = firstLine,
+            createdAt = Timestamp.now(),
+            updatedAt = Timestamp.now()
+        ).toNote()
+    }
+
     override suspend fun getNoteById(noteId: String): Note? {
         NoteStore.getNote(noteId)?.let { return it }
         val doc = notesCollection.document(noteId).get().await()

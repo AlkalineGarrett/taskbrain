@@ -50,10 +50,13 @@
   color: var(--color-pending-text);
 }
 
+/* Match the Android button (ButtonDirective.kt): a solid blue, white-text button
+ * with a solid (not dashed) border, rather than the light dashed directive chip. */
 .button {
-  background-color: var(--color-primary-light);
-  border-color: var(--color-primary);
-  color: var(--color-primary-text);
+  background-color: #2196f3;
+  border-style: solid;
+  border-color: #2196f3;
+  color: #ffffff;
   cursor: pointer;
 }
 
@@ -102,20 +105,43 @@
 }
 
 .button:hover {
-  background-color: var(--color-primary-light-hover);
+  background-color: #1e88e5;
+  border-color: #1e88e5;
 }
 
 .buttonLoading {
-  opacity: 0.6;
+  /* Solid gray + non-interactive while the action runs (matches Android's
+     ButtonLoadingBackground). `pointer-events: none` blocks re-taps. */
+  background-color: #9e9e9e;
+  border-color: #9e9e9e;
   cursor: wait;
+  pointer-events: none;
 }
 
-.buttonSuccess {
-  background-color: var(--color-success-bg);
-  border-color: var(--color-success);
+/* Persistent result badge overhanging the button's upper-right corner: green
+   check on success, red cross on error. The button itself stays blue. */
+.buttonWrap {
+  position: relative;
+  display: inline-block;
 }
 
-.buttonError {
-  background-color: var(--color-error-bg);
-  border-color: var(--color-error);
+.badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 1px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  line-height: 1;
+  font-weight: 700;
+  color: #fff;
 }
+
+.badgeSuccess { background-color: #4caf50; }
+.badgeError { background-color: #f44336; }

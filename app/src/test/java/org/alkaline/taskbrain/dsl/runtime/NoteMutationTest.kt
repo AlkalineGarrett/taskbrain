@@ -309,13 +309,26 @@ class NoteMutationTest {
     }
 
     @Test
-    fun `new requires path argument`() {
+    fun `new without a path creates a note deduping on the first line`() {
+        val result = execute("{new(content: \"2026-08-13\")}")
+
+        assertTrue(result is NoteVal)
+        assertEquals(1, mockOps.createdNotes.size)
+        assertEquals("2026-08-13", mockOps.createdNotes[0].selfLine)
+        assertTrue(mockOps.createdNotes[0].path.isNullOrEmpty())
+    }
+
+    @Test
+    fun `new without a path throws when a note with the same first line exists`() {
+        val existing = NoteBranch(id = "existing", userId = "user1", selfLine = "2026-08-13").toNote()
+        val holder = NoteBranch(id = "holder", userId = "user1", selfLine = "holder").toNote()
         try {
-            execute("{new(content: \"Hello\")}")
+            execute("{new(content: \"2026-08-13\")}", notes = listOf(existing), currentNote = holder)
             fail("Expected ExecutionException")
         } catch (e: ExecutionException) {
-            assertTrue(e.message ?: "null", e.message?.contains("missing required named argument 'path'") == true)
+            assertTrue(e.message?.contains("already exists") == true)
         }
+        assertEquals(0, mockOps.createdNotes.size)
     }
 
     @Test
@@ -364,13 +377,38 @@ class NoteMutationTest {
     }
 
     @Test
-    fun `maybe_new requires path argument`() {
-        try {
-            execute("{maybe_new(maybe_content: \"Hello\")}")
-            fail("Expected ExecutionException")
-        } catch (e: ExecutionException) {
-            assertTrue(e.message ?: "null", e.message?.contains("missing required named argument 'path'") == true)
-        }
+    fun `maybe_new without a path creates a note when no first line matches`() {
+        val result = execute("{maybe_new(maybe_content: \"2026-08-13\")}")
+
+        assertTrue(result is NoteVal)
+        assertEquals(1, mockOps.createdNotes.size)
+        assertEquals("2026-08-13", mockOps.createdNotes[0].selfLine)
+        assertTrue(mockOps.createdNotes[0].path.isNullOrEmpty())
+    }
+
+    @Test
+    fun `maybe_new without a path returns the existing note when a first line matches`() {
+        val existing = NoteBranch(id = "existing", userId = "user1", selfLine = "2026-08-13").toNote()
+        val holder = NoteBranch(id = "holder", userId = "user1", selfLine = "holder").toNote()
+
+        val result = execute("{maybe_new(maybe_content: \"2026-08-13\")}", notes = listOf(existing), currentNote = holder)
+
+        assertTrue(result is NoteVal)
+        assertEquals("existing", (result as NoteVal).note.id)
+        assertEquals(0, mockOps.createdNotes.size)  // no create
+    }
+
+    @Test
+    fun `maybe_new without a path is a no-op when the current note is the first-line match`() {
+        // A button sitting on today's note must not create a duplicate of the note
+        // it lives on — the current note counts toward dedup.
+        val current = NoteBranch(id = "current", userId = "user1", selfLine = "2026-08-13").toNote()
+
+        val result = execute("{maybe_new(maybe_content: \"2026-08-13\")}", notes = listOf(current), currentNote = current)
+
+        assertTrue(result is NoteVal)
+        assertEquals("current", (result as NoteVal).note.id)
+        assertEquals(0, mockOps.createdNotes.size)  // no create
     }
 
     @Test

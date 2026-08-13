@@ -61,6 +61,18 @@ class MockNoteOperations : NoteOperations {
         return note.toNote()
     }
 
+    override suspend fun createNoteWithoutPath(content: String): Note {
+        val note = NoteBranch(
+            id = "new-note-${idCounter++}",
+            userId = "test-user",
+            selfLine = content.lineSequence().firstOrNull() ?: "",
+            createdAt = Timestamp(Date())
+        )
+        notes[note.id] = note
+        createdNotes.add(note)
+        return note.toNote()
+    }
+
     override suspend fun getNoteById(noteId: String): Note? = notes[noteId]?.toNote()
 
     override suspend fun findByPath(path: String): Note? =

@@ -613,9 +613,11 @@ Examples:
 #### Note collection operations
 | Function                             | Description                                                         |
 |--------------------------------------|---------------------------------------------------------------------|
-| `new(path:p, content:c)`             | Create a new note; returns the note; errors if path exists          |
+| `new(path:p, content:c)`             | Create a new note; returns the note; errors if the dedup key exists |
 | `maybe_new(path:p, maybe_content:c)` | Idempotently ensure note exists; returns existing or new note       |
 | `find(path:pattern, where:lambda)`   | Search for notes; returns list (empty if none match)                |
+
+**`path` is optional.** When `path` is given, the dedup key is the path (a globally-unique addressable id). When `path` is **omitted**, the note is created without a path and the dedup key is the note's **first line** (the content's first line, matched exactly against existing notes). So `{maybe_new(maybe_content: date)}` creates one note per distinct first line and is a no-op once a note with that first line exists — no path required. The dedup **includes the current note** (unlike `find(name:)`, which excludes it), so a button placed on the very note it would create is correctly a no-op.
 
 #### Single note operations
 | Function | Description |

@@ -18,6 +18,15 @@ interface NoteOperations {
     suspend fun createNote(path: String, content: String): Note
 
     /**
+     * Create a note from content alone, without stamping a `path`. Used by the
+     * path-less form of `new` / `maybe_new` (dedup is on the first line, handled
+     * by the builtin).
+     * @param content The initial content
+     * @return The created note
+     */
+    suspend fun createNoteWithoutPath(content: String): Note
+
+    /**
      * Get a note by its ID with fresh data from Firestore.
      * @param noteId The ID of the note
      * @return The note if found, null otherwise

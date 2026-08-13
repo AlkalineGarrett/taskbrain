@@ -15,6 +15,18 @@ function execute(source: string, env?: Environment): DslValue {
   return new Executor().execute(directive, env ?? Environment.create())
 }
 
+describe('executeButtonAction — append to the current note', () => {
+  it('a button whose action is {.append("x")} produces one CONTENT_APPENDED mutation', () => {
+    const current = makeNote({ id: 'note1', text: 'hello' })
+    const ops = createMockNoteOperations([current])
+    const { mutations } = executeButtonAction('{button("t", {.append("moar")})}', [current], current, ops)
+    expect(mutations.length).toBe(1)
+    expect(mutations[0]!.mutationType).toBe(MutationType.CONTENT_APPENDED)
+    expect(mutations[0]!.appendedText).toBe('moar')
+    expect(mutations[0]!.noteId).toBe('note1')
+  })
+})
+
 // Sync `execute()` returns a best-effort value (often UndefinedVal for async
 // builtins like `new`); the resolved value isn't available sync. Observe
 // side effects via the NoteOperations mock spy, not via `result.kind`.
@@ -51,6 +63,11 @@ function createMockNoteOperations(notes: Note[] = []): NoteOperations {
   return {
     createNote: vi.fn(async (path: string, content: string): Promise<Note> => {
       const note = makeNote({ id: `new-${Date.now()}`, path, text: content })
+      noteMap.set(note.id, note)
+      return note
+    }),
+    createNoteWithoutPath: vi.fn(async (content: string): Promise<Note> => {
+      const note = makeNote({ id: `new-${Date.now()}`, text: content })
       noteMap.set(note.id, note)
       return note
     }),
@@ -205,12 +222,24 @@ describe('NoteMutation', () => {
       await expect(executeAsync('{new(path: "test/existing")}', env)).rejects.toThrow()
     })
 
-    it('should reject without path argument', async () => {
+    it('without a path, creates a note deduping on the first line', async () => {
       const ops = createMockNoteOperations([])
       const env = Environment.withNoteOperations(ops)
 
-      // new() is async; missing path throws inside the async fn, resulting in rejection
-      await expect(executeAsync('{new()}', env)).rejects.toThrow(/path/)
+      await executeAsync('{new(content: "2026-08-13")}', env)
+
+      expect(ops.createNoteWithoutPath).toHaveBeenCalledWith('2026-08-13')
+      expect(ops.createNote).not.toHaveBeenCalled()
+    })
+
+    it('without a path, throws when a note with the same first line exists', async () => {
+      const existing = makeNote({ id: 'existing', text: '2026-08-13' })
+      const current = makeNote({ id: 'current', text: 'holder' })
+      const ops = createMockNoteOperations([existing])
+      const env = Environment.withAll([existing], current, ops)
+
+      await expect(executeAsync('{new(content: "2026-08-13")}', env)).rejects.toThrow()
+      expect(ops.createNoteWithoutPath).not.toHaveBeenCalled()
     })
   })
 
@@ -239,11 +268,39 @@ describe('NoteMutation', () => {
       expect(ops.createNote).not.toHaveBeenCalled()
     })
 
-    it('should reject without path argument', async () => {
+    it('without a path, creates a note when no first-line match exists', async () => {
       const ops = createMockNoteOperations([])
       const env = Environment.withNoteOperations(ops)
 
-      await expect(executeAsync('{maybe_new()}', env)).rejects.toThrow(/path/)
+      await executeAsync('{maybe_new(maybe_content: "2026-08-13")}', env)
+
+      expect(ops.createNoteWithoutPath).toHaveBeenCalledWith('2026-08-13')
+    })
+
+    it('without a path, returns the existing note when a first line matches', async () => {
+      const existing = makeNote({ id: 'existing', text: '2026-08-13' })
+      const current = makeNote({ id: 'current', text: 'holder' })
+      const ops = createMockNoteOperations([existing])
+      const env = Environment.withAll([existing], current, ops)
+
+      await executeAsync('{maybe_new(maybe_content: "2026-08-13")}', env)
+
+      // Existing note found by first line → no create.
+      expect(ops.createNoteWithoutPath).not.toHaveBeenCalled()
+      expect(ops.createNote).not.toHaveBeenCalled()
+    })
+
+    it('without a path, is a no-op when the CURRENT note is the first-line match', async () => {
+      // A button sitting on today's note must not create a duplicate of the note
+      // it lives on — the current note counts toward dedup.
+      const current = makeNote({ id: 'current', text: '2026-08-13' })
+      const ops = createMockNoteOperations([current])
+      const env = Environment.withAll([current], current, ops)
+
+      await executeAsync('{maybe_new(maybe_content: "2026-08-13")}', env)
+
+      expect(ops.createNoteWithoutPath).not.toHaveBeenCalled()
+      expect(ops.createNote).not.toHaveBeenCalled()
     })
   })
 

@@ -6,11 +6,15 @@ import { MdIcon } from './MdIcon'
 import { IC_SETTINGS } from './MaterialIconPaths'
 import styles from './DirectiveChip.module.css'
 
+/** Minimum time a button stays grayed-out on click, so the feedback is
+ *  perceptible even when the action completes near-instantly. */
+const MIN_LOADING_MS = 300
+
 interface DirectiveChipProps {
   sourceText: string
   result: DirectiveResult | null
   onClick?: () => void
-  onButtonClick?: () => void
+  onButtonClick?: () => Promise<void> | void
   onLinkClick?: (noteId: string) => void
 }
 
@@ -39,8 +43,8 @@ export function DirectiveChip({
   const chipClass = (() => {
     if (isButton) {
       if (buttonState === 'loading') return `${styles.chip} ${styles.button} ${styles.buttonLoading}`
-      if (buttonState === 'success') return `${styles.chip} ${styles.button} ${styles.buttonSuccess}`
-      if (buttonState === 'error') return `${styles.chip} ${styles.button} ${styles.buttonError}`
+      // success/error keep the normal blue button; the outcome shows as a
+      // persistent corner badge (see the button render below).
       return `${styles.chip} ${styles.button}`
     }
     if (result?.error) return `${styles.chip} ${styles.error}`
@@ -57,19 +61,28 @@ export function DirectiveChip({
       return
     }
     if (isButton && onButtonClick) {
+      if (buttonState === 'loading') return
       setButtonState('loading')
-      try {
-        onButtonClick()
-        setButtonState('success')
-        setTimeout(() => setButtonState('idle'), 1500)
-      } catch {
-        setButtonState('error')
-        setTimeout(() => setButtonState('idle'), 1500)
+      const start = Date.now()
+      // Stay in the (grayed-out) loading state until the action completes, but
+      // for a perceptible minimum — an optimistic create can finish in a few ms,
+      // which would otherwise make the gray-out invisible.
+      // The result (success/error) badge PERSISTS — no auto-revert. It clears
+      // when the chip unmounts (navigating to another note / reload) or when the
+      // button is tapped again (→ 'loading' above, which drops the badge).
+      const finish = (next: 'success' | 'error') => {
+        const apply = () => setButtonState(next)
+        const remaining = MIN_LOADING_MS - (Date.now() - start)
+        if (remaining > 0) setTimeout(apply, remaining)
+        else apply()
       }
+      Promise.resolve(onButtonClick())
+        .then(() => finish('success'))
+        .catch(() => finish('error'))
     } else if (onClick) {
       onClick()
     }
-  }, [isButton, isLink, onButtonClick, onClick, onLinkClick, value])
+  }, [isButton, isLink, onButtonClick, onClick, onLinkClick, value, buttonState])
 
   if (value?.kind === 'AlarmVal') {
     return <span>⏰</span>
@@ -119,9 +132,25 @@ export function DirectiveChip({
     )
   }
 
+  if (isButton && value?.kind === 'ButtonVal') {
+    return (
+      <span className={styles.buttonWrap}>
+        <span className={chipClass} onMouseDown={stopMouseDown} onClick={handleClick} title={sourceText}>
+          {`▶ ${value.label}`}
+        </span>
+        {buttonState === 'success' && (
+          <span className={`${styles.badge} ${styles.badgeSuccess}`} aria-label="Succeeded">✓</span>
+        )}
+        {buttonState === 'error' && (
+          <span className={`${styles.badge} ${styles.badgeError}`} aria-label="Failed">✕</span>
+        )}
+      </span>
+    )
+  }
+
   return (
     <span className={chipClass} onMouseDown={stopMouseDown} onClick={handleClick} title={sourceText}>
-      {isButton && value?.kind === 'ButtonVal' ? `▶ ${value.label}` : displayText}
+      {displayText}
     </span>
   )
 }

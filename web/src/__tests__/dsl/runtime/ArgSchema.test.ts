@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { bindArgs, type ArgSchema } from '../../../dsl/runtime/ArgSchema'
 import { Arguments } from '../../../dsl/runtime/Arguments'
 import {
-  numberVal, stringVal, booleanVal, listVal, UNDEFINED,
+  numberVal, stringVal, booleanVal, listVal, dateVal, UNDEFINED,
 } from '../../../dsl/runtime/DslValue'
 
 function args(positional: any[], named: Record<string, any> = {}): Arguments {
@@ -10,6 +10,24 @@ function args(positional: any[], named: Record<string, any> = {}): Arguments {
 }
 
 describe('bindArgs', () => {
+  describe('scalar→string coercion', () => {
+    it('coerces a date passed where a string is expected (e.g. maybe_content: date)', () => {
+      const schema: ArgSchema = { named: [{ name: 'maybe_content', type: 'string' }] }
+      const bound = bindArgs('maybe_new', args([], { maybe_content: dateVal('2026-08-13') }), schema)
+      expect(bound.named.get('maybe_content')).toEqual(stringVal('2026-08-13'))
+    })
+
+    it('does NOT coerce a number (a number where a string is expected stays a type error)', () => {
+      const schema: ArgSchema = { named: [{ name: 'content', type: 'string' }] }
+      expect(() => bindArgs('new', args([], { content: numberVal(42) }), schema)).toThrowError(/must be a string/)
+    })
+
+    it('still rejects a non-displayable value (e.g. boolean) where a string is expected', () => {
+      const schema: ArgSchema = { named: [{ name: 'content', type: 'string' }] }
+      expect(() => bindArgs('new', args([], { content: booleanVal(true) }), schema)).toThrowError(/must be a string/)
+    })
+  })
+
   describe('positional arity', () => {
     it('accepts exact count', () => {
       const schema: ArgSchema = {

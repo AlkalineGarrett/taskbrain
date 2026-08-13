@@ -472,6 +472,8 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         // with fresh NoteStore data (pushed by the remember block on every edit).
         if (resolvedId != null && resolvedId != currentNoteId) {
             MetadataHasher.invalidateCache()
+            // Leaving the note clears its persistent button result badges.
+            directiveManager.clearButtonStates()
         }
 
         if (resolvedId == null) {

@@ -197,26 +197,57 @@ object NoteFunctions {
         else -> error("unreachable: schema enforces string or pattern")
     }
 
+    /**
+     * In-memory dedup on the note's first line — the path-less counterpart to
+     * `findByPath`. Reuses the loaded notes so no Firestore composite index on
+     * `content` is required.
+     *
+     * Unlike `find(name:)`, this does NOT exclude the current note: a `maybe_new`
+     * whose content matches the very note the directive lives on must be a no-op
+     * (return that note), not create a duplicate of itself.
+     */
+    private fun findNoteByFirstLine(
+        env: Environment,
+        firstLine: String,
+    ): org.alkaline.taskbrain.data.Note? {
+        val current = env.getCurrentNoteRaw()
+        if (current != null && isLive(current.state) && getNoteName(current.text) == firstLine) {
+            return current
+        }
+        val notes = env.getNotes() ?: return null
+        return notes.firstOrNull { note ->
+            isLive(note.state) && getNoteName(note.text) == firstLine
+        }
+    }
+
     private val newFunction = BuiltinFunction(
         name = "new",
         isDynamic = true,
         schema = ArgSchema(named = listOf(
-            NamedSpec("path", ArgType.STRING),
+            NamedSpec("path", ArgType.STRING, optional = true),
             NamedSpec("content", ArgType.STRING, default = StringVal("")),
         )),
     ) { bound, env ->
-        val path = bound.nmRequired<StringVal>("path").value
+        val pathArg = bound.nm<StringVal>("path")
         val content = bound.nmRequired<StringVal>("content").value
 
         val ops = env.getNoteOperations()
             ?: throw ExecutionException("'new' requires note operations to be available")
 
-        val exists = runBlocking { ops.noteExistsAtPath(path) }
-        if (exists) {
-            throw ExecutionException("Note already exists at path: $path")
-        }
         try {
-            NoteVal(runBlocking { ops.createNote(path, content) })
+            if (pathArg != null) {
+                val path = pathArg.value
+                if (runBlocking { ops.noteExistsAtPath(path) }) {
+                    throw ExecutionException("Note already exists at path: $path")
+                }
+                NoteVal(runBlocking { ops.createNote(path, content) })
+            } else {
+                val firstLine = getNoteName(content)
+                if (findNoteByFirstLine(env, firstLine) != null) {
+                    throw ExecutionException("Note already exists with first line: $firstLine")
+                }
+                NoteVal(runBlocking { ops.createNoteWithoutPath(content) })
+            }
         } catch (e: NoteOperationException) {
             throw ExecutionException("Failed to create note: ${e.message}")
         }
@@ -226,22 +257,33 @@ object NoteFunctions {
         name = "maybe_new",
         isDynamic = true,
         schema = ArgSchema(named = listOf(
-            NamedSpec("path", ArgType.STRING),
+            NamedSpec("path", ArgType.STRING, optional = true),
             NamedSpec("maybe_content", ArgType.STRING, default = StringVal("")),
         )),
     ) { bound, env ->
-        val path = bound.nmRequired<StringVal>("path").value
+        val pathArg = bound.nm<StringVal>("path")
         val maybeContent = bound.nmRequired<StringVal>("maybe_content").value
 
         val ops = env.getNoteOperations()
             ?: throw ExecutionException("'maybe_new' requires note operations to be available")
 
-        val existing = runBlocking { ops.findByPath(path) }
-        if (existing != null) {
-            return@BuiltinFunction NoteVal(existing)
+        if (pathArg != null) {
+            val existing = runBlocking { ops.findByPath(pathArg.value) }
+            if (existing != null) {
+                return@BuiltinFunction NoteVal(existing)
+            }
+        } else {
+            val existing = findNoteByFirstLine(env, getNoteName(maybeContent))
+            if (existing != null) {
+                return@BuiltinFunction NoteVal(existing)
+            }
         }
         try {
-            NoteVal(runBlocking { ops.createNote(path, maybeContent) })
+            if (pathArg != null) {
+                NoteVal(runBlocking { ops.createNote(pathArg.value, maybeContent) })
+            } else {
+                NoteVal(runBlocking { ops.createNoteWithoutPath(maybeContent) })
+            }
         } catch (e: NoteOperationException) {
             throw ExecutionException("Failed to create note: ${e.message}")
         }

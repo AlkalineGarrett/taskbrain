@@ -64,6 +64,12 @@ export class NoteRepositoryOperations implements NoteOperations {
     return this.updateAndFetch(newId, { path })
   }
 
+  async createNoteWithoutPath(content: string): Promise<Note> {
+    // Same branch-aware create as createNote, minus the path stamp.
+    const newId = await this.noteRepository.createMultiLineNote(content)
+    return this.fetchNote(newId)
+  }
+
   async getNoteById(noteId: string): Promise<Note | null> {
     const snap = await getDoc(this.noteRef(noteId))
     firestoreUsage.recordRead('dsl.getNoteById', 'DOC_GET')

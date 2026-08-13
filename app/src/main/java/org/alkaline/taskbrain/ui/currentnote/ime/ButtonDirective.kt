@@ -6,10 +6,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
@@ -29,10 +33,16 @@ private val ButtonMinHeight = 32.dp
 private val ButtonCornerRadius = 4.dp
 private val ButtonIconSize = 16.dp
 private val ButtonBackground = Color(0xFF2196F3)
-private val ButtonLoadingBackground = Color(0xFF90CAF9)
+// Grayed-out while the action runs (with the spinner + disabled click).
+private val ButtonLoadingBackground = Color(0xFF9E9E9E)
+// Result-badge colors (green check / red cross) — the button background itself
+// stays blue; the outcome shows as a persistent corner badge instead.
 private val ButtonSuccessBackground = Color(0xFF4CAF50)
 private val ButtonErrorBackground = Color(0xFFF44336)
 private val ButtonContentColor = Color.White
+private val BadgeSize = 15.dp
+private val BadgeGlyphSize = 11.dp
+private val BadgeCornerOffset = 4.dp
 
 /**
  * Button directive rendered as an interactive button with settings icon.
@@ -49,17 +59,20 @@ internal fun ButtonDirectiveInlineContent(
     onButtonClick: () -> Unit,
     onEditDirective: () -> Unit
 ) {
-    val backgroundColor = when (executionState) {
-        ButtonExecutionState.IDLE -> ButtonBackground
-        ButtonExecutionState.LOADING -> ButtonLoadingBackground
-        ButtonExecutionState.SUCCESS -> ButtonSuccessBackground
-        ButtonExecutionState.ERROR -> ButtonErrorBackground
+    // The background only changes while loading (gray). Success/error keep the
+    // normal blue and show their outcome as a persistent corner badge instead.
+    val backgroundColor = if (executionState == ButtonExecutionState.LOADING) {
+        ButtonLoadingBackground
+    } else {
+        ButtonBackground
     }
 
     val isEnabled = executionState != ButtonExecutionState.LOADING
 
     Column(modifier = Modifier.padding(vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+          // Wrapper so a result badge can overhang the button's upper-right corner.
+          Box {
             // The clickable button
             Box(
                 modifier = Modifier
@@ -72,31 +85,58 @@ internal fun ButtonDirectiveInlineContent(
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
-                when (executionState) {
-                    ButtonExecutionState.LOADING -> {
+                // Keep the label (and button size) constant across states; only the
+                // leading glyph swaps between the play icon and the loading spinner,
+                // both sized to [ButtonIconSize], so the button doesn't resize on tap.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (executionState == ButtonExecutionState.LOADING) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(ButtonIconSize),
                             color = ButtonContentColor,
                             strokeWidth = 2.dp
                         )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            tint = ButtonContentColor,
+                            modifier = Modifier.size(ButtonIconSize)
+                        )
                     }
-                    else -> {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.PlayArrow,
-                                contentDescription = null,
-                                tint = ButtonContentColor,
-                                modifier = Modifier.size(ButtonIconSize)
-                            )
-                            Text(
-                                text = buttonVal.label,
-                                color = ButtonContentColor,
-                                modifier = Modifier.padding(start = 4.dp)
-                            )
-                        }
-                    }
+                    Text(
+                        text = buttonVal.label,
+                        color = ButtonContentColor,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
                 }
             }
+
+            // Persistent result badge: green check on success, red cross on error.
+            // Stays until the note is left or the button is tapped again (→ LOADING,
+            // which drops the badge). Overhangs the button's upper-right corner.
+            if (executionState == ButtonExecutionState.SUCCESS ||
+                executionState == ButtonExecutionState.ERROR) {
+                val isSuccess = executionState == ButtonExecutionState.SUCCESS
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = BadgeCornerOffset, y = -BadgeCornerOffset)
+                        .size(BadgeSize)
+                        .background(
+                            if (isSuccess) ButtonSuccessBackground else ButtonErrorBackground,
+                            CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isSuccess) Icons.Default.Check else Icons.Default.Close,
+                        contentDescription = if (isSuccess) "Succeeded" else "Failed",
+                        tint = ButtonContentColor,
+                        modifier = Modifier.size(BadgeGlyphSize)
+                    )
+                }
+            }
+          }
 
             // Settings icon to edit the directive
             IconButton(

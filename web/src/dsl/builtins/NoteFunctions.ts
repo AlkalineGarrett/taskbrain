@@ -142,27 +142,58 @@ const findFunction: BuiltinFunction = {
   },
 }
 
+/**
+ * In-memory dedup on the note's first line — the path-less counterpart to
+ * `findByPath`. Reuses the loaded notes so no Firestore composite index on
+ * `content` is required.
+ *
+ * Unlike `find(name:)`, this does NOT exclude the current note: a `maybe_new`
+ * whose content matches the very note the directive lives on must be a no-op
+ * (return that note), not create a duplicate of itself.
+ */
+function findNoteByFirstLine(env: Environment, firstLine: string): Note | null {
+  const current = env.getCurrentNoteRaw()
+  if (current && isLive(current.state) && (current.text.split('\n')[0] ?? '') === firstLine) {
+    return current
+  }
+  const notes = env.getNotes()
+  if (notes) {
+    for (const note of notes) {
+      if (!isLive(note.state)) continue
+      if ((note.text.split('\n')[0] ?? '') === firstLine) return note
+    }
+  }
+  return null
+}
+
 const newFunction: BuiltinFunction = {
   name: 'new',
   isDynamic: true,
   schema: {
     named: [
-      { name: 'path', type: 'string' },
+      { name: 'path', type: 'string', optional: true },
       { name: 'content', type: 'string', default: stringVal('') },
     ],
   },
   call: async (bound, env) => {
-    const path = bound.nm<StringVal>('path')!.value
+    const pathArg = bound.nm<StringVal>('path')
     const content = bound.nm<StringVal>('content')!.value
 
     const ops = env.getNoteOperations()
     if (!ops) throw new ExecutionException("'new' requires note operations to be available")
 
-    const exists = await ops.noteExistsAtPath(path)
-    if (exists) throw new ExecutionException(`Note already exists at path: ${path}`)
+    if (pathArg) {
+      const exists = await ops.noteExistsAtPath(pathArg.value)
+      if (exists) throw new ExecutionException(`Note already exists at path: ${pathArg.value}`)
+      return noteVal(await ops.createNote(pathArg.value, content))
+    }
 
-    const note = await ops.createNote(path, content)
-    return noteVal(note)
+    // No path: dedup on the content's first line.
+    const firstLine = content.split('\n')[0] ?? ''
+    if (findNoteByFirstLine(env, firstLine)) {
+      throw new ExecutionException(`Note already exists with first line: ${firstLine}`)
+    }
+    return noteVal(await ops.createNoteWithoutPath(content))
   },
 }
 
@@ -171,22 +202,28 @@ const maybeNewFunction: BuiltinFunction = {
   isDynamic: true,
   schema: {
     named: [
-      { name: 'path', type: 'string' },
+      { name: 'path', type: 'string', optional: true },
       { name: 'maybe_content', type: 'string', default: stringVal('') },
     ],
   },
   call: async (bound, env) => {
-    const path = bound.nm<StringVal>('path')!.value
+    const pathArg = bound.nm<StringVal>('path')
     const maybeContent = bound.nm<StringVal>('maybe_content')!.value
 
     const ops = env.getNoteOperations()
     if (!ops) throw new ExecutionException("'maybe_new' requires note operations to be available")
 
-    const existing = await ops.findByPath(path)
-    if (existing) return noteVal(existing)
+    if (pathArg) {
+      const existing = await ops.findByPath(pathArg.value)
+      if (existing) return noteVal(existing)
+      return noteVal(await ops.createNote(pathArg.value, maybeContent))
+    }
 
-    const note = await ops.createNote(path, maybeContent)
-    return noteVal(note)
+    // No path: dedup on the content's first line.
+    const firstLine = maybeContent.split('\n')[0] ?? ''
+    const existing = findNoteByFirstLine(env, firstLine)
+    if (existing) return noteVal(existing)
+    return noteVal(await ops.createNoteWithoutPath(maybeContent))
   },
 }
 

@@ -81,7 +81,11 @@ fun rememberButtonCallbacks(
     currentNoteViewModel: CurrentNoteViewModel,
     executionStates: Map<String, ButtonExecutionState>,
     errors: Map<String, String>,
-): ButtonCallbacks = remember(currentNoteViewModel) {
+    // [executionStates] and [errors] MUST be in the remember keys: they change on
+    // every button state transition (LOADING → SUCCESS/ERROR), and if they're only
+    // captured on `currentNoteViewModel` the button renders a frozen (empty) state
+    // — no gray-out, no success/error ever paint.
+): ButtonCallbacks = remember(currentNoteViewModel, executionStates, errors) {
     ButtonCallbacks(
         onClick = { directiveKey, buttonVal, sourceText ->
             currentNoteViewModel.directiveManager.executeButton(directiveKey, buttonVal, sourceText)

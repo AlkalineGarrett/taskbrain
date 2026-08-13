@@ -352,13 +352,18 @@ export function NoteEditorScreen() {
   // render time — this is what actually executes it. Content mutations to the open
   // note are applied to the editor (which then saves) rather than persisted by the
   // DSL, so there is a single writer (see executeButtonAction / handleAppend).
-  const handleButtonClick = (sourceText: string) => {
-    if (!noteOperations) return
+  const handleButtonClick = (sourceText: string): Promise<void> => {
+    if (!noteOperations) return Promise.resolve()
     const { mutations, awaitMutations } = executeButtonAction(sourceText, activeNotes, currentNote, noteOperations)
     applyDirectiveMutations(mutations)
-    void awaitMutations().then((errors) => {
-      if (errors.length > 0) console.error('[button] action mutation failed:', errors[0])
+    // Return the promise so the chip can stay grayed-out until the (possibly
+    // async) action finishes; reject on failure so it flips to the error state.
+    return awaitMutations().then((errors) => {
       invalidateAndRecompute()
+      if (errors.length > 0) {
+        console.error('[button] action mutation failed:', errors[0])
+        throw errors[0] instanceof Error ? errors[0] : new Error(String(errors[0]))
+      }
     })
   }
 

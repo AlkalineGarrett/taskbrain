@@ -1,5 +1,5 @@
 import type { DslValue } from './DslValue'
-import { typeName } from './DslValue'
+import { typeName, stringVal, toDisplayString } from './DslValue'
 import type { Arguments } from './Arguments'
 import { ExecutionException } from './ExecutionException'
 
@@ -193,6 +193,18 @@ function coerceAndCheck(funcName: string, raw: DslValue, type: ArgType, label: s
       }
     }
     return raw
+  }
+
+  // A temporal value (date/time/datetime) passed where a string is expected
+  // coerces to its string form — so `{maybe_new(maybe_content: date)}` and
+  // `{new(path: date)}` work without an explicit `string(...)`. Numbers are NOT
+  // coerced: a number where a string is expected (e.g. `parse_date(5)`) is a
+  // likely mistake and stays a type error.
+  if (
+    type === 'string' &&
+    (raw.kind === 'DateVal' || raw.kind === 'TimeVal' || raw.kind === 'DateTimeVal')
+  ) {
+    return stringVal(toDisplayString(raw))
   }
 
   if (!matchesType(raw, type)) {

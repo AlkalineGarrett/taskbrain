@@ -48,7 +48,7 @@ interface DirectiveLineContentProps {
   results: Map<string, DirectiveResult>
   onDirectiveEdit?: (oldSourceText: string, newSourceText: string) => void
   onDirectiveRefresh?: (key: string, sourceText: string) => void
-  onButtonClick?: (sourceText: string) => void
+  onButtonClick?: (sourceText: string) => Promise<void> | void
   onLinkClick?: (noteId: string) => void
 }
 

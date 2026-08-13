@@ -1,8 +1,12 @@
 package org.alkaline.taskbrain.dsl.runtime
 
 import org.alkaline.taskbrain.dsl.runtime.ArgType.Companion.ANY
+import org.alkaline.taskbrain.dsl.runtime.values.DateTimeVal
+import org.alkaline.taskbrain.dsl.runtime.values.DateVal
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.values.ListVal
+import org.alkaline.taskbrain.dsl.runtime.values.StringVal
+import org.alkaline.taskbrain.dsl.runtime.values.TimeVal
 
 /**
  * Declarative type specifier for a schema argument.
@@ -215,6 +219,16 @@ private fun coerceAndCheck(funcName: String, raw: DslValue, type: ArgType, label
         }
         return raw
     }
+    // A temporal value (date/time/datetime) passed where a string is expected
+    // coerces to its string form — so `{maybe_new(maybe_content: date)}` and
+    // `{new(path: date)}` work without an explicit `string(...)`. Numbers are NOT
+    // coerced: a number where a string is expected (e.g. `parse_date(5)`) is a
+    // likely mistake and stays a type error.
+    if (type is ArgType.Scalar && type.kind == ArgType.Kind.STRING &&
+        (raw is DateVal || raw is TimeVal || raw is DateTimeVal)) {
+        return StringVal(raw.toDisplayString())
+    }
+
     if (!matchesType(raw, type)) {
         throw ExecutionException(typeError(funcName, label, type, raw))
     }
