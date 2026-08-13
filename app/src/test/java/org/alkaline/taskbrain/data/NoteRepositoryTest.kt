@@ -1074,53 +1074,11 @@ class NoteRepositoryTest {
     }
 
     @Test
-    fun `saveNotes rolls back all notes when one item trips the content-drop guard`() = runTest {
-        // r1 has 4 declared children, save sends only 1 → trips guard.
-        // r2 is benign. The whole batch must abort before commit.
-        val r1 = NoteBranch(id = "r1", selfLine = "Old r1", children = listOf("a", "b", "c", "d"))
-        val a = NoteBranch(id = "a", selfLine = "A", parentId = "r1", rootId = "r1")
-        val b = NoteBranch(id = "b", selfLine = "B", parentId = "r1", rootId = "r1")
-        val c = NoteBranch(id = "c", selfLine = "C", parentId = "r1", rootId = "r1")
-        val d = NoteBranch(id = "d", selfLine = "D", parentId = "r1", rootId = "r1")
-        val r2 = NoteBranch(id = "r2", selfLine = "Old r2", children = emptyList())
-        every { NoteStore.getBranch("r1") } returns r1
-        every { NoteStore.getNote("r1") } returns r1.toNote()
-        every { NoteStore.getBranch("r2") } returns r2
-        every { NoteStore.getNote("r2") } returns r2.toNote()
-        every { NoteStore.getDescendantBranchIds("r1") } returns setOf("a", "b", "c", "d")
-        every { NoteStore.getDescendantBranchIds("r2") } returns emptySet()
-        every { NoteStore.getBranch("a") } returns a
-        every { NoteStore.getBranch("b") } returns b
-        every { NoteStore.getBranch("c") } returns c
-        every { NoteStore.getBranch("d") } returns d
-        mockDocument("r1", r1)
-        mockDocument("r2", r2)
-        mockDocument("a", a)
-        mockDocument("b", b)
-        mockDocument("c", c)
-        mockDocument("d", d)
-        val batch = mockBatch()
-
-        val result = repository.saveNotes(
-            listOf(
-                NoteRepository.SaveItem("r1", listOf(NoteLine("r1", "r1"), NoteLine("\tA", "a")), null),
-                NoteRepository.SaveItem("r2", listOf(NoteLine("New r2", "r2")), null),
-            ),
-        )
-
-        assertTrue(result.isFailure)
-        assertTrue(result.exceptionOrNull() is ContentDropAbortException)
-        verify(exactly = 0) { batch.commit() }
-    }
-
-    @Test
-    fun `saveNote does not trip content-drop guard when a majority of children are in the cut buffer`() = runTest {
-        // Repro of a real save failure: the user cut 3 of a note's 5 top-level
-        // children (parked in the session cut buffer, pending paste). They aren't
-        // survivors, but pendingCuts protects them from soft-delete, so the real
-        // toDelete is EMPTY. The guard was measuring `children - survivors` (= 3,
-        // a majority) instead of the real deletion set, aborting a save that
-        // deletes nothing.
+    fun `saveNote does not soft-delete children parked in the cut buffer`() = runTest {
+        // The user cut 3 of a note's 5 top-level children (parked in the session
+        // cut buffer, pending paste). They aren't survivors, but pendingCuts
+        // protects them from soft-delete, so the real toDelete is EMPTY. The save
+        // must succeed and delete nothing.
         val root = NoteBranch(id = "note_1", selfLine = "root", children = listOf("s1", "s2", "c1", "c2", "c3"))
         val kids = listOf("s1", "s2", "c1", "c2", "c3").map {
             NoteBranch(id = it, selfLine = it, parentId = "note_1", rootId = "note_1")

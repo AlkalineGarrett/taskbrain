@@ -9,7 +9,6 @@ import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.readRawNote
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.repo
 import org.alkaline.taskbrain.saverefactor.SaveRefactorTestSupport.waitForListener
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Test
@@ -18,7 +17,6 @@ import org.junit.Test
  * Phase 2 atomic batched multi-note save.
  *
  * IT-2a — saveNotes commits all docs in one batch.
- * IT-2b — content-drop guard aborts the whole batch.
  */
 class AtomicBatchSaveTest {
 
@@ -65,46 +63,5 @@ class AtomicBatchSaveTest {
         assertEquals("r2-edited", readRawNote(rId2)!!["content"])
         assertEquals("child1-edited", readRawNote(c1)!!["content"])
         assertEquals("child2-edited", readRawNote(c2)!!["content"])
-    }
-
-    /**
-     * IT-2b — when one item in the batch trips the content-drop guard,
-     * NO doc is written. The benign item rolls back implicitly because
-     * the guard throws before commitInBatches runs.
-     */
-    @Test
-    fun saveNotes_contentDropGuardAbortsBatch() = runBlocking {
-        // Seed r1 with 4 children so a save of just 1 trips the guard
-        // (drops 3 of 4, > half — guard threshold).
-        val r1 = repo().createMultiLineNote("r1\n\tA\n\tB\n\tC\n\tD").getOrThrow()
-        val r2 = repo().createMultiLineNote("r2-original").getOrThrow()
-        waitForListener(r1); waitForListener(r2)
-        val originalR1Children = NoteStore.getBranch(r1)!!.children.toList()
-        assertEquals(4, originalR1Children.size)
-        val firstChildId = originalR1Children.first()
-
-        val result = repo().saveNotes(listOf(
-            NoteRepository.SaveItem(
-                noteId = r1,
-                trackedLines = listOf(NoteLine("r1", r1), NoteLine("\tA", firstChildId)),
-                childrenBases = mapOf(r1 to originalR1Children),
-            ),
-            NoteRepository.SaveItem(
-                noteId = r2,
-                trackedLines = listOf(NoteLine("r2-mutated", r2)),
-                childrenBases = mapOf(r2 to emptyList()),
-            ),
-        ))
-
-        assertTrue("guard must abort the batch; got $result", result.isFailure)
-
-        // r2 must be unchanged — proves the guard fired BEFORE
-        // commitInBatches landed any of the planned writes.
-        assertEquals("r2-original", readRawNote(r2)!!["content"])
-        // r1 still has all 4 original children (the planned drop never
-        // committed).
-        @Suppress("UNCHECKED_CAST")
-        val r1Contained = readRawNote(r1)!!["containedNotes"] as List<String>
-        assertEquals(originalR1Children, r1Contained)
     }
 }

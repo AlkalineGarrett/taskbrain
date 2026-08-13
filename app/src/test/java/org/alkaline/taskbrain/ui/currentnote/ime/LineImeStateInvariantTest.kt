@@ -28,7 +28,7 @@ import org.junit.Test
  *
  * Currently failing tests are marked with the stage that fixes them.
  *
- * Bug cited: 2026-05-07 production save tripped content-drop guard
+ * Bug cited: 2026-05-07 production save silently dropped descendants
  * with `sentinel origins={typed=2, split=23}`.
  */
 class LineImeStateInvariantTest {

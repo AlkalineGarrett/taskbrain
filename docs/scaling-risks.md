@@ -22,7 +22,7 @@ Severities reflect what we'd notice today on a realistic workspace:
 ### NoteStore in-memory mirror — O(M) (architectural)
 - **Path:** `NoteStore.rawNotes` holds every note + descendant for the user,
   populated by the live Firestore listener. All save-side reads (descendant
-  set, parent indexes, content-drop guard, three-way merge) read from this
+  set, parent indexes, three-way merge) read from this
   in-memory map.
 - **Cost:** O(M) memory; first-snapshot latency grows with M.
 - **Severity:** **Medium.** A user with 5–10k notes loads all of them on

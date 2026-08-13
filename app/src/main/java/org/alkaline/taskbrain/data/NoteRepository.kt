@@ -1,7 +1,6 @@
 package org.alkaline.taskbrain.data
 
 import android.util.Log
-import org.alkaline.taskbrain.BuildConfig
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
@@ -9,8 +8,6 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -661,7 +658,8 @@ class NoteRepository(
         // unlike the Firestore query that fetchExistingDescendantIds used).
         val existingDescendantIds = NoteStore.getDescendantBranchIds(noteId)
 
-        // Compute surviving IDs upfront for the content-drop guard.
+        // Compute the surviving IDs — the lines this save keeps. Their
+        // complement (below) is what the soft-delete pass removes.
         val survivingBranchIds = mutableSetOf<String>()
         for (i in 1 until linesToSave.size) {
             survivingBranchIds.add(effectiveId(i))
@@ -681,56 +679,6 @@ class NoteRepository(
         // (not deleted from existence), even if pendingCuts is already
         // empty (e.g., paste consumed it via tryReclaim).
         val toDelete = existingDescendantIds - survivingBranchIds - pendingCuts.keys - ctx.globalSurvivingBranchIds
-
-        // Content-drop guard: compare against the note's children
-        // intersected with real descendants. Orphan refs (children
-        // entries without a live child) are routinely dropped by the
-        // auto-fix reconstruction; counting them as deletions would cause
-        // a save of a healed note to falsely trip the guard.
-        val declaredContainedNotes = (NoteStore.getBranch(noteId)?.children
-            ?: emptyList()).toSet()
-        val realContainedNotes = declaredContainedNotes.intersect(existingDescendantIds)
-
-        val orphanRefs = declaredContainedNotes - existingDescendantIds
-        if (orphanRefs.isNotEmpty()) {
-            Log.w(
-                TAG,
-                "saveNote($noteId): ignoring ${orphanRefs.size} orphan " +
-                    "containedNotes refs for content-drop guard (no live child): $orphanRefs"
-            )
-        }
-
-        // Count children this save will ACTUALLY soft-delete — i.e. those in the
-        // real [toDelete] set. Using `children - survivors` instead over-counts:
-        // a child parked in the cut buffer (pendingCuts) or preserved as a
-        // concurrent subtree is not a survivor here, yet it's excluded from
-        // [toDelete] and won't be deleted. Cutting a majority of a note's
-        // top-level children (a legitimate move, pending paste) was tripping this
-        // guard and hard-blocking every autosave of the source note. [toDelete]
-        // already encodes every "this line is safe" exclusion, so intersect it.
-        val directToDelete = realContainedNotes.intersect(toDelete)
-        if (realContainedNotes.size >= 3 && directToDelete.size > realContainedNotes.size / 2) {
-            val diagnostics = buildContentDropDiagnostics(
-                noteId, trackedLines, linesToSave, existingDescendantIds, survivingBranchIds, toDelete
-            )
-            Log.e(TAG, diagnostics)
-            launchDescendantDiagnostics(noteId, toDelete)
-            val summary = "would delete ${toDelete.size} of " +
-                "${existingDescendantIds.size} child notes (saving ${linesToSave.size} lines)"
-            // Persist the failure (debug builds only) so it survives app restarts
-            // and can be read from Admin > Guard failures long after logcat has
-            // rotated it out. The guard itself runs in every build; only this
-            // diagnostic capture is debug-gated. Mirror: web planSave.
-            if (BuildConfig.DEBUG) {
-                ContentGuardFailureStore.record(noteId, summary, diagnostics)
-            }
-            throw ContentDropAbortException(
-                "Save aborted: $summary. " +
-                    "This was blocked to prevent data loss. " +
-                    "Your note content is still safe — please save again. " +
-                    "Connect to a computer and check logcat tag '$TAG' for diagnostics."
-            )
-        }
 
         // Fix parent cycles: if this note's parent chain loops back
         // to itself, clear parentId/rootId to make it a root note.
@@ -1281,119 +1229,6 @@ class NoteRepository(
         }
     }
 
-    /**
-     * Builds a detailed diagnostic string for content-drop guard violations.
-     * Logged at ERROR level so it can be retrieved via logcat for debugging.
-     */
-    private fun buildContentDropDiagnostics(
-        noteId: String,
-        originalTrackedLines: List<NoteLine>,
-        linesToSave: List<NoteLine>,
-        existingDescendantIds: Set<String>,
-        survivingBranchIds: Set<String>,
-        toDelete: Set<String>,
-    ): String = buildString {
-        appendLine("=== CONTENT DROP GUARD TRIGGERED ===")
-        appendLine("noteId: $noteId")
-        appendLine("originalTrackedLines: ${originalTrackedLines.size}")
-        appendLine("linesToSave: ${linesToSave.size}")
-        appendLine("existingDescendants (rootId query): ${existingDescendantIds.size} $existingDescendantIds")
-        appendLine("survivingBranchIds: ${survivingBranchIds.size} $survivingBranchIds")
-        appendLine("toDelete: ${toDelete.size} $toDelete")
-
-        appendLine("--- children guard ---")
-        val storeNote = NoteStore.getNote(noteId)
-        val rootBranch = NoteStore.getBranch(noteId)
-        val children = rootBranch?.children ?: emptyList()
-        appendLine("  children: ${children.size} $children")
-        // The guard keys on children actually in [toDelete]; `children - surviving`
-        // is shown too because the gap between them is usually the tell (cut-buffer
-        // / concurrent-subtree lines that are non-surviving but not deleted).
-        val directToDelete = children.filter { it in toDelete }
-        val nonSurviving = children.filter { it !in survivingBranchIds }
-        appendLine("  directToDelete (children ∩ toDelete): ${directToDelete.size} $directToDelete")
-        appendLine("  nonSurviving (children - surviving): ${nonSurviving.size} $nonSurviving")
-
-        appendLine("--- trackedLines detail ---")
-        for ((i, line) in originalTrackedLines.withIndex()) {
-            val preview = line.content.take(60).replace("\n", "\\n")
-            appendLine("  [$i] branchId=${line.branchId ?: "null"} content='$preview'")
-        }
-
-        appendLine("--- NoteStore state ---")
-        if (storeNote != null) {
-            appendLine("  parentId: ${storeNote.parentId ?: "null"}")
-            appendLine("  rootId: ${storeNote.rootId ?: "null"}")
-            appendLine("  state: ${storeNote.state ?: "active"}")
-            val storeLines = storeNote.text.lines()
-            appendLine("  content lines: ${storeLines.size}")
-            for ((i, line) in storeLines.withIndex()) {
-                appendLine("  [$i] '${line.take(60)}'")
-            }
-        } else {
-            appendLine("  NoteStore has NO entry for $noteId")
-        }
-
-        appendLine("--- Thread ---")
-        appendLine("  ${Thread.currentThread().name}")
-        appendLine("--- Stack trace ---")
-        for (frame in Thread.currentThread().stackTrace.drop(2).take(15)) {
-            appendLine("  at $frame")
-        }
-        appendLine("=== END CONTENT DROP GUARD ===")
-    }
-
-    /**
-     * Fetches Firestore details for each note in [toDelete] and logs them.
-     * Called after the main diagnostics to provide full context without
-     * blocking the guard (runs as a separate coroutine).
-     */
-    @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
-    private fun launchDescendantDiagnostics(noteId: String, toDelete: Set<String>) {
-        GlobalScope.launch(Dispatchers.IO) {
-            try {
-                val sb = StringBuilder()
-                sb.appendLine("=== DESCENDANT DETAIL FOR $noteId (${toDelete.size} notes to delete) ===")
-                // Fetch in batches of 30 (Firestore whereIn limit)
-                val sorted = toDelete.sorted()
-                for (batch in sorted.chunked(30)) {
-                    try {
-                        val snapshot = notesCollection
-                            .whereIn(com.google.firebase.firestore.FieldPath.documentId(), batch)
-                            .get().await()
-                        val fetched = snapshot.documents.associateBy { it.id }
-                        FirestoreUsage.recordRead(
-                            "launchDescendantDiagnostics",
-                            FirestoreUsage.ReadType.GET_DOCS,
-                            fetched.size,
-                        )
-                        for (id in batch) {
-                            val doc = fetched[id]
-                            if (doc == null || !doc.exists()) {
-                                sb.appendLine("  $id: DOES NOT EXIST in Firestore")
-                                continue
-                            }
-                            val data = doc.data ?: emptyMap()
-                            val parentId = data["parentNoteId"] as? String
-                            val rootId = data["rootNoteId"] as? String
-                            val state = data["state"] as? String
-                            val content = (data["content"] as? String)?.take(60) ?: ""
-                            @Suppress("UNCHECKED_CAST")
-                            val contained = (data["containedNotes"] as? List<String>)?.size ?: 0
-                            sb.appendLine("  $id: parent=$parentId root=$rootId state=${state ?: "active"} children=$contained content='$content'")
-                        }
-                    } catch (e: Exception) {
-                        sb.appendLine("  batch ${batch.first()}..${batch.last()}: FETCH ERROR: ${e.message}")
-                    }
-                }
-                sb.appendLine("=== END DESCENDANT DETAIL ===")
-                Log.e(TAG, sb.toString())
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to fetch descendant diagnostics", e)
-            }
-        }
-    }
-
     private data class BatchOp(
         val ref: DocumentReference,
         val data: Map<String, Any?>,
@@ -1611,10 +1446,3 @@ private fun branchToNote(branch: NoteBranch, lines: List<NoteLine>): Note = Note
     updatedAt = branch.updatedAt,
     deletionBatchId = branch.deletionBatchId,
 )
-
-/**
- * Thrown when [NoteRepository.saveNote] aborts because the save
- * would soft-delete an unreasonable number of descendant notes, indicating
- * a likely race condition or stale editor state.
- */
-class ContentDropAbortException(message: String) : Exception(message)

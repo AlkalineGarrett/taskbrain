@@ -4,7 +4,6 @@ import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -15,7 +14,6 @@ import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
@@ -27,15 +25,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.alkaline.taskbrain.R
-import org.alkaline.taskbrain.data.ContentGuardFailureStore
 import org.alkaline.taskbrain.data.FirestoreUsage
 import org.alkaline.taskbrain.dsl.directives.ScheduleManager
 import org.alkaline.taskbrain.ui.components.ActionButton
@@ -45,20 +40,7 @@ fun AdminScreen() {
     var usageReport by remember { mutableStateOf<String?>(null) }
     var migrationResult by remember { mutableStateOf<String?>(null) }
     var migrationRunning by remember { mutableStateOf(false) }
-    var guardReport by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-
-    guardReport?.let { report ->
-        DiagnosticReportDialog(
-            title = stringResource(R.string.content_guard_failures_title),
-            report = report,
-            onClose = { guardReport = null },
-            onClear = {
-                ContentGuardFailureStore.clear()
-                guardReport = ContentGuardFailureStore.formatForClipboard()
-            },
-        )
-    }
 
     usageReport?.let { report ->
         FirestoreUsageDialog(
@@ -109,61 +91,7 @@ fun AdminScreen() {
             },
             modifier = Modifier.fillMaxWidth(),
         )
-        ActionButton(
-            text = stringResource(
-                R.string.action_content_guard_failures,
-                ContentGuardFailureStore.count,
-            ),
-            icon = Icons.Filled.Warning,
-            onClick = { guardReport = ContentGuardFailureStore.formatForClipboard() },
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
-}
-
-/**
- * Generic copy/clear report dialog (title-parameterized) for the persisted
- * diagnostic stores (structural mismatches, coverage, content-guard failures):
- * full detail with a copy button that puts the whole report on the clipboard so
- * it can be pasted into a report or a file long after logcat has rotated it out.
- */
-@Composable
-private fun DiagnosticReportDialog(
-    title: String,
-    report: String,
-    onClose: () -> Unit,
-    onClear: () -> Unit,
-) {
-    val clipboard = LocalClipboardManager.current
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(title) },
-        text = {
-            SelectionContainer {
-                Text(
-                    text = report,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { clipboard.setText(AnnotatedString(report)) }) {
-                Text(stringResource(R.string.structural_mismatches_copy))
-            }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = onClear) {
-                    Text(stringResource(R.string.structural_mismatches_clear))
-                }
-                TextButton(onClick = onClose) {
-                    Text(stringResource(R.string.firestore_usage_close))
-                }
-            }
-        },
-    )
 }
 
 @Composable

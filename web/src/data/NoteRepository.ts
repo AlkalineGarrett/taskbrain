@@ -18,7 +18,6 @@ import { noteFromFirestore, type NoteBranch } from './NoteBranch'
 import { reconstructNote, reconstructNoteLines } from './NoteReconstruction'
 import { noteStore, NoteStoreNotLoadedError } from './NoteStore'
 import { firestoreUsage } from './FirestoreUsage'
-import { contentGuardFailureStore } from './ContentGuardFailureStore'
 import { allocateBranchId } from './BranchId'
 import { isLive, NoteState } from './NoteState'
 import { DeletionSource, newDeletionBatchId } from './DeletionSource'
@@ -878,8 +877,6 @@ export class NoteRepository {
       toDelete.add(id)
     }
 
-    this.assertNotContentDrop(noteId, trackedLines, linesToSave, existingDescendantIds, survivingBranchIds, toDelete)
-
     // Fix parent cycles: if this note's parent chain loops back
     // to itself, clear parentId/rootId to make it a root note.
     const hasCycle = this.hasParentCycle(noteId)
@@ -1126,79 +1123,6 @@ export class NoteRepository {
   private assertNoteStoreLoaded(operation: string, noteId: string): void {
     if (noteStore.isLoaded()) return
     throw new NoteStoreNotLoadedError(operation, noteId)
-  }
-
-  /**
-   * Content-drop guard: aborts the save if it would soft-delete more than
-   * half of the note's directly-declared `children` children. Mirrors
-   * the Android guard. Defends against an editor bug or partial-sync window
-   * dropping line identities and accidentally wiping the user's content.
-   *
-   * Compares against `children ∩ existingDescendants`, ignoring orphan
-   * refs (declared but not in branches) so a save of an auto-healed note
-   * doesn't false-trip.
-   */
-  private assertNotContentDrop(
-    noteId: string,
-    originalTrackedLines: NoteLine[],
-    linesToSave: NoteLine[],
-    existingDescendantIds: Set<string>,
-    survivingBranchIds: Set<string>,
-    toDelete: Set<string>,
-  ): void {
-    const storeNote = noteStore.getNote(noteId)
-    const rootBranch = noteStore.getBranch(noteId)
-    const declaredContainedNotes = new Set(rootBranch?.children ?? [])
-    const realContainedNotes = new Set<string>()
-    for (const id of declaredContainedNotes) {
-      if (existingDescendantIds.has(id)) realContainedNotes.add(id)
-    }
-    const orphanRefs: string[] = []
-    for (const id of declaredContainedNotes) {
-      if (!existingDescendantIds.has(id)) orphanRefs.push(id)
-    }
-    if (orphanRefs.length > 0) {
-      console.warn(
-        `saveNote(${noteId}): ignoring ${orphanRefs.length} orphan ` +
-        `children refs for content-drop guard (no live child): ` +
-        `[${orphanRefs.join(', ')}]`,
-      )
-    }
-    // Count children this save will ACTUALLY soft-delete — i.e. those in the
-    // real `toDelete` set. Using `children − survivors` instead over-counts:
-    // a child that's parked in the cut buffer (pendingCuts) or preserved as a
-    // concurrent subtree is not a survivor here, yet it's excluded from
-    // `toDelete` and won't be deleted. Cutting a majority of a note's top-level
-    // children (a legitimate move, pending paste) was tripping this guard and
-    // hard-blocking every autosave of the source note. `toDelete` already
-    // encodes every "this line is safe" exclusion, so intersect with it.
-    const directToDelete = new Set<string>()
-    for (const id of realContainedNotes) {
-      if (toDelete.has(id)) directToDelete.add(id)
-    }
-    if (realContainedNotes.size < 3) return
-    if (directToDelete.size <= realContainedNotes.size / 2) return
-
-    const diagnostics = buildContentDropDiagnostics(
-      noteId, originalTrackedLines, linesToSave, existingDescendantIds, survivingBranchIds, toDelete, storeNote, rootBranch,
-    )
-    console.error(diagnostics)
-    const summary =
-      `would delete ${toDelete.size} of ${existingDescendantIds.size} child notes ` +
-      `(saving ${linesToSave.length} lines)`
-    // Persist the failure (dev/debug only) so it survives a reload and can be
-    // read from Admin → Guard failures long after the console is gone. The
-    // guard itself runs in every build; only this diagnostic capture is
-    // dev-gated. Mirror: Android planSave.
-    if (import.meta.env.DEV) {
-      contentGuardFailureStore.record(noteId, summary, diagnostics)
-    }
-    throw new ContentDropAbortError(
-      `Save aborted: ${summary}. ` +
-      `This was blocked to prevent data loss. ` +
-      `Your note content is still safe — please save again. ` +
-      `Open devtools console for full diagnostics.`,
-    )
   }
 
   /**
@@ -1549,78 +1473,6 @@ export class NoteRepository {
   }
 
 }
-
-
-/**
- * Thrown when [NoteRepository.saveNote] aborts because the save
- * would soft-delete an unreasonable number of declared child notes,
- * indicating either an editor bug that wiped line identities or a partial-
- * sync race. Mirrors the Android `ContentDropAbortException`.
- */
-export class ContentDropAbortError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'ContentDropAbortError'
-  }
-}
-
-function buildContentDropDiagnostics(
-  noteId: string,
-  originalTrackedLines: NoteLine[],
-  linesToSave: NoteLine[],
-  existingDescendantIds: Set<string>,
-  survivingBranchIds: Set<string>,
-  toDelete: Set<string>,
-  storeNote: Note | undefined,
-  rootBranch: NoteBranch | undefined,
-): string {
-  const lines: string[] = []
-  lines.push('=== CONTENT DROP GUARD TRIGGERED ===')
-  lines.push(`noteId: ${noteId}`)
-  lines.push(`originalTrackedLines: ${originalTrackedLines.length}`)
-  lines.push(`linesToSave: ${linesToSave.length}`)
-  lines.push(`existingDescendants (rootId in NoteStore): ${existingDescendantIds.size} ${[...existingDescendantIds].join(', ')}`)
-  lines.push(`survivingBranchIds: ${survivingBranchIds.size} ${[...survivingBranchIds].join(', ')}`)
-  lines.push(`toDelete: ${toDelete.size} ${[...toDelete].join(', ')}`)
-
-  lines.push('--- children guard ---')
-  const children = rootBranch?.children ?? []
-  lines.push(`  children: ${children.length} [${children.join(', ')}]`)
-  // The guard keys on children actually in `toDelete`; `children − surviving` is
-  // shown too because the gap between them is usually the tell (cut-buffer /
-  // concurrent-subtree lines that are non-surviving but not deleted).
-  const directToDelete = children.filter((id) => toDelete.has(id))
-  const nonSurviving = children.filter((id) => !survivingBranchIds.has(id))
-  lines.push(`  directToDelete (children ∩ toDelete): ${directToDelete.length} [${directToDelete.join(', ')}]`)
-  lines.push(`  nonSurviving (children − surviving): ${nonSurviving.length} [${nonSurviving.join(', ')}]`)
-
-  lines.push('--- trackedLines detail ---')
-  for (let i = 0; i < originalTrackedLines.length; i++) {
-    const line = originalTrackedLines[i]!
-    const preview = line.content.slice(0, 60).replace(/\n/g, '\\n')
-    lines.push(`  [${i}] branchId=${line.branchId} content='${preview}'`)
-  }
-
-  lines.push('--- NoteStore state ---')
-  if (storeNote) {
-    lines.push(`  parentId: ${storeNote.parentId ?? 'null'}`)
-    lines.push(`  rootId: ${storeNote.rootId ?? 'null'}`)
-    lines.push(`  state: ${storeNote.state ?? 'active'}`)
-    const storeLines = storeNote.text.split('\n')
-    lines.push(`  content lines: ${storeLines.length}`)
-    for (let i = 0; i < storeLines.length; i++) {
-      lines.push(`  [${i}] '${storeLines[i]!.slice(0, 60)}'`)
-    }
-  } else {
-    lines.push(`  NoteStore has NO entry for ${noteId}`)
-  }
-
-  lines.push('--- Stack trace ---')
-  lines.push(new Error().stack?.split('\n').slice(2, 17).join('\n') ?? '(unavailable)')
-  lines.push('=== END CONTENT DROP GUARD ===')
-  return lines.join('\n')
-}
-
 
 /**
  * Two-phase line matching: exact content match first, then positional fallback.

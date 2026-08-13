@@ -23,12 +23,6 @@ import org.alkaline.taskbrain.ui.currentnote.undo.UndoStatePersistence
 class TaskBrainApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        if (BuildConfig.DEBUG) {
-            // Persist content-drop guard aborts so they survive app restarts and
-            // can be read from Admin > Guard failures after logcat has rotated
-            // out (the failure typically happens away from a computer).
-            org.alkaline.taskbrain.data.ContentGuardFailureStore.attach(this)
-        }
         if (BuildConfig.USE_FIREBASE_EMULATOR) {
             // 10.0.2.2 is the Android emulator's alias for the host machine.
             // Wire Auth before Firestore so the Firestore SDK picks up Auth

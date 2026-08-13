@@ -1366,6 +1366,10 @@ private fun NoteStatusBar(
         saveStatus = saveStatus ?: UnifiedSaveStatus.Idle,
         noteNeedsFix = noteNeedsFix,
         onSaveClick = {
+            // Trim IME-inserted trailing spaces (autocomplete junk) before gathering
+            // lines. Only the explicit Save (and Enter) do this; navigation/autosave
+            // paths leave the space in place.
+            controller.finalizeAutoTrailingSpaces()
             controller.sortCompletedToBottom()
             controller.commitUndoState(continueEditing = true)
             val dirtySessions = inlineEditState?.getAllDirtySessions() ?: emptyList()

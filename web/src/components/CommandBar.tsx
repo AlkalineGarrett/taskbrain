@@ -1,6 +1,5 @@
 import type { EditorController } from '@/editor/EditorController'
 import { MdIcon } from './MdIcon'
-import { ContentGuardFailureCounter } from './ContentGuardFailureCounter'
 import { useDropdown, DropdownMenuContainer, DropdownMenuPanel, MenuItem } from './DropdownMenu'
 import { CHECKBOX_CHECKED, CHECKBOX_UNCHECKED } from '@/editor/LinePrefixes'
 import {
@@ -212,7 +211,6 @@ export function CommandBar({
       </div>
 
       <div className={styles.group}>
-        <ContentGuardFailureCounter />
         <button
           className={styles.button}
           onClick={onUndo}

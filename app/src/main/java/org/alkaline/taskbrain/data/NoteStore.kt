@@ -572,8 +572,8 @@ object NoteStore {
      * branches. Returning true on parent-only means a session can
      * initialize from a partial tree — the user then edits over children
      * that still exist server-side, and the next save treats them as
-     * deletions (content-drop guard catches it, but the editor state is
-     * already wrong by then). Genuine orphan refs (referenced ids that
+     * deletions — the editor state is already wrong by then. Genuine orphan
+     * refs (referenced ids that
      * never appear in Firestore at all) time out and route through the
      * Firestore-only fallback in `loadNoteAwait`.
      */
@@ -607,7 +607,7 @@ object NoteStore {
      *
      * Cross-note operations (cut/paste, move) leave shared docs in flight
      * between two trees. Two concurrent `saveNote` transactions
-     * computing `existingDescendantIds` / `toDelete` / `assertNotContentDrop`
+     * computing `existingDescendantIds` / `toDelete`
      * from the same NoteStore snapshot can clobber each other — e.g., A's
      * save soft-deletes the moved doc after B has already reparented it.
      * Serializing through this queue means each save reads NoteStore after
@@ -659,8 +659,8 @@ object NoteStore {
      * the previous reconstructed entry unchanged and mark it [notesNeedingFix]
      * so the UI surfaces the inconsistency without wiping the editor.
      *
-     * Symptoms we protect against: editor loads the emptied content, user
-     * autosaves on tab switch, and the content-drop guard blocks the save.
+     * Symptoms we protect against: editor loads the emptied content, then the
+     * user autosaves on tab switch and persists the loss.
      */
     private fun preservePartialReconstructions(
         previous: List<Note>,

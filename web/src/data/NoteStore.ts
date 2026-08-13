@@ -762,7 +762,7 @@ export class NoteStore {
    *
    * Cross-note operations (cut/paste, move) leave shared docs in flight
    * between two trees. Two concurrent `saveNote` transactions
-   * computing `existingDescendantIds` / `toDelete` / `assertNotContentDrop`
+   * computing `existingDescendantIds` / `toDelete`
    * from the same NoteStore snapshot can clobber each other — e.g., A's
    * save soft-deletes the moved doc after B has already reparented it.
    * Serializing through this queue means each save reads NoteStore after

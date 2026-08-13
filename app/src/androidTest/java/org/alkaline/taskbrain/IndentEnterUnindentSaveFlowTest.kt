@@ -23,8 +23,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Pin: a 2026-05-07 production save report tripped the content-drop guard
- * after a real user did:
+ * Pin: a 2026-05-07 production save report silently dropped child
+ * descendants after a real user did:
  *   1. Open a note with 6 bulleted child lines (mix of depth 0 and 1).
  *   2. Insert a new bulleted line near the top ("• Problem statement").
  *   3. Select the last 5 children and tap Indent.
@@ -35,7 +35,7 @@ import org.junit.runner.RunWith
  * Diagnostic showed every child trackedLine arriving at save as a sentinel
  * — even the 6 lines whose content matched existing Firestore docs — so
  * `planSave` allocated fresh refs for all of them and put
- * the originals on `toDelete`, tripping the guard.
+ * the originals on `toDelete`, soft-deleting the user's content.
  *
  * A controller-only data-layer test (drives `EditorController` directly,
  * skips Compose) does NOT reproduce — the bug must live in the load /
@@ -172,21 +172,16 @@ class IndentEnterUnindentSaveFlowTest {
         // Save.
         composeTestRule.waitAndClickText(saveLabel)
 
-        // Two outcomes possible:
-        // (a) Save succeeds → "Saved" label appears. Assert no original
-        //     descendant doc was deleted.
-        // (b) Save fails (content-drop guard) → "Saved" never appears.
-        //     We catch the timeout and surface it as a test failure with
-        //     the diagnostic context.
+        // Save should reach the "Saved" state. If it never does, surface the
+        // timeout as a test failure with the diagnostic context. The real
+        // regression assertion is below: every original descendant is still live.
         try {
             composeTestRule.waitUntilAtLeastOneExists(hasText(savedLabel), 15_000)
         } catch (e: Throwable) {
-            Log.e(TAG, "Save did not reach 'Saved' state — likely the " +
-                "content-drop guard fired. Check logcat tag 'NoteRepository' " +
-                "for diagnostics.")
+            Log.e(TAG, "Save did not reach 'Saved' state. Check logcat tag " +
+                "'NoteRepository' for diagnostics.")
             throw AssertionError(
                 "Save did not complete (timeout waiting for '$savedLabel'). " +
-                    "Bug surface: content-drop guard likely tripped. " +
                     "rootId=$rootId originalDescendants=$originalAllDescendantIds",
                 e,
             )

@@ -161,9 +161,6 @@ fun StatusBar(
         // Flexible spacer pushes undo/redo to right
         Spacer(modifier = Modifier.weight(1f))
 
-        // Content-drop guard failure counter (debug builds only)
-        ContentGuardFailureCounter()
-
         // Undo button
         IconButton(
             onClick = onUndoClick,

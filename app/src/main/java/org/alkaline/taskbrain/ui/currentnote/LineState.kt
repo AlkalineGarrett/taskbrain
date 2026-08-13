@@ -58,6 +58,17 @@ class LineState(
     var composingRange: IntRange? by mutableStateOf<IntRange?>(null)
         internal set
 
+    /**
+     * True when this line's trailing space was inserted by the IME as part of an
+     * autocomplete / autocorrect / suggestion chunk (a multi-char `commitText`
+     * ending in a space) rather than typed by the user. Such a space is provisional
+     * junk: it is trimmed when the user commits the line via Enter or an explicit
+     * Save, and cleared the moment the user makes any further edit to the line. Not
+     * persisted — purely transient editor state. See `LineImeState`.
+     */
+    var autoInsertedTrailingSpace: Boolean = false
+        internal set
+
     /** Stable temporary ID for directive key generation before a Firestore branchId is assigned. */
     val tempId: String = UUID.randomUUID().toString()
 

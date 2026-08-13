@@ -9,7 +9,7 @@
 >
 > The analysis below is preserved as historical context for understanding *why* the current model exists.
 >
-> **The content-drop guard shipped and is now cross-platform** — the body's "web has NO content drop guard" gap is closed. For the guard's current behavior and its persistent failure-diagnostics store, see **`docs/content-drop-guard.md`**.
+> **The content-drop guard has been removed (2026-08-13).** It shipped cross-platform, then was deleted once the line-identity redesign made the underlying noteId-loss failure mode structurally impossible and no genuine trip had occurred for an extended period. The body below discusses the guard as a live proposal/defense — that framing is historical. The current save path has no >½-children abort guard; the `planSave` runtime assertions (see `docs/line-id-stability-catalog.md`) are the surviving structural safety net.
 
 ---
 

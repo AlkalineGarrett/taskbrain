@@ -194,6 +194,19 @@ class LineImeState(
             return
         }
 
+        // Auto-inserted trailing space (autocomplete/autocorrect/suggestion): the
+        // IME delivers the completed word as a single multi-char chunk ending in a
+        // space, whereas a user-typed space is a bare commitText(" "). Track that so
+        // the junk space can be trimmed on Enter / Save. A newline commit (Enter, on
+        // this keyboard delivered as commitText("\n")) consumes a pending flag before
+        // the split; any other edit invalidates it.
+        val isAutoSpaceChunk = isAutoInsertedSpaceChunk(text)
+        if (text.contains('\n')) {
+            controller.consumeAutoTrailingSpaceBeforeNewline(lineId)
+        } else if (!isAutoSpaceChunk) {
+            controller.clearAutoTrailingSpace(lineId)
+        }
+
         // System-keyboard paste bypasses handlePaste/ClipboardParser and delivers
         // the clipboard text straight to commitText. A commit that begins with a
         // line-prefix glyph (checkbox/bullet), optionally after leading spaces, can
@@ -219,6 +232,8 @@ class LineImeState(
             } else {
                 controller.replaceSelectionWithUndo(text)
             }
+            // Suggestion-tap (setSelection typo → commitText "word ") lands here.
+            if (isAutoSpaceChunk) controller.markAutoTrailingSpace(lineId)
             sendImeNotification()
             return
         }
@@ -248,11 +263,28 @@ class LineImeState(
                 controller.setCursorByLineId(lineId, finalCursor.coerceAtLeast(0))
             }
         }
+
+        // Autocorrect-on-space (commitText "word " over a composing region) lands here.
+        if (isAutoSpaceChunk) controller.markAutoTrailingSpace(lineId)
     }
+
+    /**
+     * True when [text] is an IME-inserted autocomplete/autocorrect/suggestion chunk
+     * that ends in a space: at least two chars, ending in exactly one space (the char
+     * before it is a non-space), no newline. A user typing a space produces a bare
+     * one-char `commitText(" ")`, which this rejects — so real user spaces are kept.
+     */
+    private fun isAutoInsertedSpaceChunk(text: String): Boolean =
+        text.length >= 2 &&
+            text[text.length - 1] == ' ' &&
+            text[text.length - 2] != ' ' &&
+            !text.contains('\n')
 
     fun setComposingText(text: String, newCursorPosition: Int) {
         // Any composing text means the user started typing, not a paste follow-up
         suppressNextCommit = false
+        // Starting to compose a new word invalidates a pending auto-trailing-space.
+        controller.clearAutoTrailingSpace(lineId)
 
         if (controller.hasSelection()) {
             controller.replaceSelectionNoUndo(text)
@@ -287,6 +319,9 @@ class LineImeState(
     }
 
     fun finishComposingText() {
+        // Deliberately does NOT clear the auto-trailing-space flag: on suggestion-tap,
+        // the IME sends finishComposingText right after the "word " chunk, and the
+        // flag must survive to the following Enter/Save.
         applyCommand {
             controller.setComposingRange(lineId, null)
         }
@@ -328,6 +363,8 @@ class LineImeState(
     fun deleteSurroundingText(beforeLength: Int, afterLength: Int) {
         // Any delete means the user is interacting, not a paste follow-up
         suppressNextCommit = false
+        // A delete invalidates a pending auto-trailing-space.
+        controller.clearAutoTrailingSpace(lineId)
 
         if (controller.hasSelection()) {
             controller.deleteSelectionNoUndo()

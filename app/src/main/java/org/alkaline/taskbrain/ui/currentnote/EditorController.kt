@@ -1503,6 +1503,63 @@ class EditorController(
         updateLineContentAt(lineIndex, newContent, contentCursor)
     }
 
+    // =========================================================================
+    // IME auto-inserted trailing space (autocomplete/autocorrect junk space)
+    //
+    // GBoard delivers an autocompleted word as a single multi-char `commitText`
+    // ending in a space ("The ", "screen "), whereas a user-typed space is a bare
+    // `commitText(" ")`. The IME layer flags the former on the line; these methods
+    // are the editor-side consume points. A pending flag is trimmed only when the
+    // user commits the line (Enter or explicit Save) and is cleared by any further
+    // edit — so navigating away or scrolling leaves the space untouched.
+    // =========================================================================
+
+    /** Flag [lineId] as carrying an IME-inserted trailing space — but only if its
+     *  content actually ends in one (mid-line autocompletes don't leave a trailing
+     *  space and must not be flagged). */
+    fun markAutoTrailingSpace(lineId: String) {
+        val line = state.lines.getOrNull(indexOfTempId(lineId) ?: return) ?: return
+        if (line.content.endsWith(" ")) line.autoInsertedTrailingSpace = true
+    }
+
+    /** Clear any pending auto-trailing-space flag on [lineId] (a real user edit
+     *  invalidates it). */
+    fun clearAutoTrailingSpace(lineId: String) {
+        val line = state.lines.getOrNull(indexOfTempId(lineId) ?: return) ?: return
+        line.autoInsertedTrailingSpace = false
+    }
+
+    /** If [lineId] has a pending auto-trailing-space and still ends in a space,
+     *  drop that one trailing space (pulling the cursor back with it). Called just
+     *  before an Enter split so the junk space doesn't ride onto the split line. */
+    fun consumeAutoTrailingSpaceBeforeNewline(lineId: String) {
+        val lineIndex = indexOfTempId(lineId) ?: return
+        val line = state.lines.getOrNull(lineIndex) ?: return
+        if (!line.autoInsertedTrailingSpace) return
+        line.autoInsertedTrailingSpace = false
+        if (!line.content.endsWith(" ")) return
+        val trimmed = line.content.dropLast(1)
+        updateLineContentAt(lineIndex, trimmed, minOf(line.contentCursorPosition, trimmed.length))
+    }
+
+    /** Trim every line whose pending auto-trailing-space flag is still set and that
+     *  still ends in a space. Called from the explicit Save action before the note's
+     *  lines are gathered. Returns true if any line changed. */
+    fun finalizeAutoTrailingSpaces(): Boolean {
+        var changed = false
+        // Snapshot indices up front; trims here never split/merge (no newline), so
+        // indices stay stable across the loop.
+        state.lines.forEachIndexed { index, line ->
+            if (!line.autoInsertedTrailingSpace) return@forEachIndexed
+            line.autoInsertedTrailingSpace = false
+            if (!line.content.endsWith(" ")) return@forEachIndexed
+            val trimmed = line.content.dropLast(1)
+            updateLineContentAt(index, trimmed, minOf(line.contentCursorPosition, trimmed.length))
+            changed = true
+        }
+        return changed
+    }
+
     private fun updateLineContentAt(lineIndex: Int, newContent: String, contentCursor: Int) {
         val line = state.lines.getOrNull(lineIndex) ?: return
 

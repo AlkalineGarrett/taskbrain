@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { NoteRepository, matchLinesToIds, ContentDropAbortError } from '../../data/NoteRepository'
+import { NoteRepository, matchLinesToIds } from '../../data/NoteRepository'
 import { noteStore } from '../../data/NoteStore'
 import type { Firestore, DocumentReference } from 'firebase/firestore'
 import type { Auth } from 'firebase/auth'
@@ -778,33 +778,6 @@ describe('NoteRepository', () => {
       expect(refs).toContain('r2')
     })
 
-    it('rolls back all notes when one item trips the content-drop guard', async () => {
-      const root1 = branch({ id: 'r1', selfLine: 'Old r1', children: ['a', 'b', 'c', 'd'] })
-      const a = branch({ id: 'a', selfLine: 'A', parentId: 'r1', rootId: 'r1' })
-      const b = branch({ id: 'b', selfLine: 'B', parentId: 'r1', rootId: 'r1' })
-      const c = branch({ id: 'c', selfLine: 'C', parentId: 'r1', rootId: 'r1' })
-      const d = branch({ id: 'd', selfLine: 'D', parentId: 'r1', rootId: 'r1' })
-      const root2 = branch({ id: 'r2', selfLine: 'Old r2', children: [] })
-      setupStore([root1, a, b, c, d, root2], { r1: ['a', 'b', 'c', 'd'], r2: [] })
-      vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] } as any))
-      const { batch } = setupSaveBatch()
-
-      // r1 drops 3 of 4 children → trips guard. r2 is benign. The whole
-      // batch must abort before commit so r2 isn't saved alone.
-      await expect(
-        repository.saveNotes([
-          { noteId: 'r1', childrenBases: null, trackedLines: [
-            { content: 'r1', branchId: 'r1' },
-            { content: '\tA', branchId: 'a' },
-          ] },
-          { noteId: 'r2', childrenBases: null, trackedLines: [
-            { content: 'New r2', branchId: 'r2' },
-          ] },
-        ]),
-      ).rejects.toBeInstanceOf(ContentDropAbortError)
-
-      expect(batch.commit).not.toHaveBeenCalled()
-    })
   })
 
   // endregion
@@ -1186,13 +1159,12 @@ describe('NoteRepository', () => {
       expect(note2WithC1).toBeDefined()
     })
 
-    it('does NOT trip the content-drop guard when a majority of children are in the cut buffer', async () => {
-      // Repro of a real save failure: the user cut 3 of a note's 5 top-level
-      // children (parked in the session cut buffer, pending paste). The editor
-      // no longer shows them, so they aren't survivors — but they're protected
-      // from soft-delete via pendingCuts, so the actual toDelete is EMPTY. The
-      // content-drop guard was measuring `children − survivors` (= 3, a majority)
-      // instead of the real deletion set, and aborted a save that deletes nothing.
+    it('does not soft-delete children parked in the cut buffer', async () => {
+      // The user cut 3 of a note's 5 top-level children (parked in the session
+      // cut buffer, pending paste). The editor no longer shows them, so they
+      // aren't survivors — but they're protected from soft-delete via
+      // pendingCuts, so the actual toDelete is EMPTY. The save must succeed and
+      // delete nothing.
       const root = branch({ id: 'note_1', children: ['s1', 's2', 'c1', 'c2', 'c3'] })
       const survivors = ['s1', 's2'].map((id) =>
         branch({ id, selfLine: id, parentId: 'note_1', rootId: 'note_1' }),
@@ -1724,88 +1696,6 @@ describe('NoteRepository', () => {
       expect(setSpy.mock.calls.every((c: any[]) => c[1].state === null)).toBe(true)
     })
 
-  })
-
-  // endregion
-
-  // region Content-drop guard
-
-  describe('content-drop guard', () => {
-    function setupBatch() {
-      setupSaveBatch()
-      vi.mocked(mockDoc).mockImplementation((...args: any[]) => {
-        return { id: args[args.length - 1] ?? 'new' } as any
-      })
-    }
-
-    it('aborts when save would soft-delete more than half of declared children', async () => {
-      // Existing note has 4 declared children (children), all live.
-      // Save sends only 1 child line — would delete 3 of 4 → trips the guard.
-      vi.spyOn(noteStore, 'getBranch').mockReturnValue({
-        id: 'root',
-        selfLine: 'Root',
-        children: ['c1', 'c2', 'c3', 'c4'],
-      } as any)
-      vi.spyOn(noteStore, 'getDescendantBranchIds').mockReturnValue(new Set(['c1', 'c2', 'c3', 'c4']))
-      setupBatch()
-
-      await expect(
-        repository.saveNote('root', [
-          { content: 'Root', branchId: 'root' },
-          { content: '\tonly survivor', branchId: 'c1' },
-        ], null),
-      ).rejects.toBeInstanceOf(ContentDropAbortError)
-    })
-
-    it('passes when save deletes half or fewer of declared children', async () => {
-      vi.spyOn(noteStore, 'getBranch').mockReturnValue({
-        id: 'root',
-        selfLine: 'Root',
-        children: ['c1', 'c2', 'c3', 'c4'],
-      } as any)
-      vi.spyOn(noteStore, 'getDescendantBranchIds').mockReturnValue(new Set(['c1', 'c2', 'c3', 'c4']))
-      setupBatch()
-
-      const result = await repository.saveNote('root', [
-        { content: 'Root', branchId: 'root' },
-        { content: '\tc1', branchId: 'c1' },
-        { content: '\tc2', branchId: 'c2' },
-      ], null)
-      expect(result.postSaveChildren).toBeInstanceOf(Map)
-    })
-
-    it('does not trip when fewer than 3 declared children exist', async () => {
-      vi.spyOn(noteStore, 'getBranch').mockReturnValue({
-        id: 'root',
-        selfLine: 'Root',
-        children: ['c1', 'c2'],
-      } as any)
-      vi.spyOn(noteStore, 'getDescendantBranchIds').mockReturnValue(new Set(['c1', 'c2']))
-      setupBatch()
-
-      const result = await repository.saveNote(
-        'root', [{ content: 'Root', branchId: 'root' }], null,
-      )
-      expect(result.postSaveChildren).toBeInstanceOf(Map)
-    })
-
-    it('ignores orphan children refs (declared but not in NoteStore)', async () => {
-      // 4 declared, but 3 are orphans (not in existingDescendants). Real
-      // declared = ['c1']. Saving with c1 surviving → 0 of 1 to delete.
-      vi.spyOn(noteStore, 'getBranch').mockReturnValue({
-        id: 'root',
-        selfLine: 'Root',
-        children: ['c1', 'orphan_a', 'orphan_b', 'orphan_c'],
-      } as any)
-      vi.spyOn(noteStore, 'getDescendantBranchIds').mockReturnValue(new Set(['c1']))
-      setupBatch()
-
-      const result = await repository.saveNote('root', [
-        { content: 'Root', branchId: 'root' },
-        { content: '\tc1', branchId: 'c1' },
-      ], null)
-      expect(result.postSaveChildren).toBeInstanceOf(Map)
-    })
   })
 
   // endregion
