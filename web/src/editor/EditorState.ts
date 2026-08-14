@@ -142,7 +142,16 @@ export class EditorState {
 
   deleteSelectionInternal(): number {
     if (!this.hasSelection) return -1
-    const [selStart, selEnd] = this.getEffectiveSelectionRange()
+    const fullText = this.text
+    let [selStart, selEnd] = this.getEffectiveSelectionRange()
+    // A full-line selection reaching the document end has no trailing newline for
+    // getEffectiveSelectionRange to swallow, so a plain removal would collapse the
+    // last line(s) to an empty line. Swallow the LEADING newline instead so the
+    // line(s) vanish outright. Skipped for a whole-document selection (selStart === 0):
+    // no preceding line, so one empty line is correctly retained.
+    if (selEnd === fullText.length && selStart > 0 && fullText[selStart - 1] === '\n') {
+      selStart -= 1
+    }
     const [lineA, offsetA] = this.getLineAndLocalOffset(selStart)
     const [lineB, offsetB] = this.getLineAndLocalOffset(selEnd)
     this.replaceRangeSurgical(lineA, offsetA, lineB, offsetB, '')

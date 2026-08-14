@@ -107,6 +107,11 @@ object SelectionCoordinates {
      *
      * The extension only applies when the FIRST line is fully selected (selection starts
      * at line beginning). Partial selections starting mid-line are not extended.
+     *
+     * Note: at the document end there is no trailing newline to swallow. The pure-delete
+     * path ([EditorState.deleteSelectionInternal]) swallows the LEADING newline instead so
+     * the last line is removed outright; that is NOT done here because copy/cut clipboard
+     * text and replace-selection must not gain a leading newline or lose the line slot.
      */
     fun getEffectiveSelectionRange(fullText: String, selection: EditorSelection): Pair<Int, Int> {
         val selStart = selection.min.coerceIn(0, fullText.length)

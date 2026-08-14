@@ -634,15 +634,28 @@ class EditorStateTest {
     }
 
     @Test
-    fun `deleteSelection keeps last line even if empty`() {
+    fun `deleteSelection removes the last line when its full content is selected`() {
         val state = EditorState()
         state.initFromText("line1\nhello")
-        // Select "hello" (the entire content of line2, which is the last line)
+        // Select "hello" (the entire content of the last line). With a preceding line
+        // present, the whole line is removed (leading newline swallowed) — no empty
+        // line is left behind. Mirrors the full-line behavior for middle lines.
         state.setSelection(6, 11)
         state.deleteSelectionInternal()
-        // The last line should be kept even though it's empty
-        assertEquals("line1\n", state.text)
-        assertEquals(2, state.lines.size)
+        assertEquals("line1", state.text)
+        assertEquals(1, state.lines.size)
+    }
+
+    @Test
+    fun `deleteSelection keeps a single empty line when the whole note is selected`() {
+        val state = EditorState()
+        state.initFromText("line1\nhello")
+        // Whole document selected: no preceding line to merge into, so one (empty)
+        // line must remain — a note always has at least one line.
+        state.setSelection(0, 11)
+        state.deleteSelectionInternal()
+        assertEquals("", state.text)
+        assertEquals(1, state.lines.size)
     }
 
     @Test

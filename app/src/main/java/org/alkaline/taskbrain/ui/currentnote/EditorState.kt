@@ -217,7 +217,15 @@ class EditorState {
         if (!hasSelection) return -1
 
         val fullText = text
-        val (selStart, selEnd) = getEffectiveSelectionRange(fullText)
+        var (selStart, selEnd) = getEffectiveSelectionRange(fullText)
+        // A full-line selection reaching the document end has no trailing newline for
+        // getEffectiveSelectionRange to swallow, so a plain removal would collapse the
+        // last line(s) to an empty line. Swallow the LEADING newline instead so the
+        // line(s) vanish outright. Skipped for a whole-document selection (selStart == 0):
+        // no preceding line, so one empty line is correctly retained.
+        if (selEnd == fullText.length && selStart > 0 && fullText[selStart - 1] == '\n') {
+            selStart -= 1
+        }
         val (startLineIdx, startLocalOffset) = getLineAndLocalOffset(selStart)
         val (endLineIdx, endLocalOffset) = getLineAndLocalOffset(selEnd)
 
