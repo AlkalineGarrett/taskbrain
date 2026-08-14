@@ -67,6 +67,7 @@ fun NoteTextField(
     buttonCallbacks: ButtonCallbacks = ButtonCallbacks(),
     showCompleted: Boolean = true,
     symbolOverlaysProvider: ((lineIndex: Int) -> List<SymbolOverlay>)? = null,
+    isDirectiveExpanded: () -> Boolean = { false },
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -133,6 +134,7 @@ fun NoteTextField(
                         }
                     },
                     symbolOverlaysProvider = symbolOverlaysProvider,
+                    isDirectiveExpanded = isDirectiveExpanded,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(

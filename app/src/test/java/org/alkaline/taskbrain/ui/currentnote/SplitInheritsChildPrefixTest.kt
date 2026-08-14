@@ -62,6 +62,39 @@ class SplitInheritsChildPrefixTest {
     }
 
     @Test
+    fun `Enter at the beginning of a line duplicates its own prefix, ignoring children`() {
+        val c = controllerWithTabs(
+            "Root" to listOf("root"),
+            "• Parent" to listOf("p"),
+            "\t• child" to listOf("c"),
+        )
+        // Cursor at the very start of content (right after "• ").
+        c.state.focusedLineIndex = 1
+        c.state.lines[1].moveCursor(c.state.lines[1].prefix.length)
+        c.splitLine(c.state.lines[1].effectiveId)
+        // A blank sibling appears above; "Parent" keeps its OWN prefix + depth (level 0),
+        // not the child's; the child stays under the content line.
+        assertEquals(listOf("Root", "• ", "• Parent", "• child"), c.state.lines.map { it.text })
+        assertEquals(listOf(null, "root", "root", "p"), parents(c))
+    }
+
+    @Test
+    fun `Enter at the beginning of a checked line duplicates the checkbox, ignoring children`() {
+        val c = controllerWithTabs(
+            "Root" to listOf("root"),
+            "☑ Parent" to listOf("p"),
+            "\t• child" to listOf("c"),
+        )
+        c.state.focusedLineIndex = 1
+        c.state.lines[1].moveCursor(c.state.lines[1].prefix.length)
+        c.splitLine(c.state.lines[1].effectiveId)
+        // The pushed-down content keeps its own checked box; the blank line above is
+        // demoted to unchecked. Neither adopts the child's bullet.
+        assertEquals(listOf("Root", "☐ ", "☑ Parent", "• child"), c.state.lines.map { it.text })
+        assertEquals(listOf(null, "root", "root", "p"), parents(c))
+    }
+
+    @Test
     fun `Enter on a childless line keeps its own prefix and depth`() {
         val c = controllerWithTabs(
             "Root" to listOf("root"),

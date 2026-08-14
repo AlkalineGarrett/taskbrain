@@ -140,6 +140,7 @@ fun HangingIndentEditor(
     showCompleted: Boolean = true,
     onSymbolTap: ((lineIndex: Int, charOffsetInLine: Int) -> Unit)? = null,
     symbolOverlaysProvider: ((lineIndex: Int) -> List<SymbolOverlay>)? = null,
+    isDirectiveExpanded: () -> Boolean = { false },
     modifier: Modifier = Modifier
 ) {
     // NOTE: We intentionally do NOT sync `text` → `state` here via updateFromText.
@@ -272,6 +273,13 @@ fun HangingIndentEditor(
                 .collectLatest { visible ->
                     if (!visible) {
                         delay(450) // let a keyboard-driven transient hide settle
+                        // Don't blur while a directive is expanded for editing. Its
+                        // source editor is a separately-focused field that scrolls
+                        // ITSELF into view, which pushes `state.focusedLineIndex` (a
+                        // different, stale line — often the title) off-screen. Blurring
+                        // here would dismiss the directive editor's keyboard: the
+                        // "tap directive → keyboard pops up then collapses" bug.
+                        if (isDirectiveExpanded()) return@collectLatest
                         focusManager.clearFocus()
                     }
                 }

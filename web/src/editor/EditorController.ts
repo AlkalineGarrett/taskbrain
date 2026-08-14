@@ -1089,9 +1089,13 @@ export class EditorController {
     // whose structural parent is this line's head. When present, the new line will
     // inherit its prefix + depth. (parentBranchId still points at the pre-split head
     // here; after arbitration it may name the after-half.)
+    //
+    // EXCEPT beginning-of-line Enter (empty before-half): that always duplicates
+    // THIS line's own prefix + depth — pushing the content down a blank sibling —
+    // and must NOT adopt the first child's, unlike an end-of-line or mid-line split.
     const srcHead = line.branchIds[0]
     const nextLine = this.state.lines[lineIndex + 1]
-    const firstChild = srcHead != null && nextLine != null && nextLine.parentBranchId === srcHead
+    const firstChild = beforeContent.length > 0 && srcHead != null && nextLine != null && nextLine.parentBranchId === srcHead
       ? nextLine
       : null
     const inheritedPrefix = firstChild?.prefix

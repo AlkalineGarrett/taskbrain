@@ -66,6 +66,37 @@ describe('split inherits the first child’s prefix + depth', () => {
     expect(parents(c)).toEqual([null, 'root', 'root', 'root'])
   })
 
+  it('Enter at the beginning of a line duplicates its own prefix, ignoring children', () => {
+    const c = controllerWithTabs(
+      { text: 'Root', branchIds: ['root'] },
+      { text: '• Parent', branchIds: ['p'] },
+      { text: '\t• child', branchIds: ['c'] },
+    )
+    // Cursor at the very start of content (right after "• ").
+    c.state.focusedLineIndex = 1
+    c.state.lines[1]!.cursorPosition = c.state.lines[1]!.prefix.length
+    c.splitLine(c.state.lines[1]!.effectiveId)
+    // A blank sibling appears above; "Parent" keeps its OWN prefix + depth (level 0),
+    // not the child's; the child stays under the content line.
+    expect(c.state.lines.map((l) => l.text)).toEqual(['Root', '• ', '• Parent', '• child'])
+    expect(parents(c)).toEqual([null, 'root', 'root', 'p'])
+  })
+
+  it('Enter at the beginning of a checked line duplicates the checkbox, ignoring children', () => {
+    const c = controllerWithTabs(
+      { text: 'Root', branchIds: ['root'] },
+      { text: '☑ Parent', branchIds: ['p'] },
+      { text: '\t• child', branchIds: ['c'] },
+    )
+    c.state.focusedLineIndex = 1
+    c.state.lines[1]!.cursorPosition = c.state.lines[1]!.prefix.length
+    c.splitLine(c.state.lines[1]!.effectiveId)
+    // The pushed-down content keeps its own checked box; the blank line above is
+    // demoted to unchecked. Neither adopts the child's bullet.
+    expect(c.state.lines.map((l) => l.text)).toEqual(['Root', '☐ ', '☑ Parent', '• child'])
+    expect(parents(c)).toEqual([null, 'root', 'root', 'p'])
+  })
+
   it('mid-line split of a parent demotes the tail to the child’s depth', () => {
     const c = controllerWithTabs(
       { text: 'Root', branchIds: ['root'] },

@@ -102,6 +102,9 @@ fun ColumnScope.NoteEditorBody(
                         val lineContent = editorContent.editorState.lines.getOrNull(lineIndex)?.content ?: ""
                         symbolOverlaysLookup(lineContent)
                     },
+                    isDirectiveExpanded = {
+                        currentNoteViewModel.directiveManager.getExpandedDirectiveHashes().isNotEmpty()
+                    },
                     modifier = modifier,
                 )
             }

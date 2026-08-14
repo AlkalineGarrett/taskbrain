@@ -1339,9 +1339,15 @@ class EditorController(
         // line whose structural parent is this line's head. When present, the new
         // line will inherit its prefix + depth. (parentBranchId still points at the
         // pre-split head here; after arbitration it may name the after-half.)
+        //
+        // EXCEPT beginning-of-line Enter (empty before-half): that always duplicates
+        // THIS line's own prefix + depth — pushing the content down a blank sibling —
+        // and must NOT adopt the first child's, unlike an end-of-line or mid-line split.
         val srcHead = line.branchIds.firstOrNull()
-        val firstChild = state.lines.getOrNull(lineIndex + 1)
-            ?.takeIf { srcHead != null && it.parentBranchId == srcHead }
+        val firstChild = if (beforeContent.isNotEmpty()) {
+            state.lines.getOrNull(lineIndex + 1)
+                ?.takeIf { srcHead != null && it.parentBranchId == srcHead }
+        } else null
         val inheritedPrefix = firstChild?.prefix
         val inheritedDepth = firstChild?.let { preDepths.getOrElse(lineIndex + 1) { 0 } }
         val (currentBranchIds, newBranchIds) = org.alkaline.taskbrain.data.splitBranchIds(
