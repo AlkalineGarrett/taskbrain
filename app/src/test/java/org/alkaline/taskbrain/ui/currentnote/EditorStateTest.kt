@@ -129,49 +129,6 @@ class EditorStateTest {
         assertEquals(5, line.cursorPosition)
     }
 
-    // ==================== LineState.indent ====================
-
-    @Test
-    fun `indent adds tab at beginning`() {
-        val line = LineState("• item", 3)
-        line.indent()
-        assertEquals("\t• item", line.text)
-        assertEquals(4, line.cursorPosition) // cursor moved by 1
-    }
-
-    @Test
-    fun `indent on already indented line`() {
-        val line = LineState("\t• item")
-        line.indent()
-        assertEquals("\t\t• item", line.text)
-    }
-
-    // ==================== LineState.unindent ====================
-
-    @Test
-    fun `unindent removes leading tab`() {
-        val line = LineState("\t• item", 4)
-        val result = line.unindent()
-        assertTrue(result)
-        assertEquals("• item", line.text)
-        assertEquals(3, line.cursorPosition) // cursor moved back by 1
-    }
-
-    @Test
-    fun `unindent returns false when no leading tab`() {
-        val line = LineState("• item")
-        val result = line.unindent()
-        assertFalse(result)
-        assertEquals("• item", line.text)
-    }
-
-    @Test
-    fun `unindent clamps cursor to zero`() {
-        val line = LineState("\t• item", 0)
-        line.unindent()
-        assertEquals(0, line.cursorPosition)
-    }
-
     // ==================== LineState.toggleBullet ====================
 
     @Test

@@ -111,26 +111,6 @@ class LineState(
     }
 
     /**
-     * Adds a tab at the beginning of the line.
-     */
-    fun indent() {
-        text = "\t" + text
-        cursorPosition = (cursorPosition + 1).coerceIn(0, text.length)
-    }
-
-    /**
-     * Removes a tab from the beginning of the line (if present).
-     */
-    fun unindent(): Boolean {
-        if (text.startsWith("\t")) {
-            text = text.substring(1)
-            cursorPosition = (cursorPosition - 1).coerceAtLeast(0)
-            return true
-        }
-        return false
-    }
-
-    /**
      * Toggles bullet prefix on the line.
      */
     fun toggleBullet() {

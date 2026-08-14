@@ -96,30 +96,6 @@ describe('LineState updateFull', () => {
   })
 })
 
-describe('LineState indent/unindent', () => {
-  it('indent adds a tab', () => {
-    const line = new LineState('hello', 3)
-    line.indent()
-    expect(line.text).toBe('\thello')
-    expect(line.cursorPosition).toBe(4)
-  })
-
-  it('unindent removes a tab', () => {
-    const line = new LineState('\thello', 4)
-    const result = line.unindent()
-    expect(result).toBe(true)
-    expect(line.text).toBe('hello')
-    expect(line.cursorPosition).toBe(3)
-  })
-
-  it('unindent returns false when no tab', () => {
-    const line = new LineState('hello', 3)
-    const result = line.unindent()
-    expect(result).toBe(false)
-    expect(line.text).toBe('hello')
-  })
-})
-
 describe('LineState toggleBullet cycle', () => {
   it('none -> bullet', () => {
     const line = new LineState('text')

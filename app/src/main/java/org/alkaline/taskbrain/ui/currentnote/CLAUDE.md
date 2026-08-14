@@ -10,6 +10,7 @@ Editor lives here: state (`EditorState`), the controller (`EditorController`) th
 @docs/live-cross-platform-sync.md
 @docs/line-id-stability-catalog.md
 @docs/main-vs-inline-editor.md
+@docs/depth-representations.md
 
 ## Per-feature requirements
 

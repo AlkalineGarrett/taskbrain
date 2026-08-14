@@ -66,20 +66,6 @@ export class LineState {
     this.branchIdContentLengths = []
   }
 
-  indent(): void {
-    this.text = '\t' + this.text
-    this.cursorPosition = clamp(this.cursorPosition + 1, 0, this.text.length)
-  }
-
-  unindent(): boolean {
-    if (this.text.startsWith('\t')) {
-      this.text = this.text.substring(1)
-      this.cursorPosition = Math.max(this.cursorPosition - 1, 0)
-      return true
-    }
-    return false
-  }
-
   toggleBullet(): void {
     const tabCount = this.text.match(/^\t*/)?.[0].length ?? 0
     const tabs = this.text.substring(0, tabCount)
