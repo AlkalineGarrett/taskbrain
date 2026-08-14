@@ -695,6 +695,15 @@ export class EditorController {
     const parts: string[] = []
     for (let i = startLine; i <= endLine; i++) {
       const line = this.state.lines[i]!
+      // When the selection ends at the very start of `endLine` (endLocal === 0),
+      // that line isn't part of the selection — it's only the trailing boundary.
+      // Emit a bare terminator (empty, NO depth tabs) so the clipboard ends in a
+      // clean "\n" rather than a stray whitespace line that paste treats as
+      // content (which would insert a spurious empty line).
+      if (i === endLine && endLocal === 0 && endLine > startLine) {
+        parts.push('')
+        break
+      }
       const from = i === startLine ? startLocal : 0
       const to = i === endLine ? endLocal : line.text.length
       const tabs = from === 0 ? '\t'.repeat(depths[i]!) : ''

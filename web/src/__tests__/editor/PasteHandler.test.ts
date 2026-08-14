@@ -188,15 +188,25 @@ describe('Checkbox duplication (glyph in plain-text paste)', () => {
 
 describe('Rule 4: relative indent shifting', () => {
   it('shifts indentation to match destination', () => {
-    const ls = withCursor(lines('\t• hello'), 0, 8) // indent level 1
-    const result = executePaste(ls, 0, SELECTION_NONE, [
+    // Post-flip the editor text is tab-free; the destination's depth is structural.
+    // "• hello" sits at structural depth 1 (child of a top-level line), so the
+    // relative indent shift must anchor on depth 1, not the (zero) tab count.
+    const root = new LineState('Root', undefined, ['root'])
+    const top = new LineState('• top', undefined, ['top'])
+    top.parentBranchId = 'root'
+    const dest = new LineState('• hello', 7, ['h'])
+    dest.parentBranchId = 'top'
+    const ls = [root, top, dest]
+    const result = executePaste(ls, 2, SELECTION_NONE, [
       parsed(2, '☐ ', 'parent'),   // indent 2
       parsed(3, '☐ ', 'child'),    // indent 3
       parsed(2, '☐ ', 'sibling'),  // indent 2
     ])
-    // delta = 1 - 2 = -1, so 2->1, 3->2, 2->1
+    // dest depth = 1, delta = 1 - 2 = -1, so 2->1, 3->2, 2->1
     expect(lineTexts(result.lines)).toEqual([
-      '\t• hello',
+      'Root',
+      '• top',
+      '• hello',
       '\t☐ parent',
       '\t\t☐ child',
       '\t☐ sibling',

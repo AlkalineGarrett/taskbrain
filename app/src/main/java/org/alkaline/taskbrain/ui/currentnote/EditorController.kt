@@ -932,6 +932,15 @@ class EditorController(
         val parts = StringBuilder()
         for (i in startLine..endLine) {
             val line = state.lines.getOrNull(i) ?: continue
+            // When the selection ends at the very start of [endLine] (endLocal == 0),
+            // that line isn't part of the selection — it's only the trailing boundary.
+            // Emit a bare terminator (empty, NO depth tabs) so the clipboard ends in a
+            // clean "\n" rather than a stray whitespace line that paste treats as
+            // content (which would insert a spurious empty line).
+            if (i == endLine && endLocal == 0 && endLine > startLine) {
+                parts.append('\n')
+                break
+            }
             val from = if (i == startLine) startLocal else 0
             val to = if (i == endLine) endLocal else line.text.length
             val tabs = if (from == 0) "\t".repeat(depths.getOrElse(i) { 0 }) else ""

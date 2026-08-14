@@ -6,6 +6,7 @@ import {
   selMax,
 } from './EditorSelection'
 import { getLineStartOffset, getLineAndLocalOffset } from './SelectionCoordinates'
+import { structuralIndentLevels } from './deriveParentBranchIds'
 import { type ParsedLine, parsedLineHasPrefix, buildLineText } from './ClipboardParser'
 import { performSimilarityMatching } from './ContentSimilarity'
 import { allocateBranchId } from '@/data/BranchId'
@@ -174,11 +175,19 @@ function applyFullLineReplace(
 
 // --- Shared: prefix merging + indent shifting ---
 
-function buildMergedPastedLines(destLine: LineState, parsed: ParsedLine[]): LineState[] {
+function buildMergedPastedLines(
+  destDepth: number,
+  destLine: LineState,
+  parsed: ParsedLine[],
+): LineState[] {
   const destPrefix = extractPrefix(destLine.text)
-  const destIndent = destPrefix.match(/^\t*/)?.[0].length ?? 0
-  const destBullet = destPrefix.slice(destIndent)
-  const indentDelta = destIndent - parsed[0]!.indent
+  // Post-flip the editor text is tab-free — depth lives in `parentBranchId`, so the
+  // destination's indentation must come from its STRUCTURAL depth, not the
+  // (always-zero) leading-tab count of its text. Anchoring on the tab count
+  // collapsed every paste to depth 0 (e.g. a level-1 line pasted onto a level-1 line
+  // unindented to level 0).
+  const destBullet = destPrefix.replace(/^\t*/, '')
+  const indentDelta = destDepth - parsed[0]!.indent
 
   return parsed.map(p => {
     const newIndent = Math.max(0, p.indent + indentDelta)
@@ -198,7 +207,8 @@ function applyLineInsert(
   focusedLineIndex: number,
   parsed: ParsedLine[],
 ): PasteResult {
-  const pastedLines = buildMergedPastedLines(lines[focusedLineIndex]!, parsed)
+  const destDepth = structuralIndentLevels(lines)[focusedLineIndex] ?? 0
+  const pastedLines = buildMergedPastedLines(destDepth, lines[focusedLineIndex]!, parsed)
 
   const before = lines.slice(0, focusedLineIndex)
   const atAndAfter = lines.slice(focusedLineIndex)
@@ -255,7 +265,8 @@ function applyStructuredPaste(
   const leadingText = destLine.text.substring(0, splitOffset)
   const leadingContent = leadingText.substring(extractPrefix(leadingText).length)
 
-  const pastedLines = buildMergedPastedLines(destLine, parsed)
+  const destDepth = structuralIndentLevels(lines)[destLineIndex] ?? 0
+  const pastedLines = buildMergedPastedLines(destDepth, destLine, parsed)
 
   // Identity flow mirrors insertTextAt: leading keeps destLine's branchIds;
   // trailing gets a SPLIT sentinel when leading also exists, else inherits its

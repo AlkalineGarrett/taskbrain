@@ -230,15 +230,21 @@ class PasteHandlerTest {
 
     @Test
     fun `Rule 4 shifts indentation to match destination`() {
-        val ls = withCursor(lines("\t• hello"), 0, 8) // indent level 1
-        val result = PasteHandler.execute(ls, 0, EditorSelection.None, listOf(
+        // Post-flip the editor text is tab-free; the destination's depth is structural.
+        // "• hello" sits at structural depth 1 (child of a top-level line), so the
+        // relative indent shift must anchor on depth 1, not the (zero) tab count.
+        val root = LineState("Root", branchIds = listOf("root"))
+        val top = LineState("• top", branchIds = listOf("top")).apply { parentBranchId = "root" }
+        val dest = LineState("• hello", 7, listOf("h")).apply { parentBranchId = "top" }
+        val ls = listOf(root, top, dest)
+        val result = PasteHandler.execute(ls, 2, EditorSelection.None, listOf(
             parsed(2, "☐ ", "parent"),
             parsed(3, "☐ ", "child"),
             parsed(2, "☐ ", "sibling"),
         ))
-        // delta = 1 - 2 = -1, so 2->1, 3->2, 2->1
+        // dest depth = 1, delta = 1 - 2 = -1, so 2->1, 3->2, 2->1
         assertEquals(
-            listOf("\t• hello", "\t☐ parent", "\t\t☐ child", "\t☐ sibling"),
+            listOf("Root", "• top", "• hello", "\t☐ parent", "\t\t☐ child", "\t☐ sibling"),
             lineTexts(result.lines)
         )
     }

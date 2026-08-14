@@ -3,6 +3,7 @@ package org.alkaline.taskbrain.ui.currentnote.util
 import org.alkaline.taskbrain.data.BranchId
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.ui.currentnote.LineState
+import org.alkaline.taskbrain.ui.currentnote.structuralIndentLevels
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelection
 import org.alkaline.taskbrain.ui.currentnote.selection.SelectionCoordinates
 
@@ -156,11 +157,19 @@ object PasteHandler {
 
     // --- Shared: prefix merging + indent shifting ---
 
-    private fun buildMergedPastedLines(destLine: LineState, parsed: List<ParsedLine>): List<LineState> {
+    private fun buildMergedPastedLines(
+        destDepth: Int,
+        destLine: LineState,
+        parsed: List<ParsedLine>,
+    ): List<LineState> {
         val destPrefix = LineState.extractPrefix(destLine.text)
-        val destIndent = destPrefix.takeWhile { it == '\t' }.length
-        val destBullet = destPrefix.drop(destIndent)
-        val indentDelta = destIndent - parsed[0].indent
+        // Post-flip the editor text is tab-free — depth lives in `parentBranchId`, so
+        // the destination's indentation must come from its STRUCTURAL depth, not the
+        // (always-zero) leading-tab count of its text. Anchoring on the tab count
+        // collapsed every paste to depth 0 (e.g. a level-1 line pasted onto a level-1
+        // line unindented to level 0).
+        val destBullet = destPrefix.dropWhile { it == '\t' }
+        val indentDelta = destDepth - parsed[0].indent
 
         return parsed.map { p ->
             val newIndent = maxOf(0, p.indent + indentDelta)
@@ -179,7 +188,8 @@ object PasteHandler {
         focusedLineIndex: Int,
         parsed: List<ParsedLine>,
     ): PasteResult {
-        val pastedLines = buildMergedPastedLines(lines[focusedLineIndex], parsed)
+        val destDepth = structuralIndentLevels(lines).getOrElse(focusedLineIndex) { 0 }
+        val pastedLines = buildMergedPastedLines(destDepth, lines[focusedLineIndex], parsed)
 
         val before = lines.subList(0, focusedLineIndex)
         val atAndAfter = lines.subList(focusedLineIndex, lines.size)
@@ -235,7 +245,8 @@ object PasteHandler {
         val leadingText = destLine.text.substring(0, splitOffset)
         val leadingContent = leadingText.drop(LineState.extractPrefix(leadingText).length)
 
-        val pastedLines = buildMergedPastedLines(destLine, parsed)
+        val destDepth = structuralIndentLevels(lines).getOrElse(destLineIndex) { 0 }
+        val pastedLines = buildMergedPastedLines(destDepth, destLine, parsed)
 
         // Identity flow mirrors EditorState.insertTextAt: leading keeps
         // destLine's branchIds; trailing gets a SPLIT sentinel when leading also
