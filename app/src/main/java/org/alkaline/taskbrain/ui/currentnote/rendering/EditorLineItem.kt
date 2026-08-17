@@ -55,6 +55,11 @@ internal fun EditorLineItem(
     buttonCallbacks: ButtonCallbacks = ButtonCallbacks(),
     onSymbolTap: ((lineIndex: Int, charOffsetInLine: Int) -> Unit)? = null,
     symbolOverlays: List<SymbolOverlay> = emptyList(),
+    /** Prepended to the row's root modifier. The embedded editor uses it to attach a
+     *  BringIntoViewRequester to its focused line (it owns no scroll surface, so it
+     *  bubbles scroll-into-view to the parent's verticalScroll); the main editor, which
+     *  scrolls its own state, passes the default. */
+    rowModifier: Modifier = Modifier,
 ) {
     val lineSelection = state.getLineSelection(index)
     val lineEndOffset = state.getLineStartOffset(index) + lineState.text.length
@@ -98,7 +103,7 @@ internal fun EditorLineItem(
         onSymbolTap = onSymbolTap,
         symbolOverlays = symbolOverlays,
         onTapStarting = onTapStarting,
-        modifier = Modifier
+        modifier = rowModifier
             .fillMaxWidth()
             .alpha(alpha)
             .onGloballyPositioned { coordinates ->

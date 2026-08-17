@@ -1,7 +1,10 @@
 package org.alkaline.taskbrain.ui.currentnote.ime
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -10,15 +13,25 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.TextStyle
 import org.alkaline.taskbrain.dsl.ui.DirectiveEditRow
 import org.alkaline.taskbrain.ui.currentnote.InlineEditSession
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.alkaline.taskbrain.ui.currentnote.LocalInlineEditState
+import org.alkaline.taskbrain.ui.currentnote.LocalParentScrollState
 import org.alkaline.taskbrain.ui.currentnote.LocalParentShowCompleted
 import org.alkaline.taskbrain.ui.currentnote.LocalSelectionCoordinator
 import org.alkaline.taskbrain.ui.currentnote.gestures.EMPTY_LINE_LAYOUT
@@ -48,6 +61,7 @@ import org.alkaline.taskbrain.ui.currentnote.util.LocalSymbolOverlaysProvider
  * Renders directives properly — collapsed by default, tappable to expand directive editor.
  * Shows DirectiveEditRow below lines with expanded directives.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun InlineNoteEditor(
     session: InlineEditSession,
@@ -87,6 +101,19 @@ internal fun InlineNoteEditor(
     val lineCount = editorState.lines.size
     val focusRequestersById = rememberFocusRequestersById(editorState.lines)
 
+    // Scroll-into-view for the embedded editor. It owns no scroll surface (the parent
+    // note's verticalScroll does), so a move/focus-restore request bubbles up via a
+    // BringIntoViewRequester attached to the focused line — Compose walks up and scrolls
+    // the parent. The main editor scrolls its own scrollState instead (HangingIndentEditor).
+    val scrollIntoViewRequester = remember { BringIntoViewRequester() }
+
+    // Blur-on-scroll-out: the parent's scrollState (this editor owns none) + the focused
+    // line's window bounds let us dismiss the caret/keyboard when it scrolls out of view,
+    // matching the main editor. Coords are captured on the focused row below.
+    val parentScrollState = LocalParentScrollState.current
+    val blurFocusManager = LocalFocusManager.current
+    var focusedLineCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
     var isEditorFocused by remember { mutableStateOf(false) }
     // Track line count at last focus gain — if it changed when focus is lost,
     // it's a structural edit (backspace/enter), not the user leaving the editor.
@@ -118,6 +145,43 @@ internal fun InlineNoteEditor(
             try {
                 focusRequestersById[editorState.focusedLineId]?.requestFocus()
             } catch (_: Exception) {}
+        }
+    }
+
+    // Bring the focused line into view on an explicit request (move-line, focus restore).
+    // Wait a frame so the move-induced relayout has attached the requester to the moved
+    // line's new position before we scroll (mirrors the main editor's frame wait).
+    LaunchedEffect(editorState.scrollIntoViewVersion) {
+        if (editorState.scrollIntoViewVersion == 0) return@LaunchedEffect
+        withFrameNanos { }
+        runCatching { scrollIntoViewRequester.bringIntoView() }
+    }
+
+    // Blur the caret (dismiss the keyboard) when THIS editor's focused line scrolls out
+    // of the parent viewport — parity with the main editor's blur-on-scroll-out. Keyed on
+    // isEditorFocused so ONLY the focused embedded session subscribes: scrolling while
+    // editing the main note or another embedded note does no per-frame work here and can't
+    // clear their focus. Debounced (transient keyboard-driven hides) and skipped while a
+    // directive is expanded (its own field is separately focused), mirroring HangingIndentEditor.
+    // Visibility uses the focused line's boundsInWindow rather than the main editor's
+    // lineLayoutCache yOffset math: the cache's yOffset is in THIS editor's local coord
+    // space (not the parent scroll's), so a clip-based window test avoids translating the
+    // embedded editor's offset within the parent scroll content on every frame.
+    if (parentScrollState != null && isEditorFocused) {
+        LaunchedEffect(parentScrollState, session, isEditorFocused) {
+            snapshotFlow {
+                val coords = focusedLineCoords?.takeIf { it.isAttached } ?: return@snapshotFlow true
+                @Suppress("UNUSED_EXPRESSION") parentScrollState.value // re-evaluate each scroll frame
+                coords.boundsInWindow().height > 1f // clipped out of the scroll viewport → not visible
+            }
+                .distinctUntilChanged()
+                .collectLatest { visible ->
+                    if (!visible) {
+                        delay(450)
+                        if (session.expandedDirectiveKey != null) return@collectLatest
+                        blurFocusManager.clearFocus()
+                    }
+                }
         }
     }
 
@@ -321,6 +385,17 @@ internal fun InlineNoteEditor(
                             ),
                             symbolOverlays = symbolOverlaysLookup(lineState.content),
                             onSymbolTap = onSymbolTapCallback,
+                            // Attach the scroll requester + visibility probe to the
+                            // focused line by IDENTITY, not index — a move/split permutes
+                            // line positions, so an index gate could target the wrong row
+                            // ("position is not identity", CLAUDE.md).
+                            rowModifier = if (lineState.effectiveId == editorState.focusedLineId) {
+                                Modifier
+                                    .bringIntoViewRequester(scrollIntoViewRequester)
+                                    .onGloballyPositioned { focusedLineCoords = it }
+                            } else {
+                                Modifier
+                            },
                         )
 
                         // Expanded directive editor below this line. Directive keys

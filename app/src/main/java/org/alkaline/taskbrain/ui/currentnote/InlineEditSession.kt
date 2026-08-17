@@ -1,5 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
@@ -213,6 +214,15 @@ val LocalParentShowCompleted = compositionLocalOf<Boolean?> { null }
  * save planner is mid-way through committing.
  */
 val LocalSaveInFlight = compositionLocalOf { false }
+
+/**
+ * CompositionLocal carrying the main editor's vertical [ScrollState] down to embedded
+ * view-directive editors, which render inside it but own no scroll surface. Read by
+ * [org.alkaline.taskbrain.ui.currentnote.ime.InlineNoteEditor] to blur its focused caret
+ * (dismissing the keyboard) when that line scrolls out of the viewport — parity with the
+ * main editor's blur-on-scroll-out. Null outside a scroll host.
+ */
+val LocalParentScrollState = compositionLocalOf<ScrollState?> { null }
 
 /**
  * State holder for managing inline edit sessions.

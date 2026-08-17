@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import org.alkaline.taskbrain.dsl.directives.DirectiveResult
 import org.alkaline.taskbrain.ui.currentnote.resolveAlarmSymbolTap
 import org.alkaline.taskbrain.ui.currentnote.EditorConfig
 import org.alkaline.taskbrain.ui.currentnote.EditorController
+import org.alkaline.taskbrain.ui.currentnote.LocalParentScrollState
 import org.alkaline.taskbrain.ui.currentnote.EditorState
 import org.alkaline.taskbrain.ui.currentnote.rememberEditorState
 import org.alkaline.taskbrain.ui.currentnote.rendering.ButtonCallbacks
@@ -86,6 +88,9 @@ fun NoteTextField(
                 color = textColor
             )
 
+            // Expose this scroll surface to embedded view-directive editors nested
+            // inside it — they own no scrollState and use it to blur on scroll-out.
+            CompositionLocalProvider(LocalParentScrollState provides scrollState) {
             // Use a Column to stack editor and blank area spacer
             Column(
                 modifier = Modifier
@@ -145,6 +150,7 @@ fun NoteTextField(
                         }
                     }
                 )
+            }
             }
         }
     }
