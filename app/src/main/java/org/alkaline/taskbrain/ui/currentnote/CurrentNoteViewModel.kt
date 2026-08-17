@@ -914,6 +914,11 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 }
                 val (alarm, ops) = build(lineBranchId)
                 alarmToSchedule = alarm
+                // Optimistically publish the alarm to the local cache the moment it's
+                // formed (with its real branchId), so tapping the just-created chip
+                // resolves it immediately — no waiting on the signal-driven delta-pull
+                // echo of our own write (local-first). Rolled back below on failure.
+                alarmRepository.upsertLocally(alarm)
                 ops
             }
             val result = if (inlineSession != null) {
@@ -923,7 +928,18 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 persistCurrentNote(currentNoteId, currentNoteLines, builder)
             }
             if (result.isSuccess) {
+                // Settle the save status like persistCurrentNote does for the main note.
+                // The embedded persist (saveInlineEditSessionWithExtras) marks the session
+                // clean, but the one-way anyInlineDirty→markAsDirty SideEffect never flips
+                // the status back, so without this the containing note's Save button stays
+                // stuck active after an embedded alarm-add. (Main's branch already sets it
+                // via persistCurrentNote.)
+                if (inlineSession != null) {
+                    _saveStatus.value = UnifiedSaveStatus.Saved(currentNoteId)
+                }
                 alarmToSchedule?.let { alarmManager.completeAlarmCreation(it, lineContent) }
+            } else {
+                alarmToSchedule?.let { alarmRepository.removeLocally(it.id) }
             }
         }
     }

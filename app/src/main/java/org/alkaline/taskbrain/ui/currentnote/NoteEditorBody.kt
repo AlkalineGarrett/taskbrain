@@ -39,7 +39,7 @@ fun ColumnScope.NoteEditorBody(
     deletedNoteTextColor: Color,
     currentNoteViewModel: CurrentNoteViewModel,
     recentTabsViewModel: RecentTabsViewModel,
-    onAlarmSymbolTap: (SymbolTapInfo) -> Unit,
+    onAlarmSymbolTap: (SymbolTapInfo, InlineEditSession?) -> Unit,
     onTextFieldValueChange: (androidx.compose.ui.text.input.TextFieldValue) -> Unit,
     onNavigateToNote: (String) -> Unit,
     /**
@@ -80,6 +80,7 @@ fun ColumnScope.NoteEditorBody(
     CompositionLocalProvider(
         LocalSelectionCoordinator provides coordinator,
         LocalSymbolOverlaysProvider provides symbolOverlaysLookup,
+        LocalAlarmSymbolTapHandler provides onAlarmSymbolTap,
         LocalSaveInFlight provides isSaveInFlight,
     ) {
         ProvideInlineEditState(inlineEditState) {
@@ -92,7 +93,7 @@ fun ColumnScope.NoteEditorBody(
                     editorState = editorContent.editorState,
                     controller = editorContent.controller,
                     isFingerDownFlow = isFingerDownFlow,
-                    onSymbolTap = onAlarmSymbolTap,
+                    onSymbolTap = { info -> onAlarmSymbolTap(info, null) },
                     textColor = if (editorContent.isNoteDeleted) deletedNoteTextColor else Color.Black,
                     directiveResults = directiveResults,
                     directiveCallbacks = directiveCallbacks,

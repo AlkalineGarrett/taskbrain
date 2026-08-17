@@ -77,11 +77,11 @@ Still per-surface **by design** (parameters on the shared pieces, not copied cod
 
 ## Open follow-ups (parity intended, not implemented)
 
-### Symbol tap (alarm chip) doesn't open the dialog in inline
+### Symbol tap (alarm chip) opens the dialog in inline — RESOLVED
 
-- **Main**: `NoteEditorBody.kt:88` passes `onSymbolTap = onAlarmSymbolTap`. Tapping an alarm chip opens the alarm dialog.
-- **Inline**: `InlineNoteEditor.kt` does not pass `onSymbolTap` to `ControlledLineView`. Tapping an alarm chip inside a view directive does nothing.
-- **Status**: Open. Threading `onSymbolTap` down via `LocalSymbolOverlaysProvider` (or a sibling CompositionLocal) gets parity without changing call signatures all the way down. Need to confirm the dialog state is owned at a level both editors can reach.
+- Tapping an alarm chip inside a `{view}`-embedded note now opens the same alarm dialog as the main editor, and edits/converts/deletes target the embedded note (not the host).
+- **How**: `NoteEditorBody` provides a sibling CompositionLocal `LocalAlarmSymbolTapHandler` (`AlarmSymbolTap.kt`) — `(SymbolTapInfo, InlineEditSession?) -> Unit` — mirroring how `LocalSymbolOverlaysProvider` delivers the badge lookup. `InlineNoteEditor` reads it, resolves the tap against its OWN session via the shared `resolveAlarmSymbolTap(editorState, directiveResults, …)` helper (extracted from the main editor's `NoteTextField` adapter), and passes its session so the dialog targets the right note. The tapped-alarm dialog openers (`beginOpenForTappedAlarm/Recurring`) now carry the `inlineSession`; the apply paths (`onAlarmSave*`, `switchDirectiveIfNeeded`) route through `inlineSession?.controller ?: controller` — `switchDirectiveIfNeeded` was the one straggler still bound to the main `editorState` and is now session-aware.
+- **Android-only**: web has no alarm chips / alarm dialog, so no parity work (like the autocomplete trailing-space feature).
 
 ### Focus-requester stability + line-layout cache across reorders — RESOLVED
 

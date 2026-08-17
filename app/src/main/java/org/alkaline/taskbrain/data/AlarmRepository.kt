@@ -539,6 +539,18 @@ class AlarmRepository(
     }.onFailure { Log.e(TAG, "Error getting pending instances for recurring alarm", it) }
 
     /**
+     * Optimistically upsert [alarm] into the local cache (merge by id, same as the
+     * delta sink) so a read of the client's OWN just-created/updated alarm resolves
+     * immediately — never wait to read your own write back over the signal-driven
+     * delta-pull echo (local-first). The pull reconciles the authoritative copy later;
+     * [removeLocally] rolls this back if the write ultimately fails.
+     */
+    fun upsertLocally(alarm: Alarm) = mergeIntoCache(listOf(alarm))
+
+    /** Roll back an [upsertLocally] (e.g. the batched create failed). */
+    fun removeLocally(alarmId: String) = removeFromCacheLocally(listOf(alarmId))
+
+    /**
      * Remove alarm ids from the local cache directly. Used by hard-delete
      * paths whose vanished docs the delta pull can't observe.
      */
@@ -564,19 +576,24 @@ class AlarmRepository(
         private val _cachedAlarms = MutableStateFlow<List<Alarm>>(emptyList())
         internal val cachedAlarms: StateFlow<List<Alarm>> = _cachedAlarms.asStateFlow()
 
+        /** Merge [items] into the cache by id (insertion-order preserving), publishing a
+         *  new list. The one merge-semantics home shared by the delta sink and the
+         *  optimistic local upsert ([upsertLocally]). */
+        private fun mergeIntoCache(items: List<Alarm>) {
+            if (items.isEmpty()) return
+            synchronized(cacheLock) {
+                val byId = _cachedAlarms.value.associateByTo(LinkedHashMap()) { it.id }
+                for (alarm in items) byId[alarm.id] = alarm
+                _cachedAlarms.value = byId.values.toList()
+            }
+        }
+
         private val alarmSink = object : DeltaPullEngine.DeltaPullSink<Alarm> {
             override fun applyFullPull(items: List<Alarm>) {
                 synchronized(cacheLock) { _cachedAlarms.value = items }
             }
 
-            override fun applyDelta(items: List<Alarm>) {
-                if (items.isEmpty()) return
-                synchronized(cacheLock) {
-                    val byId = _cachedAlarms.value.associateByTo(LinkedHashMap()) { it.id }
-                    for (alarm in items) byId[alarm.id] = alarm
-                    _cachedAlarms.value = byId.values.toList()
-                }
-            }
+            override fun applyDelta(items: List<Alarm>) = mergeIntoCache(items)
 
             override fun localCount(): Long =
                 synchronized(cacheLock) { _cachedAlarms.value.size.toLong() }

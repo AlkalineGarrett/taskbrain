@@ -81,10 +81,18 @@ class AlarmDialogState internal constructor(
      * Stage the dialog for an existing single-instance alarm. Caller fires the
      * alarm fetch and then assigns [alarm] + sets [showDialog] when it returns.
      */
-    fun beginOpenForTappedAlarm(lineContent: String, lineIndex: Int, alarmId: String, directiveText: String) {
+    fun beginOpenForTappedAlarm(
+        lineContent: String,
+        lineIndex: Int,
+        alarmId: String,
+        directiveText: String,
+        inlineSession: InlineEditSession?,
+    ) {
         clearTransients()
         this.lineContent = lineContent
         this.lineIndex = lineIndex
+        this.inlineSession = inlineSession
+        this.inlineSessionNoteId = inlineSession?.noteId
         alarmIdToRestore = alarmId
         tappedDirectiveText = directiveText
     }
@@ -93,10 +101,18 @@ class AlarmDialogState internal constructor(
      * Stage the dialog for an existing recurring alarm. Same async-completion
      * contract as [beginOpenForTappedAlarm].
      */
-    fun beginOpenForTappedRecurring(lineContent: String, lineIndex: Int, recurringId: String, directiveText: String) {
+    fun beginOpenForTappedRecurring(
+        lineContent: String,
+        lineIndex: Int,
+        recurringId: String,
+        directiveText: String,
+        inlineSession: InlineEditSession?,
+    ) {
         clearTransients()
         this.lineContent = lineContent
         this.lineIndex = lineIndex
+        this.inlineSession = inlineSession
+        this.inlineSessionNoteId = inlineSession?.noteId
         initialMode = AlarmDialogMode.RECURRENCE
         recurringAlarmIdToRestore = recurringId
         tappedDirectiveText = directiveText
@@ -170,6 +186,9 @@ fun rememberAlarmDialogState(
         state.inlineSessionNoteId,
     ) {
         if (!state.showDialog) return@LaunchedEffect
+        // The alarm is served from the local cache, which is populated optimistically
+        // on create (AlarmRepository.upsertLocally) — so a just-created alarm resolves
+        // immediately here, no poll/echo round-trip.
         if (state.alarm == null) {
             val instanceId = state.alarmIdToRestore
             val recurringId = state.recurringAlarmIdToRestore

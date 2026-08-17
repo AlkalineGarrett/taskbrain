@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.StateFlow
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
-import org.alkaline.taskbrain.dsl.directives.DirectiveSegmenter
+import org.alkaline.taskbrain.ui.currentnote.resolveAlarmSymbolTap
 import org.alkaline.taskbrain.ui.currentnote.EditorConfig
 import org.alkaline.taskbrain.ui.currentnote.EditorController
 import org.alkaline.taskbrain.ui.currentnote.EditorState
@@ -40,7 +40,6 @@ import org.alkaline.taskbrain.ui.currentnote.rendering.DirectiveCallbacks
 import org.alkaline.taskbrain.ui.currentnote.rendering.HangingIndentEditor
 import org.alkaline.taskbrain.ui.currentnote.util.SymbolOverlay
 import org.alkaline.taskbrain.ui.currentnote.util.SymbolTapInfo
-import org.alkaline.taskbrain.ui.currentnote.util.TappableSymbol
 
 /**
  * Main text editing component for notes.
@@ -116,21 +115,8 @@ fun NoteTextField(
                     showCompleted = showCompleted,
                     onSymbolTap = onSymbolTap?.let { callback ->
                         { lineIndex: Int, charOffsetInLine: Int ->
-                            val lineState = editorState.lines.getOrNull(lineIndex)
-                            val content = lineState?.content ?: ""
-                            val displayResult = DirectiveSegmenter.buildDisplayText(content, directiveResults, lineState?.branchIds?.firstOrNull())
-                            val alarmRange = displayResult.directiveDisplayRanges.find {
-                                it.isAlarm && charOffsetInLine in it.sourceRange
-                            }
-                            if (alarmRange != null && (alarmRange.alarmId != null || alarmRange.recurringAlarmId != null)) {
-                                callback(SymbolTapInfo(
-                                    symbol = TappableSymbol.ALARM,
-                                    charOffset = charOffsetInLine,
-                                    lineIndex = lineIndex,
-                                    alarmId = if (alarmRange.recurringAlarmId == null) alarmRange.alarmId else null,
-                                    recurringAlarmId = alarmRange.recurringAlarmId
-                                ))
-                            }
+                            resolveAlarmSymbolTap(editorState, directiveResults, lineIndex, charOffsetInLine)
+                                ?.let(callback)
                         }
                     },
                     symbolOverlaysProvider = symbolOverlaysProvider,

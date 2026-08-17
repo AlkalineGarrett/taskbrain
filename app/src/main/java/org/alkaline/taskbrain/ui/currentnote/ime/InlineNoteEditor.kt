@@ -31,6 +31,8 @@ import org.alkaline.taskbrain.ui.currentnote.rendering.DirectiveCallbacks
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelectionLayer
 import org.alkaline.taskbrain.ui.currentnote.selection.rememberGutterSelectionState
 import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
+import org.alkaline.taskbrain.ui.currentnote.LocalAlarmSymbolTapHandler
+import org.alkaline.taskbrain.ui.currentnote.resolveAlarmSymbolTap
 import org.alkaline.taskbrain.ui.currentnote.util.LocalSymbolOverlaysProvider
 
 /**
@@ -60,6 +62,17 @@ internal fun InlineNoteEditor(
     val directiveResults = session.directiveResults
     val inlineEditState = LocalInlineEditState.current
     val symbolOverlaysLookup = LocalSymbolOverlaysProvider.current
+
+    // Tapping an alarm chip in an embedded note opens the same dialog as the main
+    // editor. Resolve the tap against THIS session's editorState/directiveResults, and
+    // pass the session so the dialog targets this note's controller on save/convert.
+    val alarmTapHandler = LocalAlarmSymbolTapHandler.current
+    val onSymbolTapCallback: ((Int, Int) -> Unit)? = alarmTapHandler?.let { handler ->
+        { lineIndex: Int, charOffsetInLine: Int ->
+            resolveAlarmSymbolTap(editorState, directiveResults, lineIndex, charOffsetInLine)
+                ?.let { handler(it, session) }
+        }
+    }
 
     val expandedDirectiveKey = session.expandedDirectiveKey
     val expandedDirectiveSourceText = session.expandedDirectiveSourceText
@@ -307,6 +320,7 @@ internal fun InlineNoteEditor(
                                 }
                             ),
                             symbolOverlays = symbolOverlaysLookup(lineState.content),
+                            onSymbolTap = onSymbolTapCallback,
                         )
 
                         // Expanded directive editor below this line. Directive keys

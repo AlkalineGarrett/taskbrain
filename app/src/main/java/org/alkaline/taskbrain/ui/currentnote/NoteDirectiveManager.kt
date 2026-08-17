@@ -838,6 +838,10 @@ class NoteDirectiveManager(
         }
         result.onSuccess { saveResult ->
             Log.d(TAG, "saveInlineEditSessionWithExtras(${session.noteId}): success")
+            // Reset the dirty baseline like every other completed session save (saveAll,
+            // the DirectiveCallbacks save) — otherwise an embedded alarm-create leaves the
+            // session dirty and the containing note's Save button stuck active.
+            session.markSaved(newContent)
             // Refresh from the save's own post-write state — see InlineEditSession.refreshChildrenBase.
             session.refreshChildrenBase(saveResult.postSaveChildren)
             MetadataHasher.invalidateCache()

@@ -350,6 +350,14 @@ fun CurrentNoteScreen(
     fun switchDirectiveIfNeeded(newDirective: String) {
         val tapped = alarmDialog.tappedDirectiveText ?: return
         if (tapped == newDirective) return
+        val session = alarmDialog.inlineSession
+        if (session != null) {
+            // Embedded: rewrite the directive on the SESSION's line; replaceDirectiveText
+            // notifies, so the session goes dirty and persists via the normal save flow
+            // (parent Save / flush) — same bridge every other embedded edit uses.
+            session.controller.state.replaceDirectiveText(tapped, newDirective)
+            return
+        }
         val before = editorState.text
         editorState.replaceDirectiveText(tapped, newDirective)
         if (editorState.text != before) {
@@ -716,13 +724,16 @@ fun CurrentNoteScreen(
                 deletedNoteTextColor = deletedNoteTextColor,
                 currentNoteViewModel = currentNoteViewModel,
                 recentTabsViewModel = recentTabsViewModel,
-                onAlarmSymbolTap = { tapInfo ->
+                onAlarmSymbolTap = { tapInfo, inlineSession ->
                     when (tapInfo.symbol) {
                         TappableSymbol.ALARM -> openAlarmDialogForTappedSymbol(
                             tapInfo,
-                            editorState,
+                            // Read the tapped line's content from the note the tap came
+                            // from — the embedded session's editor, or the main note.
+                            inlineSession?.controller?.state ?: editorState,
                             alarmDialog,
                             currentNoteViewModel.alarmManager,
+                            inlineSession,
                         )
                     }
                 },
@@ -864,6 +875,7 @@ private fun openAlarmDialogForTappedSymbol(
     editorState: EditorState,
     alarmDialog: AlarmDialogState,
     alarmManager: NoteAlarmManager,
+    inlineSession: InlineEditSession?,
 ) {
     val lineContent = TextLineUtils.trimLineForAlarm(
         editorState.lines.getOrNull(tapInfo.lineIndex)?.text ?: ""
@@ -875,6 +887,7 @@ private fun openAlarmDialogForTappedSymbol(
                 lineIndex = tapInfo.lineIndex,
                 recurringId = tapInfo.recurringAlarmId,
                 directiveText = AlarmSymbolUtils.recurringAlarmDirective(tapInfo.recurringAlarmId),
+                inlineSession = inlineSession,
             )
             alarmManager.fetchRecurringAlarmInstance(tapInfo.recurringAlarmId) { alarm ->
                 alarmDialog.alarm = alarm
@@ -887,6 +900,7 @@ private fun openAlarmDialogForTappedSymbol(
                 lineIndex = tapInfo.lineIndex,
                 alarmId = tapInfo.alarmId,
                 directiveText = AlarmSymbolUtils.alarmDirective(tapInfo.alarmId),
+                inlineSession = inlineSession,
             )
             alarmManager.fetchAlarmById(tapInfo.alarmId) { alarm ->
                 alarmDialog.alarm = alarm
