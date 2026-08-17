@@ -50,7 +50,7 @@ fun rememberDirectiveCallbacks(
                 currentNoteViewModel.directiveManager.saveInlineEditSession(
                     session = session,
                     onSuccess = {
-                        session.markSaved()
+                        // markSaved now runs inside saveInlineEditSession (all callers).
                         recentTabsViewModel.invalidateCache(noteId)
                     },
                     onFailure = { e -> currentNoteViewModel.reportInlineSaveFailure(noteId, e) },

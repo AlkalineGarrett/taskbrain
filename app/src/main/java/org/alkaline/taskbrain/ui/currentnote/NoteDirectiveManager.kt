@@ -791,10 +791,15 @@ class NoteDirectiveManager(
                         session.noteId, trackedLines, extraOpsBuilder = null,
                         childrenBases = session.getChildrenBases(), deletionSources = deletionSources,
                     ).onSuccess { saveResult ->
+                        // Reset the dirty baseline HERE — the single completion for this
+                        // persist path — so every caller gets it (2 of the 4 previously
+                        // omitted markSaved in their onSuccess: the note-switch flush and
+                        // the evicted-stale save, leaving the session stuck dirty).
+                        // Mirrors saveInlineEditSessionWithExtras / saveAll.
+                        session.markSaved(newContent)
                         // Refresh the merge base to the post-write children so a
                         // SECOND save in this same session doesn't 3-way-merge
                         // against a stale base (which would re-add removed items).
-                        // Mirrors saveInlineEditSessionWithExtras / saveAll.
                         session.refreshChildrenBase(saveResult.postSaveChildren)
                     }.map { Unit }
                 }

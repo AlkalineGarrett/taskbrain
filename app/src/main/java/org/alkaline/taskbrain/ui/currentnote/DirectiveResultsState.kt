@@ -195,7 +195,7 @@ fun rememberDirectiveResultsAndSessions(
                 directiveManager.saveInlineEditSession(
                     session = session,
                     onSuccess = {
-                        session.markSaved()
+                        // markSaved now runs inside saveInlineEditSession (all callers).
                         onInvalidateCache(session.noteId)
                         directiveManager.executeDirectivesForContent(session.text) { results ->
                             session.updateDirectiveResults(results)
