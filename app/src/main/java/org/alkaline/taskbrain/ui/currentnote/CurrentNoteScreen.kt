@@ -1352,12 +1352,13 @@ private fun NoteStatusBar(
         if (saveStatus is UnifiedSaveStatus.Dirty || saveStatus is UnifiedSaveStatus.Saving) return@LaunchedEffect
         val branchIds = editorState.lines.map { it.branchIds.firstOrNull() ?: "" }
         if (!editorOwnsOrphan(branchIds, NoteStore::getBranch)) return@LaunchedEffect
-        controller.sortCompletedToBottom()
+        // Auto-heal fires with a line possibly still focused (no blur to trigger the
+        // click-away trim), so run the full save transforms on the main controller.
+        controller.prepareForSave()
         controller.commitUndoState(continueEditing = true)
-        val dirtySessions = inlineEditState?.getAllDirtySessions() ?: emptyList()
         currentNoteViewModel.saveAll(
             editorState.toNoteLines(),
-            dirtySessions,
+            inlineEditState?.getAllDirtySessions() ?: emptyList(),
             controller.consumePendingSoftDeletes(),
         )
     }
@@ -1366,17 +1367,15 @@ private fun NoteStatusBar(
         saveStatus = saveStatus ?: UnifiedSaveStatus.Idle,
         noteNeedsFix = noteNeedsFix,
         onSaveClick = {
-            // Explicit-save line transforms (autocomplete trailing-space trim,
-            // completed-sort) run on the main controller AND every dirty embedded
-            // session controller — single-sourced in prepareForExplicitSave so both
-            // surfaces stay in lockstep. commitUndoState is main-only (global undo).
-            controller.prepareForExplicitSave()
+            // Save transforms (autocomplete trailing-space trim, completed-sort) run on
+            // the main controller here (before toNoteLines reads it); saveAll runs them
+            // on every dirty embedded session, so all save paths stay in lockstep.
+            // commitUndoState is main-only (global undo).
+            controller.prepareForSave()
             controller.commitUndoState(continueEditing = true)
-            val dirtySessions = inlineEditState?.getAllDirtySessions() ?: emptyList()
-            dirtySessions.forEach { it.controller.prepareForExplicitSave() }
             currentNoteViewModel.saveAll(
                 editorState.toNoteLines(),
-                dirtySessions,
+                inlineEditState?.getAllDirtySessions() ?: emptyList(),
                 controller.consumePendingSoftDeletes(),
             )
         },

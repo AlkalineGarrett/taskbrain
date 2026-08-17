@@ -1061,7 +1061,10 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         // back to text-only when a line still has a sentinel id (a new line).
         pushOptimisticLines(savedNoteId, mainSession?.editorState, content)
         for (session in dirtySessions) {
-            session.controller.sortCompletedToBottom()
+            // Every session-save path funnels through saveAll, so running the save
+            // transforms here (not just at the Save button) is what makes them apply
+            // on tab-switch flushes, lifecycle saves, and auto-heal too. Idempotent.
+            session.controller.prepareForSave()
             // Advance the hopper window in the SAME synchronous pass as the sort:
             // the just-checked items drop out and the next unchecked rise as one
             // transition, editor-authoritatively (no store round-trip). The window

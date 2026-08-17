@@ -18,8 +18,10 @@ import org.junit.Test
  *  - Enter (this keyboard): `commitText("\n")`
  *
  * Rule: an auto-space is a `commitText` whose text is >=2 chars and ends in a
- * single space; it is trimmed only on Enter or explicit Save, and cleared by any
- * further edit. A bare `commitText(" ")` (real user space) is never trimmed.
+ * single space; it is trimmed on Enter, on ANY save (`prepareForSave`), OR on
+ * clicking away from the line (`finalizeAutoTrailingSpaceForLine`, via blur), and
+ * cleared by any further edit. A bare `commitText(" ")` (real user space) is never
+ * trimmed.
  */
 class AutoTrailingSpaceTest {
 
@@ -96,15 +98,39 @@ class AutoTrailingSpaceTest {
     }
 
     @Test
-    fun `prepareForExplicitSave trims a pending auto-space (bundled with sort)`() {
-        // prepareForExplicitSave is the single home for explicit-save line transforms,
-        // applied to the main AND every embedded session controller. It must include
-        // the auto-space finalize (the embedded-note bug this bundle prevents).
+    fun `prepareForSave trims a pending auto-space (bundled with sort)`() {
+        // prepareForSave is the single home for save-time line transforms, applied on
+        // EVERY save path to the main AND every embedded session controller. It must
+        // include the auto-space finalize (the embedded-note bug this bundle prevents).
         val (state, controller, ime) = setup("")
         ime.commitText("The ", 1)
-        controller.prepareForExplicitSave()
+        controller.prepareForSave()
         assertEquals("The", state.contentOf(0))
         assertFalse(state.flagOf(0))
+    }
+
+    @Test
+    fun `clicking away (blur) trims the pending auto-space on that line`() {
+        // finalizeAutoTrailingSpaceForLine is the blur/click-away commit point, called
+        // from the shared EditorLineItem when a line loses focus. New behavior (the old
+        // rule left the space on navigate-away): tapping to another line commits it.
+        val (state, controller, ime) = setup("")
+        ime.commitText("The ", 1)
+        assertTrue(state.flagOf(0))
+        val changed = controller.finalizeAutoTrailingSpaceForLine(state.lines[0].tempId)
+        assertTrue("blur must trim the pending auto-space", changed)
+        assertEquals("The", state.contentOf(0))
+        assertFalse(state.flagOf(0))
+    }
+
+    @Test
+    fun `blur does not touch a genuine user-typed trailing space`() {
+        val (state, controller, ime) = setup("")
+        ime.commitText("word", 1)
+        ime.commitText(" ", 1) // real user space — never flagged
+        val changed = controller.finalizeAutoTrailingSpaceForLine(state.lines[0].tempId)
+        assertFalse("no pending flag → blur is a no-op", changed)
+        assertEquals("word ", state.contentOf(0))
     }
 
     @Test

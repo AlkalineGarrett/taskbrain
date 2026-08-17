@@ -855,15 +855,16 @@ class EditorController(
     }
 
     /**
-     * The line transforms that must run at an EXPLICIT save (the Save button), on
-     * the MAIN controller AND on every dirty embedded session's controller — the
-     * single home for this class so a new explicit-save transform is added once and
-     * both surfaces inherit it (see docs/main-vs-inline-editor.md). Navigation /
-     * autosave paths deliberately skip these; `commitUndoState` stays main-only
-     * (global undo). Idempotent, so a redundant call (e.g. saveAll's own sort) is a
-     * no-op.
+     * The line transforms that must run at EVERY save — the Save button, tab-switch
+     * flushes, lifecycle/panic saves, auto-heal, and inline-session persists — on the
+     * MAIN controller AND on every dirty embedded session's controller. The single
+     * home for this class so a new save transform is added once and both surfaces +
+     * all save paths inherit it (see docs/main-vs-inline-editor.md). `commitUndoState`
+     * stays main-only (global undo). Idempotent (the trailing-space flags are cleared
+     * on trim and the sort no-ops when already sorted), so a redundant call — e.g.
+     * blur-trim already ran, or saveAll re-runs it per session — is a no-op.
      */
-    fun prepareForExplicitSave() {
+    fun prepareForSave() {
         finalizeAutoTrailingSpaces()
         sortCompletedToBottom()
     }
@@ -1557,9 +1558,10 @@ class EditorController(
     // GBoard delivers an autocompleted word as a single multi-char `commitText`
     // ending in a space ("The ", "screen "), whereas a user-typed space is a bare
     // `commitText(" ")`. The IME layer flags the former on the line; these methods
-    // are the editor-side consume points. A pending flag is trimmed only when the
-    // user commits the line (Enter or explicit Save) and is cleared by any further
-    // edit — so navigating away or scrolling leaves the space untouched.
+    // are the editor-side consume points. A pending flag is trimmed when the user
+    // commits or leaves the line — Enter, any save, OR clicking away (blur) — and is
+    // cleared by any further edit on the line. Scrolling keeps the focused line's
+    // focus, so it does NOT trim (only a real focus change does).
     // =========================================================================
 
     /** Flag [lineId] as carrying an IME-inserted trailing space — but only if its
@@ -1581,29 +1583,40 @@ class EditorController(
      *  drop that one trailing space (pulling the cursor back with it). Called just
      *  before an Enter split so the junk space doesn't ride onto the split line. */
     fun consumeAutoTrailingSpaceBeforeNewline(lineId: String) {
-        val lineIndex = indexOfTempId(lineId) ?: return
-        val line = state.lines.getOrNull(lineIndex) ?: return
-        if (!line.autoInsertedTrailingSpace) return
+        trimAutoTrailingSpaceAt(indexOfTempId(lineId) ?: return)
+    }
+
+    /** Trim [index]'s pending auto-trailing-space if set and it still ends in a space.
+     *  Shared by the whole-note ([finalizeAutoTrailingSpaces]) and single-line
+     *  ([finalizeAutoTrailingSpaceForLine], the blur/click-away commit) trims. Returns
+     *  true if the line changed. Never splits/merges (no newline), so caller indices
+     *  stay stable. */
+    private fun trimAutoTrailingSpaceAt(index: Int): Boolean {
+        val line = state.lines.getOrNull(index) ?: return false
+        if (!line.autoInsertedTrailingSpace) return false
         line.autoInsertedTrailingSpace = false
-        if (!line.content.endsWith(" ")) return
+        if (!line.content.endsWith(" ")) return false
         val trimmed = line.content.dropLast(1)
-        updateLineContentAt(lineIndex, trimmed, minOf(line.contentCursorPosition, trimmed.length))
+        updateLineContentAt(index, trimmed, minOf(line.contentCursorPosition, trimmed.length))
+        return true
+    }
+
+    /** Trim [lineId]'s pending auto-trailing-space — the blur/click-away commit point,
+     *  called from the shared line row when a line loses focus. No-op when the line has
+     *  no pending flag (the common case), so a plain focus change costs nothing. */
+    fun finalizeAutoTrailingSpaceForLine(lineId: String): Boolean {
+        val index = indexOfTempId(lineId) ?: return false
+        return trimAutoTrailingSpaceAt(index)
     }
 
     /** Trim every line whose pending auto-trailing-space flag is still set and that
-     *  still ends in a space. Called from the explicit Save action before the note's
-     *  lines are gathered. Returns true if any line changed. */
+     *  still ends in a space. Called from [prepareForSave] before the note's lines are
+     *  gathered, so any save (not just the button) commits a pending space. Returns
+     *  true if any line changed. */
     fun finalizeAutoTrailingSpaces(): Boolean {
         var changed = false
-        // Snapshot indices up front; trims here never split/merge (no newline), so
-        // indices stay stable across the loop.
-        state.lines.forEachIndexed { index, line ->
-            if (!line.autoInsertedTrailingSpace) return@forEachIndexed
-            line.autoInsertedTrailingSpace = false
-            if (!line.content.endsWith(" ")) return@forEachIndexed
-            val trimmed = line.content.dropLast(1)
-            updateLineContentAt(index, trimmed, minOf(line.contentCursorPosition, trimmed.length))
-            changed = true
+        for (index in state.lines.indices) {
+            if (trimAutoTrailingSpaceAt(index)) changed = true
         }
         return changed
     }

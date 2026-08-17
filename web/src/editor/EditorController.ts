@@ -636,14 +636,14 @@ export class EditorController {
   }
 
   /**
-   * The line transforms that must run at an EXPLICIT save, on the MAIN controller
-   * AND every dirty embedded session's controller — the single home for this class
-   * so a new explicit-save transform is added once and both surfaces inherit it
-   * (see docs/main-vs-inline-editor.md). `commitUndoState` stays main-only (global
-   * undo). Web currently has only the completed-sort (the autocomplete trailing-space
-   * trim is Android-only); this is the seam for future ones.
+   * The line transforms that must run at EVERY save, on the MAIN controller AND every
+   * dirty embedded session's controller — the single home for this class so a new save
+   * transform is added once and both surfaces + all save paths inherit it (see
+   * docs/main-vs-inline-editor.md). `commitUndoState` stays main-only (global undo).
+   * Web currently has only the completed-sort (the autocomplete trailing-space trim is
+   * Android-only); this is the seam for future ones.
    */
-  prepareForExplicitSave(): void {
+  prepareForSave(): void {
     this.sortCompletedToBottom()
   }
 

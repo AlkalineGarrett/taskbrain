@@ -776,7 +776,7 @@ class NoteDirectiveManager(
         onFailure: ((Throwable) -> Unit)? = null
     ) {
         Log.d(TAG, "saveInlineEditSession(${session.noteId}): start")
-        session.controller.sortCompletedToBottom()
+        session.controller.prepareForSave()
         val trackedLines = session.getTrackedLines()
         val newContent = trackedLines.joinToString("\n") { it.content }
         val deletionSources = session.controller.consumePendingSoftDeletes()
@@ -815,7 +815,7 @@ class NoteDirectiveManager(
         extraOpsBuilder: NoteRepository.ExtraOpsBuilder,
     ): Result<NoteRepository.SaveResult> {
         Log.d(TAG, "saveInlineEditSessionWithExtras(${session.noteId}): start")
-        session.controller.sortCompletedToBottom()
+        session.controller.prepareForSave()
         val trackedLines = session.getTrackedLines()
         val newContent = trackedLines.joinToString("\n") { it.content }
         val deletionSources = session.controller.consumePendingSoftDeletes()
@@ -857,7 +857,7 @@ class NoteDirectiveManager(
      */
     suspend fun saveInlineEditSessionSync(session: InlineEditSession) {
         Log.d(TAG, "saveInlineEditSessionSync(${session.noteId}): start")
-        session.controller.sortCompletedToBottom()
+        session.controller.prepareForSave()
         val trackedLines = session.getTrackedLines()
         val newContent = trackedLines.joinToString("\n") { it.content }
         val deletionSources = session.controller.consumePendingSoftDeletes()

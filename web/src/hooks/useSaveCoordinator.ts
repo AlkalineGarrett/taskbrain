@@ -80,7 +80,7 @@ export function useSaveCoordinator({
    */
   const saveInlineSession = useCallback(async (session: InlineEditSession): Promise<boolean> => {
     console.debug(`[useSaveCoordinator] saveInlineSession(${session.noteId}): start`)
-    session.controller.sortCompletedToBottom()
+    session.controller.prepareForSave()
     const content = session.getText()
     pushOptimistic(session.noteId, session, content)
     // Unmount/beforeunload path. Uses the structural save (NoteLine[] from
@@ -147,7 +147,7 @@ export function useSaveCoordinator({
     }
 
     for (const session of dirtySessions) {
-      session.controller.prepareForExplicitSave()
+      session.controller.prepareForSave()
       // Advance the hopper window now that the just-checked items are sorted:
       // they drop out and the next unchecked rise, in the SAME synchronous pass as
       // the sort (one visible transition, no store round-trip). Hopper-only —

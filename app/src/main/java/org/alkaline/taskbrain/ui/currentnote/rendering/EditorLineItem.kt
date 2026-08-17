@@ -76,6 +76,14 @@ internal fun EditorLineItem(
             if (isFocused) {
                 controller.markLineFocused(lineState.effectiveId)
                 onLineFocused()
+            } else if (lineState.autoInsertedTrailingSpace) {
+                // Clicking away from a line commits its IME auto-inserted trailing
+                // space (both surfaces, via this shared row). Guarded on the flag here
+                // so a plain focus change skips the id lookup entirely. Keyed by tempId
+                // — the id the IME layer flags the line under (indexOfTempId), NOT
+                // effectiveId. The trim bumps stateVersion, NOT focusVersion, so it
+                // can't re-grab IME (intent-vs-notification).
+                controller.finalizeAutoTrailingSpaceForLine(lineState.tempId)
             }
         },
         onTextLayoutResult = { layoutResult: TextLayoutResult ->

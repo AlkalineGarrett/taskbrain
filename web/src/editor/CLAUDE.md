@@ -14,7 +14,7 @@ Editor state (`EditorState`), the controller (`EditorController`) that owns all 
 
 ## Main ↔ embedded editor: the shell is single-sourced
 
-The main editor (`NoteEditorScreen`) and the embedded view-directive editor (`ViewDirectiveRenderer`) share the same core AND the two seams that used to fork per-surface. **Render an editable line only via `EditorLineRow`** (`components/EditorLineRow.tsx`) — never hand-roll `<div><EditorLine/></div>` in a surface. **Add an explicit-save line transform only to `EditorController.prepareForExplicitSave()`** — `onSaveClick` runs it on the main controller and every dirty embedded session's controller. See `docs/main-vs-inline-editor.md` for what stays per-surface by design.
+The main editor (`NoteEditorScreen`) and the embedded view-directive editor (`ViewDirectiveRenderer`) share the same core AND the two seams that used to fork per-surface. **Render an editable line only via `EditorLineRow`** (`components/EditorLineRow.tsx`) — never hand-roll `<div><EditorLine/></div>` in a surface. **Add a save-time line transform only to `EditorController.prepareForSave()`** — it runs on every save path: the main controller at `onSaveClick`, and every dirty embedded session in `saveAll` + the unmount `saveInlineSession`. See `docs/main-vs-inline-editor.md` for what stays per-surface by design.
 
 ## Web-specific notes
 

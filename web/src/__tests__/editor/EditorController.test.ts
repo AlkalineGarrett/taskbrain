@@ -350,13 +350,13 @@ describe('EditorController toggle operations', () => {
   })
 })
 
-describe('EditorController prepareForExplicitSave', () => {
-  it('applies the explicit-save bundle (completed-sort) — the seam both surfaces call', () => {
-    // prepareForExplicitSave is the single home for explicit-save line transforms,
-    // applied to the main AND every dirty embedded session controller. On web that
-    // is currently the completed-sort.
+describe('EditorController prepareForSave', () => {
+  it('applies the save bundle (completed-sort) — the seam every save path calls', () => {
+    // prepareForSave is the single home for save-time line transforms, applied on every
+    // save path to the main AND every dirty embedded session controller. On web that is
+    // currently the completed-sort.
     const ctrl = controllerWithText('Title\n☑ done\n☐ active')
-    ctrl.prepareForExplicitSave()
+    ctrl.prepareForSave()
     expect(ctrl.state.lines.map((l) => l.text)).toEqual(['Title', '☐ active', '☑ done'])
   })
 })
