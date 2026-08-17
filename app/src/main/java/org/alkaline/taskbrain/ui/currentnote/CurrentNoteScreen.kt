@@ -1366,13 +1366,14 @@ private fun NoteStatusBar(
         saveStatus = saveStatus ?: UnifiedSaveStatus.Idle,
         noteNeedsFix = noteNeedsFix,
         onSaveClick = {
-            // Trim IME-inserted trailing spaces (autocomplete junk) before gathering
-            // lines. Only the explicit Save (and Enter) do this; navigation/autosave
-            // paths leave the space in place.
-            controller.finalizeAutoTrailingSpaces()
-            controller.sortCompletedToBottom()
+            // Explicit-save line transforms (autocomplete trailing-space trim,
+            // completed-sort) run on the main controller AND every dirty embedded
+            // session controller — single-sourced in prepareForExplicitSave so both
+            // surfaces stay in lockstep. commitUndoState is main-only (global undo).
+            controller.prepareForExplicitSave()
             controller.commitUndoState(continueEditing = true)
             val dirtySessions = inlineEditState?.getAllDirtySessions() ?: emptyList()
+            dirtySessions.forEach { it.controller.prepareForExplicitSave() }
             currentNoteViewModel.saveAll(
                 editorState.toNoteLines(),
                 dirtySessions,

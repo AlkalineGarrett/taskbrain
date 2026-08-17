@@ -147,7 +147,7 @@ export function useSaveCoordinator({
     }
 
     for (const session of dirtySessions) {
-      session.controller.sortCompletedToBottom()
+      session.controller.prepareForExplicitSave()
       // Advance the hopper window now that the just-checked items are sorted:
       // they drop out and the next unchecked rise, in the SAME synchronous pass as
       // the sort (one visible transition, no store round-trip). Hopper-only —

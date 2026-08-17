@@ -318,6 +318,52 @@ export function computeFadedIndices(
   return result
 }
 
+/**
+ * The complete "what to render when completed lines are collapsed" computation,
+ * single-sourced so the main editor (`useCompletedLineDisplay`) and the embedded
+ * editor (`ViewDirectiveRenderer`) render identically. Given the raw hidden set,
+ * the recently-checked set, and the tab-indented line texts, it keeps just-checked
+ * lines visible-but-faded until save and produces the collapsed display items.
+ *
+ * Hopper mode freezes its own window (a just-checked line is still in the visible
+ * set until save), so it needs no recently-checked overlay — pass `isHopper` and
+ * the raw hidden set is used verbatim with no faded lines.
+ */
+export function computeCompletedDisplay(
+  rawHidden: Set<number>,
+  recentlyChecked: Set<number>,
+  lineTexts: string[],
+  isHopper: boolean,
+): { effectiveHidden: Set<number>; fadedIndices: Set<number>; displayItems: DisplayItem[] } {
+  if (isHopper) {
+    return {
+      effectiveHidden: rawHidden,
+      fadedIndices: new Set<number>(),
+      displayItems: computeDisplayItemsForHopper(lineTexts, rawHidden),
+    }
+  }
+  const effectiveHidden = computeEffectiveHidden(rawHidden, recentlyChecked, lineTexts)
+  const fadedIndices = computeFadedIndices(rawHidden, recentlyChecked, lineTexts)
+  const displayItems = computeDisplayItemsFromHidden(lineTexts, effectiveHidden)
+  return { effectiveHidden, fadedIndices, displayItems }
+}
+
+/**
+ * Row opacity for a rendered editor line, shared by the main editor and the
+ * embedded (view-directive) editor so both dim identically:
+ * - a recently-checked line kept visible until save renders at 0.4 (faded), and
+ * - an already-closed (checked/cancelled) line that's still shown renders at 0.55.
+ * Returns undefined for a normal line (no inline style).
+ */
+export function rowOpacityStyle(
+  faded: boolean,
+  lineText: string | undefined,
+): { opacity: number } | undefined {
+  if (faded) return { opacity: 0.4 }
+  if (lineText != null && isClosedLine(lineText)) return { opacity: 0.55 }
+  return undefined
+}
+
 // ── Focus helpers ────────────────────────────────────────────────────
 
 /**

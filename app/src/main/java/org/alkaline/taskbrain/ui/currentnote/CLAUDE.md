@@ -16,6 +16,10 @@ Editor lives here: state (`EditorState`), the controller (`EditorController`) th
 
 @app/src/main/java/org/alkaline/taskbrain/ui/currentnote/requirements.md
 
+## Main ↔ embedded editor: the shell is single-sourced
+
+The main editor (`EditorContent` in `HangingIndentEditor`) and the embedded view-directive editor (`InlineNoteEditor`) share the same core AND the two seams that used to fork per-surface. **Render an editable line only via `EditorLineItem`** (`rendering/EditorLineItem.kt`) — never call `ControlledLineView` directly in a surface; it owns selection/indent + the completion **alpha** (`CompletedLineUtils.completedLineAlpha`) + layout-cache wiring, with per-surface focus/tap callbacks passed in. **Add an explicit-save line transform only to `EditorController.prepareForExplicitSave()`** — `onSaveClick` runs it on the main controller and every dirty embedded session's controller. What stays per-surface by design (scroll/gutter/IME-watchdog, directive-edit rows): `docs/main-vs-inline-editor.md`.
+
 ## Android-specific implementation notes
 
 **`markLineFocused(idx)` vs `focusLine(idx)`** — concrete instantiation of the intent-vs-notification rule (see `editor-callback-intent-vs-notification.md`). `markLineFocused` updates `focusedLineIndex` and undo boundary without bumping `focusVersion`; called from `onFocusChanged`. `focusLine` bumps `focusVersion` (firing the focus-grabbing `LaunchedEffect`); call this when programmatically moving focus. Wiring `onFocusChanged → focusLine` is the IME-storm bug — don't.

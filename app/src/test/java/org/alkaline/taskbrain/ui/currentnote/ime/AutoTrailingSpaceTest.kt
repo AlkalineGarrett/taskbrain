@@ -96,6 +96,18 @@ class AutoTrailingSpaceTest {
     }
 
     @Test
+    fun `prepareForExplicitSave trims a pending auto-space (bundled with sort)`() {
+        // prepareForExplicitSave is the single home for explicit-save line transforms,
+        // applied to the main AND every embedded session controller. It must include
+        // the auto-space finalize (the embedded-note bug this bundle prevents).
+        val (state, controller, ime) = setup("")
+        ime.commitText("The ", 1)
+        controller.prepareForExplicitSave()
+        assertEquals("The", state.contentOf(0))
+        assertFalse(state.flagOf(0))
+    }
+
+    @Test
     fun `suggestion-tap chunk delivered over a selection is flagged and trims`() {
         val (state, controller, ime) = setup("agnostci")
         // GBoard selects the typo, then commits the correction+space.

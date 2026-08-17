@@ -58,6 +58,22 @@ After "the flip" moved outline depth out of line text into the structural `paren
 
 Confirmed at parity (no divergence): mutation (`EditorController`/`EditorState`), render (`ControlledLineView`/`EditorLine` structural indent), `getTrackedLines`/`parentIndex` threading, `planSave`, and `UserDocSignal.bump`. Propagation of an embedded structural edit works once a save actually fires — these fixes are all about making the embedded flush paths fire.
 
+### Render + explicit-save-transform parity — the embedded *shell* must run them too (RESOLVED 2026-08-17)
+
+The core (state/controller/session) is single-sourced, but each surface has its own **render component** and **save orchestrator**, and two features were wired into the main one only:
+
+- **Recently-checked "grayed until save" overlay** was applied only by the main editor's render hook (`useCompletedLineDisplay`); `ViewDirectiveRenderer` built display items from the raw `hiddenIndices`, so checking a box in an embedded note collapsed it into the "n completed" placeholder immediately. Fixed by single-sourcing the whole computation into **`computeCompletedDisplay(rawHidden, recentlyChecked, lineTexts, isHopper)`** (`CompletedLineUtils.ts`), now called by both surfaces; `rowOpacityStyle` moved there too. **Rule: render the collapsed-completed view only via `computeCompletedDisplay` — never hand-roll `computeDisplayItemsFromHidden(raw)` in a surface.**
+- **Explicit-save transforms** (`finalizeAutoTrailingSpaces` — the autocomplete trailing-space trim; Android-only) ran on the main controller in `onSaveClick` but not on the embedded sessions saved in the same handler. Fixed by finalizing each `getAllDirtySessions()` session's own controller. **Rule: any transform applied to the main controller at explicit Save must also be applied to every dirty embedded session's controller (`session.controller`) — they are separate `EditorController` instances.** (Navigation/autosave paths intentionally skip these — see the auto-trailing-space feature.)
+
+### Shell single-sourcing — the two remaining "wired twice" seams are now one each (2026-08-17)
+
+After the two fixes above kept re-appearing (a render behaviour or a save transform added to one shell only), the two seams were single-sourced so the fork is structurally impossible, not a remembered discipline:
+
+- **Explicit-save transforms → `EditorController.prepareForExplicitSave()`** (both platforms). The single home for save-time line transforms — Android: `finalizeAutoTrailingSpaces()` + `sortCompletedToBottom()`; web: `sortCompletedToBottom()`. `onSaveClick` calls it on the main controller AND `getAllDirtySessions().forEach { it.controller.prepareForExplicitSave() }`; `commitUndoState` stays main-only (global undo). It's idempotent, so `saveAll`'s own lifecycle sort is a harmless no-op after it. **Rule: add a new explicit-save line transform to `prepareForExplicitSave`, nowhere else.**
+- **The per-line editor row is one shared component.** Web: **`EditorLineRow`** (`web/src/components/EditorLineRow.tsx`) owns the row `<div>` + `rowOpacityStyle` + `<EditorLine>`; both `NoteEditorScreen` and `ViewDirectiveRenderer` render it. Android: **`EditorLineItem`** (`app/.../rendering/EditorLineItem.kt`) owns the `ControlledLineView` call + selection/indent + completion **alpha** (`CompletedLineUtils.completedLineAlpha`) + layout-cache wiring; both `EditorContent` (HangingIndentEditor) and `InlineNoteEditor` call it, passing their per-surface focus/tap/directive-tap callbacks as lambdas. **Rule: render an editable line only via `EditorLineRow`/`EditorLineItem` — never hand-roll a `<div><EditorLine>` or a `ControlledLineView` call in a surface.**
+
+Still per-surface **by design** (parameters on the shared pieces, not copied code): the scroll viewport + IME scroll-watchdog + show-completed anchor (main-only chrome), the line gutter, hopper mode, pure-view-host hiding, save-on-blur, and the **directive-edit rows** (main's generic multi-row vs embedded's single-expand — a separate open follow-up below).
+
 ## Open follow-ups (parity intended, not implemented)
 
 ### Symbol tap (alarm chip) doesn't open the dialog in inline

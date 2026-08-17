@@ -93,6 +93,42 @@ class TabDepthRobustnessTest {
     }
 
     @Test
+    fun `structural depth reflects nesting, not the tab-free text`() {
+        // Genuinely nested tree (a1 under a) whose editor text is tab-free. Pre-3576f9f
+        // this depth was derived from the leading tabs of the (now tab-free) text → all
+        // zeros → the whole note flattened on the next structural op. That is the
+        // mechanism that flattened the real "🐙to do taskbrain" note.
+        val c = controllerWithTabs(
+            "Root" to listOf("root"),
+            "• a" to listOf("a"),
+            "\t• a1" to listOf("a1"),
+            "• b" to listOf("b"),
+        )
+        assertEquals(listOf(0, 0, 1, 0), structuralIndentLevels(c.state.lines))
+        assertEquals(listOf(0, 0, 1, 0), c.state.tabDepthsFromStructure())
+    }
+
+    @Test
+    fun `a structural op preserves an unrelated line's existing nesting`() {
+        // Indent 'b'. The already-nested 'a1' must KEEP depth 1. A wholesale flatten
+        // (the historical bug) still leaves a valid, tab-free, anomaly-free tree — so
+        // the tab-free + consistency sweeps PASS on it. Only depth-preservation of the
+        // UNTOUCHED subtree catches it; that is the gap this test closes.
+        val c = controllerWithTabs(
+            "Root" to listOf("root"),
+            "• a" to listOf("a"),
+            "\t• a1" to listOf("a1"),
+            "• b" to listOf("b"),
+        )
+        val a1 = c.state.lines.indexOfFirst { it.text.contains("a1") }
+        c.state.focusedLineIndex = c.state.lines.indexOfFirst { it.text.endsWith("b") }
+        c.state.clearSelection()
+        c.indent()
+        assertEquals("a1 must stay nested after an unrelated indent", 1, depthOf(c, a1))
+        assertTabFreeAndConsistent(c, "after unrelated indent")
+    }
+
+    @Test
     fun `move up keeps the tree tab-free and consistent`() {
         val c = controllerWithTabs(
             "Root" to listOf("root"),

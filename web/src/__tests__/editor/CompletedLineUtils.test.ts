@@ -4,6 +4,7 @@ import {
   computeHiddenIndices,
   computeDisplayItems,
   computeDisplayItemsForHopper,
+  computeCompletedDisplay,
   sortCompletedToBottom,
   sortCompletedToBottomIndexed,
   nearestVisibleLine,
@@ -165,6 +166,39 @@ describe('computeDisplayItems', () => {
     ])
   })
 
+})
+
+describe('computeCompletedDisplay (main + embedded, single-sourced)', () => {
+  const lines = ['Title', '☑ Done', '☐ Active']
+  const rawHidden = new Set([1]) // the checked "Done" line
+
+  it('without recently-checked: the completed line collapses into a placeholder', () => {
+    const { effectiveHidden, fadedIndices, displayItems } = computeCompletedDisplay(
+      rawHidden, new Set(), lines, false,
+    )
+    expect(effectiveHidden).toEqual(new Set([1]))
+    expect(fadedIndices).toEqual(new Set())
+    expect(displayItems.some((it) => it.type === 'placeholder')).toBe(true)
+    expect(displayItems.some((it) => it.type === 'visible' && it.realIndex === 1)).toBe(false)
+  })
+
+  it('a recently-checked line stays visible and faded (grayed until save) — the embedded-note bug', () => {
+    const { effectiveHidden, fadedIndices, displayItems } = computeCompletedDisplay(
+      rawHidden, new Set([1]), lines, false,
+    )
+    expect(effectiveHidden.has(1)).toBe(false) // kept visible for logic + render
+    expect(fadedIndices.has(1)).toBe(true) // rendered grayed
+    expect(displayItems.some((it) => it.type === 'visible' && it.realIndex === 1)).toBe(true)
+    expect(displayItems.some((it) => it.type === 'placeholder')).toBe(false)
+  })
+
+  it('hopper mode ignores recently-checked (its window is frozen until save)', () => {
+    const { effectiveHidden, fadedIndices } = computeCompletedDisplay(
+      rawHidden, new Set([1]), lines, true,
+    )
+    expect(effectiveHidden).toEqual(rawHidden)
+    expect(fadedIndices).toEqual(new Set())
+  })
 })
 
 describe('computeDisplayItemsForHopper', () => {

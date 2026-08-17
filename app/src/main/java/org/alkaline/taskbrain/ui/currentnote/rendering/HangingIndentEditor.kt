@@ -423,9 +423,16 @@ private fun EditorRow(
     val hiddenIndices = remember(lineTexts, showCompleted) {
         CompletedLineUtils.computeHiddenIndices(lineTexts, showCompleted)
     }
-    val effectiveHidden = remember(hiddenIndices, recentlyCheckedSnapshot) {
-        CompletedLineUtils.computeEffectiveHidden(hiddenIndices, recentlyCheckedSnapshot, lineTexts)
+    // Single arbiter for the completed-line display (effective-hidden + faded +
+    // displayItems), shared with the embedded editor via computeCompletedDisplay. The
+    // main editor is never a hopper. effectiveHidden threads into the gutter/scroll/
+    // focus layer below; displayItems + fadedIndices flow into EditorContent.
+    val completed = remember(hiddenIndices, recentlyCheckedSnapshot, lineTexts) {
+        CompletedLineUtils.computeCompletedDisplay(
+            hiddenIndices, recentlyCheckedSnapshot, lineTexts, isHopper = false,
+        )
     }
+    val effectiveHidden = completed.effectiveHidden
 
     // Find lines with view directives — parent gutter renders per-view-line boxes instead
     val inlineEditState = LocalInlineEditState.current
@@ -521,8 +528,9 @@ private fun EditorRow(
             viewConfiguration = viewConfiguration,
             scrollState = scrollState,
             lineTexts = lineTexts,
-            hiddenIndices = hiddenIndices,
             effectiveHidden = effectiveHidden,
+            displayItems = completed.displayItems,
+            fadedIndices = completed.fadedIndices,
             onCursorPositioned = controller::setCursorFromGlobalOffset,
             onTapOnSelection = contextMenuState::handleTapOnSelection,
             onSelectionCompleted = { onSelectionCompleted() },
@@ -688,8 +696,9 @@ private fun EditorContent(
     viewConfiguration: ViewConfiguration,
     scrollState: ScrollState?,
     lineTexts: List<String>,
-    hiddenIndices: Set<Int>,
     effectiveHidden: Set<Int>,
+    displayItems: List<CompletedLineUtils.DisplayItem>,
+    fadedIndices: Set<Int>,
     onCursorPositioned: (Int) -> Unit,
     onTapOnSelection: (Offset) -> Unit,
     onSelectionCompleted: () -> Unit,
@@ -727,10 +736,6 @@ private fun EditorContent(
         @Suppress("UNUSED_VARIABLE")
         val stateTrigger = state.stateVersion
 
-        val displayItems = remember(lineTexts, effectiveHidden) {
-            CompletedLineUtils.computeDisplayItemsFromHidden(lineTexts, effectiveHidden)
-        }
-
         // Clear stale layout data for hidden lines so gesture hit-testing can't match them.
         // Without this, hidden lines retain yOffset/height from when they were last rendered,
         // causing taps to map to hidden line indices instead of visible ones.
@@ -739,12 +744,6 @@ private fun EditorContent(
                 state.lines.getOrNull(idx)?.let { cache.update(it.effectiveId) { EMPTY_LINE_LAYOUT } }
             }
             effectiveHidden
-        }
-        val recentlyCheckedSnapshot = remember(controller.recentlyCheckedIndices.toSet()) {
-            controller.recentlyCheckedIndices.toSet()
-        }
-        val fadedIndices = remember(hiddenIndices, recentlyCheckedSnapshot) {
-            CompletedLineUtils.computeFadedIndices(hiddenIndices, recentlyCheckedSnapshot, lineTexts)
         }
 
         // Snap focus/selection when lines become newly hidden (e.g. toggling
@@ -771,6 +770,10 @@ private fun EditorContent(
                 state.clearSelection()
             }
         }
+
+        // Read at composition time (a CompositionLocal can't be read from the focus
+        // event lambda) and capture in EditorLineItem's onLineFocused below.
+        val lineFocusCoordinator = LocalSelectionCoordinator.current
 
         for (item in displayItems) {
             // Key each row by a STABLE per-line identity so a move (which reorders
@@ -810,16 +813,8 @@ private fun EditorContent(
                 is CompletedLineUtils.DisplayItem.VisibleLine -> {
                     val index = item.realIndex
                     val lineState = state.lines.getOrNull(index) ?: return@Column
-                    // Closed (checked/cancelled) lines render persistently dimmed; the
-                    // recently-checked fade (0.4) takes priority so a just-checked item
-                    // is clearly the one on its way out.
-                    val lineAlpha = when {
-                        index in fadedIndices -> 0.4f
-                        isClosedLine(lineState.text) -> 0.55f
-                        else -> 1f
-                    }
                     if (index < focusRequesters.size) {
-                        ControlledLineViewWrapper(
+                        EditorLineItem(
                             index = index,
                             lineState = lineState,
                             state = state,
@@ -827,13 +822,16 @@ private fun EditorContent(
                             textStyle = textStyle,
                             focusRequester = focusRequesters[index],
                             cache = cache,
-                            onEditorFocusChanged = onEditorFocusChanged,
+                            alpha = CompletedLineUtils.completedLineAlpha(index, fadedIndices, lineState.text),
+                            onLineFocused = {
+                                lineFocusCoordinator?.activate(EditorId.Parent)
+                                onEditorFocusChanged?.invoke(true)
+                            },
                             directiveResults = directiveResults,
                             directiveCallbacks = directiveCallbacks,
                             buttonCallbacks = buttonCallbacks,
                             onSymbolTap = onSymbolTap,
                             symbolOverlays = symbolOverlaysProvider?.invoke(index) ?: emptyList(),
-                            alpha = lineAlpha
                         )
 
                         // Render edit rows for expanded directives on this line
@@ -876,73 +874,6 @@ private fun EditorContent(
             }
         }
     }
-}
-
-/**
- * Wrapper that provides ControlledLineView with necessary computed values.
- */
-@Composable
-private fun ControlledLineViewWrapper(
-    index: Int,
-    lineState: LineState,
-    state: EditorState,
-    controller: EditorController,
-    textStyle: TextStyle,
-    focusRequester: FocusRequester,
-    cache: LineLayoutCache,
-    onEditorFocusChanged: ((Boolean) -> Unit)?,
-    directiveResults: Map<String, DirectiveResult> = emptyMap(),
-    directiveCallbacks: DirectiveCallbacks = DirectiveCallbacks(),
-    buttonCallbacks: ButtonCallbacks = ButtonCallbacks(),
-    onSymbolTap: ((lineIndex: Int, charOffsetInLine: Int) -> Unit)? = null,
-    symbolOverlays: List<SymbolOverlay> = emptyList(),
-    alpha: Float = 1f
-) {
-    val wrapperCoordinator = LocalSelectionCoordinator.current
-    val lineSelection = state.getLineSelection(index)
-    val lineEndOffset = state.getLineStartOffset(index) + lineState.text.length
-    val selectionIncludesNewline = state.hasSelection &&
-        state.selection.min <= lineEndOffset &&
-        state.selection.max > lineEndOffset &&
-        index < state.lines.lastIndex
-
-    ControlledLineView(
-        lineIndex = index,
-        lineState = lineState,
-        controller = controller,
-        textStyle = textStyle,
-        focusRequester = focusRequester,
-        selectionRange = lineSelection,
-        indentLevel = IndentationUtils.getIndentLevel(state.lines, index),
-        selectionIncludesNewline = selectionIncludesNewline,
-        onFocusChanged = { isFocused ->
-            if (isFocused) {
-                wrapperCoordinator?.activate(EditorId.Parent)
-                controller.markLineFocused(lineState.effectiveId)
-                onEditorFocusChanged?.invoke(true)
-            }
-        },
-        onTextLayoutResult = { layoutResult ->
-            cache.update(lineState.effectiveId) { it.copy(textLayoutResult = layoutResult) }
-        },
-        onPrefixWidthMeasured = { prefixWidthPx ->
-            cache.update(lineState.effectiveId) { it.copy(prefixWidthPx = prefixWidthPx) }
-        },
-        directiveResults = directiveResults,
-        directiveCallbacks = directiveCallbacks,
-        buttonCallbacks = buttonCallbacks,
-        onSymbolTap = onSymbolTap,
-        symbolOverlays = symbolOverlays,
-        modifier = Modifier
-            .fillMaxWidth()
-            .alpha(alpha)
-            .onGloballyPositioned { coordinates ->
-                val pos = coordinates.positionInParent()
-                cache.update(lineState.effectiveId) {
-                    it.copy(yOffset = pos.y, height = coordinates.size.height.toFloat())
-                }
-            }
-    )
 }
 
 /** Resolve Y position within a view-directive parent line to a view-line index. */

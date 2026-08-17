@@ -21,7 +21,7 @@ import { useEditorLineKeyboard } from '@/hooks/useEditorLineKeyboard'
 import { useEditorLineMouse } from '@/hooks/useEditorLineMouse'
 import styles from './EditorLine.module.css'
 
-interface EditorLineProps {
+export interface EditorLineProps {
   lineIndex: number
   controller: EditorController
   editorState: EditorState

@@ -309,6 +309,55 @@ object CompletedLineUtils {
         return result
     }
 
+    /** The bundled completed-line display state — see [computeCompletedDisplay]. */
+    data class CompletedDisplay(
+        val effectiveHidden: Set<Int>,
+        val fadedIndices: Set<Int>,
+        val displayItems: List<DisplayItem>,
+    )
+
+    /**
+     * Single arbiter for the completed-line display derivation: the effective hidden
+     * set (recently-checked kept visible), the faded set (dimmed-until-save), and the
+     * display items (visible lines + the "(N completed)" placeholder). Mirror of the
+     * web `computeCompletedDisplay` so a new overlay class is added once. A hopper
+     * consolidates all hidden lines into one trailing placeholder and has no fade.
+     */
+    fun computeCompletedDisplay(
+        hiddenIndices: Set<Int>,
+        recentlyChecked: Set<Int>,
+        lines: List<String>,
+        isHopper: Boolean,
+    ): CompletedDisplay {
+        if (isHopper) {
+            return CompletedDisplay(
+                effectiveHidden = hiddenIndices,
+                fadedIndices = emptySet(),
+                displayItems = computeDisplayItemsForHopper(lines, hiddenIndices),
+            )
+        }
+        val effectiveHidden = computeEffectiveHidden(hiddenIndices, recentlyChecked, lines)
+        return CompletedDisplay(
+            effectiveHidden = effectiveHidden,
+            fadedIndices = computeFadedIndices(hiddenIndices, recentlyChecked, lines),
+            displayItems = computeDisplayItemsFromHidden(lines, effectiveHidden),
+        )
+    }
+
+    /**
+     * The render opacity for a visible line, shared by the main editor and the
+     * embedded editor so both dim identically: a recently-checked line kept visible
+     * until save renders at 0.4 (faded), an already-closed (checked/cancelled) line
+     * that's still shown renders at 0.55, everything else at 1. (Bug it prevents: the
+     * embedded editor once skipped this entirely and rendered checked lines at full
+     * opacity.)
+     */
+    fun completedLineAlpha(index: Int, fadedIndices: Set<Int>, lineText: String): Float = when {
+        index in fadedIndices -> 0.4f
+        isClosedLine(lineText) -> 0.55f
+        else -> 1f
+    }
+
     // ── Focus helpers ────────────────────────────────────────────────────
 
     /**

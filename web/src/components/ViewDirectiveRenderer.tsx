@@ -12,8 +12,8 @@ import { useActiveEditor } from '@/editor/ActiveEditorContext'
 import { useEditorInteractions } from '@/editor/useEditorInteractions'
 import { useNavigateToNote } from '@/hooks/useNavigateToNote'
 import { ParentShowCompletedContext } from '@/editor/ParentShowCompletedContext'
-import { computeDisplayItemsFromHidden, computeDisplayItemsForHopper, toTabIndentedTexts } from '@/editor/CompletedLineUtils'
-import { EditorLine } from './EditorLine'
+import { computeCompletedDisplay, toTabIndentedTexts } from '@/editor/CompletedLineUtils'
+import { EditorLineRow } from './EditorLineRow'
 import { CompletedPlaceholderRow } from './CompletedPlaceholderRow'
 import { MdIcon } from './MdIcon'
 import { IC_SETTINGS, IC_OPEN_IN_NEW } from './MaterialIconPaths'
@@ -281,13 +281,19 @@ function ViewNoteSection({
   const displayController = preCreatedSession.controller
   const displayState = preCreatedSession.editorState
   const isHopper = preCreatedSession.hopperVisibleIds != null
-  // A just-checked hopper line stays visible because the window is frozen until
-  // save (it's still in hopperVisibleIds → not hidden), so no recently-checked
-  // overlay is needed here; the window advances (dropping it) at save.
-  const displayItems = (isHopper ? computeDisplayItemsForHopper : computeDisplayItemsFromHidden)(
-    toTabIndentedTexts(displayLines),
+  const lineTexts = toTabIndentedTexts(displayLines)
+  // Single-sourced with the main editor (useCompletedLineDisplay): a just-checked
+  // line stays visible at reduced opacity until save, instead of collapsing into the
+  // "n completed" placeholder immediately.
+  const { effectiveHidden, fadedIndices, displayItems } = computeCompletedDisplay(
     displayController.hiddenIndices,
+    displayController.recentlyCheckedIndices,
+    lineTexts,
+    isHopper,
   )
+  // Keep the logic hidden set aligned with what's actually shown (a recently-checked
+  // visible line must participate in moves), matching useCompletedLineDisplay.
+  displayController.hiddenIndices = effectiveHidden
 
   // The container is a subgrid that spans the editor's column tracks,
   // so its rows place into [note-id]/[gutter]/[content]/[right-margin]
@@ -355,25 +361,25 @@ function ViewNoteSection({
             }}
           />
         ) : (
-          <div
+          <EditorLineRow
             key={item.realIndex}
-            data-view-line-index={item.realIndex}
-            data-view-note-id={note.id}
-            className={styles.editorRow}
-          >
-            <EditorLine
-              lineIndex={item.realIndex}
-              controller={displayController}
-              editorState={displayState}
-              directiveResults={viewDirectiveResults}
-              onLinkClick={navigateToNote}
-              onDragStart={handleDragStart}
-              onGutterDragStart={handleGutterDragStart}
-              onGutterDragUpdate={handleGutterDragUpdate}
-              onMoveStart={handleMoveStart}
-              allowAutoFocus={isActiveHere}
-            />
-          </div>
+            faded={fadedIndices.has(item.realIndex)}
+            rowClassName={styles.editorRow}
+            lineIndexAttr="data-view-line-index"
+            extraAttrs={{ 'data-view-note-id': note.id }}
+            lineProps={{
+              lineIndex: item.realIndex,
+              controller: displayController,
+              editorState: displayState,
+              directiveResults: viewDirectiveResults,
+              onLinkClick: navigateToNote,
+              onDragStart: handleDragStart,
+              onGutterDragStart: handleGutterDragStart,
+              onGutterDragUpdate: handleGutterDragUpdate,
+              onMoveStart: handleMoveStart,
+              allowAutoFocus: isActiveHere,
+            }}
+          />
         ),
       )}
     </div>

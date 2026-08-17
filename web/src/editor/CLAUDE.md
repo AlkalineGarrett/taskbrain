@@ -12,6 +12,10 @@ Editor state (`EditorState`), the controller (`EditorController`) that owns all 
 @docs/main-vs-inline-editor.md
 @docs/depth-representations.md
 
+## Main ↔ embedded editor: the shell is single-sourced
+
+The main editor (`NoteEditorScreen`) and the embedded view-directive editor (`ViewDirectiveRenderer`) share the same core AND the two seams that used to fork per-surface. **Render an editable line only via `EditorLineRow`** (`components/EditorLineRow.tsx`) — never hand-roll `<div><EditorLine/></div>` in a surface. **Add an explicit-save line transform only to `EditorController.prepareForExplicitSave()`** — `onSaveClick` runs it on the main controller and every dirty embedded session's controller. See `docs/main-vs-inline-editor.md` for what stays per-surface by design.
+
 ## Web-specific notes
 
 **`editorState.lines` is mutable in place** — it's a stable array reference; individual `LineState` objects mutate when the user edits.

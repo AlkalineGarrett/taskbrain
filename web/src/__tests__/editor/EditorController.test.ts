@@ -350,6 +350,17 @@ describe('EditorController toggle operations', () => {
   })
 })
 
+describe('EditorController prepareForExplicitSave', () => {
+  it('applies the explicit-save bundle (completed-sort) — the seam both surfaces call', () => {
+    // prepareForExplicitSave is the single home for explicit-save line transforms,
+    // applied to the main AND every dirty embedded session controller. On web that
+    // is currently the completed-sort.
+    const ctrl = controllerWithText('Title\n☑ done\n☐ active')
+    ctrl.prepareForExplicitSave()
+    expect(ctrl.state.lines.map((l) => l.text)).toEqual(['Title', '☐ active', '☑ done'])
+  })
+})
+
 describe('EditorController undo/redo integration', () => {
   it('undo after toggleBullet', () => {
     const ctrl = controllerWithText('hello')

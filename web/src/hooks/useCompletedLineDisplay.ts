@@ -2,9 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import type { EditorController } from '@/editor/EditorController'
 import type { EditorState } from '@/editor/EditorState'
 import {
-  computeDisplayItemsFromHidden,
-  computeEffectiveHidden,
-  computeFadedIndices,
+  computeCompletedDisplay,
   computeHiddenIndices,
   nearestVisibleLine,
   toTabIndentedTexts,
@@ -43,20 +41,12 @@ export function useCompletedLineDisplay(
   const recentlyChecked = controller.recentlyCheckedIndices
   const recentlyCheckedKey = [...recentlyChecked].join(',')
 
-  const effectiveHidden = useMemo(
-    () => computeEffectiveHidden(hiddenIndices, recentlyChecked, lineTexts),
+  // Single-sourced with the embedded editor (ViewDirectiveRenderer). The main
+  // editor never runs in hopper mode, so isHopper=false here.
+  const { effectiveHidden, fadedIndices, displayItems } = useMemo(
+    () => computeCompletedDisplay(hiddenIndices, recentlyChecked, lineTexts, false),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hiddenIndices, recentlyCheckedKey],
-  )
-  const fadedIndices = useMemo(
-    () => computeFadedIndices(hiddenIndices, recentlyChecked, lineTexts),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hiddenIndices, recentlyCheckedKey],
-  )
-  const displayItems = useMemo(
-    () => computeDisplayItemsFromHidden(lineTexts, effectiveHidden),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lineTextsKey, effectiveHidden],
+    [hiddenIndices, recentlyCheckedKey, lineTextsKey],
   )
 
   controller.hiddenIndices = effectiveHidden

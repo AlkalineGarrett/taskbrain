@@ -855,6 +855,20 @@ class EditorController(
     }
 
     /**
+     * The line transforms that must run at an EXPLICIT save (the Save button), on
+     * the MAIN controller AND on every dirty embedded session's controller — the
+     * single home for this class so a new explicit-save transform is added once and
+     * both surfaces inherit it (see docs/main-vs-inline-editor.md). Navigation /
+     * autosave paths deliberately skip these; `commitUndoState` stays main-only
+     * (global undo). Idempotent, so a redundant call (e.g. saveAll's own sort) is a
+     * no-op.
+     */
+    fun prepareForExplicitSave() {
+        finalizeAutoTrailingSpaces()
+        sortCompletedToBottom()
+    }
+
+    /**
      * Sorts completed (checked) lines to the bottom of each sibling group.
      * Called at save time so undo restores the pre-sort order.
      * @return true if any reordering occurred

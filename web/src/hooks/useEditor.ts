@@ -378,7 +378,7 @@ export function useEditor(noteId: string | undefined) {
     savedLines: NoteLine[] | null
     applyResult: (result: SaveResult) => void
   } => {
-    controller.sortCompletedToBottom()
+    controller.prepareForExplicitSave()
     controller.commitUndoState(true)
 
     // Payload + created-id remap + merge base all come from the session, the

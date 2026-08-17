@@ -84,6 +84,38 @@ describe('tab / structural-depth robustness', () => {
     assertTabFreeAndConsistent(c, 'after unindent')
   })
 
+  it('structural depth reflects nesting, not the tab-free text', () => {
+    // Genuinely nested tree (a1 under a) whose editor text is tab-free. Deriving depth
+    // from the leading tabs of the (now tab-free) text would give all zeros → the whole
+    // note flattens on the next structural op. Web derives depth structurally; this pins it.
+    const c = controllerWithTabs(
+      { text: 'Root', branchIds: ['root'] },
+      { text: '• a', branchIds: ['a'] },
+      { text: '\t• a1', branchIds: ['a1'] },
+      { text: '• b', branchIds: ['b'] },
+    )
+    expect(structuralIndentLevels(c.state.lines)).toEqual([0, 0, 1, 0])
+    expect(c.state.tabDepthsFromStructure()).toEqual([0, 0, 1, 0])
+  })
+
+  it("a structural op preserves an unrelated line's existing nesting", () => {
+    // Indent 'b'. The already-nested 'a1' must KEEP depth 1. A wholesale flatten still
+    // leaves a valid, tab-free, anomaly-free tree — so the tab-free + consistency sweeps
+    // PASS on it. Only depth-preservation of the UNTOUCHED subtree catches it.
+    const c = controllerWithTabs(
+      { text: 'Root', branchIds: ['root'] },
+      { text: '• a', branchIds: ['a'] },
+      { text: '\t• a1', branchIds: ['a1'] },
+      { text: '• b', branchIds: ['b'] },
+    )
+    const a1 = c.state.lines.findIndex((l) => l.text.includes('a1'))
+    c.state.focusedLineIndex = c.state.lines.findIndex((l) => l.text.endsWith('b'))
+    c.state.clearSelection()
+    c.indent()
+    expect(depthOf(c, a1), 'a1 must stay nested after an unrelated indent').toBe(1)
+    assertTabFreeAndConsistent(c, 'after unrelated indent')
+  })
+
   it('move up keeps the tree tab-free and consistent', () => {
     const c = controllerWithTabs(
       { text: 'Root', branchIds: ['root'] },

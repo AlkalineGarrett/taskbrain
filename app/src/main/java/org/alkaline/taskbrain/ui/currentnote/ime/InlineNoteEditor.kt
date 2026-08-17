@@ -2,7 +2,6 @@ package org.alkaline.taskbrain.ui.currentnote.ime
 
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -14,8 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.TextStyle
@@ -29,12 +26,11 @@ import org.alkaline.taskbrain.ui.currentnote.gestures.editorPointerInput
 import org.alkaline.taskbrain.ui.currentnote.gestures.rememberFocusRequestersById
 import org.alkaline.taskbrain.ui.currentnote.gestures.rememberLineLayoutCache
 import org.alkaline.taskbrain.ui.currentnote.rendering.CompletedPlaceholderRow
-import org.alkaline.taskbrain.ui.currentnote.rendering.ControlledLineView
+import org.alkaline.taskbrain.ui.currentnote.rendering.EditorLineItem
 import org.alkaline.taskbrain.ui.currentnote.rendering.DirectiveCallbacks
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelectionLayer
 import org.alkaline.taskbrain.ui.currentnote.selection.rememberGutterSelectionState
 import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
-import org.alkaline.taskbrain.ui.currentnote.util.IndentationUtils
 import org.alkaline.taskbrain.ui.currentnote.util.LocalSymbolOverlaysProvider
 
 /**
@@ -179,18 +175,18 @@ internal fun InlineNoteEditor(
     val recentlyCheckedSnapshot = remember(controller.recentlyCheckedIndices.toSet()) {
         controller.recentlyCheckedIndices.toSet()
     }
-    val effectiveHidden = remember(hiddenIndices, recentlyCheckedSnapshot, lineTexts) {
-        CompletedLineUtils.computeEffectiveHidden(hiddenIndices, recentlyCheckedSnapshot, lineTexts)
+    // Single arbiter for the completed-line display (effective-hidden + faded +
+    // displayItems) — same helper the derivation is single-sourced through. The faded
+    // set is the grayed-until-save overlay EditorLineItem turns into the dim alpha; a
+    // hopper consolidates all hidden lines into one trailing placeholder (no fade).
+    val completed = remember(hiddenIndices, recentlyCheckedSnapshot, lineTexts, hopperVisibleIds) {
+        CompletedLineUtils.computeCompletedDisplay(
+            hiddenIndices, recentlyCheckedSnapshot, lineTexts, isHopper = hopperVisibleIds != null,
+        )
     }
-    val displayItems = remember(lineTexts, effectiveHidden, hopperVisibleIds) {
-        // A hopper consolidates ALL hidden lines into one trailing "(N more)" so
-        // an interspersed checked sibling can't fragment the list into mid-list
-        // placeholders during the re-derive/reorder churn (see the function docs).
-        if (hopperVisibleIds != null)
-            CompletedLineUtils.computeDisplayItemsForHopper(lineTexts, effectiveHidden)
-        else
-            CompletedLineUtils.computeDisplayItemsFromHidden(lineTexts, effectiveHidden)
-    }
+    val effectiveHidden = completed.effectiveHidden
+    val fadedIndices = completed.fadedIndices
+    val displayItems = completed.displayItems
     controller.hiddenIndices = effectiveHidden
     // Clear stale layout data for hidden lines so gesture hit-testing can't match them.
     remember(effectiveHidden) {
@@ -292,53 +288,25 @@ internal fun InlineNoteEditor(
                         val index = item.realIndex
                         // In-bounds guaranteed by the continue guard at the loop top.
                         val lineState = editorState.lines[index]
-                        val lineSelection = editorState.getLineSelection(index)
-                        val lineEndOffset = editorState.getLineStartOffset(index) + lineState.text.length
-                        val selectionIncludesNewline = editorState.hasSelection &&
-                            editorState.selection.min <= lineEndOffset &&
-                            editorState.selection.max > lineEndOffset &&
-                            index < editorState.lines.lastIndex
 
-                        ControlledLineView(
-                            lineIndex = index,
+                        EditorLineItem(
+                            index = index,
                             lineState = lineState,
+                            state = editorState,
                             controller = controller,
                             textStyle = textStyle,
                             focusRequester = focusRequestersById.getValue(lineState.effectiveId),
-                            selectionRange = lineSelection,
-                            indentLevel = IndentationUtils.getIndentLevel(editorState.lines, index),
-                            selectionIncludesNewline = selectionIncludesNewline,
-                            onFocusChanged = { isFocused ->
-                                if (isFocused) {
-                                    pendingFocusLineIndex = -1
-                                    controller.markLineFocused(lineState.effectiveId)
-                                }
-                            },
-                            onTextLayoutResult = { layoutResult ->
-                                lineLayoutCache.update(lineState.effectiveId) { it.copy(textLayoutResult = layoutResult) }
-                            },
-                            onPrefixWidthMeasured = { prefixWidthPx ->
-                                lineLayoutCache.update(lineState.effectiveId) { it.copy(prefixWidthPx = prefixWidthPx) }
-                            },
-                            symbolOverlays = symbolOverlaysLookup(lineState.content),
+                            cache = lineLayoutCache,
+                            alpha = CompletedLineUtils.completedLineAlpha(index, fadedIndices, lineState.text),
+                            onLineFocused = { pendingFocusLineIndex = -1 },
+                            onTapStarting = { pendingFocusLineIndex = index },
                             directiveResults = directiveResults,
                             directiveCallbacks = DirectiveCallbacks(
                                 onDirectiveTap = { directiveKey, sourceText ->
                                     inlineEditState?.toggleDirectiveExpanded(directiveKey, sourceText)
                                 }
                             ),
-                            onTapStarting = {
-                                pendingFocusLineIndex = index
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onGloballyPositioned { coordinates ->
-                                    val pos = coordinates.positionInParent()
-                                    val h = coordinates.size.height.toFloat()
-                                    lineLayoutCache.update(lineState.effectiveId) {
-                                        it.copy(yOffset = pos.y, height = h)
-                                    }
-                                }
+                            symbolOverlays = symbolOverlaysLookup(lineState.content),
                         )
 
                         // Expanded directive editor below this line. Directive keys
