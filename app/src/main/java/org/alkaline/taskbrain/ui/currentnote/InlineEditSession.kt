@@ -118,17 +118,18 @@ class InlineEditSession(
         internal set
 
     /**
-     * The key of the currently expanded directive (for showing DirectiveEditRow).
-     * Format: "lineId:startOffset"
-     * Null means no directive is expanded.
+     * Keys of the currently expanded directives (each shows a DirectiveEditRow). MULTIPLE
+     * can be open at once — parity with the main editor; expanding one no longer collapses
+     * the others. Empty = none expanded.
+     *
+     * Each key is the directive's content-hash key — [onceAwareKey], i.e.
+     * `hashDirective(sourceText)` (or `"lineBranchId:hash"` for `once{}`) — the SAME key
+     * the tap (`range.key`) and this session's `directiveResults` use. To associate a key
+     * with its line the render RECOMPUTES it via `onceAwareKey(found.sourceText, branchId)`
+     * (exactly like the main editor recomputes `hashDirective`), so only the key set lives
+     * here; the source text is re-derived from `DirectiveFinder.findDirectives`.
      */
-    var expandedDirectiveKey: String? by mutableStateOf(null)
-        private set
-
-    /**
-     * The source text of the currently expanded directive.
-     */
-    var expandedDirectiveSourceText: String? by mutableStateOf(null)
+    var expandedDirectiveKeys: Set<String> by mutableStateOf(emptySet())
         private set
 
     /**
@@ -147,28 +148,27 @@ class InlineEditSession(
     }
 
     /**
-     * Toggle the expanded state of a directive.
-     * If already expanded, collapses it. If collapsed, expands it (and collapses any other).
+     * Toggle the expanded state of a directive. Expanding does NOT collapse the others —
+     * several directive editors can be open at once (main-editor parity).
      */
-    fun toggleDirectiveExpanded(directiveKey: String, sourceText: String) {
-        if (expandedDirectiveKey == directiveKey) {
-            // Already expanded - collapse it
-            collapseDirective()
+    fun toggleDirectiveExpanded(directiveKey: String) {
+        expandedDirectiveKeys = if (directiveKey in expandedDirectiveKeys) {
+            isCollapsingDirective = true
+            expandedDirectiveKeys - directiveKey
         } else {
-            // Expand this directive (collapses any other)
-            expandedDirectiveKey = directiveKey
-            expandedDirectiveSourceText = sourceText
+            expandedDirectiveKeys + directiveKey
         }
     }
 
     /**
-     * Collapse the currently expanded directive.
-     * Sets isCollapsingDirective flag to prevent focus loss from exiting edit mode.
+     * Collapse one expanded directive. Sets isCollapsingDirective so focus loss doesn't
+     * exit edit mode while the row closes.
      */
-    fun collapseDirective() {
-        isCollapsingDirective = true
-        expandedDirectiveKey = null
-        expandedDirectiveSourceText = null
+    fun collapseDirective(directiveKey: String) {
+        if (directiveKey in expandedDirectiveKeys) {
+            isCollapsingDirective = true
+            expandedDirectiveKeys = expandedDirectiveKeys - directiveKey
+        }
     }
 
     /**
@@ -181,9 +181,7 @@ class InlineEditSession(
     /**
      * Check if a specific directive is expanded.
      */
-    fun isDirectiveExpanded(directiveKey: String): Boolean {
-        return expandedDirectiveKey == directiveKey
-    }
+    fun isDirectiveExpanded(directiveKey: String): Boolean = directiveKey in expandedDirectiveKeys
 
     /**
      * Update a directive's result after refresh/confirm.
@@ -512,15 +510,15 @@ class InlineEditState {
      * Toggle expanded state for a directive in the active session.
      * Shows/hides the DirectiveEditRow for the directive.
      */
-    fun toggleDirectiveExpanded(directiveKey: String, sourceText: String) {
-        activeSession?.toggleDirectiveExpanded(directiveKey, sourceText)
+    fun toggleDirectiveExpanded(directiveKey: String) {
+        activeSession?.toggleDirectiveExpanded(directiveKey)
     }
 
     /**
-     * Collapse any expanded directive in the active session.
+     * Collapse one expanded directive in the active session.
      */
-    fun collapseDirective() {
-        activeSession?.collapseDirective()
+    fun collapseDirective(directiveKey: String) {
+        activeSession?.collapseDirective(directiveKey)
     }
 
     /**
@@ -543,7 +541,10 @@ class InlineEditState {
                 val editorState = activeSession?.editorState ?: return@let
                 val line = editorState.lines.getOrNull(lineIndex) ?: return@let
                 val content = line.content
-                val startOffset = DirectiveFinder.startOffsetFromKey(directiveKey) ?: return@let
+                // Locate the directive by its source text — the key is a content hash
+                // (onceAwareKey), NOT a "lineId:offset", so startOffsetFromKey can't
+                // recover the position (it always returned null → the edit was dropped).
+                val startOffset = content.indexOf(oldSourceText).takeIf { it >= 0 } ?: return@let
 
                 // Find and replace the directive text
                 val newContent = content.replaceRange(
@@ -562,8 +563,8 @@ class InlineEditState {
             }
         }
 
-        // Collapse the directive
-        activeSession?.collapseDirective()
+        // Collapse the confirmed directive
+        activeSession?.collapseDirective(directiveKey)
 
         // Notify callback
         onDirectiveEditConfirm?.invoke(lineIndex, directiveKey, oldSourceText, newSourceText)

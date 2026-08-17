@@ -95,11 +95,11 @@ Still per-surface **by design** (parameters on the shared pieces, not copied cod
 - **Inline**: no `scrollState`, no scroll-into-view effect. `controller.requestScrollIntoView()` from a CommandBar command (e.g. move-line, focus restore) is silently ignored.
 - **Status**: Open. The inline editor doesn't own a scroll surface (the parent does), so the fix is to bubble the scroll request to the parent's scroll state when the active controller is an inline session's. The `SelectionCoordinator` already tracks which editor is active and could carry this.
 
-### Directive editing UX — single-vs-multi expand
+### Directive editing UX — single-vs-multi expand — RESOLVED
 
-- **Main** (`HangingIndentEditor.kt:698-726`): any number of non-view directives can be expanded into a `DirectiveEditRow` at once (loops over `directiveResults` per line).
-- **Inline** (`InlineNoteEditor.kt:312-331`, `InlineEditSession.toggleDirectiveExpanded`): a single `expandedDirectiveKey` per session — expanding one collapses the previously-expanded one.
-- **Status**: Open. Move the expanded-set off `InlineEditSession` and onto the same model the main editor uses (per-line directive results carrying `collapsed`), so the inline editor can show several at once.
+- Both editors now allow **any number** of directive-edit rows open at once. Main loops `directiveResults` per line gated on `shouldShowGenericEditRow()` (a `collapsed` flag derived from `NoteDirectiveManager.expandedDirectiveHashes`, a `Set`). Embedded: `InlineEditSession.expandedDirectiveKeys` is now a `Set<String>` (was a single `expandedDirectiveKey`) — `toggleDirectiveExpanded(key)` adds/removes membership without collapsing others; `collapseDirective(key)` is per-key on both `InlineEditSession` and `InlineEditState`.
+- **The directive key is the content-hash `onceAwareKey(sourceText, lineBranchId)`** — `hashDirective(sourceText)`, or `"lineBranchId:hash"` for `once{}` (per-line scoping) — NOT `"lineId:startOffset"`. This is the SAME key the tap (`range.key`, via `DirectiveSegment.segmentLine`) and this session's `directiveResults` use. The embedded render **recomputes** it per line — `for (found in findDirectives(content)) { onceAwareKey(found.sourceText, branchId) }` — exactly like the main editor recomputes `hashDirective`, to associate a directive with its line; only the key set is stored (source text comes from `found.sourceText`). Keying by `"lineId:startOffset"` / a stored range offset was the earlier bug that made no row render (2026-08-17). The two editors use `onceAwareKey` vs raw `hashDirective` — behaviorally the same for non-`once{}` directives; the divergence is that `onceAwareKey` additionally scopes `once{}` per line.
+- **`confirmDirective` locates the directive by `content.indexOf(oldSourceText)`** (not the key — the hash key carries no offset), matching the main editor's `DirectiveCallbacksFactory` convention.
 
 ### Gesture-router awareness of nested directives
 

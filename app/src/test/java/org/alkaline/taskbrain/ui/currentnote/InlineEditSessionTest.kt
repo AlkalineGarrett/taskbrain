@@ -136,57 +136,57 @@ class InlineEditSessionTest {
     @Test
     fun `no directive expanded initially`() {
         val session = createSession()
-        assertNull(session.expandedDirectiveKey)
-        assertNull(session.expandedDirectiveSourceText)
+        assertTrue(session.expandedDirectiveKeys.isEmpty())
     }
 
     @Test
     fun `toggleDirectiveExpanded expands directive`() {
         val session = createSession()
-        session.toggleDirectiveExpanded("0:5", "{find()}")
-        assertEquals("0:5", session.expandedDirectiveKey)
-        assertEquals("{find()}", session.expandedDirectiveSourceText)
+        session.toggleDirectiveExpanded("0:5")
+        assertEquals(setOf("0:5"), session.expandedDirectiveKeys)
     }
 
     @Test
     fun `toggleDirectiveExpanded collapses already expanded directive`() {
         val session = createSession()
-        session.toggleDirectiveExpanded("0:5", "{find()}")
-        session.toggleDirectiveExpanded("0:5", "{find()}")
-        assertNull(session.expandedDirectiveKey)
+        session.toggleDirectiveExpanded("0:5")
+        session.toggleDirectiveExpanded("0:5")
+        assertTrue(session.expandedDirectiveKeys.isEmpty())
     }
 
     @Test
-    fun `toggleDirectiveExpanded switches to different directive`() {
+    fun `expanding a second directive keeps the first expanded`() {
+        // Main-editor parity: multiple directive editors can be open at once.
         val session = createSession()
-        session.toggleDirectiveExpanded("0:5", "{find()}")
-        session.toggleDirectiveExpanded("1:0", "{view()}")
-        assertEquals("1:0", session.expandedDirectiveKey)
-        assertEquals("{view()}", session.expandedDirectiveSourceText)
+        session.toggleDirectiveExpanded("0:5")
+        session.toggleDirectiveExpanded("1:0")
+        assertEquals(setOf("0:5", "1:0"), session.expandedDirectiveKeys)
     }
 
     @Test
     fun `isDirectiveExpanded returns correct state`() {
         val session = createSession()
         assertFalse(session.isDirectiveExpanded("0:5"))
-        session.toggleDirectiveExpanded("0:5", "{find()}")
+        session.toggleDirectiveExpanded("0:5")
         assertTrue(session.isDirectiveExpanded("0:5"))
         assertFalse(session.isDirectiveExpanded("1:0"))
     }
 
     @Test
-    fun `collapseDirective sets isCollapsingDirective flag`() {
+    fun `collapseDirective removes one and sets isCollapsingDirective flag`() {
         val session = createSession()
-        session.toggleDirectiveExpanded("0:5", "{find()}")
-        session.collapseDirective()
+        session.toggleDirectiveExpanded("0:5")
+        session.toggleDirectiveExpanded("1:0")
+        session.collapseDirective("0:5")
         assertTrue(session.isCollapsingDirective)
-        assertNull(session.expandedDirectiveKey)
+        assertEquals(setOf("1:0"), session.expandedDirectiveKeys)
     }
 
     @Test
     fun `clearCollapsingFlag resets the flag`() {
         val session = createSession()
-        session.collapseDirective()
+        session.toggleDirectiveExpanded("0:5")
+        session.collapseDirective("0:5")
         assertTrue(session.isCollapsingDirective)
         session.clearCollapsingFlag()
         assertFalse(session.isCollapsingDirective)

@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.TextStyle
+import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
+import org.alkaline.taskbrain.dsl.directives.onceAwareKey
 import org.alkaline.taskbrain.dsl.ui.DirectiveEditRow
 import org.alkaline.taskbrain.ui.currentnote.InlineEditSession
 import kotlinx.coroutines.delay
@@ -87,9 +89,6 @@ internal fun InlineNoteEditor(
                 ?.let { handler(it, session) }
         }
     }
-
-    val expandedDirectiveKey = session.expandedDirectiveKey
-    val expandedDirectiveSourceText = session.expandedDirectiveSourceText
 
     @Suppress("UNUSED_VARIABLE")
     val stateTrigger = editorState.stateVersion
@@ -178,15 +177,15 @@ internal fun InlineNoteEditor(
                 .collectLatest { visible ->
                     if (!visible) {
                         delay(450)
-                        if (session.expandedDirectiveKey != null) return@collectLatest
+                        if (session.expandedDirectiveKeys.isNotEmpty()) return@collectLatest
                         blurFocusManager.clearFocus()
                     }
                 }
         }
     }
 
-    LaunchedEffect(expandedDirectiveKey) {
-        if (expandedDirectiveKey == null && session.isCollapsingDirective) {
+    LaunchedEffect(session.expandedDirectiveKeys) {
+        if (session.isCollapsingDirective) {
             try {
                 focusRequestersById[editorState.focusedLineId]?.requestFocus()
             } catch (_: Exception) {
@@ -379,8 +378,8 @@ internal fun InlineNoteEditor(
                             onTapStarting = { pendingFocusLineIndex = index },
                             directiveResults = directiveResults,
                             directiveCallbacks = DirectiveCallbacks(
-                                onDirectiveTap = { directiveKey, sourceText ->
-                                    inlineEditState?.toggleDirectiveExpanded(directiveKey, sourceText)
+                                onDirectiveTap = { directiveKey, _ ->
+                                    inlineEditState?.toggleDirectiveExpanded(directiveKey)
                                 }
                             ),
                             symbolOverlays = symbolOverlaysLookup(lineState.content),
@@ -398,30 +397,34 @@ internal fun InlineNoteEditor(
                             },
                         )
 
-                        // Expanded directive editor below this line. Directive keys
-                        // are "lineId:startOffset" (DirectiveFinder.directiveKey) —
-                        // match by this line's id, NOT its index (the old "$index:"
-                        // check never matched an id-based key, so this row never
-                        // rendered).
-                        val expandedOnThisLine = expandedDirectiveKey?.startsWith("${lineState.effectiveId}:") == true
-                        if (expandedOnThisLine && expandedDirectiveSourceText != null) {
-                            val result = directiveResults[expandedDirectiveKey]
-                            DirectiveEditRow(
-                                initialText = expandedDirectiveSourceText,
-                                textStyle = textStyle,
-                                errorMessage = result?.displayError,
-                                warningMessage = result?.warning?.displayMessage,
-                                onRefresh = { currentText ->
-                                    inlineEditState?.refreshDirective(expandedDirectiveKey, currentText)
-                                },
-                                onConfirm = { newText ->
-                                    inlineEditState?.confirmDirective(
-                                        index, expandedDirectiveKey,
-                                        expandedDirectiveSourceText, newText
+                        // Expanded directive editors below this line — MULTIPLE may be
+                        // open at once (main-editor parity). The directive key is the
+                        // content-hash-based `onceAwareKey` (NOT a "lineId:offset" — that
+                        // was the earlier bug), so associate each of THIS line's directives
+                        // with the expanded set by recomputing that same key, exactly like
+                        // the main editor recomputes `hashDirective`. Guarded on the set so a
+                        // line with no open rows skips the per-line findDirectives + hash.
+                        if (session.expandedDirectiveKeys.isNotEmpty()) {
+                            for (found in DirectiveFinder.findDirectives(lineState.content)) {
+                                val dirKey = onceAwareKey(found.sourceText, lineState.branchIds.firstOrNull())
+                                if (dirKey !in session.expandedDirectiveKeys) continue
+                                val result = directiveResults[dirKey]
+                                key(dirKey) {
+                                    DirectiveEditRow(
+                                        initialText = found.sourceText,
+                                        textStyle = textStyle,
+                                        errorMessage = result?.displayError,
+                                        warningMessage = result?.warning?.displayMessage,
+                                        onRefresh = { currentText ->
+                                            inlineEditState?.refreshDirective(dirKey, currentText)
+                                        },
+                                        onConfirm = { newText ->
+                                            inlineEditState?.confirmDirective(index, dirKey, found.sourceText, newText)
+                                        },
+                                        onCancel = { inlineEditState?.collapseDirective(dirKey) }
                                     )
-                                },
-                                onCancel = { inlineEditState?.collapseDirective() }
-                            )
+                                }
+                            }
                         }
                     }
                 }
