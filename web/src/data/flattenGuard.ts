@@ -127,6 +127,38 @@ export function dumpNoteLines(lines: NoteLine[]): string {
     .join('\n')
 }
 
+/** Minimal shape of the raw Firestore branch doc this dump needs. */
+export interface RawBranchInfo {
+  parentId?: string | null
+  children?: readonly string[]
+  state?: string | null
+}
+
+/**
+ * Like [dumpNoteLines] but also shows each line's RAW stored branch `parentId` +
+ * `children` — the decisive signal for a LOAD flatten. If a line reconstructed with
+ * `pBid=root` (flat) while its `rawParentId` points at a DEEPER parent, reconstruction
+ * dropped the nesting (a reconstruction / stray-attachment artifact — the note isn't
+ * actually flat in Firestore). If `rawParentId=root` too, the stored doc itself is flat
+ * (a genuine write-side flatten). `getBranch` reads the store's current raw doc.
+ */
+export function dumpLinesWithRawBranch(
+  lines: NoteLine[],
+  getBranch: (id: string) => RawBranchInfo | undefined,
+): string {
+  if (lines.length === 0) return '  (no lines)'
+  return lines
+    .map((l, i) => {
+      const b = getBranch(l.branchId)
+      const raw = b
+        ? `rawParentId=${b.parentId ?? 'null'} rawChildren=[${(b.children ?? []).join(',')}]${b.state && b.state !== 'active' ? ` state=${b.state}` : ''}`
+        : 'raw=(branch absent from store)'
+      return `  [${i}] id=${l.branchId} pBid=${l.parentBranchId ?? '-'} ${raw} ` +
+        `'${l.content.replace(/\t/g, '\\t').slice(0, 50)}'`
+    })
+    .join('\n')
+}
+
 export function detectionSummary(d: FlattenDetection): string {
   return `flatten in ${d.context}: ${d.beforeParentCount} parents → ${d.afterParentCount} (note ${d.noteId || '(unsaved)'})`
 }

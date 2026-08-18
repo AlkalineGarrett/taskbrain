@@ -1,4 +1,6 @@
 import { createContext, useContext } from 'react'
+import type { Note } from '@/data/Note'
+import type { NoteMutation } from '@/dsl/runtime/NoteMutation'
 import type { EditorController } from './EditorController'
 import type { EditorState } from './EditorState'
 import type { InlineEditSession } from './InlineEditSession'
@@ -29,6 +31,19 @@ export interface ActiveEditorContextValue {
    *  skip while the save is mid-commit — mirrors `useEditor.ts:savingRef` guard
    *  on the main editor's NoteStore listener flow. */
   isSaveInFlight: boolean
+  /** Executes a `{button(...)}` tapped inside an EMBEDDED note against THAT note
+   *  (main-editor parity — the main editor already runs buttons via
+   *  `handleButtonClick`). Provided by `NoteEditorScreen` (which holds
+   *  `noteOperations` + `activeNotes`); a `ViewNoteSection` calls it with its own
+   *  note and a session-bound `applyMutations` (a `useDirectiveMutations` applier)
+   *  so the resulting content mutation lands in the embedded editor. Returns the
+   *  action promise so the chip stays grayed until it settles; rejects on failure.
+   *  Undefined until the editor lifecycle has `noteOperations`. */
+  runViewButton?: (
+    embeddedNote: Note,
+    sourceText: string,
+    applyMutations: (mutations: NoteMutation[]) => void,
+  ) => Promise<void>
 }
 
 export const ActiveEditorContext = createContext<ActiveEditorContextValue | null>(null)

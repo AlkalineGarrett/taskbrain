@@ -1,5 +1,6 @@
 import { toEditorLines, type NoteLine } from '@/data/Note'
 import { hopperVisibleBranchIds, hopperNFromVisible } from '@/data/HopperSelection'
+import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
 import { EditorState } from './EditorState'
 import { EditorController } from './EditorController'
 import { UndoManager } from './UndoManager'
@@ -42,6 +43,48 @@ export class InlineEditSession extends EditSession {
    * window from editor state alone. Undefined for non-hopper sessions.
    */
   private hopperN?: number
+
+  /**
+   * Directive results for THIS embedded note, keyed by `onceAwareKey(sourceText,
+   * lineBranchId)` — the same key `segmentLine` looks them up by. Owned by the
+   * session (mirrors Android's `InlineEditSession.directiveResults`) so an in-place
+   * directive edit/refresh can override a single entry and re-render just this
+   * section. Seeded from `ViewDirectiveRenderer`'s per-note computation via
+   * [seedDirectiveResults]; overridden by [updateDirectiveResult].
+   */
+  directiveResults: Map<string, DirectiveResult> = new Map()
+
+  /** The parent-computed source last seeded, compared by reference so a re-seed of
+   *  the SAME object is a no-op (edit/refresh overrides survive re-renders) while a
+   *  fresh computation (external change) replaces the baseline. */
+  private lastResultsSource: Map<string, DirectiveResult> | null = null
+
+  /**
+   * Adopt the parent's freshly-computed results as the display baseline. No-op if
+   * the same source object was already seeded — so a local edit/refresh override
+   * (see [updateDirectiveResult]) isn't clobbered on every render; a genuinely new
+   * source (the `{view}` re-executed after an external change) replaces it.
+   */
+  seedDirectiveResults(source: Map<string, DirectiveResult> | undefined): void {
+    if (source === this.lastResultsSource) return
+    this.lastResultsSource = source ?? null
+    this.directiveResults = new Map(source ?? [])
+  }
+
+  /** Override a single directive's result after an in-place refresh. Replaces the
+   *  map (new reference) so a memo keyed on it would invalidate. */
+  updateDirectiveResult(key: string, result: DirectiveResult): void {
+    this.directiveResults = new Map(this.directiveResults).set(key, result)
+  }
+
+  /** Re-key a directive's result after an in-place source-text EDIT (the hash key
+   *  changes old→new). Same new-reference invariant as [updateDirectiveResult]. */
+  renameDirectiveResult(oldKey: string, newKey: string, result: DirectiveResult): void {
+    const next = new Map(this.directiveResults)
+    next.delete(oldKey)
+    next.set(newKey, result)
+    this.directiveResults = next
+  }
 
   constructor(noteId: string, lines: NoteLine[], hopperVisibleIds?: Set<string>) {
     // Build the editor state/controller as locals BEFORE super(...) — legal in

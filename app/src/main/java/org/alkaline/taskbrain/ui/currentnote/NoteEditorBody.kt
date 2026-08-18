@@ -66,6 +66,21 @@ fun ColumnScope.NoteEditorBody(
         executionStates = buttonExecutionStates,
         errors = buttonErrors,
     )
+    // Same keys as rememberButtonCallbacks: a fresh instance only when the observed
+    // button-state maps change. Without remember, every recomposition of this body
+    // would hand LocalInlineButtonExecutor a new identity and recompose every
+    // embedded editor reading it.
+    val inlineButtonExecutor = remember(currentNoteViewModel, buttonExecutionStates, buttonErrors) {
+        InlineButtonExecutor(
+            executionStates = buttonExecutionStates,
+            errors = buttonErrors,
+            execute = { targetNoteId, directiveKey, buttonVal, sourceText ->
+                currentNoteViewModel.directiveManager.executeButton(
+                    directiveKey, buttonVal, sourceText, targetNoteId,
+                )
+            },
+        )
+    }
 
     val symbolOverlaysLookup = remember(alarmCacheForOverlay, recurringAlarmCacheForOverlay) {
         { lineContent: String ->
@@ -82,6 +97,7 @@ fun ColumnScope.NoteEditorBody(
         LocalSymbolOverlaysProvider provides symbolOverlaysLookup,
         LocalAlarmSymbolTapHandler provides onAlarmSymbolTap,
         LocalSaveInFlight provides isSaveInFlight,
+        LocalInlineButtonExecutor provides inlineButtonExecutor,
     ) {
         ProvideInlineEditState(inlineEditState) {
             key(displayedNoteId) {

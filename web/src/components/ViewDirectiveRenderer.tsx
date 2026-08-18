@@ -1,8 +1,9 @@
 import { useState, useCallback, useContext, useRef, useEffect, useMemo } from 'react'
 import type { Note } from '@/data/Note'
+import type { NoteMutation } from '@/dsl/runtime/NoteMutation'
 import type { ViewVal } from '@/dsl/runtime/DslValue'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
-import { findDirectives, directiveHash } from '@/dsl/directives/DirectiveFinder'
+import { findDirectives, directiveHash, onceAwareKey } from '@/dsl/directives/DirectiveFinder'
 import { executeDirectiveWithMutations } from '@/dsl/directives/DirectiveExecutor'
 import { noteStore } from '@/data/NoteStore'
 import { NoteRepository } from '@/data/NoteRepository'
@@ -10,6 +11,7 @@ import { getDbAsync, auth } from '@/firebase/config'
 import { InlineEditSession } from '@/editor/InlineEditSession'
 import { useActiveEditor } from '@/editor/ActiveEditorContext'
 import { useEditorInteractions } from '@/editor/useEditorInteractions'
+import { useDirectiveMutations } from '@/hooks/useDirectiveMutations'
 import { useNavigateToNote } from '@/hooks/useNavigateToNote'
 import { ParentShowCompletedContext } from '@/editor/ParentShowCompletedContext'
 import { computeCompletedDisplay, toTabIndentedTexts } from '@/editor/CompletedLineUtils'
@@ -19,6 +21,12 @@ import { MdIcon } from './MdIcon'
 import { IC_SETTINGS, IC_OPEN_IN_NEW } from './MaterialIconPaths'
 import { SAVE_ERROR_BANNER, SAVE_ERROR_DISMISS } from '@/strings'
 import styles from './ViewDirectiveRenderer.module.css'
+
+// Stable empty array for useDirectiveMutations' live-mutation channel: embedded
+// sessions have no render-time directive-mutation stream (button clicks apply
+// their own mutations through the returned applier), so this stays constant to
+// avoid re-firing the applier effect every render.
+const NO_LIVE_MUTATIONS: NoteMutation[] = []
 
 interface ViewDirectiveRendererProps {
   viewVal: ViewVal
@@ -170,7 +178,7 @@ function ViewNoteSection({
   onOpenNote,
   parentBranchIdText,
 }: ViewNoteSectionProps) {
-  const { activateSession, deactivateSession, activeSession, notifyActiveChange, sessionManager, unifiedUndoManager, isSaveInFlight } = useActiveEditor()
+  const { activateSession, deactivateSession, activeSession, notifyActiveChange, sessionManager, unifiedUndoManager, isSaveInFlight, runViewButton } = useActiveEditor()
   const parentShowCompleted = useContext(ParentShowCompletedContext)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [, setRenderVersion] = useState(0)
@@ -280,6 +288,54 @@ function ViewNoteSection({
   const displayLines = preCreatedSession.editorState.lines
   const displayController = preCreatedSession.controller
   const displayState = preCreatedSession.editorState
+
+  // Seed the session's directive-results store from the parent's per-note
+  // computation (render-time, like `displayController.hiddenIndices` below). Reading
+  // it back means edit/refresh overrides (which mutate the store) show immediately;
+  // a fresh parent computation re-seeds the baseline. See InlineEditSession.
+  preCreatedSession.seedDirectiveResults(viewDirectiveResults)
+  const effectiveDirectiveResults = preCreatedSession.directiveResults
+
+  // Session-bound mutation applier + button handler so a {button} tapped inside
+  // this embedded note runs against it and its content mutation lands in THIS
+  // editor — parity with the main editor's applyDirectiveMutations/handleButtonClick.
+  const applyEmbeddedMutations = useDirectiveMutations(note.id, displayState, displayController, NO_LIVE_MUTATIONS)
+  const handleEmbeddedButtonClick = useCallback(
+    (sourceText: string): Promise<void> =>
+      runViewButton ? runViewButton(note, sourceText, applyEmbeddedMutations) : Promise.resolve(),
+    [runViewButton, note, applyEmbeddedMutations],
+  )
+
+  // Directive edit/refresh scoped to THIS embedded note (main-editor parity —
+  // handleDirectiveEdit / refreshDirective). Results live on the session store
+  // (seeded below from the parent computation); edit/refresh re-execute against
+  // this note and override the single entry, then bump the render version. The
+  // `{view}` re-execution channel (main's invalidateAndRecompute) doesn't reach an
+  // embedded note's own directives, which is why this recomputes directly.
+  const handleEmbeddedDirectiveEdit = useCallback((oldSourceText: string, newSourceText: string) => {
+    const lines = displayState.lines
+    for (const line of lines) {
+      const directive = findDirectives(line.text).find((d) => d.sourceText === oldSourceText)
+      if (!directive) continue
+      const lineBranchId = line.branchIds[0]
+      displayController.confirmDirectiveEdit(line.effectiveId, directive.startOffset, directive.endOffset, newSourceText)
+      const { result } = executeDirectiveWithMutations(newSourceText, noteStore.getSnapshot(), note)
+      preCreatedSession.renameDirectiveResult(
+        onceAwareKey(oldSourceText, lineBranchId),
+        onceAwareKey(newSourceText, lineBranchId),
+        result,
+      )
+      setRenderVersion((v) => v + 1)
+      notifyActiveChange()
+      return
+    }
+  }, [displayState, displayController, preCreatedSession, note, notifyActiveChange])
+
+  const handleEmbeddedDirectiveRefresh = useCallback((key: string, sourceText: string) => {
+    const { result } = executeDirectiveWithMutations(sourceText, noteStore.getSnapshot(), note)
+    preCreatedSession.updateDirectiveResult(key, result)
+    setRenderVersion((v) => v + 1)
+  }, [preCreatedSession, note])
   const isHopper = preCreatedSession.hopperVisibleIds != null
   const lineTexts = toTabIndentedTexts(displayLines)
   // Single-sourced with the main editor (useCompletedLineDisplay): a just-checked
@@ -371,7 +427,10 @@ function ViewNoteSection({
               lineIndex: item.realIndex,
               controller: displayController,
               editorState: displayState,
-              directiveResults: viewDirectiveResults,
+              directiveResults: effectiveDirectiveResults,
+              onButtonClick: handleEmbeddedButtonClick,
+              onDirectiveEdit: handleEmbeddedDirectiveEdit,
+              onDirectiveRefresh: handleEmbeddedDirectiveRefresh,
               onLinkClick: navigateToNote,
               onDragStart: handleDragStart,
               onGutterDragStart: handleGutterDragStart,

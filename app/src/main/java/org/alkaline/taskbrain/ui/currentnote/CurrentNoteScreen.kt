@@ -347,6 +347,7 @@ fun CurrentNoteScreen(
         editorState = editorState,
         controller = controller,
         currentNoteViewModel = currentNoteViewModel,
+        inlineEditState = inlineEditState,
         onContentChanged = { content, tfv ->
             editorContent.updateContent(content)
             editorContent.textFieldValue = tfv
@@ -1335,6 +1336,7 @@ private fun DirectiveMutationEffect(
     editorState: EditorState,
     controller: EditorController,
     currentNoteViewModel: CurrentNoteViewModel,
+    inlineEditState: InlineEditState?,
     onContentChanged: (String, TextFieldValue) -> Unit,
     onMarkUnsaved: () -> Unit,
 ) {
@@ -1346,34 +1348,56 @@ private fun DirectiveMutationEffect(
     // mutations (e.g. an append-button tap) silently no-op.
     DisposableEffect(currentNoteViewModel, controller, currentNoteId) {
         currentNoteViewModel.directiveManager.onEditorContentMutated = { noteId, newContent, mutationType, alreadyPersisted, appendedText ->
+            // Apply the mutation surgically (only affected lines touched, so every other
+            // line keeps its branchIds) to whichever editor owns this note — the main
+            // editor, or the embedded session a button executed inside. Shared so main
+            // and embedded can't drift on how a directive mutation lands.
             if (noteId == currentNoteId) {
-                // Apply the mutation surgically — only the affected lines are touched, so
-                // every other line keeps its branchIds. No round-trip through updateFromText.
-                val mutated = when (mutationType) {
-                    MutationType.CONTENT_CHANGED -> {
-                        editorState.replaceFirstLineContent(newContent)
-                        true
-                    }
-                    MutationType.CONTENT_APPENDED -> {
-                        if (appendedText != null) {
-                            editorState.appendContent(appendedText)
-                            true
-                        } else false
-                    }
-                    MutationType.PATH_CHANGED -> false
-                }
-                if (mutated) {
+                if (applySurgicalDirectiveMutation(editorState, mutationType, newContent, appendedText)) {
                     val updatedText = editorState.text
                     onContentChanged(updatedText, TextFieldValue(updatedText, TextRange(updatedText.length)))
                 }
                 if (!alreadyPersisted) onMarkUnsaved()
                 controller.resetUndoHistory()
+            } else {
+                // Embedded session: it goes dirty (its onTextChange re-renders + flips the
+                // parent Save button) and the parent screen's save orchestration persists
+                // it — the embedded parallel of the main note's mark-unsaved above.
+                inlineEditState?.getSession(noteId)?.let { session ->
+                    if (applySurgicalDirectiveMutation(session.editorState, mutationType, newContent, appendedText)) {
+                        session.controller.resetUndoHistory()
+                    }
+                }
             }
         }
         onDispose {
             currentNoteViewModel.directiveManager.onEditorContentMutated = null
         }
     }
+}
+
+/**
+ * Apply a directive content mutation surgically to [editorState] (main editor's or an
+ * embedded session's). Returns whether the editor content changed — `PATH_CHANGED`
+ * doesn't touch content, and a `CONTENT_APPENDED` with no text is a no-op.
+ */
+private fun applySurgicalDirectiveMutation(
+    editorState: EditorState,
+    mutationType: MutationType,
+    newContent: String,
+    appendedText: String?,
+): Boolean = when (mutationType) {
+    MutationType.CONTENT_CHANGED -> {
+        editorState.replaceFirstLineContent(newContent)
+        true
+    }
+    MutationType.CONTENT_APPENDED -> {
+        if (appendedText != null) {
+            editorState.appendContent(appendedText)
+            true
+        } else false
+    }
+    MutationType.PATH_CHANGED -> false
 }
 
 /**

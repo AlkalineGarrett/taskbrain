@@ -243,6 +243,9 @@ class InlineEditState {
      */
     internal val viewSessions = mutableStateMapOf<String, InlineEditSession>()
 
+    /** The embedded editing session for [noteId], or null if none is open. */
+    fun getSession(noteId: String): InlineEditSession? = viewSessions[noteId]
+
     /**
      * Line layouts for view notes, keyed by noteId.
      * Decoupled from the editing session so they survive session transitions.

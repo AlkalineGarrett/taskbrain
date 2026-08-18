@@ -551,9 +551,18 @@ class NoteDirectiveManager(
      * @param directiveKey Directive key (e.g., "branchId:15")
      * @param buttonVal The ButtonVal (used for label display, action is placeholder)
      * @param sourceText The original directive source text to re-parse for execution
+     * @param targetNoteId The note whose live editor hosts this button. Defaults to the
+     *        main note; an EMBEDDED (`{view}`) editor passes its own session's noteId so the
+     *        DSL action runs with the embedded note as `currentNote` and the resulting
+     *        content mutation is applied to that session's editor (not the host note).
      */
-    fun executeButton(directiveKey: String, buttonVal: ButtonVal, sourceText: String? = null) {
-        val capturedNoteId = getCurrentNoteId()
+    fun executeButton(
+        directiveKey: String,
+        buttonVal: ButtonVal,
+        sourceText: String? = null,
+        targetNoteId: String = getCurrentNoteId(),
+    ) {
+        val capturedNoteId = targetNoteId
         scope.launch {
             ensureNotesLoaded()
 
@@ -617,7 +626,9 @@ class NoteDirectiveManager(
                     env.getMutations()
                 }
                 if (mutations.isNotEmpty()) {
-                    processMutations(mutations, skipEditorCallback = false)
+                    // liveEditorNoteId = the button's own note (main or embedded) so the
+                    // CONTENT_APPENDED lands in THAT editor, not the host.
+                    processMutations(mutations, skipEditorCallback = false, liveEditorNoteId = capturedNoteId)
                 }
 
                 // Keep the grayed-out loading state on screen for a perceptible
@@ -1041,7 +1052,8 @@ class NoteDirectiveManager(
     private fun processMutations(
         mutations: List<NoteMutation>,
         alreadyPersisted: Boolean = false,
-        skipEditorCallback: Boolean = false
+        skipEditorCallback: Boolean = false,
+        liveEditorNoteId: String = getCurrentNoteId(),
     ): Boolean {
         if (mutations.isEmpty()) return false
 
@@ -1053,25 +1065,27 @@ class NoteDirectiveManager(
             // Update NoteStore optimistically (already persisted by directive executor)
             NoteStore.updateNote(mutation.noteId, mutation.updatedNote, persist = false)
 
-            // If this mutation affects the note currently being edited, notify the UI
-            if (mutation.noteId == getCurrentNoteId()) {
-                currentNoteMutated = true
-                // Only notify the editor if not skipping (e.g., during live execution)
-                if (!skipEditorCallback) {
-                    when (mutation.mutationType) {
-                        MutationType.CONTENT_CHANGED, MutationType.CONTENT_APPENDED -> {
-                            // Notify editor to update its content
-                            onEditorContentMutated?.invoke(
-                                mutation.noteId,
-                                mutation.updatedNote.text,
-                                mutation.mutationType,
-                                alreadyPersisted,
-                                mutation.appendedText
-                            )
-                        }
-                        MutationType.PATH_CHANGED -> {
-                            // Path changes don't affect editor content
-                        }
+            if (mutation.noteId == getCurrentNoteId()) currentNoteMutated = true
+
+            // Notify the live editor that OWNS this note's save (main by default; the
+            // button-execution path passes the embedded session's noteId). Gating on
+            // [liveEditorNoteId] — not always the current note — is what lets an embedded
+            // button's append land in its own editor; gating on it (rather than firing for
+            // every mutation) avoids double-applying a mutation the DSL already persisted
+            // for some other, non-live note.
+            if (!skipEditorCallback && mutation.noteId == liveEditorNoteId) {
+                when (mutation.mutationType) {
+                    MutationType.CONTENT_CHANGED, MutationType.CONTENT_APPENDED -> {
+                        onEditorContentMutated?.invoke(
+                            mutation.noteId,
+                            mutation.updatedNote.text,
+                            mutation.mutationType,
+                            alreadyPersisted,
+                            mutation.appendedText
+                        )
+                    }
+                    MutationType.PATH_CHANGED -> {
+                        // Path changes don't affect editor content
                     }
                 }
             }

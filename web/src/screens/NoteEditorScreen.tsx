@@ -1,5 +1,5 @@
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Fragment, useEffect, useState, useMemo } from 'react'
+import { Fragment, useCallback, useEffect, useState, useMemo } from 'react'
 import type { EditorState } from '@/editor/EditorState'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
 import { noteStore } from '@/data/NoteStore'
@@ -28,8 +28,12 @@ import { CompletedPlaceholderRow } from '@/components/CompletedPlaceholderRow'
 import { RecentTabsBar } from '@/components/RecentTabsBar'
 import { extractDisplayText } from '@/data/TabState'
 import { LOADING_NOTE, DELETE_NOTE, DELETE_NOTE_CONFIRM_TITLE, DELETE_NOTE_CONFIRM_MESSAGE, SAVE_ERROR_BANNER, SAVE_ERROR_DISMISS, SYNC_ERROR_BANNER } from '@/strings'
-import { getDb, auth } from '@/firebase/config'
+import type { Firestore } from 'firebase/firestore'
+import { getDb, getDbAsync, auth } from '@/firebase/config'
+import type { NoteOperations } from '@/dsl/runtime/NoteOperations'
 import { useFirestoreLifecycleSnapshot } from '@/firebase/useFirestoreLifecycle'
+import type { Note } from '@/data/Note'
+import type { NoteMutation } from '@/dsl/runtime/NoteMutation'
 import { findDirectives } from '@/dsl/directives/DirectiveFinder'
 import { executeButtonAction } from '@/dsl/directives/DirectiveExecutor'
 import { segmentLine, isViewSegment } from '@/dsl/directives/DirectiveSegmenter'
@@ -98,6 +102,11 @@ function lineViewState(
   return { viewEntries, isPureViewHost: pure && sawViewDirective }
 }
 
+/** The DSL note-operations surface over a live Firestore + the signed-in user. */
+function makeNoteOperations(db: Firestore, uid: string): NoteOperations {
+  return new NoteRepositoryOperations(db, uid, new NoteRepository(db, auth))
+}
+
 export function NoteEditorScreen() {
   const { noteId: urlNoteId } = useParams<{ noteId: string }>()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -132,11 +141,24 @@ export function NoteEditorScreen() {
     if (lifecycle.state !== 'started') return undefined
     const userId = auth.currentUser?.uid
     if (!userId) return undefined
-    return new NoteRepositoryOperations(getDb(), userId, new NoteRepository(getDb(), auth))
+    return makeNoteOperations(getDb(), userId)
     // Re-create on every lifecycle wake so the captured `notesRef` always
     // references a live Firestore instance (terminate(db) invalidates the
     // collection ref from the prior generation).
   }, [lifecycle.generation, lifecycle.state])
+
+  // Note-operations resolved at ACTION time (button tap). The memo above is
+  // undefined whenever the tab's Firestore lifecycle isn't `started` — which on
+  // web it isn't while the tab sits idle/passive. A button tapped in that state
+  // would otherwise no-op (the memo is undefined, and getDb() throws when
+  // stopped). getDbAsync() awaits — and kicks — a lifecycle start, so we build a
+  // live ops instance on demand. Fixes buttons (main + embedded) on an idle tab.
+  const resolveNoteOperations = useCallback(async (): Promise<NoteOperations | undefined> => {
+    if (noteOperations) return noteOperations
+    const userId = auth.currentUser?.uid
+    if (!userId) return undefined
+    return makeNoteOperations(await getDbAsync(), userId)
+  }, [noteOperations])
 
   const activeNotes = useMemo(
     () => allNotes.filter((n) => isLive(n.state)),
@@ -338,24 +360,39 @@ export function NoteEditorScreen() {
     }
   }
 
-  // Runs a button directive's action on tap. The action lambda isn't evaluated at
-  // render time — this is what actually executes it. Content mutations to the open
-  // note are applied to the editor (which then saves) rather than persisted by the
-  // DSL, so there is a single writer (see executeButtonAction / handleAppend).
-  const handleButtonClick = (sourceText: string): Promise<void> => {
-    if (!noteOperations) return Promise.resolve()
-    const { mutations, awaitMutations } = executeButtonAction(sourceText, activeNotes, currentNote, noteOperations)
-    applyDirectiveMutations(mutations)
-    // Return the promise so the chip can stay grayed-out until the (possibly
-    // async) action finishes; reject on failure so it flips to the error state.
-    return awaitMutations().then((errors) => {
+  // Runs a button directive's action on tap against [targetNote]. The action lambda
+  // isn't evaluated at render time — this executes it. Content mutations are applied
+  // to the target editor (via [applyMutations], which then saves) rather than
+  // persisted by the DSL, so there is a single writer (see executeButtonAction /
+  // handleAppend). Used for both the main note (below) and, via ActiveEditorContext,
+  // an embedded {view} note — which is why it's note-parameterized.
+  const runViewButton = useCallback(
+    async (targetNote: Note | null, sourceText: string, applyMutations: (mutations: NoteMutation[]) => void): Promise<void> => {
+      const ops = await resolveNoteOperations()
+      if (!ops) return
+      const { mutations, awaitMutations } = executeButtonAction(sourceText, activeNotes, targetNote, ops)
+      applyMutations(mutations)
+      // Await the (possibly async) action so the chip stays grayed-out until it
+      // finishes; throw on failure so it flips to the error state.
+      const errors = await awaitMutations()
       invalidateAndRecompute()
       if (errors.length > 0) {
         console.error('[button] action mutation failed:', errors[0])
         throw errors[0] instanceof Error ? errors[0] : new Error(String(errors[0]))
       }
-    })
-  }
+    },
+    [resolveNoteOperations, activeNotes, invalidateAndRecompute],
+  )
+
+  // The main editor is just runViewButton with the open note as target and the main
+  // editor's own mutation applier.
+  const handleButtonClick = (sourceText: string): Promise<void> =>
+    runViewButton(currentNote, sourceText, applyDirectiveMutations)
+
+  const activeEditorCtxValue = useMemo(
+    () => ({ ...activeEditorCtx, runViewButton }),
+    [activeEditorCtx, runViewButton],
+  )
 
   if (showLoading) {
     return <div className="loading">{LOADING_NOTE}</div>
@@ -434,7 +471,7 @@ export function NoteEditorScreen() {
       )}
 
       <UndoActionsContext.Provider value={undoActionsValue}>
-      <ActiveEditorContext.Provider value={activeEditorCtx}>
+      <ActiveEditorContext.Provider value={activeEditorCtxValue}>
       <ParentShowCompletedContext.Provider value={showCompleted}>
       <DirectiveEditingContext.Provider value={directiveEditingCtx}>
       <div className={styles.editorArea}>

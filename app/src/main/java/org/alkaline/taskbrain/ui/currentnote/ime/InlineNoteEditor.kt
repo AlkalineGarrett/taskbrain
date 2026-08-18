@@ -30,6 +30,7 @@ import org.alkaline.taskbrain.dsl.directives.onceAwareKey
 import org.alkaline.taskbrain.dsl.ui.DirectiveEditRow
 import org.alkaline.taskbrain.ui.currentnote.InlineEditSession
 import org.alkaline.taskbrain.ui.currentnote.collectBlurOnScrollOut
+import org.alkaline.taskbrain.ui.currentnote.LocalInlineButtonExecutor
 import org.alkaline.taskbrain.ui.currentnote.LocalInlineEditState
 import org.alkaline.taskbrain.ui.currentnote.LocalParentScrollState
 import org.alkaline.taskbrain.ui.currentnote.LocalParentShowCompleted
@@ -40,6 +41,7 @@ import org.alkaline.taskbrain.ui.currentnote.gestures.rememberFocusRequestersByI
 import org.alkaline.taskbrain.ui.currentnote.gestures.rememberLineLayoutCache
 import org.alkaline.taskbrain.ui.currentnote.rendering.CompletedPlaceholderRow
 import org.alkaline.taskbrain.ui.currentnote.rendering.EditorLineItem
+import org.alkaline.taskbrain.ui.currentnote.rendering.ButtonCallbacks
 import org.alkaline.taskbrain.ui.currentnote.rendering.DirectiveCallbacks
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelectionLayer
 import org.alkaline.taskbrain.ui.currentnote.selection.rememberGutterSelectionState
@@ -110,6 +112,20 @@ internal fun InlineNoteEditor(
     val parentScrollState = LocalParentScrollState.current
     val blurFocusManager = LocalFocusManager.current
     var focusedLineCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
+    // Button-directive execution for this embedded note — routed to the host VM's
+    // executeButton with THIS session's noteId as the target, so a `{button}` inside a
+    // viewed note runs against that note (main-editor parity). Null in display-only hosts.
+    val buttonExecutor = LocalInlineButtonExecutor.current
+    val buttonCallbacks = buttonExecutor?.let { exec ->
+        ButtonCallbacks(
+            onClick = { directiveKey, buttonVal, sourceText ->
+                exec.execute(session.noteId, directiveKey, buttonVal, sourceText)
+            },
+            executionStates = exec.executionStates,
+            errors = exec.errors,
+        )
+    } ?: ButtonCallbacks()
 
     var isEditorFocused by remember { mutableStateOf(false) }
     // Track line count at last focus gain — if it changed when focus is lost,
@@ -375,6 +391,7 @@ internal fun InlineNoteEditor(
                                     inlineEditState?.toggleDirectiveExpanded(directiveKey)
                                 }
                             ),
+                            buttonCallbacks = buttonCallbacks,
                             symbolOverlays = symbolOverlaysLookup(lineState.content),
                             onSymbolTap = onSymbolTapCallback,
                             // Attach the scroll requester + visibility probe to the

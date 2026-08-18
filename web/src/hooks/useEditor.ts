@@ -10,7 +10,7 @@ import { noteStatsRepo } from '@/data/NoteStatsRepository'
 import { noteStore } from '@/data/NoteStore'
 import { flattenGuardPromptStore } from '@/data/flattenGuardPrompt'
 import { flattenGuardStore } from '@/data/FlattenGuardStore'
-import { clearAcceptedFlatten, distinctParentCount, dumpNoteLines, isFlattenAccepted, normalizedParents } from '@/data/flattenGuard'
+import { clearAcceptedFlatten, distinctParentCount, dumpLinesWithRawBranch, isFlattenAccepted, normalizedParents } from '@/data/flattenGuard'
 import { wireFlattenGuardEditOp } from '@/editor/flattenGuardEditOp'
 import { getDb, getDbAsync, auth } from '@/firebase/config'
 import { ERROR_LOAD, ERROR_SAVE, SAVE_ERROR_BANNER } from '@/strings'
@@ -362,8 +362,14 @@ export function useEditor(noteId: string | undefined) {
             context: 'LOAD' as const,
             beforeParentCount: prev.count,
             afterParentCount: newCount,
-            beforeDump: `prior reconstructed lines:\n${dumpNoteLines(prev.lines)}`,
-            afterDump: `now-flat reconstructed lines:\n${dumpNoteLines(lines)}`,
+            // Raw branch (parentId/children) alongside each reconstructed line is the
+            // decisive signal: rawParentId=root everywhere ⟹ a real write-side flatten;
+            // rawParentId pointing at a deeper parent while pBid=root ⟹ reconstruction
+            // dropped the nesting (stray-attachment / stale-branches artifact, no data
+            // loss). The `prev.lines` raw is read against the CURRENT store (its
+            // as-of-then branches are gone), so compare its ids/content, not its raw.
+            beforeDump: `prior reconstructed lines (raw = CURRENT store):\n${dumpLinesWithRawBranch(prev.lines, (id) => noteStore.getBranch(id))}`,
+            afterDump: `now-flat reconstructed lines:\n${dumpLinesWithRawBranch(lines, (id) => noteStore.getBranch(id))}`,
           }
           flattenGuardStore.recordDetection(detection)
           if (id === noteId) flattenGuardPromptStore.show(detection, null)
