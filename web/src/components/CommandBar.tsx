@@ -1,5 +1,6 @@
 import type { EditorController } from '@/editor/EditorController'
 import { MdIcon } from './MdIcon'
+import { FlattenGuardCounter } from './FlattenGuardCounter'
 import { useDropdown, DropdownMenuContainer, DropdownMenuPanel, MenuItem } from './DropdownMenu'
 import { CHECKBOX_CHECKED, CHECKBOX_UNCHECKED } from '@/editor/LinePrefixes'
 import {
@@ -91,6 +92,7 @@ export function CommandBar({
 
   return (
     <div className={styles.bar} onMouseDown={(e) => e.preventDefault()}>
+      <FlattenGuardCounter />
       <MdIcon
         path={isSaved ? IC_CHECK_CIRCLE : IC_WARNING}
         className={`${styles.statusIcon} ${isSaved ? styles.statusIconSaved : styles.statusIconUnsaved}`}

@@ -672,6 +672,17 @@ export class NoteStore {
     return lines
   }
 
+  /**
+   * Undo an optimistic `pushSavedLines` / `updateNoteText` by re-deriving the note's
+   * reconstructed lines from the authoritative raw branch tree — which a save that
+   * aborted (e.g. the flatten guard) never wrote. Restores local state to what's
+   * actually persisted instead of leaving the rejected optimistic edit visible.
+   */
+  revertOptimisticLines(noteId: string): void {
+    const lines = this.reconstructLinesFromCache(noteId)
+    if (lines != null) this.pushSavedLines(noteId, lines)
+  }
+
   /** IDs of all descendants of [noteId] including soft-deleted ones. */
   getAllDescendantIds(noteId: string): Set<string> {
     const result = new Set<string>()

@@ -113,6 +113,10 @@ fun StatusBar(
         )
     }
     ActionButtonBar {
+        // Flatten-guard counter: hidden at zero, amber "F{n}" once any note-flatten
+        // has been detected. All builds (a live user-facing safety signal).
+        FlattenGuardCounter()
+
         if (showOfflineIcon) {
             Icon(
                 painter = painterResource(id = R.drawable.ic_cloud_off),

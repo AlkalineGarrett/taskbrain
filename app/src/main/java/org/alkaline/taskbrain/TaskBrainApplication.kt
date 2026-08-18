@@ -63,6 +63,9 @@ class TaskBrainApplication : Application() {
         // tab's real title) paints on cold start instead of a placeholder while
         // the Firestore openTabs listener is queued behind the hydrate.
         org.alkaline.taskbrain.data.RecentTabsLocalCache.attach(this)
+        // Flatten-guard diagnostics: persist each detected note-flatten so the
+        // status-bar counter + Admin viewer survive restarts. See FlattenGuardStore.
+        org.alkaline.taskbrain.data.FlattenGuardStore.attach(this)
         // Create-on-login: ensure `users/{uid}` exists for the signal
         // listener to observe. `UserDocSignal.bump` also uses set(merge=true)
         // so it auto-creates on first call, but doing it explicitly on auth

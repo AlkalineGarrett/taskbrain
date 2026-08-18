@@ -1,6 +1,13 @@
 import { structuralSignature, signaturesEqual, type Note } from '@/data/Note'
 import { noteStore } from '@/data/NoteStore'
 import { InlineEditSession } from './InlineEditSession'
+import { wireFlattenGuardEditOp } from './flattenGuardEditOp'
+
+/** Wire the shared flatten-guard live-op detection onto a new embedded session. */
+function wireFlattenGuard(session: InlineEditSession): InlineEditSession {
+  wireFlattenGuardEditOp(session.editorState, () => session.noteId)
+  return session
+}
 
 /**
  * Centralized manager for inline edit sessions.
@@ -69,13 +76,13 @@ export class InlineSessionManager {
           const fullLines = noteStore.getSubtreeNote(note.id)?.lines ?? loaded.lines
           if (!fullLines) return
           const visibleIds = new Set((note.lines ?? []).map((l) => l.branchId))
-          this.sessions.set(note.id, new InlineEditSession(note.id, fullLines, visibleIds))
+          this.sessions.set(note.id, wireFlattenGuard(new InlineEditSession(note.id, fullLines, visibleIds)))
         } else {
           // A non-synthesized backing may still be a CHILD subtree
           // (view(branch(...))): loadNote is root-only, so prefer the subtree
           // reconstruction and fall back to the loaded lines.
           const fullLines = noteStore.getSubtreeNote(note.id)?.lines ?? loaded.lines ?? []
-          this.sessions.set(note.id, new InlineEditSession(note.id, fullLines))
+          this.sessions.set(note.id, wireFlattenGuard(new InlineEditSession(note.id, fullLines)))
         }
         created = true
         onSessionReady?.(note.id)

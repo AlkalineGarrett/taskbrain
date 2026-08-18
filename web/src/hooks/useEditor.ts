@@ -8,6 +8,10 @@ import { NoteRepository, type SaveResult } from '@/data/NoteRepository'
 import { DeletionSource } from '@/data/DeletionSource'
 import { noteStatsRepo } from '@/data/NoteStatsRepository'
 import { noteStore } from '@/data/NoteStore'
+import { flattenGuardPromptStore } from '@/data/flattenGuardPrompt'
+import { flattenGuardStore } from '@/data/FlattenGuardStore'
+import { clearAcceptedFlatten, distinctParentCount, dumpNoteLines, isFlattenAccepted, normalizedParents } from '@/data/flattenGuard'
+import { wireFlattenGuardEditOp } from '@/editor/flattenGuardEditOp'
 import { getDb, getDbAsync, auth } from '@/firebase/config'
 import { ERROR_LOAD, ERROR_SAVE, SAVE_ERROR_BANNER } from '@/strings'
 
@@ -79,6 +83,25 @@ export function useEditor(noteId: string | undefined) {
   // render. Edits re-render via `onTextChange`'s `setRenderVersion` bump below,
   // so the derived value (and the Save button) stay live without a flag setter.
   const dirty = mainSessionRef.current?.isDirty ?? false
+
+  // Don't carry a flatten prompt across a note switch (e.g. a flush during
+  // "close without save" can set one as the screen tears down). A flatten acceptance
+  // is scoped to the editing session of that note, so drop it too.
+  useEffect(() => {
+    flattenGuardPromptStore.dismiss()
+    return () => {
+      if (noteId) clearAcceptedFlatten(noteId)
+    }
+  }, [noteId])
+
+  // Flatten guard, live-op detection (Stage 3) for the MAIN editor: catch an
+  // indent/unindent/paste that collapses the note to the top level, before any save.
+  useEffect(() => {
+    wireFlattenGuardEditOp(editorState, () => noteId)
+    return () => {
+      editorState.onParentsReassigned = null
+    }
+  }, [noteId, editorState])
 
   useEffect(() => {
     editorState.onTextChange = () => {
@@ -311,10 +334,42 @@ export function useEditor(noteId: string | undefined) {
   // and provides the set of changed note IDs for targeted checking.
   // Mirrors Android's NoteStore.changedNoteIds → applyNoteContent flow.
   const savingRef = useRef(false)
+  // Last-seen (parent-count, lines) per note; the baseline for LOAD detection. The
+  // forensic dump is built lazily only when a flatten actually fires, not per echo.
+  const lastStructureRef = useRef(new Map<string, { count: number; lines: NoteLine[] }>())
   useEffect(() => {
     if (!noteId) return
 
     return noteStore.subscribeChangedNoteIds((changedIds) => {
+      // Flatten guard, LOAD context: a note that WAS nested reconstructing flat (a
+      // remote flat write arriving, or a within-session re-reconstruction). Record
+      // always (diagnostic + counter); prompt only for the current note. First sight
+      // has no baseline, so it can't false-fire on a cold load.
+      for (const id of changedIds) {
+        // Skip our OWN in-progress edit of the current note: its reconstruction
+        // reflects the user's optimistic flat (already caught by EDIT_OP / SAVE),
+        // not a flatten arriving from elsewhere. LOAD is for the latter.
+        if (id === noteId && (mainSessionRef.current?.isDirty || savingRef.current)) continue
+        if (isFlattenAccepted(id)) continue
+        const lines = noteStore.getNote(id)?.lines
+        if (!lines) continue
+        const newCount = distinctParentCount(normalizedParents(lines))
+        const prev = lastStructureRef.current.get(id)
+        lastStructureRef.current.set(id, { count: newCount, lines })
+        if (prev != null && prev.count >= 2 && newCount <= 1) {
+          const detection = {
+            noteId: id,
+            context: 'LOAD' as const,
+            beforeParentCount: prev.count,
+            afterParentCount: newCount,
+            beforeDump: `prior reconstructed lines:\n${dumpNoteLines(prev.lines)}`,
+            afterDump: `now-flat reconstructed lines:\n${dumpNoteLines(lines)}`,
+          }
+          flattenGuardStore.recordDetection(detection)
+          if (id === noteId) flattenGuardPromptStore.show(detection, null)
+        }
+      }
+
       if (!changedIds.has(noteId)) return
       if (mainSessionRef.current?.isDirty) return
       if (savingRef.current) return

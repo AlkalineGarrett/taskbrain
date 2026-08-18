@@ -477,6 +477,7 @@ class NoteRepository(
         extraOpsBuilder: ExtraOpsBuilder?,
         childrenBases: Map<String, List<String>>?,
         deletionSources: Map<String, DeletionSource> = emptyMap(),
+        bypassFlattenGuard: Boolean = false,
     ): Result<SaveResult> = ioLogged("saveNote") body@{
         Log.d(TAG, "saveNote($noteId): start (${trackedLines.size} lines)")
         if (trackedLines.isEmpty()) return@body SaveResult(emptyMap())
@@ -484,7 +485,7 @@ class NoteRepository(
         // Single-note save: no cross-session reparent coordination needed.
         val ctx = SaveContext(userId, NoteStore.getPendingCuts(), emptySet(), deletionSources)
         val plan = planSave(
-            noteId, trackedLines, extraOpsBuilder, childrenBases, ctx,
+            noteId, trackedLines, extraOpsBuilder, childrenBases, ctx, bypassFlattenGuard,
         )
         val cutDelete = buildCutDeleteOps(listOf(plan.survivingBranchIds), ctx)
         commitInBatches("saveNote", plan.ops + cutDelete.ops)
@@ -501,6 +502,7 @@ class NoteRepository(
      */
     suspend fun saveNotes(
         items: List<SaveItem>,
+        bypassFlattenGuard: Boolean = false,
     ): Result<Map<String, SaveResult>> = ioLogged("saveNotes") body@{
         Log.d(TAG, "saveNotes: start (${items.size} items: ${items.joinToString(",") { it.noteId }})")
         if (items.isEmpty()) return@body emptyMap()
@@ -525,6 +527,7 @@ class NoteRepository(
                     item.noteId, item.trackedLines, extraOpsBuilder = null,
                     childrenBases = item.childrenBases,
                     ctx = baseCtx.copy(deletionSources = item.deletionSources),
+                    bypassFlattenGuard = bypassFlattenGuard,
                 )
             }
         val cutDelete = buildCutDeleteOps(plans.map { it.survivingBranchIds }, baseCtx)
@@ -604,6 +607,7 @@ class NoteRepository(
         extraOpsBuilder: ExtraOpsBuilder?,
         childrenBases: Map<String, List<String>>?,
         ctx: SaveContext,
+        bypassFlattenGuard: Boolean = false,
     ): SavePlan {
         val (userId, pendingCuts) = ctx
         assertNoteStoreLoaded("saveNote", noteId)
@@ -825,6 +829,41 @@ class NoteRepository(
             put(noteId, mergedContained[0])
             for (i in 1 until linesToSave.size) {
                 put(effectiveId(i), mergedContained[i])
+            }
+        }
+
+        // Flatten guard: refuse to persist a save that collapses a previously-nested
+        // note to the top level (all indentation lost) — the recurring, non-
+        // deterministic corruption. Compare the edit session's pre-edit children
+        // snapshot (childrenBases, the reliable baseline) against the FINAL merged
+        // structure (postSaveChildren) — post-merge so a legit partial save whose
+        // concurrent descendants are re-linked isn't mistaken for a flatten. Records
+        // + aborts (never reaches Firestore); the save orchestration surfaces the
+        // dialog and can retry with bypassFlattenGuard=true. childrenBases null =
+        // non-editor caller (recovery / DSL import) → no baseline, skip.
+        if (!bypassFlattenGuard && childrenBases != null && !FlattenGuard.isAccepted(noteId) &&
+            FlattenGuard.parentCountFromChildrenBases(childrenBases) >= 2 &&
+            FlattenGuard.parentCountFromChildrenBases(postSaveChildren) <= 1
+        ) {
+            // Only reached when the flatten predicate already holds — build the (large)
+            // forensic dumps here, not on every normal save.
+            val priorLines = NoteStore.getNote(noteId)?.lines
+            val beforeDump = buildString {
+                append("childrenBases (pre-edit baseline):\n").append(FlattenGuard.dumpChildren(childrenBases))
+                append("\nprior reconstructed lines:\n")
+                append(if (priorLines != null) FlattenGuard.dumpNoteLines(priorLines) else "  (null / healed)")
+            }
+            val afterDump = buildString {
+                append("linesToSave:\n").append(FlattenGuard.dumpNoteLines(linesToSave))
+                append("\npostSaveChildren:\n").append(FlattenGuard.dumpChildren(postSaveChildren))
+                append("\nexistingDescendants(${existingDescendantIds.size})=$existingDescendantIds")
+                append("\nsurviving(${survivingBranchIds.size})=$survivingBranchIds")
+                append("\ntoDelete(${toDelete.size})=$toDelete")
+                append("\npointerParentIndices=${pointerParentOfLine?.toList() ?: "null (fell back to tab derivation)"}")
+            }
+            FlattenGuard.detectSaveByChildren(childrenBases, postSaveChildren, noteId, beforeDump, afterDump)?.let { detection ->
+                FlattenGuardStore.record(detection)
+                throw FlattenGuardAbortException(detection)
             }
         }
 

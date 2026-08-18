@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import org.alkaline.taskbrain.data.FlattenDetection
+import org.alkaline.taskbrain.data.FlattenGuardAbortException
 import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStore
@@ -791,7 +793,8 @@ class NoteDirectiveManager(
     fun saveInlineEditSession(
         session: InlineEditSession,
         onSuccess: (() -> Unit)? = null,
-        onFailure: ((Throwable) -> Unit)? = null
+        onFailure: ((Throwable) -> Unit)? = null,
+        bypassFlattenGuard: Boolean = false,
     ) {
         Log.d(TAG, "saveInlineEditSession(${session.noteId}): start")
         session.controller.prepareForSave()
@@ -808,6 +811,7 @@ class NoteDirectiveManager(
                     repository.saveNote(
                         session.noteId, trackedLines, extraOpsBuilder = null,
                         childrenBases = session.getChildrenBases(), deletionSources = deletionSources,
+                        bypassFlattenGuard = bypassFlattenGuard,
                     ).onSuccess { saveResult ->
                         // Reset the dirty baseline HERE — the single completion for this
                         // persist path — so every caller gets it (2 of the 4 previously
@@ -826,9 +830,39 @@ class NoteDirectiveManager(
                 }
             },
             onSuccess = onSuccess,
-            onFailure = onFailure,
+            onFailure = { e ->
+                // A flatten abort opens the guard dialog (with a save-anyway retry that
+                // re-runs THIS session's save bypassing the guard); any other failure
+                // falls through to the caller's handler.
+                val detection = flattenAbortDetection(e)
+                val hook = onFlattenGuardAbort
+                if (detection != null && hook != null) {
+                    hook(detection) {
+                        saveInlineEditSession(session, onSuccess, onFailure, bypassFlattenGuard = true)
+                    }
+                } else {
+                    onFailure?.invoke(e)
+                }
+            },
         )
     }
+
+    /**
+     * Set by the screen: open the flatten-guard dialog for an inline-save abort. The
+     * lambda receives the detection and a save-anyway retry (re-runs the same inline
+     * save bypassing the guard).
+     */
+    var onFlattenGuardAbort: ((FlattenDetection, retry: () -> Unit) -> Unit)? = null
+
+    /**
+     * Set by the screen: open the flatten-guard dialog for a live editor-op detection
+     * in an embedded session (no save in flight, so no retry — EDIT_OP context).
+     */
+    var onFlattenDetected: ((FlattenDetection) -> Unit)? = null
+
+    private fun flattenAbortDetection(error: Throwable): FlattenDetection? =
+        (error as? FlattenGuardAbortException)?.detection
+            ?: (error.cause as? FlattenGuardAbortException)?.detection
 
     /**
      * Inline-session save that splices caller-supplied extra batch ops into

@@ -24,20 +24,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import org.alkaline.taskbrain.R
 import org.alkaline.taskbrain.data.FirestoreUsage
+import org.alkaline.taskbrain.data.FlattenGuardStore
 import org.alkaline.taskbrain.dsl.directives.ScheduleManager
 import org.alkaline.taskbrain.ui.components.ActionButton
 
 @Composable
 fun AdminScreen() {
     var usageReport by remember { mutableStateOf<String?>(null) }
+    var flattenReport by remember { mutableStateOf<String?>(null) }
     var migrationResult by remember { mutableStateOf<String?>(null) }
     var migrationRunning by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -49,6 +54,17 @@ fun AdminScreen() {
             onReset = {
                 FirestoreUsage.reset()
                 usageReport = FirestoreUsage.getReport()
+            },
+        )
+    }
+
+    flattenReport?.let { report ->
+        FlattenGuardReportDialog(
+            report = report,
+            onClose = { flattenReport = null },
+            onClear = {
+                FlattenGuardStore.clear()
+                flattenReport = FlattenGuardStore.formatForClipboard()
             },
         )
     }
@@ -73,6 +89,12 @@ fun AdminScreen() {
                 Log.i("FirestoreUsage", "\n$report")
                 usageReport = report
             },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ActionButton(
+            text = "Flatten failures (${FlattenGuardStore.count})",
+            icon = Icons.Filled.BugReport,
+            onClick = { flattenReport = FlattenGuardStore.formatForClipboard() },
             modifier = Modifier.fillMaxWidth(),
         )
         ActionButton(
@@ -122,6 +144,40 @@ private fun FirestoreUsageDialog(
         dismissButton = {
             TextButton(onClick = onReset) {
                 Text(stringResource(R.string.firestore_usage_reset))
+            }
+        },
+    )
+}
+
+@Composable
+private fun FlattenGuardReportDialog(
+    report: String,
+    onClose: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val clipboard = LocalClipboardManager.current
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Flatten guard failures") },
+        text = {
+            SelectionContainer {
+                Text(
+                    text = report,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { clipboard.setText(AnnotatedString(report)) }) {
+                Text("Copy")
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onClear) { Text("Clear") }
+                TextButton(onClick = onClose) { Text("Close") }
             }
         },
     )

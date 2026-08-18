@@ -14,6 +14,8 @@ import {
 } from 'firebase/firestore'
 import type { Auth } from 'firebase/auth'
 import { type Note, type NoteLine } from './Note'
+import { detectSaveByChildren, dumpChildren, dumpNoteLines, FlattenGuardAbortError, isFlattenAccepted, parentCountFromChildrenBases } from './flattenGuard'
+import { flattenGuardStore } from './FlattenGuardStore'
 import { noteFromFirestore, type NoteBranch } from './NoteBranch'
 import { reconstructNote, reconstructNoteLines } from './NoteReconstruction'
 import { noteStore, NoteStoreNotLoadedError } from './NoteStore'
@@ -676,6 +678,7 @@ export class NoteRepository {
     trackedLines: NoteLine[],
     childrenBases: Map<string, string[]> | null,
     deletionSources: Map<string, DeletionSource> = new Map(),
+    bypassFlattenGuard = false,
   ): Promise<SaveResult> {
     return this.logged('saveNote', async () => {
       console.debug(`[NoteRepository] saveNote(${noteId}): start (${trackedLines.length} lines)`)
@@ -690,7 +693,7 @@ export class NoteRepository {
         globalSurvivingBranchIds: new Set(),
         deletionSources,
       }
-      const plan = this.planSave({ noteId, trackedLines, childrenBases: childrenBases }, ctx)
+      const plan = this.planSave({ noteId, trackedLines, childrenBases: childrenBases }, ctx, bypassFlattenGuard)
       const cutDeleteOps = this.buildCutDeleteOps([plan.survivingBranchIds], ctx)
       await this.commitInBatches('saveNote', [...plan.ops, ...cutDeleteOps.ops])
       for (const id of cutDeleteOps.committedCutIds) noteStore.clearPendingCut(id)
@@ -707,6 +710,7 @@ export class NoteRepository {
    */
   async saveNotes(
     items: SaveItem[],
+    bypassFlattenGuard = false,
   ): Promise<Map<string, SaveResult>> {
     return this.logged('saveNotes', async () => {
       console.debug(`[NoteRepository] saveNotes: start (${items.length} items: ${items.map(i => i.noteId).join(',')})`)
@@ -734,7 +738,7 @@ export class NoteRepository {
           this.planSave(item, {
             ...baseCtx,
             deletionSources: item.deletionSources ?? new Map(),
-          }),
+          }, bypassFlattenGuard),
         )
       const cutDeleteOps = this.buildCutDeleteOps(plans.map((p) => p.survivingBranchIds), baseCtx)
       const allOps = plans.flatMap((p) => p.ops).concat(cutDeleteOps.ops)
@@ -793,6 +797,7 @@ export class NoteRepository {
   private planSave(
     item: SaveItem,
     ctx: SaveContext,
+    bypassFlattenGuard = false,
   ): SavePlan {
     const { userId, pendingCuts } = ctx
     const { noteId, trackedLines, childrenBases } = item
@@ -1049,6 +1054,41 @@ export class NoteRepository {
     postSaveChildren.set(noteId, mergedContained[0]!)
     for (let i = 1; i < linesToSave.length; i++) {
       postSaveChildren.set(effectiveId(i), mergedContained[i]!)
+    }
+
+    // Flatten guard: refuse a save that collapses a previously-nested note to the
+    // top level (all indentation lost) — the recurring, non-deterministic corruption.
+    // Compare the edit session's pre-edit children snapshot (childrenBases, the
+    // reliable baseline) against the FINAL merged structure (postSaveChildren) — post-
+    // merge so a legit partial save whose concurrent descendants are re-linked isn't a
+    // false positive. Records + aborts (never reaches Firestore); the save
+    // orchestration surfaces the dialog and can retry with bypassFlattenGuard=true.
+    // childrenBases null = non-editor caller (recovery / DSL import) → no baseline, skip.
+    if (
+      !bypassFlattenGuard &&
+      childrenBases != null &&
+      !isFlattenAccepted(noteId) &&
+      parentCountFromChildrenBases(childrenBases) >= 2 &&
+      parentCountFromChildrenBases(postSaveChildren) <= 1
+    ) {
+      // Only reached when the flatten predicate already holds — build the (large)
+      // forensic dumps here, not on every normal save.
+      const priorLines = noteStore.getNote(noteId)?.lines
+      const beforeDump =
+        `childrenBases (pre-edit baseline):\n${dumpChildren(childrenBases)}\n` +
+        `prior reconstructed lines:\n${priorLines != null ? dumpNoteLines(priorLines) : '  (null / healed)'}`
+      const afterDump =
+        `linesToSave:\n${dumpNoteLines(linesToSave)}\n` +
+        `postSaveChildren:\n${dumpChildren(postSaveChildren)}\n` +
+        `existingDescendants(${existingDescendantIds.size})=${[...existingDescendantIds].join(',')}\n` +
+        `surviving(${survivingBranchIds.size})=${[...survivingBranchIds].join(',')}\n` +
+        `toDelete(${toDelete.size})=${[...toDelete].join(',')}\n` +
+        `pointerParentIndices=${pointerParentOfLine != null ? JSON.stringify(pointerParentOfLine) : 'null (fell back to tab derivation)'}`
+      const detection = detectSaveByChildren(childrenBases, postSaveChildren, noteId, beforeDump, afterDump)
+      if (detection != null) {
+        flattenGuardStore.recordDetection(detection)
+        throw new FlattenGuardAbortError(detection)
+      }
     }
 
     assertPlanInvariants(noteId, linesToSave, toDelete, effectiveId)

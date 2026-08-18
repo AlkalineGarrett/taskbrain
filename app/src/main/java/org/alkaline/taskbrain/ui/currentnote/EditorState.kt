@@ -491,11 +491,22 @@ class EditorState {
      * Cross-platform mirror: web/src/editor/EditorState.ts.
      */
     internal fun reassignParentsFromDepths(newDepths: List<Int>, coverageLabel: String? = null) {
+        val before = if (onParentsReassigned != null) lines.map { it.parentBranchId } else null
         val parents = deriveParentsFromDepths(lines, newDepths)
         lines.forEachIndexed { i, l ->
             if (l.parentBranchId != parents[i]) l.parentBranchId = parents[i]
         }
+        if (before != null) onParentsReassigned?.invoke(before, parents)
     }
+
+    /**
+     * Optional hook invoked after a structural op reassigns line parents, with the
+     * per-line parentBranchId list BEFORE and AFTER. The flatten guard uses it to
+     * catch a live editor op (indent/unindent/paste) that collapses a nested note to
+     * the top level — before any save. Set by the surface that knows the noteId (the
+     * main editor screen / each embedded session).
+     */
+    var onParentsReassigned: ((before: List<String?>, after: List<String?>) -> Unit)? = null
 
     /**
      * Phase 6: snapshot each UNTOUCHED line's structural depth (keyed by instance

@@ -23,6 +23,12 @@ import org.alkaline.taskbrain.data.Alarm
 import org.alkaline.taskbrain.data.AlarmRepository
 import org.alkaline.taskbrain.data.AlarmStage
 import org.alkaline.taskbrain.data.DeletionSource
+import org.alkaline.taskbrain.data.FlattenContext
+import org.alkaline.taskbrain.data.FlattenDetection
+import org.alkaline.taskbrain.data.FlattenGuard
+import org.alkaline.taskbrain.data.FlattenGuardAbortException
+import org.alkaline.taskbrain.data.FlattenGuardStore
+import org.alkaline.taskbrain.data.normalizedParents
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.structuralSignature
 import org.alkaline.taskbrain.data.NoteRepository
@@ -212,6 +218,8 @@ class CurrentNoteViewModel @JvmOverloads constructor(
 
                 directiveManager.invalidateDirectivesForChangedNotes(changedIds)
 
+                detectFlattenOnReconstruct(changedIds, noteId)
+
                 // Mark any on-disk snapshot dirty whose main or embedded note
                 // just changed remotely, so a future cold start distrusts it and
                 // takes the authoritative path. (Changes made while the app was
@@ -286,10 +294,14 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         noteId: String,
         trackedLines: List<NoteLine>,
         extraOpsBuilder: NoteRepository.ExtraOpsBuilder?,
+        bypassFlattenGuard: Boolean = false,
     ): Result<NoteRepository.SaveResult> {
         Log.d(TAG, "persistCurrentNote($noteId): start (${trackedLines.size} lines)")
         val result = NoteStore.enqueueSave {
-            repository.saveNote(noteId, trackedLines, extraOpsBuilder, mainSession?.getChildrenBases())
+            repository.saveNote(
+                noteId, trackedLines, extraOpsBuilder, mainSession?.getChildrenBases(),
+                bypassFlattenGuard = bypassFlattenGuard,
+            )
         }
         result.fold(
             onSuccess = { saveResult ->
@@ -311,7 +323,11 @@ class CurrentNoteViewModel @JvmOverloads constructor(
             onFailure = { e ->
                 Log.e(TAG, "Error saving note", e)
                 if (currentNoteId == noteId) {
-                    _saveStatus.value = UnifiedSaveStatus.PartialError(listOf(noteId), e)
+                    routeSaveFailure(noteId, e, retryWithBypass = {
+                        viewModelScope.launch {
+                            persistCurrentNote(noteId, trackedLines, extraOpsBuilder, bypassFlattenGuard = true)
+                        }
+                    })
                 }
             }
         )
@@ -474,6 +490,11 @@ class CurrentNoteViewModel @JvmOverloads constructor(
             MetadataHasher.invalidateCache()
             // Leaving the note clears its persistent button result badges.
             directiveManager.clearButtonStates()
+            // Don't carry a flatten prompt across a note switch (e.g. a panic save
+            // during "close without save" can set one as the screen tears down).
+            dismissFlattenGuardPrompt()
+            // A flatten acceptance is scoped to the editing session of that note.
+            currentNoteId.takeIf { it.isNotEmpty() }?.let { FlattenGuard.clearAccepted(it) }
         }
 
         if (resolvedId == null) {
@@ -980,8 +1001,85 @@ class CurrentNoteViewModel @JvmOverloads constructor(
      * the user's content stays visible and can be retried.
      */
     fun reportInlineSaveFailure(noteId: String, error: Throwable) {
-        _saveStatus.value = UnifiedSaveStatus.PartialError(listOf(noteId), error)
+        routeSaveFailure(noteId, error, retryWithBypass = null)
     }
+
+    // region Flatten guard prompt
+
+    private val _flattenGuardPrompt = MutableLiveData<FlattenGuardPrompt?>(null)
+    val flattenGuardPrompt: LiveData<FlattenGuardPrompt?> = _flattenGuardPrompt
+
+    /**
+     * Route a save failure: a flatten-guard abort ([FlattenGuardAbortException],
+     * possibly wrapped) opens the guard dialog with an optional save-anyway retry;
+     * anything else is a normal PartialError. Every save-failure site funnels here.
+     */
+    fun routeSaveFailure(noteId: String, error: Throwable, retryWithBypass: (() -> Unit)?) {
+        val detection = flattenAbortDetection(error)
+        if (detection != null) {
+            showFlattenGuardPrompt(detection, retryWithBypass)
+        } else {
+            _saveStatus.value = UnifiedSaveStatus.PartialError(listOf(noteId), error)
+        }
+    }
+
+    /**
+     * Open the guard dialog. One dialog per note: if a prompt for the same note is
+     * already showing, keep it (a single flatten action is detected at several points
+     * — live op, save, echo — and must not stack dialogs).
+     */
+    fun showFlattenGuardPrompt(detection: FlattenDetection, onSaveAnyway: (() -> Unit)? = null) {
+        if (_flattenGuardPrompt.value?.detection?.noteId == detection.noteId) return
+        _flattenGuardPrompt.value = FlattenGuardPrompt(detection, onSaveAnyway)
+    }
+
+    fun dismissFlattenGuardPrompt() {
+        _flattenGuardPrompt.value = null
+    }
+
+    private fun flattenAbortDetection(error: Throwable): FlattenDetection? =
+        (error as? FlattenGuardAbortException)?.detection
+            ?: (error.cause as? FlattenGuardAbortException)?.detection
+
+    /** Last-seen (parent-count, lines) per note — the baseline for LOAD detection. The
+     *  forensic dump is built lazily only when a flatten actually fires, not per echo. */
+    private val lastKnownStructure = mutableMapOf<String, Pair<Int, List<NoteLine>>>()
+
+    /**
+     * Flatten guard, LOAD context: a note that WAS nested reconstructing flat — a
+     * remote flat write arriving, or any within-session re-reconstruction. Compares
+     * each changed note's fresh parent count against the last we saw. Records always
+     * (diagnostic + counter); raises the dialog only for the current note (where
+     * "keep editing" / "close without save" make sense). First sight has no baseline,
+     * so it can't false-fire on a cold load.
+     */
+    private fun detectFlattenOnReconstruct(changedIds: Set<String>, currentId: String) {
+        for (id in changedIds) {
+            // Skip our OWN in-progress edit of the current note: its reconstruction
+            // reflects the user's optimistic flat (already caught by EDIT_OP / SAVE),
+            // not a flatten arriving from elsewhere. LOAD is for the latter.
+            if (id == currentId && (mainSession?.isDirty == true || saving)) continue
+            if (FlattenGuard.isAccepted(id)) continue
+            val lines = NoteStore.getNote(id)?.lines ?: continue
+            val newCount = FlattenGuard.distinctParentCount(lines.normalizedParents())
+            val prev = lastKnownStructure[id]
+            lastKnownStructure[id] = newCount to lines
+            if (prev != null && prev.first >= 2 && newCount <= 1) {
+                val detection = FlattenDetection(
+                    noteId = id,
+                    context = FlattenContext.LOAD,
+                    beforeParentCount = prev.first,
+                    afterParentCount = newCount,
+                    beforeDump = "prior reconstructed lines:\n${FlattenGuard.dumpNoteLines(prev.second)}",
+                    afterDump = "now-flat reconstructed lines:\n${FlattenGuard.dumpNoteLines(lines)}",
+                )
+                FlattenGuardStore.record(detection)
+                if (id == currentId) showFlattenGuardPrompt(detection, onSaveAnyway = null)
+            }
+        }
+    }
+
+    // endregion
 
     fun clearLoadError() {
         if (_loadStatus.value is LoadStatus.Error) {
@@ -1046,6 +1144,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         trackedLines: List<NoteLine>,
         dirtySessions: List<InlineEditSession>,
         deletionSources: Map<String, DeletionSource> = emptyMap(),
+        bypassFlattenGuard: Boolean = false,
     ) {
         // Trigger trace. Saves come from several call sites: the Save
         // button, tab switches, lifecycle ON_STOP, DisposableEffect
@@ -1128,7 +1227,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 }
 
                 val result = NoteStore.enqueueSave {
-                    repository.saveNotes(items)
+                    repository.saveNotes(items, bypassFlattenGuard = bypassFlattenGuard)
                 }
 
                 // See persistCurrentNote: skip current-note mutations after a
@@ -1181,8 +1280,26 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                         directiveManager.endInlineEditSession()
                         if (stillCurrent) {
                             // All-or-nothing: every dirty note stays dirty for retry.
+                            // A flatten abort opens the guard dialog; its save-anyway
+                            // retries the whole batch bypassing the guard.
                             val failedIds = items.map { it.noteId }
-                            _saveStatus.value = UnifiedSaveStatus.PartialError(failedIds, e)
+                            val detection = flattenAbortDetection(e)
+                            if (detection != null) {
+                                // The guard blocked the Firestore write, but the pre-save
+                                // optimistic push (pushOptimisticLines, above) already
+                                // flattened local NoteStore lines. Revert them so the note
+                                // — and a later reopen — shows its real, still-nested
+                                // structure instead of the rejected flat edit.
+                                for (id in failedIds) NoteStore.revertOptimisticLines(id)
+                                // Un-stick the "Saving…" status: the note still holds the
+                                // unsaved flat edit, so it's Dirty (retry / save-anyway).
+                                _saveStatus.value = UnifiedSaveStatus.Dirty
+                                showFlattenGuardPrompt(detection, onSaveAnyway = {
+                                    saveAll(trackedLines, dirtySessions, deletionSources, bypassFlattenGuard = true)
+                                })
+                            } else {
+                                _saveStatus.value = UnifiedSaveStatus.PartialError(failedIds, e)
+                            }
                         }
                     }
                 )
@@ -1224,6 +1341,16 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         }
     }
 }
+
+/**
+ * A live flatten-guard detection awaiting the user's decision. [onSaveAnyway] is
+ * non-null only for the SAVE context (re-run the save bypassing the guard); the
+ * dialog reads [FlattenDetection.context] to choose its buttons.
+ */
+data class FlattenGuardPrompt(
+    val detection: FlattenDetection,
+    val onSaveAnyway: (() -> Unit)?,
+)
 
 sealed class UnifiedSaveStatus {
     object Idle : UnifiedSaveStatus()

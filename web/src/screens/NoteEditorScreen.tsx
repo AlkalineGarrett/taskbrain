@@ -1,4 +1,4 @@
-import { useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Fragment, useEffect, useState, useMemo } from 'react'
 import type { EditorState } from '@/editor/EditorState'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
@@ -22,6 +22,7 @@ import { useNoteDeletion } from '@/hooks/useNoteDeletion'
 import { useNavigateToNote } from '@/hooks/useNavigateToNote'
 import { CommandBar } from '@/components/CommandBar'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { FlattenGuardDialog } from '@/components/FlattenGuardDialog'
 import { EditorLineRow } from '@/components/EditorLineRow'
 import { CompletedPlaceholderRow } from '@/components/CompletedPlaceholderRow'
 import { RecentTabsBar } from '@/components/RecentTabsBar'
@@ -294,6 +295,7 @@ export function NoteEditorScreen() {
 
   const { handleDeleteNote, handleRestoreNote } = useNoteDeletion(noteId)
   const navigateToNote = useNavigateToNote()
+  const navigate = useNavigate()
 
   const handleCopyReference = loadedNoteId
     ? async () => {
@@ -402,6 +404,10 @@ export function NoteEditorScreen() {
         onCopyReferenceLine={handleCopyReferenceLine}
         onMarkCancelled={() => activeController.cancelTasks(activeController.state.focusedLineId)}
       />
+
+      {/* The flat edit is never persisted (the guard blocks every save path), so
+          leaving the note preserves its last-saved nested structure. */}
+      <FlattenGuardDialog onCloseWithoutSave={() => navigate(-1)} />
 
       <ConfirmDialog
         open={showDeleteConfirm}

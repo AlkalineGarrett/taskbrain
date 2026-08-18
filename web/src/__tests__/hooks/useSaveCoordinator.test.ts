@@ -108,6 +108,7 @@ describe('useSaveCoordinator', () => {
     await act(async () => { await result.current.saveAll() })
     expect(multiSaveSpy).toHaveBeenCalledWith(
       expect.arrayContaining([expect.objectContaining({ noteId: 'note-1' })]),
+      false,
     )
     expect(markNoteFixedSpy).toHaveBeenCalledWith('note-1')
     expect(result.current.saveStatus).toBe('saved')
@@ -216,6 +217,7 @@ describe('useSaveCoordinator', () => {
       expect.arrayContaining([
         expect.objectContaining({ noteId: 'viewX' }),
       ]),
+      false,
     )
     expect(saveChildrenSpy).not.toHaveBeenCalled()
     expect(invalidate).toHaveBeenCalled()
@@ -258,6 +260,7 @@ describe('useSaveCoordinator', () => {
           ]),
         }),
       ]),
+      false,
     )
   })
 
@@ -278,6 +281,7 @@ describe('useSaveCoordinator', () => {
         expect.arrayContaining([expect.objectContaining({ content: 'changed', branchId: 'viewU' })]),
         null,
         expect.any(Map),
+        false,
       ),
     )
   })

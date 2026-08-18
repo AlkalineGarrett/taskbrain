@@ -351,11 +351,21 @@ export class EditorState {
    * for pointer maintenance, so every structural op maintains `parentBranchId`
    * the same way.
    */
+  /**
+   * Optional hook invoked after a structural op reassigns line parents, with the
+   * per-line parentBranchId list BEFORE and AFTER. The flatten guard uses it to catch
+   * a live editor op (indent/unindent/paste) that collapses a nested note to the top
+   * level — before any save. Set by the surface that knows the noteId.
+   */
+  onParentsReassigned: ((before: Array<string | null>, after: Array<string | null>) => void) | null = null
+
   reassignParentsFromDepths(newDepths: number[], _label?: string): void {
+    const before = this.onParentsReassigned != null ? this.lines.map((l) => l.parentBranchId) : null
     const parents = deriveParentsFromDepths(this.lines, newDepths)
     this.lines.forEach((l, i) => {
       if (l.parentBranchId !== parents[i]) l.parentBranchId = parents[i]!
     })
+    if (before != null) this.onParentsReassigned?.(before, parents)
   }
 
   indentInternal(hiddenIndices: Set<number> = new Set()): void {

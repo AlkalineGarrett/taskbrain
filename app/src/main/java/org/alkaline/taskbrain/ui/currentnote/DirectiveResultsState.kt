@@ -197,6 +197,11 @@ fun rememberDirectiveResultsAndSessions(
             directiveManager.executeDirectivesForContent(session.text, session.noteId, session.getEditorBranchIds()) { results ->
                 session.updateDirectiveResults(results)
             }
+            // Flatten guard, live-op detection (Stage 3) for the EMBEDDED editor: catch
+            // an indent/unindent/paste in this session that flattens it, before save.
+            session.editorState.wireFlattenGuardEditOp({ session.noteId }) { detection ->
+                directiveManager.onFlattenDetected?.invoke(detection)
+            }
         }
     }
 

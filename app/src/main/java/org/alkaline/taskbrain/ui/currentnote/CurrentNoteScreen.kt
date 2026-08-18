@@ -55,6 +55,7 @@ import org.alkaline.taskbrain.data.CloseTabResult
 import org.alkaline.taskbrain.data.ConnectivityMonitor
 import org.alkaline.taskbrain.data.structuralSignature
 import org.alkaline.taskbrain.data.InvalidNavigationTargetException
+import org.alkaline.taskbrain.data.FlattenGuard
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.data.editorOwnsOrphan
 import org.alkaline.taskbrain.data.TabState
@@ -380,6 +381,51 @@ fun CurrentNoteScreen(
     }
 
     // --- Dialogs ---
+    // Flatten guard: route embedded-session save aborts (from NoteDirectiveManager)
+    // into the same prompt the main-editor save paths set directly.
+    LaunchedEffect(currentNoteViewModel) {
+        currentNoteViewModel.directiveManager.onFlattenGuardAbort = { detection, retry ->
+            currentNoteViewModel.showFlattenGuardPrompt(detection, retry)
+        }
+        currentNoteViewModel.directiveManager.onFlattenDetected = { detection ->
+            currentNoteViewModel.showFlattenGuardPrompt(detection, onSaveAnyway = null)
+        }
+    }
+    // Flatten guard, live-op detection (Stage 3): catch an indent/unindent/paste that
+    // collapses the MAIN note to the top level, before any save. EDIT_OP context → the
+    // dialog offers "Keep editing" / "Close without save" (no save-anyway).
+    LaunchedEffect(editorState, displayedNoteId) {
+        editorState.wireFlattenGuardEditOp({ displayedNoteId }) { detection ->
+            currentNoteViewModel.showFlattenGuardPrompt(detection, onSaveAnyway = null)
+        }
+    }
+    val flattenGuardPrompt by currentNoteViewModel.flattenGuardPrompt.observeAsState()
+    flattenGuardPrompt?.let { prompt ->
+        FlattenGuardDialog(
+            prompt = prompt,
+            onDismiss = {
+                // Any dismissal but "close without save" = the user accepts the flat
+                // content: suppress further dialogs and let saves persist it for this
+                // note (until it's re-nested or they leave it). Covers Keep editing,
+                // Cancel, and Save anyway (which also persists via its own retry).
+                FlattenGuard.acceptFlatten(prompt.detection.noteId)
+                currentNoteViewModel.dismissFlattenGuardPrompt()
+            },
+            onCloseWithoutSave = {
+                // Discard the flat edit: the guard already reverted NoteStore to the
+                // persisted (nested) structure, so reload the editor from it. That
+                // makes the editor clean, so the navigate-away panic save is a no-op
+                // (no guard re-trigger, no stale prompt on return).
+                currentNoteViewModel.dismissFlattenGuardPrompt()
+                displayedNoteId?.let { id ->
+                    NoteStore.getNote(id)?.lines?.let { editorContent.session.reloadFrom(it) }
+                }
+                editorContent.isSaved = true
+                onNavigateBack()
+            },
+        )
+    }
+
     NoteScreenDialogs(
         saveStatus = saveStatus,
         loadStatus = loadStatus,

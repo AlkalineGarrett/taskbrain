@@ -503,6 +503,19 @@ object NoteStore {
         reconstructNoteLines(branch, branches, childrenByParent).first
     }
 
+    /**
+     * Undo an optimistic [pushSavedLines] / [updateNoteText] by re-deriving the note's
+     * reconstructed lines from the authoritative raw branch tree ([branches]) — which
+     * a save that aborted (e.g. the flatten guard) never wrote. Restores local state
+     * to what's actually persisted instead of leaving the rejected optimistic edit in
+     * [_notes], where a later reopen would show it. Only [_notes] is touched by the
+     * optimistic push, so the raw tree is a clean source.
+     */
+    fun revertOptimisticLines(noteId: String) {
+        val lines = reconstructLinesFromCache(noteId) ?: return
+        pushSavedLines(noteId, lines)
+    }
+
     /** Find a note by its path from in-memory data. */
     fun getNoteByPath(path: String): NoteBranch? = rawNotesLock.read {
         branches.values.find { it.path == path && isLive(it.state) }

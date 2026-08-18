@@ -3,6 +3,7 @@ import { doc, updateDoc } from 'firebase/firestore'
 import type { NoteLine } from '@/data/Note'
 import { NoteRepository, type SaveResult } from '@/data/NoteRepository'
 import { DeletionSource } from '@/data/DeletionSource'
+import { handleFlattenSaveError } from '@/data/flattenGuardPrompt'
 import { noteStore } from '@/data/NoteStore'
 import { firestoreUsage } from '@/data/FirestoreUsage'
 import type { InlineEditSession } from '@/editor/InlineEditSession'
@@ -78,7 +79,7 @@ export function useSaveCoordinator({
    * Single-session save used by unmount/beforeunload paths where the batched
    * saveAll isn't reachable. Partial failures here only ever affect one note.
    */
-  const saveInlineSession = useCallback(async (session: InlineEditSession): Promise<boolean> => {
+  const saveInlineSession = useCallback(async (session: InlineEditSession, bypassFlattenGuard = false): Promise<boolean> => {
     console.debug(`[useSaveCoordinator] saveInlineSession(${session.noteId}): start`)
     session.controller.prepareForSave()
     const content = session.getText()
@@ -92,7 +93,7 @@ export function useSaveCoordinator({
     const deletionSources = session.controller.consumePendingSoftDeletes()
     const savePromise = noteStore.enqueueSave(() =>
       new NoteRepository(getDb(), auth)
-        .saveNote(session.noteId, trackedLines, null, deletionSources),
+        .saveNote(session.noteId, trackedLines, null, deletionSources, bypassFlattenGuard),
     )
     noteStore.trackSave(session.noteId, savePromise)
     try {
@@ -133,7 +134,7 @@ export function useSaveCoordinator({
    * into a single Firestore batch, so a partial failure can't leave stale
    * content in some notes and saved content in others.
    */
-  const saveAll = useCallback(async () => {
+  const saveAll = useCallback(async (bypassFlattenGuard = false) => {
     const dirtySessions = sessionManager.getAllDirtySessions()
     console.debug(`[useSaveCoordinator] saveAll: noteId=${noteId} dirty=${dirty} needsFix=${needsFix} dirtySessions=${dirtySessions.length}`)
     setSaveStatus('saving')
@@ -207,7 +208,7 @@ export function useSaveCoordinator({
         childrenBases: s.childrenBases,
         deletionSources: s.deletionSources,
       }))
-      const savePromise = noteStore.enqueueSave(() => noteRepo.saveNotes(items))
+      const savePromise = noteStore.enqueueSave(() => noteRepo.saveNotes(items, bypassFlattenGuard))
       // Single-promise fan-out: every dirty noteId sees the batch in
       // awaitPendingSave, matching the all-or-nothing batch contract.
       for (const slot of slots) noteStore.trackSave(slot.noteId, savePromise)
@@ -226,6 +227,17 @@ export function useSaveCoordinator({
       setSaveStatus('saved')
     } catch (e) {
       console.error('saveAll failed:', e)
+      // A flatten abort opens the guard dialog; its save-anyway retries the whole
+      // batch bypassing the guard. Anything else is a normal error.
+      if (handleFlattenSaveError(e, () => void saveAll(true))) {
+        // The guard blocked the Firestore write, but the pre-save optimistic push
+        // already flattened local lines — revert them so the note shows its real
+        // nested structure; un-stick the 'saving' status (note stays dirty).
+        if (noteId) noteStore.revertOptimisticLines(noteId)
+        for (const s of dirtySessions) noteStore.revertOptimisticLines(s.noteId)
+        setSaveStatus('idle')
+        return
+      }
       setSaveError(e instanceof Error ? e.message : 'Save failed')
       setSaveStatus('partial-error')
     }
@@ -256,6 +268,7 @@ export function useSaveCoordinator({
         // Surface the failure — previously this catch was a no-op which made
         // unmount/beforeunload inline-save errors invisible to the user.
         console.error(`[useSaveCoordinator] inline session save failed for ${session.noteId}:`, e)
+        if (handleFlattenSaveError(e, () => void saveInlineSessionRef.current(session, true))) return
         setSaveErrorRef.current(e instanceof Error ? e.message : 'Inline save failed')
         setSaveStatusRef.current('partial-error')
       })
