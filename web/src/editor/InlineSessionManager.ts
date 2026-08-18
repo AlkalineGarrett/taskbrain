@@ -91,21 +91,6 @@ export class InlineSessionManager {
     return created
   }
 
-  /**
-   * Remove sessions for notes no longer in view directives.
-   * Returns any dirty sessions that were removed (caller may want to save them).
-   */
-  removeStale(activeNoteIds: Set<string>): InlineEditSession[] {
-    const removed: InlineEditSession[] = []
-    for (const [noteId, session] of this.sessions) {
-      if (!activeNoteIds.has(noteId)) {
-        if (session.isDirty) removed.push(session)
-        this.sessions.delete(noteId)
-      }
-    }
-    return removed
-  }
-
   getSession(noteId: string): InlineEditSession | undefined {
     return this.sessions.get(noteId)
   }
@@ -114,6 +99,17 @@ export class InlineSessionManager {
     return [...this.sessions.values()]
   }
 
+  /**
+   * All dirty sessions — the save/evict seam. Deliberately no per-view-set-change
+   * eviction method (Android's `removeStaleSessionsExcept`): on web a view-set change
+   * unmounts the dropped note's `ViewNoteSection`, and `useSaveCoordinator` flushes
+   * every dirty session through this on note-switch / unmount / beforeunload. So React
+   * unmount + this flush ARE the web mirror of Android's explicit evict-save (see
+   * `DirectiveResultsState.removeStaleSessionsExcept`, whose own comment says so, and
+   * `docs/main-vs-inline-editor.md`). A dead `removeStale()` couldn't be wired
+   * correctly anyway — one `ViewDirectiveRenderer` only knows its OWN view's notes,
+   * but all share this manager, so evicting by one renderer's set would drop others'.
+   */
   getAllDirtySessions(): InlineEditSession[] {
     return [...this.sessions.values()].filter(s => s.isDirty)
   }
