@@ -3,6 +3,7 @@ package org.alkaline.taskbrain.dsl.runtime.values
 import com.google.firebase.Timestamp
 import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteBranch
+import org.alkaline.taskbrain.data.structuralSignature
 import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.dsl.runtime.Arguments
 import org.alkaline.taskbrain.dsl.runtime.Environment
@@ -39,6 +40,16 @@ data class NoteVal(val note: Note) : DslValue() {
         "createdAt" to note.createdAt?.toDate()?.time,
         "updatedAt" to note.updatedAt?.toDate()?.time,
     )
+
+    /**
+     * Self-echo signature: the note's structural content (tab/timestamp-free), path and
+     * synthesized flag — but NOT the `createdAt`/`updatedAt` [serializeValue] embeds. A
+     * bare inline `{note(...)}` directive deserializes to a NoteVal, so without this it
+     * would churn on its own Firestore echo (the same flicker `{view}` was fixed for).
+     * See [DslValue.stableSignature].
+     */
+    override fun stableSignature(): Any =
+        listOf(note.id, note.path, note.synthesized, note.lines?.structuralSignature() ?: note.text)
 
     /**
      * Get a property value from the note.

@@ -29,6 +29,21 @@ sealed class DslValue {
 
     protected abstract fun serializeValue(): Any?
 
+    /**
+     * A change-detection signature that EXCLUDES volatile metadata (the `updatedAt` /
+     * `createdAt` that embedded-note serialization carries). Used by the directive
+     * self-echo guard (`directiveResultsStableSignature`) so the Firestore echo of our
+     * OWN write — which changes only the timestamp — compares equal and doesn't churn
+     * `directiveResults` identity (the alarm-chip / embedded-view flicker).
+     *
+     * Default is the full serialized form, which is already stable for value types
+     * that carry no timestamps (temporal, string, alarm, button, …). Types whose
+     * `serializeValue` embeds a timestamp ([ViewVal], [NoteVal]) override this to omit
+     * it. Every value type declares its own stable form, so the guard never has to
+     * enumerate types.
+     */
+    open fun stableSignature(): Any? = serialize()
+
     companion object {
         /**
          * Deserialize a DslValue from a Firestore map.

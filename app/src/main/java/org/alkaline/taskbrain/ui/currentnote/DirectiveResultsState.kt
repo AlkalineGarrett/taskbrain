@@ -9,7 +9,6 @@ import androidx.compose.runtime.withFrameNanos
 import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteStore
-import org.alkaline.taskbrain.data.structuralSignature
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
@@ -244,12 +243,12 @@ fun rememberDirectiveResultsAndSessions(
  * changes nothing but the timestamp — compares equal and the previous map instance is
  * retained (no embedded-editor re-render).
  *
- * View results are keyed by their embedded notes' [structuralSignature] (content +
- * per-line structure, tab- and timestamp-free) plus the rendered strings and collapse
- * flag; every other result falls back to its serialized value ([DirectiveResult.result]),
- * so a temporal tick, alarm-state change, error, or collapse toggle still differs and
- * flows through. The invariant this must preserve: NEVER report two results equal when
- * anything the view renders differs (that would show a stale view) — err toward "changed".
+ * Each result's value contributes its own [DslValue.stableSignature] (which omits the
+ * timestamps `ViewVal`/`NoteVal` serialization embeds), plus the collapse flag and
+ * error/warning. A temporal tick, alarm-state change, error, or collapse toggle still
+ * differs and flows through. The invariant this must preserve: NEVER report two results
+ * equal when anything the view renders differs (that would show a stale view) — err
+ * toward "changed".
  */
 internal fun directiveResultsStableSignature(
     results: Map<String, DirectiveResult>,
@@ -257,10 +256,9 @@ internal fun directiveResultsStableSignature(
     results.entries
         .sortedBy { it.key }
         .map { (key, r) ->
-            val valueSig: Any? = when (val value = r.toValue()) {
-                is ViewVal -> value.notes.map { it.id to (it.lines?.structuralSignature() ?: it.text) } to
-                    value.renderedContents
-                else -> r.result
-            }
+            // Each value type declares its own timestamp-free signature (DslValue.
+            // stableSignature) — so a ViewVal AND a bare NoteVal (both serialize
+            // updatedAt) are self-echo-stable, without the guard enumerating types.
+            val valueSig: Any? = r.toValue()?.stableSignature() ?: r.result
             listOf(key, r.collapsed, r.displayError, r.warning, valueSig)
         }

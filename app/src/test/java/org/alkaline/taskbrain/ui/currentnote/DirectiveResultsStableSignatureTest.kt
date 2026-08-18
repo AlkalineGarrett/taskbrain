@@ -6,6 +6,7 @@ import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
+import org.alkaline.taskbrain.dsl.runtime.values.NoteVal
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -41,6 +42,9 @@ class DirectiveResultsStableSignatureTest {
 
     private fun viewResult(notes: List<Note>, rendered: List<String>, collapsed: Boolean = true) =
         DirectiveResult.success(ViewVal(notes, rendered), collapsed)
+
+    private fun noteResult(note: Note, collapsed: Boolean = true) =
+        DirectiveResult.success(NoteVal(note), collapsed)
 
     private fun sig(vararg entries: Pair<String, DirectiveResult>) =
         directiveResultsStableSignature(mapOf(*entries))
@@ -120,5 +124,22 @@ class DirectiveResultsStableSignatureTest {
             )
         )
         assertNotEquals("a note appearing in the view must flow through", one, two)
+    }
+
+    // A bare inline {note(...)} directive deserializes to a NoteVal, which also
+    // serializes updatedAt — so it must be self-echo-stable too (the generalized
+    // DslValue.stableSignature, not just the ViewVal special case).
+    @Test
+    fun `bare NoteVal self-echo differing only by updatedAt is the same signature`() {
+        val optimistic = sig("k" to noteResult(note("n1", listOf("buy milk"), updatedMillis = 1000)))
+        val echo = sig("k" to noteResult(note("n1", listOf("buy milk"), updatedMillis = 9999)))
+        assertEquals("bare {note} self-echo must not churn the signature", optimistic, echo)
+    }
+
+    @Test
+    fun `bare NoteVal content change changes the signature`() {
+        val before = sig("k" to noteResult(note("n1", listOf("buy milk"), updatedMillis = 1000)))
+        val after = sig("k" to noteResult(note("n1", listOf("buy oat milk"), updatedMillis = 1000)))
+        assertNotEquals("a real {note} content change must flow through", before, after)
     }
 }

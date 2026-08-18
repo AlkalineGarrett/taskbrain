@@ -4,6 +4,7 @@ import com.google.firebase.Timestamp
 import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteBranch
 import org.alkaline.taskbrain.data.NoteLine
+import org.alkaline.taskbrain.data.structuralSignature
 import org.alkaline.taskbrain.data.toNote
 
 /**
@@ -68,6 +69,15 @@ data class ViewVal(
         },
         "renderedContents" to renderedContents
     )
+
+    /**
+     * Self-echo signature: each note's structural content (tab/timestamp-free) + the
+     * rendered strings — but NOT the `createdAt`/`updatedAt` [serializeValue] embeds,
+     * so a Firestore echo that changes only the timestamp compares equal. See
+     * [DslValue.stableSignature].
+     */
+    override fun stableSignature(): Any =
+        notes.map { it.id to (it.lines?.structuralSignature() ?: it.text) } to renderedContents
 
     /** Number of notes in the view. */
     val size: Int get() = notes.size
