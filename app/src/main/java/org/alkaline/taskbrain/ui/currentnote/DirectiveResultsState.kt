@@ -4,7 +4,6 @@ import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import org.alkaline.taskbrain.data.Note
@@ -90,12 +89,12 @@ fun rememberDirectiveResultsAndSessions(
     // mirroring the main editor's structuralSignature self-echo suppression. A real change
     // (embedded content edited, temporal value advanced, collapse toggled) changes the
     // signature and flows through.
+    // remember(key) re-runs its block only when the key's structural equals changes.
+    // While the signature is stable it keeps returning the computedResults instance
+    // captured the last time the signature changed — i.e. it retains identity across a
+    // structurally-identical self-echo, and captures the new map when a real change lands.
     val computedSignature = remember(computedResults) { directiveResultsStableSignature(computedResults) }
-    val stableHolder = remember { mutableStateOf(computedResults to computedSignature) }
-    if (stableHolder.value.second != computedSignature) {
-        stableHolder.value = computedResults to computedSignature
-    }
-    val directiveResults = stableHolder.value.first
+    val directiveResults = remember(computedSignature) { computedResults }
 
     val viewNotes = remember(directiveResults) {
         directiveResults.values
