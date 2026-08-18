@@ -32,11 +32,9 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.text.TextStyle
 import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 import org.alkaline.taskbrain.data.isClosedLine
+import org.alkaline.taskbrain.ui.currentnote.collectBlurOnScrollOut
 import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
 import org.alkaline.taskbrain.dsl.directives.onceAwareKey
@@ -246,14 +244,13 @@ fun HangingIndentEditor(
     // soft keyboard, which is the intended behavior. The explicit scroll effects
     // above still work: they bring the line INTO view (visible), so they never
     // trip this. Re-emits on every scroll frame (scrollState.value is snapshot
-    // state); distinctUntilChanged narrows to the visible↔hidden edges.
-    //
-    // Debounced (collectLatest + delay): tapping a line near the bottom pops the
-    // keyboard, which SHRINKS the viewport and transiently pushes the just-focused
-    // line below it before Compose scrolls it back up. Without the delay we'd blur
-    // that line the instant the keyboard covered it (keyboard flickers up, then
-    // retracts). The delay lets a transient hide resolve — a returning `true`
-    // emission cancels the pending blur; a real scroll-away stays hidden and blurs.
+    // state). Only the visibility computation below is main-specific; the
+    // debounce/edge/directive-expanded-skip/clear tail is shared with the embedded
+    // editor — see [collectBlurOnScrollOut]. `skipBlur` guards the directive case:
+    // an expanded directive's source editor is a separately-focused field that
+    // scrolls ITSELF into view, pushing `state.focusedLineIndex` (a different, stale
+    // line — often the title) off-screen; blurring then would dismiss the directive
+    // editor's keyboard ("tap directive → keyboard pops up then collapses").
     val focusManager = LocalFocusManager.current
     if (scrollState != null) {
         LaunchedEffect(scrollState) {
@@ -269,21 +266,7 @@ fun HangingIndentEditor(
                 val viewTop = scrollState.value.toFloat()
                 val viewBottom = viewTop + viewport
                 lineBottom > viewTop && lineTop < viewBottom
-            }
-                .distinctUntilChanged()
-                .collectLatest { visible ->
-                    if (!visible) {
-                        delay(450) // let a keyboard-driven transient hide settle
-                        // Don't blur while a directive is expanded for editing. Its
-                        // source editor is a separately-focused field that scrolls
-                        // ITSELF into view, which pushes `state.focusedLineIndex` (a
-                        // different, stale line — often the title) off-screen. Blurring
-                        // here would dismiss the directive editor's keyboard: the
-                        // "tap directive → keyboard pops up then collapses" bug.
-                        if (isDirectiveExpanded()) return@collectLatest
-                        focusManager.clearFocus()
-                    }
-                }
+            }.collectBlurOnScrollOut(focusManager, skipBlur = { isDirectiveExpanded() })
         }
     }
 

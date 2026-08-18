@@ -29,9 +29,7 @@ import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
 import org.alkaline.taskbrain.dsl.directives.onceAwareKey
 import org.alkaline.taskbrain.dsl.ui.DirectiveEditRow
 import org.alkaline.taskbrain.ui.currentnote.InlineEditSession
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
+import org.alkaline.taskbrain.ui.currentnote.collectBlurOnScrollOut
 import org.alkaline.taskbrain.ui.currentnote.LocalInlineEditState
 import org.alkaline.taskbrain.ui.currentnote.LocalParentScrollState
 import org.alkaline.taskbrain.ui.currentnote.LocalParentShowCompleted
@@ -172,15 +170,10 @@ internal fun InlineNoteEditor(
                 val coords = focusedLineCoords?.takeIf { it.isAttached } ?: return@snapshotFlow true
                 @Suppress("UNUSED_EXPRESSION") parentScrollState.value // re-evaluate each scroll frame
                 coords.boundsInWindow().height > 1f // clipped out of the scroll viewport → not visible
-            }
-                .distinctUntilChanged()
-                .collectLatest { visible ->
-                    if (!visible) {
-                        delay(450)
-                        if (session.expandedDirectiveKeys.isNotEmpty()) return@collectLatest
-                        blurFocusManager.clearFocus()
-                    }
-                }
+            }.collectBlurOnScrollOut(
+                blurFocusManager,
+                skipBlur = { session.expandedDirectiveKeys.isNotEmpty() },
+            )
         }
     }
 
