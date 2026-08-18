@@ -4,11 +4,13 @@ import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteStore
+import org.alkaline.taskbrain.data.structuralSignature
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
@@ -75,9 +77,25 @@ fun rememberDirectiveResultsAndSessions(
     val lineBranchIds = remember(userContent) {
         editorState.headBranchIds()
     }
-    val directiveResults = remember(userContent, directiveCacheGeneration, displayedNoteId) {
+    val computedResults = remember(userContent, directiveCacheGeneration, displayedNoteId) {
         directiveManager.computeDirectiveResults(userContent, displayedNoteId, lineBranchIds)
     }
+    // Local-first self-echo guard. The Firestore echo of our OWN embedded-note write
+    // re-runs computeDirectiveResults — the changedNoteIds collector bumps the directive
+    // generation unconditionally so cross-note {view} deps re-validate (see
+    // NoteDirectiveManager.invalidateDirectivesForChangedNotes). The recomputed {view}
+    // yields fresh Note instances that differ only in volatile metadata (updatedAt),
+    // churning directiveResults identity → the embedded editors re-render and blink (the
+    // alarm-chip flicker). Hold the previous instance while the STRUCTURE is unchanged,
+    // mirroring the main editor's structuralSignature self-echo suppression. A real change
+    // (embedded content edited, temporal value advanced, collapse toggled) changes the
+    // signature and flows through.
+    val computedSignature = remember(computedResults) { directiveResultsStableSignature(computedResults) }
+    val stableHolder = remember { mutableStateOf(computedResults to computedSignature) }
+    if (stableHolder.value.second != computedSignature) {
+        stableHolder.value = computedResults to computedSignature
+    }
+    val directiveResults = stableHolder.value.first
 
     val viewNotes = remember(directiveResults) {
         directiveResults.values
@@ -215,3 +233,30 @@ fun rememberDirectiveResultsAndSessions(
         inlineEditState = inlineEditState,
     )
 }
+
+/**
+ * A structural fingerprint of a directive-results map that excludes volatile Note
+ * metadata (`updatedAt`/`createdAt`), so the Firestore echo of our own write — which
+ * changes nothing but the timestamp — compares equal and the previous map instance is
+ * retained (no embedded-editor re-render).
+ *
+ * View results are keyed by their embedded notes' [structuralSignature] (content +
+ * per-line structure, tab- and timestamp-free) plus the rendered strings and collapse
+ * flag; every other result falls back to its serialized value ([DirectiveResult.result]),
+ * so a temporal tick, alarm-state change, error, or collapse toggle still differs and
+ * flows through. The invariant this must preserve: NEVER report two results equal when
+ * anything the view renders differs (that would show a stale view) — err toward "changed".
+ */
+internal fun directiveResultsStableSignature(
+    results: Map<String, DirectiveResult>,
+): List<Any?> =
+    results.entries
+        .sortedBy { it.key }
+        .map { (key, r) ->
+            val valueSig: Any? = when (val value = r.toValue()) {
+                is ViewVal -> value.notes.map { it.id to (it.lines?.structuralSignature() ?: it.text) } to
+                    value.renderedContents
+                else -> r.result
+            }
+            listOf(key, r.collapsed, r.displayError, r.warning, valueSig)
+        }
