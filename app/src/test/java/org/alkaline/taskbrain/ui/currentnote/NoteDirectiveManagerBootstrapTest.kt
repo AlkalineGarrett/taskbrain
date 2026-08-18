@@ -14,6 +14,7 @@ import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
 import org.alkaline.taskbrain.dsl.directives.DirectiveResultRepository
+import org.alkaline.taskbrain.dsl.directives.onceAwareKey
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -93,5 +94,74 @@ class NoteDirectiveManagerBootstrapTest {
 
         val results = manager.computeDirectiveResults(viewSource, "note_1")
         assertNull(results[DirectiveResult.hashDirective(viewSource)])
+    }
+
+    @Test
+    fun `once directive stays cached across re-computes before persistence`() {
+        // Store loaded (notes non-empty) so directives actually execute. The note's
+        // persisted onceCache is empty — the computed value is only STAGED
+        // (pendingOnceCacheEntries) until a save flushes it. A re-render before that
+        // save must reuse the staged value, NOT recompute — otherwise {once{datetime}}
+        // changes on every edit (the reported bug).
+        val src = "{once{datetime}}"
+        val note = NoteBranch(id = "note_1", userId = "u", selfLine = src).toNote()
+        every { NoteStore.notes } returns MutableStateFlow(listOf(note))
+        every { NoteStore.getNote("note_1") } returns note
+
+        // Own manager with a no-op noteOperations provider so directive execution
+        // doesn't reach FirebaseAuth (once{datetime} needs no note operations).
+        val mgr = NoteDirectiveManager(
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            repository = mockk(relaxed = true),
+            directiveResultRepository = mockk<DirectiveResultRepository>(relaxed = true),
+            noteOperationsProvider = { null },
+            getCurrentNoteId = { "note_1" },
+        )
+
+        val key = onceAwareKey(src, "note_1")
+        val v1 = mgr.computeDirectiveResults(src, "note_1", listOf("note_1"))[key]?.toValue()
+        assertTrue("sanity: once{datetime} should resolve to a value", v1 != null)
+
+        // DateTimeVal is second-resolution — cross a second boundary so a RECOMPUTE
+        // would produce a DIFFERENT datetime. The fix (seed the cache from the staged
+        // pending entry) keeps it identical.
+        Thread.sleep(1100)
+        val v2 = mgr.computeDirectiveResults(src, "note_1", listOf("note_1"))[key]?.toValue()
+
+        assertEquals("once{} must reuse its staged value, not recompute", v1, v2)
+    }
+
+    @Test
+    fun `once cache is per-note so main and embedded do not thrash`() {
+        // The main note and an embedded note both have {once{datetime}}. Interleaving
+        // their computes (as happens every render — main + each embedded view) must NOT
+        // make either recompute: the staged once value is per-note. A single shared slot
+        // would overwrite the other's stage each time → both recompute constantly.
+        val src = "{once{datetime}}"
+        val mainNote = NoteBranch(id = "main_n", userId = "u", selfLine = src).toNote()
+        val embedNote = NoteBranch(id = "embed_n", userId = "u", selfLine = src).toNote()
+        every { NoteStore.notes } returns MutableStateFlow(listOf(mainNote, embedNote))
+        every { NoteStore.getNote("main_n") } returns mainNote
+        every { NoteStore.getNote("embed_n") } returns embedNote
+
+        val mgr = NoteDirectiveManager(
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            repository = mockk(relaxed = true),
+            directiveResultRepository = mockk<DirectiveResultRepository>(relaxed = true),
+            noteOperationsProvider = { null },
+            getCurrentNoteId = { "main_n" },
+        )
+        val mainKey = onceAwareKey(src, "main_n")
+        val embedKey = onceAwareKey(src, "embed_n")
+
+        // Interleave: main, embed (would overwrite main's single-slot stage).
+        val m1 = mgr.computeDirectiveResults(src, "main_n", listOf("main_n"))[mainKey]?.toValue()
+        val e1 = mgr.computeDirectiveResults(src, "embed_n", listOf("embed_n"))[embedKey]?.toValue()
+        Thread.sleep(1100)
+        val m2 = mgr.computeDirectiveResults(src, "main_n", listOf("main_n"))[mainKey]?.toValue()
+        val e2 = mgr.computeDirectiveResults(src, "embed_n", listOf("embed_n"))[embedKey]?.toValue()
+
+        assertEquals("main once{} stable despite interleaved embedded computes", m1, m2)
+        assertEquals("embedded once{} stable despite interleaved main computes", e1, e2)
     }
 }

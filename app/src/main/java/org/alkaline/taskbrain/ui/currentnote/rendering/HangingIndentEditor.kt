@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import org.alkaline.taskbrain.data.isClosedLine
 import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
+import org.alkaline.taskbrain.dsl.directives.onceAwareKey
 import org.alkaline.taskbrain.dsl.ui.DirectiveEditRow
 import org.alkaline.taskbrain.ui.currentnote.EditorConfig
 import org.alkaline.taskbrain.ui.currentnote.EditorController
@@ -834,37 +835,43 @@ private fun EditorContent(
                             symbolOverlays = symbolOverlaysProvider?.invoke(index) ?: emptyList(),
                         )
 
-                        // Render edit rows for expanded directives on this line
-                        val lineContent = lineState.content
-                        val lineDirectives = DirectiveFinder.findDirectives(lineContent)
-                        for (found in lineDirectives) {
-                            val hashKey = DirectiveResult.hashDirective(found.sourceText)
-                            val result = directiveResults[hashKey]
-                            // Suppress the generic edit row only for a HEALTHY view
-                            // (it hosts its own row in ViewDirectiveInlineContent). A
-                            // broken view renders as the error overlay with no row, so
-                            // it must fall through here — see
-                            // DirectiveResult.shouldShowGenericEditRow.
-                            if (result != null && result.shouldShowGenericEditRow()) {
-                                key(hashKey) {
-                                    DirectiveEditRow(
-                                        initialText = found.sourceText,
-                                        textStyle = textStyle,
-                                        errorMessage = result.displayError,
-                                        warningMessage = result.warning?.displayMessage,
-                                        onRefresh = { newText ->
-                                            directiveCallbacks.onViewDirectiveRefresh?.invoke(index, hashKey, found.sourceText, newText)
-                                        },
-                                        onConfirm = { newText ->
-                                            directiveCallbacks.onViewDirectiveConfirm?.invoke(index, hashKey, found.sourceText, newText)
-                                        },
-                                        onCancel = {
-                                            directiveCallbacks.onViewDirectiveCancel?.invoke(index, hashKey, found.sourceText)
-                                        },
-                                        onHeightMeasured = { height ->
-                                            onDirectiveEditHeightMeasured?.invoke(hashKey, height)
-                                        }
-                                    )
+                        // Render edit rows for directives on this line whose result asks
+                        // for one. Guard on directiveResults so a note with no directives
+                        // skips the per-line findDirectives + key work entirely. The key is
+                        // `onceAwareKey` (NOT raw hashDirective) so it matches how
+                        // directiveResults is keyed (DirectiveSegment.segmentLine) — a
+                        // `once{}` directive keys as "branchId:hash", so hashDirective alone
+                        // missed the lookup and its edit row never rendered.
+                        if (directiveResults.isNotEmpty()) {
+                            for (found in DirectiveFinder.findDirectives(lineState.content)) {
+                                val dirKey = onceAwareKey(found.sourceText, lineState.branchIds.firstOrNull())
+                                val result = directiveResults[dirKey]
+                                // Suppress the generic edit row only for a HEALTHY view
+                                // (it hosts its own row in ViewDirectiveInlineContent). A
+                                // broken view renders as the error overlay with no row, so
+                                // it must fall through here — see
+                                // DirectiveResult.shouldShowGenericEditRow.
+                                if (result != null && result.shouldShowGenericEditRow()) {
+                                    key(dirKey) {
+                                        DirectiveEditRow(
+                                            initialText = found.sourceText,
+                                            textStyle = textStyle,
+                                            errorMessage = result.displayError,
+                                            warningMessage = result.warning?.displayMessage,
+                                            onRefresh = { newText ->
+                                                directiveCallbacks.onViewDirectiveRefresh?.invoke(index, dirKey, found.sourceText, newText)
+                                            },
+                                            onConfirm = { newText ->
+                                                directiveCallbacks.onViewDirectiveConfirm?.invoke(index, dirKey, found.sourceText, newText)
+                                            },
+                                            onCancel = {
+                                                directiveCallbacks.onViewDirectiveCancel?.invoke(index, dirKey, found.sourceText)
+                                            },
+                                            onHeightMeasured = { height ->
+                                                onDirectiveEditHeightMeasured?.invoke(dirKey, height)
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }

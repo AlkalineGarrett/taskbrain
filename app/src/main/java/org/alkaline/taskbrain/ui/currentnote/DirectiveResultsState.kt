@@ -73,7 +73,7 @@ fun rememberDirectiveResultsAndSessions(
     // sufficient cache key. Don't add editorState.lines as a key — its array
     // reference is stable and would never invalidate.
     val lineBranchIds = remember(userContent) {
-        editorState.lines.map { it.branchIds.firstOrNull() }
+        editorState.headBranchIds()
     }
     val directiveResults = remember(userContent, directiveCacheGeneration, displayedNoteId) {
         directiveManager.computeDirectiveResults(userContent, displayedNoteId, lineBranchIds)
@@ -177,15 +177,17 @@ fun rememberDirectiveResultsAndSessions(
         // inside embedded notes render collapsed instead of as raw source text.
         for (noteId in storeCreated + awaitedNoteIds) {
             val session = inlineEditState.viewSessions[noteId] ?: continue
-            directiveManager.executeDirectivesForContent(session.text) { results ->
+            directiveManager.executeDirectivesForContent(session.text, session.noteId, session.getEditorBranchIds()) { results ->
                 session.updateDirectiveResults(results)
             }
         }
     }
 
     LaunchedEffect(inlineEditState) {
-        inlineEditState.onExecuteDirectives = { content, onResults ->
-            directiveManager.executeDirectivesForContent(content, onResults)
+        inlineEditState.onExecuteDirectives = { session, onResults ->
+            directiveManager.executeDirectivesForContent(
+                session.text, session.noteId, session.getEditorBranchIds(), onResults,
+            )
         }
         inlineEditState.onExecuteSingleDirective = { sourceText, onResult ->
             directiveManager.executeSingleDirective(sourceText, onResult)
@@ -197,7 +199,7 @@ fun rememberDirectiveResultsAndSessions(
                     onSuccess = {
                         // markSaved now runs inside saveInlineEditSession (all callers).
                         onInvalidateCache(session.noteId)
-                        directiveManager.executeDirectivesForContent(session.text) { results ->
+                        directiveManager.executeDirectivesForContent(session.text, session.noteId, session.getEditorBranchIds()) { results ->
                             session.updateDirectiveResults(results)
                             directiveManager.forceRefreshAllDirectives {}
                         }

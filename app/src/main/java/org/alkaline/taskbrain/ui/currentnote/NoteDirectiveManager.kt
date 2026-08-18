@@ -102,8 +102,10 @@ class NoteDirectiveManager(
     }
 
     // Staged once cache entries from computeDirectiveResults, persisted during save.
-    private var pendingOnceCacheEntries: Map<String, Map<String, Any?>>? = null
-    private var pendingOnceCacheNoteId: String? = null
+    // Keyed by noteId so the MAIN note and each embedded note stage independently
+    // (a single slot would thrash: main + embedded would overwrite each other every
+    // render, and once{} would recompute in whichever lost the race).
+    private val pendingOnceCache = mutableMapOf<String, Map<String, Map<String, Any?>>>()
 
     // Note operations for DSL mutations
     // Use injected provider for testing, or create from Firebase for production
@@ -284,15 +286,25 @@ class NoteDirectiveManager(
      * Called by the ViewModel after a successful save to execute and store directives.
      */
     fun onSaveCompleted(content: String) {
-        // Flush staged once cache entries to Firestore (safe here — save already wrote to the doc)
-        val entries = pendingOnceCacheEntries
-        val noteId = pendingOnceCacheNoteId
-        if (entries != null && noteId != null) {
-            persistOnceCacheEntries(noteId, entries)
-            pendingOnceCacheEntries = null
-            pendingOnceCacheNoteId = null
-        }
+        // Flush every note's staged once cache entries to Firestore — the main note AND
+        // each embedded note (safe here: the save already wrote to the docs). Embedded
+        // notes saved on their own path already flushed themselves (flushPendingOnceCache
+        // below); this mops up whatever is left (the main note, and any embedded note
+        // co-written by saveAll that didn't flush individually).
+        pendingOnceCache.keys.toList().forEach { flushPendingOnceCache(it) }
         executeAndStoreDirectives(content)
+    }
+
+    /**
+     * Persist one note's staged once{} entries to Firestore and drop them from the
+     * pending map. The flush belongs at the *per-note* save boundary, not only the
+     * main save: an embedded-only save (a directive-edit confirm → [saveInlineEditSession])
+     * never reaches [onSaveCompleted], so without this its staged once{} value would
+     * live in memory only and recompute after process death — the exact bug once{}
+     * caching exists to prevent. Safe to call once the note's doc has been written.
+     */
+    private fun flushPendingOnceCache(noteId: String) {
+        pendingOnceCache.remove(noteId)?.let { persistOnceCacheEntries(noteId, it) }
     }
 
     /**
@@ -404,7 +416,21 @@ class NoteDirectiveManager(
         val effectiveNoteId = noteId ?: getCurrentNoteId()
         val notes = NoteStore.notes.value.takeIf { it.isNotEmpty() }
         val currentNote = NoteStore.getNote(effectiveNoteId)
-        val onceCache = currentNote?.let { PersistableOnceCache(it.onceCache) }
+        // Seed from the note's PERSISTED onceCache PLUS entries computed earlier this
+        // session but not yet persisted (persistence happens on the next save, below).
+        // Without the staged entries, a fresh cache is built on every re-render and
+        // once{} recomputes — e.g. {once{datetime}} changing on each edit until the first
+        // save. Local-first: reuse our own computed value, don't wait for the save echo.
+        // Only build the once-cache when the content actually has a once{} directive.
+        // Otherwise this would deserialize every persisted once entry + merge two maps
+        // on every keystroke-compute for notes that never use once{}.
+        val onceCache = currentNote
+            ?.takeIf { "once{" in content }
+            ?.let {
+                @Suppress("UNCHECKED_CAST")
+                val stagedOnce = (pendingOnceCache[effectiveNoteId] as? Map<String, Map<String, Any>>) ?: emptyMap()
+                PersistableOnceCache(it.onceCache + stagedOnce)
+            }
         val hashResults = mutableMapOf<String, DirectiveResult>()
         val lines = content.lines()
         for ((lineIndex, line) in lines.withIndex()) {
@@ -460,8 +486,11 @@ class NoteDirectiveManager(
         // Firestore write would trigger a snapshot that can cause the editor
         // to rebuild state and lose noteId tracking.
         if (onceCache != null && onceCache.hasNewEntries()) {
-            pendingOnceCacheEntries = onceCache.newEntries()
-            pendingOnceCacheNoteId = effectiveNoteId
+            // ACCUMULATE across re-renders (per note) — a fresh cache each render would
+            // otherwise forget prior stages. `newEntries()` excludes the seeded
+            // `stagedOnce`, so this grows until the save flushes + clears it.
+            pendingOnceCache[effectiveNoteId] =
+                pendingOnceCache[effectiveNoteId].orEmpty() + onceCache.newEntries()
         }
 
         return hashResults
@@ -671,40 +700,29 @@ class NoteDirectiveManager(
      * Execute directives for arbitrary content (e.g., a viewed note being edited inline).
      * Returns directive results keyed by "lineId:startOffset" for use in rendering.
      *
-     * This is used when inline editing a viewed note to render its directives properly.
-     * The results are separate from the main note's directive results.
+     * Used when inline-editing a viewed (embedded) note. Async because it awaits the
+     * note store; the actual execution is the SAME [computeDirectiveResults] core the
+     * main editor uses — so embedded directives get the once-cache (per [noteId]) and are
+     * keyed by `onceAwareKey`, exactly like the main note. Before this converged, embedded
+     * `once{}` never cached (recomputed on every execution) and mis-keyed vs the render.
      *
-     * @param content The content to parse and execute directives for
-     * @param onResults Callback with the results when execution completes
+     * @param noteId The embedded note whose content/onceCache this executes against.
+     * @param lineBranchIds Per-line head branchIds (for `once{}` per-line cache scoping),
+     *   parallel to `content.lines()` — pass `session.getEditorBranchIds()`.
      */
-    fun executeDirectivesForContent(content: String, onResults: (Map<String, DirectiveResult>) -> Unit) {
+    fun executeDirectivesForContent(
+        content: String,
+        noteId: String,
+        lineBranchIds: List<String?>,
+        onResults: (Map<String, DirectiveResult>) -> Unit,
+    ) {
         if (!DirectiveFinder.containsDirectives(content)) {
             onResults(emptyMap())
             return
         }
-
-        val capturedNoteId = getCurrentNoteId()
         scope.launch {
-            val notes = ensureNotesLoaded()
-
-            val results = mutableMapOf<String, DirectiveResult>()
-            for (line in content.lines()) {
-                for (directive in DirectiveFinder.findDirectives(line)) {
-                    val hash = DirectiveResult.hashDirective(directive.sourceText)
-                    if (results.containsKey(hash)) continue
-                    try {
-                        val cachedResult = cachedDirectiveExecutor.execute(
-                            directive.sourceText, notes, NoteStore.getNote(capturedNoteId), null
-                        )
-                        results[hash] = cachedResult.result
-                    } catch (e: Exception) {
-                        Log.e(TAG, "executeDirectivesForContent: error executing '${directive.sourceText}'", e)
-                        results[hash] = DirectiveResult.failure(e.message ?: "Execution error")
-                    }
-                }
-            }
-
-            onResults(results)
+            ensureNotesLoaded()
+            onResults(computeDirectiveResults(content, noteId, lineBranchIds))
         }
     }
 
@@ -801,6 +819,9 @@ class NoteDirectiveManager(
                         // SECOND save in this same session doesn't 3-way-merge
                         // against a stale base (which would re-add removed items).
                         session.refreshChildrenBase(saveResult.postSaveChildren)
+                        // This save may be embedded-only (never hits onSaveCompleted),
+                        // so persist the note's staged once{} here.
+                        flushPendingOnceCache(session.noteId)
                     }.map { Unit }
                 }
             },
@@ -849,6 +870,9 @@ class NoteDirectiveManager(
             session.markSaved(newContent)
             // Refresh from the save's own post-write state — see InlineEditSession.refreshChildrenBase.
             session.refreshChildrenBase(saveResult.postSaveChildren)
+            // Embedded-only save path — persist the note's staged once{} here (won't
+            // reach onSaveCompleted).
+            flushPendingOnceCache(session.noteId)
             MetadataHasher.invalidateCache()
             directiveCacheManager.clearAll()
             endInlineEditSession()
@@ -887,6 +911,9 @@ class NoteDirectiveManager(
                 childrenBases = session.getChildrenBases(), deletionSources = deletionSources,
             ).map { Unit }
         }.getOrThrow()
+        // Embedded-only save path — persist the note's staged once{} here. saveAll
+        // calls this per dirty session; onSaveCompleted then mops up the main note.
+        flushPendingOnceCache(session.noteId)
         MetadataHasher.invalidateCache()
     }
 

@@ -23,6 +23,14 @@ class EditorState {
     internal val lines: SnapshotStateList<LineState> = mutableStateListOf(LineState(""))
 
     /**
+     * The head (primary) branch id of each line, in order — the per-line id
+     * projection that directive execution keys once{}/render results by. The
+     * single source for this mapping ([EditSession.getEditorBranchIds] delegates
+     * here); render/compute sites must not hand-roll `lines.map { branchIds… }`.
+     */
+    internal fun headBranchIds(): List<String?> = lines.map { it.branchIds.firstOrNull() }
+
+    /**
      * Branch ids the editor knows have a Firestore doc — the ids it loaded, plus
      * the ids it has saved. A branch id NOT in this set is freshly allocated and
      * not yet persisted. This is the store-independent "is this line/id saved?"

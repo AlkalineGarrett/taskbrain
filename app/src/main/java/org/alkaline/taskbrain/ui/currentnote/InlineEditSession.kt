@@ -431,7 +431,7 @@ class InlineEditState {
     fun activateExistingSession(session: InlineEditSession) {
         activeSession = session
         // Execute directives for the content
-        onExecuteDirectives?.invoke(session.text) { results ->
+        onExecuteDirectives?.invoke(session) { results ->
             session.updateDirectiveResults(results)
         }
     }
@@ -445,10 +445,11 @@ class InlineEditState {
 
     /**
      * Callback to execute directives for content.
-     * Set by the screen that provides the ViewModel.
-     * Parameters: (content: String, onResults: (Map<String, DirectiveResult>) -> Unit)
+     * Set by the screen that provides the ViewModel. Takes the session (not just its
+     * text) so the executor can key the once-cache per note + line — see
+     * NoteDirectiveManager.executeDirectivesForContent.
      */
-    var onExecuteDirectives: ((String, (Map<String, DirectiveResult>) -> Unit) -> Unit)? = null
+    var onExecuteDirectives: ((InlineEditSession, (Map<String, DirectiveResult>) -> Unit) -> Unit)? = null
 
     /**
      * Callback to execute a single directive and get the result.
@@ -481,7 +482,7 @@ class InlineEditState {
         activeSession = session
 
         // Execute directives for the content
-        onExecuteDirectives?.invoke(session.text) { results ->
+        onExecuteDirectives?.invoke(session) { results ->
             session.updateDirectiveResults(results)
         }
 

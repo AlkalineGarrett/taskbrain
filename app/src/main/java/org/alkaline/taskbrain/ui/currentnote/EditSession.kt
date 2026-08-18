@@ -120,7 +120,7 @@ open class EditSession(
      * lines (carrying the source session's real id) and preserve them through
      * save instead of re-allocating a fresh doc.
      */
-    fun getEditorBranchIds(): List<String?> = editorState.lines.map { it.branchIds.firstOrNull() }
+    fun getEditorBranchIds(): List<String?> = editorState.headBranchIds()
 
     /**
      * Re-initialize the editor from an authoritative external state (NoteStore
