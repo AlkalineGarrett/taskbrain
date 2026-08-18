@@ -928,18 +928,23 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 persistCurrentNote(currentNoteId, currentNoteLines, builder)
             }
             if (result.isSuccess) {
-                // Settle the save status like persistCurrentNote does for the main note.
                 // The embedded persist (saveInlineEditSessionWithExtras) marks the session
-                // clean, but the one-way anyInlineDirty→markAsDirty SideEffect never flips
-                // the status back, so without this the containing note's Save button stays
-                // stuck active after an embedded alarm-add. (Main's branch already sets it
-                // via persistCurrentNote.)
-                if (inlineSession != null) {
-                    _saveStatus.value = UnifiedSaveStatus.Saved(currentNoteId)
-                }
+                // clean; the two-way inline-dirty reflection (settleIfClean, driven from
+                // CurrentNoteScreen) settles the containing note's Save button back to Idle.
+                // The main branch's own status is set by persistCurrentNote.
                 alarmToSchedule?.let { alarmManager.completeAlarmCreation(it, lineContent) }
             } else {
                 alarmToSchedule?.let { alarmRepository.removeLocally(it.id) }
+                // Surface an inline-path failure the same way persistCurrentNote surfaces
+                // a main-path one (PartialError → ErrorDialog). Without this the inline
+                // alarm-create failed silently — session stays dirty (button active) but
+                // the user saw no error.
+                if (inlineSession != null) {
+                    reportInlineSaveFailure(
+                        inlineSession.noteId,
+                        result.exceptionOrNull() ?: IllegalStateException("inline alarm save failed"),
+                    )
+                }
             }
         }
     }
@@ -1198,6 +1203,25 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         if (current is UnifiedSaveStatus.Saving) return
         if (current is UnifiedSaveStatus.PartialError) return
         _saveStatus.value = UnifiedSaveStatus.Dirty
+    }
+
+    /**
+     * The clean-direction counterpart to [markAsDirty]: called when the whole note
+     * tree (main editor + every inline session) is clean. Downgrades a *lingering*
+     * Dirty back to Idle so the Save button doesn't stay stuck active after an inline
+     * session is cleaned by a save that didn't itself set _saveStatus (blur /
+     * tab-switch / directive-confirm / alarm-create) — the one-way-reflection hole.
+     *
+     * Only touches Dirty. It must NOT clobber Saved (that would erase the "Saved"
+     * confirmation the moment a save settles), Saving (a save is in flight), or
+     * PartialError (undismissed error). Because it never *sets* Saved, the caller
+     * gates it on the main note's own saved flag lagging behind _saveStatus (see the
+     * SideEffect in CurrentNoteScreen) — a Saved status is left to stand on its own.
+     */
+    fun settleIfClean() {
+        if (_saveStatus.value is UnifiedSaveStatus.Dirty) {
+            _saveStatus.value = UnifiedSaveStatus.Idle
+        }
     }
 }
 

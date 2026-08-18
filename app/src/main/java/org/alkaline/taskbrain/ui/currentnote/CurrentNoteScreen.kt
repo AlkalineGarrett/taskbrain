@@ -266,15 +266,27 @@ fun CurrentNoteScreen(
     val canUndo = undoState.canUndo
     val canRedo = undoState.canRedo
 
-    // Track inline session edits to keep save button in sync.
-    // Reading stateVersion subscribes to each session's changes.
+    // Reflect inline-session dirtiness into the Save-button status BOTH ways.
+    // Reading each session's stateVersion subscribes to its changes.
     val anyInlineDirty = inlineEditState.viewSessions.values.any { session ->
         @Suppress("UNUSED_VARIABLE")
         val v = session.editorState.stateVersion
         session.isDirty
     }
     SideEffect {
-        if (anyInlineDirty) currentNoteViewModel.markAsDirty()
+        if (anyInlineDirty) {
+            currentNoteViewModel.markAsDirty()
+        } else if (editorContent.isSaved) {
+            // Whole tree clean (no dirty inline session AND the main note is saved):
+            // settle a lingering Dirty → Idle. Without this, an inline save that
+            // doesn't itself set _saveStatus (blur / tab-switch / directive-confirm /
+            // alarm-create) left the button stuck active. Gated on editorContent.isSaved
+            // — which is set true only AFTER _saveStatus becomes Saved (LaunchedEffect
+            // below) — so a just-completed main save keeps its "Saved" status: while
+            // isSaved still lags false this branch is skipped, and once it flips true
+            // settleIfClean() is a no-op against Saved (it only downgrades Dirty).
+            currentNoteViewModel.settleIfClean()
+        }
     }
 
     // --- Alarm dialog state ---
