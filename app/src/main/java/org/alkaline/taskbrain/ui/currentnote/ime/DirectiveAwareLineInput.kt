@@ -1,10 +1,5 @@
 package org.alkaline.taskbrain.ui.currentnote.ime
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -122,16 +117,22 @@ internal fun DirectiveAwareLineInput(
     val interactionSource = remember { MutableInteractionSource() }
     var textLayoutResultState: TextLayoutResult? by remember { mutableStateOf(null) }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "cursorBlink")
-    val cursorAlpha by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 500),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "cursorAlpha"
-    )
+    // Blink the cursor with a delay-toggle, ONLY while this line is focused. A
+    // rememberInfiniteTransition (the previous approach) requests a frame EVERY frame to
+    // advance its clock, so with one per line a 191-line note rendered continuously (~120fps
+    // idle, ~13ms/frame) — the baseline that made typing feel laggy. delay() suspends without
+    // requesting frames, so between the ~2 toggles/sec the editor is genuinely idle, and only
+    // the focused line ever runs the loop. Snap (not fade) blink, which is standard for a
+    // text caret anyway.
+    var cursorVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(isFocused) {
+        cursorVisible = true
+        while (isFocused) {
+            kotlinx.coroutines.delay(500)
+            cursorVisible = !cursorVisible
+        }
+    }
+    val cursorAlpha = if (cursorVisible) 1f else 0f
 
     // True when the cursor is STRICTLY inside a directive's collapsed source. This only
     // HIDES the caret (see DirectiveOverlayText) — it does NOT prevent the cursor from

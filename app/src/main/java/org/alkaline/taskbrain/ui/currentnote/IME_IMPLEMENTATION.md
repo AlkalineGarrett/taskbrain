@@ -16,7 +16,7 @@ EditorController (application state)
 
 ### Key Components
 
-1. **LineInputConnection** (`LineTextInput.kt`)
+1. **LineInputConnection** (`LineImeConnection.kt`)
    - Implements Android's `InputConnection` interface
    - Thin wrapper that delegates to `LineImeState`
    - Created per IME session

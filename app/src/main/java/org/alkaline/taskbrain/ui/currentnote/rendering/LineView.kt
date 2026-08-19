@@ -294,7 +294,7 @@ internal fun ControlledLineView(
             textStyle
         }
 
-        // Content area - using LineTextInput with EditorController
+        // Content area - DirectiveAwareLineInput (directive-aware line editor)
         Box(modifier = Modifier.weight(1f)) {
             // Selection overlay behind text (including newline visualization)
             // Use display coordinates since contentTextLayout is for display text

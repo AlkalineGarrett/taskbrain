@@ -7,132 +7,16 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedText
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusState
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.PlatformTextInputModifierNode
 import androidx.compose.ui.platform.establishTextInputSession
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import org.alkaline.taskbrain.ui.currentnote.EditorController
-
-/**
- * A text input component for a single line that uses EditorController for state management.
- */
-@Composable
-internal fun LineTextInput(
-    lineId: String,
-    content: String,
-    contentCursor: Int,
-    controller: EditorController,
-    isFocused: Boolean,
-    hasExternalSelection: Boolean,
-    textStyle: TextStyle,
-    focusRequester: FocusRequester,
-    onFocusChanged: (Boolean) -> Unit,
-    onTextLayoutResult: (TextLayoutResult) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val hostView = LocalView.current
-    // Keying remember on lineId (not lineIndex) gives the same
-    // LineImeState instance across structural mutations that shift
-    // line indices but preserve the underlying LineState — split,
-    // merge, indent, reorder. Without this, re-keying on lineIndex
-    // would tear down and recreate IME state on every neighbor edit
-    // (which orphans the OS InputConnection).
-    val imeState = remember(lineId, controller) {
-        LineImeState(lineId, controller)
-    }
-
-    LaunchedEffect(content, contentCursor) {
-        // Only sync from controller if not in a batch edit - during batch,
-        // the buffer is the source of truth and shouldn't be reset
-        if (!imeState.isInBatchEdit) {
-            imeState.syncFromController()
-        }
-    }
-
-    val interactionSource = remember { MutableInteractionSource() }
-    var textLayoutResultState: TextLayoutResult? by remember { mutableStateOf(null) }
-
-    val infiniteTransition = rememberInfiniteTransition(label = "cursorBlink")
-    val cursorAlpha by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 500),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "cursorAlpha"
-    )
-
-    Box(
-        modifier = modifier
-            .focusRequester(focusRequester)
-            .onFocusChanged { focusState -> onFocusChanged(focusState.isFocused) }
-            .lineImeConnection(imeState, contentCursor, hostView)
-            .focusable(interactionSource = interactionSource)
-    ) {
-        BasicText(
-            text = content,
-            style = textStyle,
-            onTextLayout = { layoutResult ->
-                textLayoutResultState = layoutResult
-                onTextLayoutResult(layoutResult)
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawWithContent {
-                    drawContent()
-                    if (isFocused && !hasExternalSelection && textLayoutResultState != null) {
-                        val layout = textLayoutResultState!!
-                        val cursorPos = contentCursor.coerceIn(0, content.length)
-                        val cursorRect = try {
-                            layout.getCursorRect(cursorPos)
-                        } catch (e: Exception) {
-                            Rect(0f, 0f, 2.dp.toPx(), layout.size.height.toFloat())
-                        }
-                        drawLine(
-                            color = Color.Black.copy(alpha = cursorAlpha),
-                            start = Offset(cursorRect.left, cursorRect.top),
-                            end = Offset(cursorRect.left, cursorRect.bottom),
-                            strokeWidth = 2.dp.toPx()
-                        )
-                    }
-                }
-        )
-    }
-}
 
 // =============================================================================
 // IME Connection Modifier

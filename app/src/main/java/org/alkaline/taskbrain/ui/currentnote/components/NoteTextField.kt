@@ -17,6 +17,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -75,6 +76,21 @@ fun NoteTextField(
     val density = LocalDensity.current
     var editorHeightDp by remember { mutableStateOf(0.dp) }
 
+    // Stable per-line symbol-tap handler. Building it inline (`onSymbolTap?.let { ... }`)
+    // minted a FRESH lambda every recompose; since it's threaded to every EditorLineItem,
+    // that broke Compose skipping and recomposed ALL lines on each keystroke (O(n) typing
+    // lag on large notes). Memoize so its identity is stable, and read directiveResults via
+    // rememberUpdatedState so a results change never forces a new lambda.
+    val latestDirectiveResults = rememberUpdatedState(directiveResults)
+    val lineSymbolTap: ((Int, Int) -> Unit)? = remember(onSymbolTap, editorState) {
+        onSymbolTap?.let { callback ->
+            { lineIndex: Int, charOffsetInLine: Int ->
+                resolveAlarmSymbolTap(editorState, latestDirectiveResults.value, lineIndex, charOffsetInLine)
+                    ?.let(callback)
+            }
+        }
+    }
+
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val viewportHeight = maxHeight
 
@@ -118,12 +134,7 @@ fun NoteTextField(
                     directiveCallbacks = directiveCallbacks,
                     buttonCallbacks = buttonCallbacks,
                     showCompleted = showCompleted,
-                    onSymbolTap = onSymbolTap?.let { callback ->
-                        { lineIndex: Int, charOffsetInLine: Int ->
-                            resolveAlarmSymbolTap(editorState, directiveResults, lineIndex, charOffsetInLine)
-                                ?.let(callback)
-                        }
-                    },
+                    onSymbolTap = lineSymbolTap,
                     symbolOverlaysProvider = symbolOverlaysProvider,
                     isDirectiveExpanded = isDirectiveExpanded,
                     modifier = Modifier
