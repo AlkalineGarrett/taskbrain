@@ -34,6 +34,13 @@
   overflow: hidden;
 }
 
+/* 1-based line number, shown to the RIGHT of the branch id in the same gutter
+ * cell. Darker than the id so the two read as distinct columns. */
+.lineNumber {
+  padding-left: 0.5rem;
+  color: #888;
+}
+
 .selectionGutter {
   grid-column: gutter;
   background: var(--color-gutter-bg);

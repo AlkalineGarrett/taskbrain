@@ -249,7 +249,10 @@ export function EditorLine({
 
   return (
     <div className={`${styles.line} ${isFocused ? styles.focused : ''}${cancelled ? ` ${styles.cancelled}` : ''}`}>
-      <div className={styles.noteIdCell}>{branchIdText || '\u00A0'}</div>
+      <div className={styles.noteIdCell}>
+        <span>{branchIdText || '\u00A0'}</span>
+        <span className={styles.lineNumber}>{lineIndex + 1}</span>
+      </div>
       <div
         className={`${styles.selectionGutter}${isLineSelected ? ` ${styles.selected}` : ''}`}
         onMouseDown={handleGutterMouseDown}
