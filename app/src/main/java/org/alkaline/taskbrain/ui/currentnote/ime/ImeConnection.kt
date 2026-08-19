@@ -201,6 +201,16 @@ class ImeState(
             }
             return true
         }
+        // ⚠️ HAZARD: arrow keys (DPAD_LEFT/RIGHT) are NOT handled here — they fall through
+        // to the platform default, which sets `cursorPosition` to the RAW source offset via
+        // setSelection(). That is NOT directive-atomic: a hardware keyboard can step the
+        // cursor INTO a directive's collapsed source (`{alarm(id)}`), where DirectiveAware-
+        // LineInput's `cursorInDirective` merely HIDES the caret — so arrowing across a chip
+        // walks the raw source invisibly, and Backspace/Delete there corrupts the directive
+        // char-by-char. Touch is atomic (mapDisplayToSourceOffset snaps to rangeEnd); web
+        // keyboard nav is atomic (atomicCaretStep). Android hardware-keyboard nav is the gap.
+        // See docs/cross-platform-non-parity.md "Directive-cursor atomicity" before "fixing"
+        // this — the snap must go where the cursor is set, and this is the delicate custom IME.
         return false
     }
 }

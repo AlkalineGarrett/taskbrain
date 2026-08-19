@@ -135,3 +135,14 @@ body {
   min-height: 100vh;
   color: var(--color-text-secondary);
 }
+
+/* While a text drag-selection is in progress (mode class toggled by
+   useEditorInteractions), a directive chip should read as editable text, not a
+   clickable `pointer`, so the cursor doesn't flip as the mouse rides over it. Targeting
+   the chip's stable data-directive-range attribute — `.text-selecting`(class) +
+   `[data-directive-range]`(attr) out-specifies the chip's own `.chip`(class) rule, so
+   no `!important` is needed. (The grab-hand is suppressed separately: useEditorLineMouse
+   ignores hover while a button is held.) */
+body.text-selecting [data-directive-range] {
+  cursor: text;
+}

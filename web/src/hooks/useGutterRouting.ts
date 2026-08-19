@@ -3,6 +3,7 @@ import type { EditorController } from '@/editor/EditorController'
 import type { EditorState } from '@/editor/EditorState'
 import type { InlineEditSession } from '@/editor/InlineEditSession'
 import type { UnifiedUndoManager } from '@/editor/UnifiedUndoManager'
+import type { DirectiveSegment } from '@/dsl/directives/DirectiveSegmenter'
 import { useEditorInteractions } from '@/editor/useEditorInteractions'
 
 interface UseGutterRoutingOptions {
@@ -12,6 +13,10 @@ interface UseGutterRoutingOptions {
   activateSession: (session: InlineEditSession) => void
   deactivateSession: (expectedSession?: InlineEditSession) => InlineEditSession | null
   unifiedUndoManager: UnifiedUndoManager
+  /** Per-line segments so the drag/gutter hit-test can map a click on chip content
+   *  back to a source offset (needed since a focused directive line renders chips, not
+   *  raw text). Null → hit-test returns raw display offsets (wrong on directive lines). */
+  getSegments?: ((lineIndex: number) => DirectiveSegment[] | null) | null
   /** CSS class added to the editor container while a move-drag is in progress. */
   moveDraggingClassName?: string
 }
@@ -32,6 +37,7 @@ export function useGutterRouting({
   activateSession,
   deactivateSession,
   unifiedUndoManager,
+  getSegments,
   moveDraggingClassName,
 }: UseGutterRoutingOptions) {
   const editorRef = useRef<HTMLDivElement>(null)
@@ -48,7 +54,7 @@ export function useGutterRouting({
     gutterAnchorRef,
   } = useEditorInteractions(
     editorRef, dropCursorRef, getParentState, getParentController,
-    'data-line-index', null, unifiedUndoManager,
+    'data-line-index', getSegments ?? null, unifiedUndoManager,
   )
 
   const handleMoveStart = useCallback(() => {

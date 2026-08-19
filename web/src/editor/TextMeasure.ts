@@ -185,7 +185,12 @@ export function getSourceCharOffsetInLine(
     if (offset != null) return offset
   }
   if (directiveEl) {
-    const displayOffset = getCharOffsetFromPoint(directiveEl, clientX, clientY)
+    // Hide the transparent input layered over the chips (chip-editing mode) so
+    // caretPositionFromPoint hits the CHIP text, not the input's RAW-source layout —
+    // otherwise a point over a directive maps into its full source width (the chip is
+    // narrow but the raw source is wide), so clicks/drags past a directive lag by its
+    // source length. Mirrors the overlay path's getCharOffsetHidingTextarea.
+    const displayOffset = getCharOffsetHidingElement(directiveEl, textareaEl, clientX, clientY)
     if (displayOffset != null) {
       const segments = resolveSegments?.() ?? null
       return segments ? mapDisplayOffsetToSource(displayOffset, segments) : displayOffset
@@ -223,6 +228,24 @@ export function getCharOffsetHidingTextarea(
   return offset
 }
 
+/**
+ * Like [getCharOffsetFromPoint] but temporarily hides [hideEl] (the transparent input
+ * layered over chip content) so caretPositionFromPoint resolves against [container]'s
+ * chip text nodes, not the input's raw-text layout. No-op hide when [hideEl] is null.
+ */
+export function getCharOffsetHidingElement(
+  container: HTMLElement,
+  hideEl: HTMLElement | null,
+  clientX: number,
+  clientY: number,
+): number | null {
+  const prev = hideEl?.style.visibility
+  if (hideEl) hideEl.style.visibility = 'hidden'
+  const offset = getCharOffsetFromPoint(container, clientX, clientY)
+  if (hideEl) hideEl.style.visibility = prev ?? ''
+  return offset
+}
+
 /** Gets the bounding rect of a character position within an element's text nodes. */
 export function getCharRectInElement(
   element: HTMLElement,
@@ -244,6 +267,47 @@ export function getCharRectInElement(
     textNode = walker.nextNode()
   }
   return null
+}
+
+/**
+ * Viewport rect for a caret at a SOURCE-space offset within a rendered line element.
+ * The single source of truth for turning a source offset into a pixel position — used
+ * by BOTH the text caret (useCaretRect) and the move-drag drop cursor
+ * (positionDropCursorAtHit). Handles the cases raw getCharRectInElement can't:
+ *   - directive chips: source ≠ display, so map through mapSourceOffsetToDisplay; and at
+ *     a directive boundary, snap to the chip's OUTER edge (the dashed border) rather than
+ *     the label-text edge, which sits inside the chip padding and reads as "inside" it.
+ *   - empty lines: no text nodes → getCharRectInElement returns null; fall back to the
+ *     element's own left edge so the caret / drop-cursor still shows at the line start.
+ * `segments` null (or empty) means the line has no directives — source == display.
+ */
+export function getSourceCaretRectInElement(
+  element: HTMLElement,
+  sourceOffset: number,
+  segments: DirectiveSegment[] | null,
+): { left: number; top: number; height: number } | null {
+  const hasDirectives = segments != null && segments.length > 0
+  if (hasDirectives) {
+    const boundary = segments!.find(
+      (s) => s.kind === 'Directive' && (s.rangeStart === sourceOffset || s.rangeEnd === sourceOffset),
+    )
+    if (boundary) {
+      const chip = element.querySelector<HTMLElement>(
+        `[data-directive-range="${boundary.rangeStart}:${boundary.rangeEnd}"]`,
+      )
+      if (chip) {
+        const cr = chip.getBoundingClientRect()
+        return { left: sourceOffset === boundary.rangeStart ? cr.left : cr.right, top: cr.top, height: cr.height }
+      }
+    }
+  }
+  // Chip lines map source→display; directive-free lines have source == display.
+  const displayOffset = hasDirectives ? mapSourceOffsetToDisplay(sourceOffset, segments!) : sourceOffset
+  const r = getCharRectInElement(element, displayOffset)
+  if (r) return { left: r.left, top: r.top, height: r.height }
+  // Empty line (no text nodes to measure) — place at the element's own left edge.
+  const er = element.getBoundingClientRect()
+  return { left: er.left, top: er.top, height: er.height }
 }
 
 /** Pixel tolerance for comparing visual row positions. */
@@ -297,7 +361,11 @@ export function mapDisplayOffsetToSource(
     } else {
       const chipLen = chipDisplayLength(segment)
       if (displayOffset <= displayPos + chipLen) {
-        return segment.rangeEnd
+        // A chip is atomic — the caret can't land inside it, so snap to whichever edge
+        // the point is nearer, splitting at the chip's midpoint. Without the midpoint
+        // split the caret jumps to the far (rangeEnd) edge as soon as the point enters
+        // the chip at all, landing well to the right of the mouse during a drag across it.
+        return displayOffset < displayPos + chipLen / 2 ? segment.rangeStart : segment.rangeEnd
       }
       displayPos += chipLen
     }
@@ -317,6 +385,10 @@ export interface LineHitResult {
   charIndex: number
   inputEl: Element | null
   lineEl: Element | null
+  /** Directive segments of the hit line (null when the editor has no directive support),
+   *  so callers can turn charIndex (source-space) into a pixel rect via
+   *  getSourceCaretRectInElement without re-segmenting. */
+  segments: DirectiveSegment[] | null
 }
 
 /**
@@ -381,16 +453,16 @@ export function hitTestLineFromPoint(
     const offset = clientX < (lineEl?.getBoundingClientRect().left ?? 100)
       ? lineStart
       : lineStart + line.text.length
-    return { globalOffset: offset, lineIndex: targetLineIndex, charIndex: 0, inputEl: null, lineEl }
+    return { globalOffset: offset, lineIndex: targetLineIndex, charIndex: 0, inputEl: null, lineEl, segments: null }
   }
 
   const textareaEl = lineEl?.querySelector('textarea') as HTMLElement | null
-  const resolveSegments = getSegments ? () => getSegments(targetLineIndex) : null
+  const segments = getSegments ? getSegments(targetLineIndex) : null
   const charIdx = getSourceCharOffsetInLine(
-    overlayEl, directiveEl, textareaEl, resolveSegments, line.content.length, clientX, clientY,
+    overlayEl, directiveEl, textareaEl, segments ? () => segments : null, line.content.length, clientX, clientY,
   )
   const globalOffset = getLineStartOffset(targetLineIndex) + line.prefix.length + charIdx
-  return { globalOffset, lineIndex: targetLineIndex, charIndex: charIdx, inputEl: contentEl, lineEl }
+  return { globalOffset, lineIndex: targetLineIndex, charIndex: charIdx, inputEl: contentEl, lineEl, segments }
 }
 
 /**
@@ -425,7 +497,11 @@ export function positionDropCursorAtHit(
     cursor.style.display = 'none'
     return
   }
-  const charRect = getCharRectInElement(hit.inputEl as HTMLElement, hit.charIndex)
+  // charIndex is a SOURCE offset — go through the shared source→pixel helper so chip
+  // lines (source≠display) and empty lines (no text nodes) resolve correctly, exactly
+  // like the text caret. Passing charIndex straight to getCharRectInElement (which
+  // wants a DISPLAY offset) mispositioned chip lines and hid the cursor on empty lines.
+  const charRect = getSourceCaretRectInElement(hit.inputEl as HTMLElement, hit.charIndex, hit.segments)
   if (!charRect) {
     cursor.style.display = 'none'
     return

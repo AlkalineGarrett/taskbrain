@@ -13,6 +13,9 @@ const MIN_LOADING_MS = 300
 interface DirectiveChipProps {
   sourceText: string
   result: DirectiveResult | null
+  /** "start:end" source range, stamped as data-directive-range so the editor's custom
+   *  caret can snap to this chip's outer edge when the cursor is at a directive boundary. */
+  sourceRange?: string
   onClick?: () => void
   onButtonClick?: () => Promise<void> | void
   onLinkClick?: (noteId: string) => void
@@ -21,6 +24,7 @@ interface DirectiveChipProps {
 export function DirectiveChip({
   sourceText,
   result,
+  sourceRange,
   onClick,
   onButtonClick,
   onLinkClick,
@@ -85,7 +89,7 @@ export function DirectiveChip({
   }, [isButton, isLink, onButtonClick, onClick, onLinkClick, value, buttonState])
 
   if (value?.kind === 'AlarmVal') {
-    return <span>⏰</span>
+    return <span data-directive-range={sourceRange}>⏰</span>
   }
 
   // View directives — when there are matched notes, the chip shows
@@ -103,7 +107,7 @@ export function DirectiveChip({
   if (isView && value.kind === 'ViewVal') {
     if (value.notes.length === 0) {
       return (
-        <span className={chipClass} onMouseDown={stopMouseDown} onClick={handleClick} title={sourceText}>
+        <span className={chipClass} data-directive-range={sourceRange} onMouseDown={stopMouseDown} onClick={handleClick} title={sourceText}>
           {EMPTY_VIEW}
         </span>
       )
@@ -115,7 +119,7 @@ export function DirectiveChip({
     const labelText = value.label.length > 0 ? value.label : value.branchId
     return (
       <span className={styles.linkGroup}>
-        <span className={chipClass} onMouseDown={stopMouseDown} onClick={handleClick} title={sourceText}>
+        <span className={chipClass} data-directive-range={sourceRange} onMouseDown={stopMouseDown} onClick={handleClick} title={sourceText}>
           {labelText}
         </span>
         <button
@@ -135,7 +139,7 @@ export function DirectiveChip({
   if (isButton && value?.kind === 'ButtonVal') {
     return (
       <span className={styles.buttonWrap}>
-        <span className={chipClass} onMouseDown={stopMouseDown} onClick={handleClick} title={sourceText}>
+        <span className={chipClass} data-directive-range={sourceRange} onMouseDown={stopMouseDown} onClick={handleClick} title={sourceText}>
           {`▶ ${value.label}`}
         </span>
         {buttonState === 'success' && (
@@ -149,7 +153,7 @@ export function DirectiveChip({
   }
 
   return (
-    <span className={chipClass} onMouseDown={stopMouseDown} onClick={handleClick} title={sourceText}>
+    <span className={chipClass} data-directive-range={sourceRange} onMouseDown={stopMouseDown} onClick={handleClick} title={sourceText}>
       {displayText}
     </span>
   )

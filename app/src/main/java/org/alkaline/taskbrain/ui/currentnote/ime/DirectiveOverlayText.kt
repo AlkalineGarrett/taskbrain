@@ -132,6 +132,10 @@ internal fun DirectiveOverlayText(
     displayCursor: Int,
     cursorInDirective: Boolean,
     cursorAlpha: Float,
+    /** Display-space offset of the move-drag drop cursor when this line is the drop
+     *  destination, else null. Pre-mapped source→display by the caller (the directive
+     *  layout is over the chip-display text, so a source offset wouldn't line up). */
+    dropDisplayCursor: Int?,
     onDirectiveTap: ((directiveKey: String, sourceText: String) -> Unit)?,
     onLinkTap: ((noteId: String) -> Unit)? = null,
     onTextLayout: (TextLayoutResult) -> Unit,
@@ -318,6 +322,15 @@ internal fun DirectiveOverlayText(
                         }
                     }
                 }
+                // Move-drag drop cursor, in display space (same modifier the plain-line
+                // path uses). Draws even when the line is unfocused — the drag originates
+                // on another line. getCursorRect handles empty display text.
+                .drawDropCursor(
+                    shouldDraw = dropDisplayCursor != null,
+                    cursorPosition = dropDisplayCursor ?: 0,
+                    textLength = displayResult.displayText.length,
+                    textLayoutResultProvider = { textLayoutResult },
+                )
                 .then(
                     if (hasOverlays && overlayTextMeasurer != null) {
                         Modifier.drawSymbolOverlays(

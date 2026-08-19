@@ -4,6 +4,7 @@ import type { NoteMutation } from '@/dsl/runtime/NoteMutation'
 import type { ViewVal } from '@/dsl/runtime/DslValue'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
 import { findDirectives, directiveHash, onceAwareKey } from '@/dsl/directives/DirectiveFinder'
+import { segmentLine } from '@/dsl/directives/DirectiveSegmenter'
 import { executeDirectiveWithMutations } from '@/dsl/directives/DirectiveExecutor'
 import { noteStore } from '@/data/NoteStore'
 import { NoteRepository } from '@/data/NoteRepository'
@@ -253,6 +254,13 @@ function ViewNoteSection({
   const dropCursorRef = useRef<HTMLDivElement>(null)
   const getState = useCallback(() => sessionRef.current?.editorState ?? null, [])
   const getController = useCallback(() => sessionRef.current?.controller ?? null, [])
+  // Segments per line so the drag/gutter hit-test can map a click on chip content back
+  // to a SOURCE offset (a chip is narrow but its source is wide). Without this the drag
+  // resolves against raw display offsets and the selection lands inside the directive.
+  const getSegments = useCallback((lineIndex: number) => {
+    const l = sessionRef.current?.editorState.lines[lineIndex]
+    return l ? segmentLine(l.content, l.effectiveId, sessionRef.current?.directiveResults ?? new Map(), l.branchIds[0]) : null
+  }, [])
 
   const {
     handleDragStart, handleMoveStart,
@@ -260,7 +268,7 @@ function ViewNoteSection({
     selectLineRange, gutterAnchorRef,
   } = useEditorInteractions(
     containerRef, dropCursorRef, getState, getController, 'data-view-line-index',
-    null, unifiedUndoManager,
+    getSegments, unifiedUndoManager,
   )
 
   const handleActivate = useCallback(() => {

@@ -125,6 +125,7 @@ export function DirectiveLineContent({
             <DirectiveChip
               key={segment.key}
               sourceText={segment.sourceText}
+              sourceRange={`${segment.rangeStart}:${segment.rangeEnd}`}
               result={segment.result}
               onClick={() => handleChipClick(segment.key)}
               onButtonClick={onButtonClick ? () => onButtonClick(segment.sourceText) : undefined}

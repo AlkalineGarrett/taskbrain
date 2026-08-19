@@ -16,6 +16,7 @@ import { SelectionContextMenu } from './SelectionContextMenu'
 const EMPTY_DIRECTIVE_RESULTS: Map<string, DirectiveResult> = new Map()
 import { computeFocusHighlight } from '@/editor/FocusHighlight'
 import { useSelectionRects } from '@/hooks/useSelectionRects'
+import { useCaretRect } from '@/hooks/useCaretRect'
 import { useTextareaAutoResize } from '@/hooks/useTextareaAutoResize'
 import { useEditorLineKeyboard } from '@/hooks/useEditorLineKeyboard'
 import { useEditorLineMouse } from '@/hooks/useEditorLineMouse'
@@ -128,8 +129,8 @@ export function EditorLine({
       controller, editorState, lineIndex, line, content, inputRef, overlayRef,
     })
 
-  const { handleMouseDown, handleContextMenu, handleMouseMove, handleMouseLeave, isOverSelection } = useEditorLineMouse({
-    controller, editorState, lineIndex, line, content, prefix, directiveResults,
+  const { handleMouseDown, handleMouseDownCapture, handleContextMenu, handleMouseMove, handleMouseLeave, isOverSelection } = useEditorLineMouse({
+    controller, editorState, lineIndex, line, content, directiveResults,
     inputRef, overlayRef, directiveContentRef, onDragStart, onMoveStart,
   })
   // Grab (drag-move) cursor only while hovering the selection itself, not the whole line.
@@ -219,11 +220,28 @@ export function EditorLine({
     [lineIndex, onGutterDragUpdate],
   )
 
-  const lineHasDirectives = directiveResults && hasDirectives(content)
-  // Rich (segmented) rendering also covers URL-only lines so http(s) links become
-  // clickable. Links/chips render only while the line is unfocused; editing swaps
-  // back to the plain textarea (decision: open only when not editing).
-  const showRichContent = !isFocused && (lineHasDirectives || hasUrls(content))
+  const hasDir = !!(directiveResults && hasDirectives(content))
+  // Chips render whenever the line has directives — focused OR not — matching
+  // Android's collapsed-while-editing display, so tapping into a directive line no
+  // longer expands it to raw source and shifts the text out from under the tap.
+  // URL-only lines still swap to the plain textarea on focus (a linkified URL is the
+  // same width as its text, so there's no jump to avoid).
+  const showChips = hasDir || (hasUrls(content) && !isFocused)
+  // A focused directive line edits "behind" the chips: a transparent,
+  // pointer-events:none textarea (below) captures keyboard/IME + holds the native
+  // selection, while a custom caret marks the cursor in chip-display space (the
+  // native caret would sit at the raw-source position, mismatching the chip layout).
+  const chipEditing = hasDir && isFocused
+  // Draw the custom caret at the focus position even during a selection — a directive
+  // line's native textarea caret is hidden (caret-color: transparent), so without this
+  // a drag/selection endpoint on a directive line would show NO caret at all (a plain
+  // line still shows its native caret at the endpoint). Only the focus line is
+  // chipEditing (isFocused is true only there), so no stray carets on other lines.
+  const caretOffset = chipEditing ? line.contentCursorPosition : null
+  const caretRect = useCaretRect({
+    caretOffset, content, line, directiveResults, directiveContentRef,
+    measureKey: editorState.stateVersion,
+  })
 
   const branchIdText = line.branchIds.join(', ')
 
@@ -250,8 +268,8 @@ export function EditorLine({
           <span className={styles.prefix}>{displayPrefix}</span>
         </div>
       ) : null}
-      {showRichContent ? (
-        <div ref={directiveContentRef} className={`${styles.directiveContent}${grabbable ? ` ${styles.grabbable}` : ''}`} data-directive-content onMouseDown={handleMouseDown} onMouseMove={hasContentSelection ? handleMouseMove : undefined} onMouseLeave={hasContentSelection ? handleMouseLeave : undefined} onContextMenu={handleContentContextMenu}>
+      {showChips ? (
+        <div ref={directiveContentRef} className={`${styles.directiveContent}${grabbable ? ` ${styles.grabbable}` : ''}`} data-directive-content onMouseDownCapture={handleMouseDownCapture} onMouseDown={handleMouseDown} onMouseMove={hasContentSelection ? handleMouseMove : undefined} onMouseLeave={hasContentSelection ? handleMouseLeave : undefined} onContextMenu={handleContentContextMenu}>
           {selectionRects.length > 0 && (
             <div className={styles.highlightLayer} aria-hidden>
               {selectionRects.map((r, i) => (
@@ -273,6 +291,34 @@ export function EditorLine({
             onButtonClick={onButtonClick}
             onLinkClick={onLinkClick}
           />
+          {chipEditing && (
+            <>
+              {/* Transparent input BEHIND the chips: keyboard/IME + native selection
+                  only (pointer-events:none — clicks land on the chips/text above). */}
+              <textarea
+                ref={inputRef}
+                className={styles.inputBehindChips}
+                value={content}
+                rows={1}
+                onChange={handleChange}
+                onKeyDown={handleKeyDown}
+                onContextMenu={handleContentContextMenu}
+                onPaste={handlePaste}
+                onFocus={handleFocus}
+                onCompositionStart={handleCompositionStart}
+                onCompositionEnd={handleCompositionEnd}
+                spellCheck={false}
+                autoComplete="off"
+              />
+              {caretRect && (
+                <div
+                  className={styles.customCaret}
+                  style={{ left: caretRect.x, top: caretRect.y, height: caretRect.height }}
+                  aria-hidden
+                />
+              )}
+            </>
+          )}
         </div>
       ) : (
         <div className={styles.inputWrapper}>
@@ -283,6 +329,7 @@ export function EditorLine({
             rows={1}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
+            onMouseDownCapture={handleMouseDownCapture}
             onMouseDown={handleMouseDown}
             onMouseMove={hasContentSelection ? handleMouseMove : undefined}
             onMouseLeave={hasContentSelection ? handleMouseLeave : undefined}

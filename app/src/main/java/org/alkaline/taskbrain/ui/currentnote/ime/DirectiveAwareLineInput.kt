@@ -133,6 +133,11 @@ internal fun DirectiveAwareLineInput(
         label = "cursorAlpha"
     )
 
+    // True when the cursor is STRICTLY inside a directive's collapsed source. This only
+    // HIDES the caret (see DirectiveOverlayText) — it does NOT prevent the cursor from
+    // being there. Touch can't reach these positions (taps snap to rangeEnd), but a
+    // hardware keyboard's arrow keys can (they aren't directive-atomic on Android). ⚠️ See
+    // docs/cross-platform-non-parity.md "Directive-cursor atomicity" + ImeConnection.handleKeyEvent.
     val cursorInDirective = remember(contentCursor, displayResult) {
         displayResult.directiveDisplayRanges.any { range ->
             contentCursor > range.sourceRange.first && contentCursor < range.sourceRange.last + 1
@@ -174,6 +179,13 @@ internal fun DirectiveAwareLineInput(
                 .coerceIn(0, line.content.length)
         } else null
     } else null
+    // Same drop offset mapped into display space for the directive path (its layout is
+    // over the chip-display text). A drop offset is atomic (at a directive boundary), so
+    // this lands on a chip edge, never inside it.
+    val dropDisplayCursor: Int? = dropCursorOnThisLine?.let {
+        mapSourceToDisplayOffset(it, displayResult, mapInsideDirective = false)
+            .coerceIn(0, displayResult.displayText.length)
+    }
 
     Box(
         modifier = modifier
@@ -245,6 +257,9 @@ internal fun DirectiveAwareLineInput(
                         cursorAlpha = cursorAlpha
                     )
                     .drawDropCursor(
+                        // This branch has no directives, so the source content offset IS
+                        // the display offset — pass it straight through. (The directive
+                        // path below pre-maps to display space via dropDisplayCursor.)
                         shouldDraw = dropCursorOnThisLine != null,
                         cursorPosition = dropCursorOnThisLine ?: 0,
                         textLength = content.length,
@@ -318,6 +333,7 @@ internal fun DirectiveAwareLineInput(
                 displayCursor = displayCursor,
                 cursorInDirective = cursorInDirective,
                 cursorAlpha = cursorAlpha,
+                dropDisplayCursor = dropDisplayCursor,
                 onDirectiveTap = onDirectiveTap,
                 onLinkTap = onNavigateToNote,
                 onTextLayout = { layoutResult ->

@@ -193,6 +193,36 @@ describe('mapDisplayOffsetToSource', () => {
     })
   })
 
+  describe('atomic chip midpoint split (drag across a wide chip)', () => {
+    // A chip is atomic: a point inside it must snap to the NEARER edge, splitting at
+    // the chip's midpoint. Before the fix any point inside a chip snapped to rangeEnd,
+    // so dragging across a wide chip jumped the caret to the far edge (right of the mouse).
+    it('snaps to the start edge on the left half of a wide string chip', () => {
+      // 'say {"hello"}' → display "say hello"; chip "hello" spans display [4,9), source ends at 13.
+      const content = 'say {"hello"}'
+      const strResult = directiveResultSuccess(stringVal('hello'))
+      const segments = buildSegments(content, 'L', [[directiveHash('{"hello"}'), strResult]])
+      // midpoint = 4 + 5/2 = 6.5 → display 5,6 (left half) → source 4 (start of directive)
+      expect(mapDisplayOffsetToSource(5, segments)).toBe(4)
+      expect(mapDisplayOffsetToSource(6, segments)).toBe(4)
+      // display 7,8 (right half) → source 13 (after directive)
+      expect(mapDisplayOffsetToSource(7, segments)).toBe(13)
+      expect(mapDisplayOffsetToSource(8, segments)).toBe(13)
+    })
+
+    it('splits a button chip at its midpoint', () => {
+      // '{run("Go")}' → display "▶ Go" (chipLen 4), chip at line start, source ends at 11.
+      const content = '{run("Go")}'
+      const btnResult = directiveResultSuccess(buttonVal('Go', { kind: 'LambdaVal', params: [], body: null as never, capturedEnv: null }))
+      const segments = buildSegments(content, 'L', [[directiveHash('{run("Go")}'), btnResult]])
+      // midpoint = 0 + 4/2 = 2 → display 1 (left half) → source 0 (before directive)
+      expect(mapDisplayOffsetToSource(1, segments)).toBe(0)
+      // display 2,3 (right half) → source 11 (after directive)
+      expect(mapDisplayOffsetToSource(2, segments)).toBe(11)
+      expect(mapDisplayOffsetToSource(3, segments)).toBe(11)
+    })
+  })
+
   describe('uncomputed directive (no result)', () => {
     // Source: "x={expr}"
     // No result → displayText = sourceText = "{expr}" (shown as chip with source text)

@@ -321,7 +321,14 @@ fun mapDisplayToSourceOffset(displayOffset: Int, displayResult: DisplayTextResul
         if (displayOffset > range.displayRange.last) {
             sourceOffset += sourceLength - displayLength
         } else {
-            return range.sourceRange.last + 1
+            // A chip is atomic — the caret can't land inside it, so snap to whichever
+            // edge the point is nearer, splitting at the chip's midpoint. Without the
+            // midpoint split the caret jumps to the far (rangeEnd) edge as soon as the
+            // point enters the chip, landing to the right of the touch during a drag.
+            return if (displayOffset < range.displayRange.first + displayLength / 2.0)
+                range.sourceRange.first
+            else
+                range.sourceRange.last + 1
         }
     }
     return sourceOffset.coerceAtLeast(0)

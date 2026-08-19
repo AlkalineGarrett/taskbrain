@@ -110,6 +110,17 @@ export class EditorState {
     return SC.getLineAndLocalOffset(this.lines, globalOffset)
   }
 
+  /**
+   * Global offset of the start of line [lineIndex]'s CONTENT (i.e. after its prefix).
+   * The single source for content↔global conversion on a line: a content-space offset
+   * `c` maps to the global offset `getContentStartOffset(lineIndex) + c`. Use this
+   * instead of hand-rolling `getLineStartOffset(i) + prefix.length` (which drifts if a
+   * caller forgets the prefix).
+   */
+  getContentStartOffset(lineIndex: number): number {
+    return this.getLineStartOffset(lineIndex) + (this.lines[lineIndex]?.prefix.length ?? 0)
+  }
+
   getLineSelection(lineIndex: number): [number, number] | null {
     return SC.getLineSelection(this.lines, lineIndex, this.selection)
   }

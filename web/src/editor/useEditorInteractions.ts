@@ -87,6 +87,9 @@ export function useEditorInteractions(
     const state = getState()
     if (!state) return
     isDraggingRef.current = true
+    // Force the text cursor for the whole drag (see index.css) — otherwise the cursor
+    // flickers to a chip's pointer / the selection's grab-hand under the moving mouse.
+    document.body.classList.add('text-selecting')
     state.selectionAnchor = anchorGlobalOffset
   }, [getState])
 
@@ -117,6 +120,7 @@ export function useEditorInteractions(
     }
     const handleMouseUp = (e: globalThis.MouseEvent) => {
       gutterAnchorRef.current = [-1, -1]
+      document.body.classList.remove('text-selecting')
       if (isMoveDraggingRef.current) {
         isMoveDraggingRef.current = false
         dropTargetRegistry.hideAllDropCursorsExcept(null)
@@ -143,6 +147,7 @@ export function useEditorInteractions(
     return () => {
       document.removeEventListener('mousemove', handleMouseMove)
       document.removeEventListener('mouseup', handleMouseUp)
+      document.body.classList.remove('text-selecting') // safety: unmount mid-drag
     }
   }, [getState, getController, getGlobalOffset, gutterAnchorRef, unifiedUndoManager])
 

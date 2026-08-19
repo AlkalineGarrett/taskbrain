@@ -85,24 +85,29 @@ export function useSelectionRects({
     const elRect = el.getBoundingClientRect()
     const parsedLineHeight = parseFloat(getComputedStyle(el).lineHeight)
     const lineHeight = isNaN(parsedLineHeight) ? el.getBoundingClientRect().height : parsedLineHeight
-    const rects: DOMRect[] = []
     const rawRects = range.getClientRects()
-    // Range can return multiple rects per visual row; keep one per distinct top.
-    const seenTops: number[] = []
+    // A Range returns MULTIPLE rects on the same visual row when the selection spans an
+    // inline chip (text-before | chip | text-after are separate fragments). Union each
+    // row's fragments into one spanning rect — dropping all-but-the-first (an earlier
+    // dedup-by-top) hid everything past the directive. Grouped by row so a wrapped line
+    // still yields one rect per visual row.
+    const rows: { left: number; right: number; top: number; height: number }[] = []
     for (let i = 0; i < rawRects.length; i++) {
       const r = rawRects[i]!
-      if (seenTops.some(t => Math.abs(t - r.top) < 2)) continue
-      seenTops.push(r.top)
-      // Expand to full line-height, centered on the glyph center.
-      const glyphCenter = r.top + r.height / 2
-      const top = glyphCenter - lineHeight / 2
-      rects.push(new DOMRect(
-        r.left - elRect.left,
-        top - elRect.top,
-        r.right - r.left,
-        lineHeight,
-      ))
+      if (r.width === 0 && r.height === 0) continue
+      const row = rows.find((x) => Math.abs(x.top - r.top) < 2)
+      if (row) {
+        row.left = Math.min(row.left, r.left)
+        row.right = Math.max(row.right, r.right)
+      } else {
+        rows.push({ left: r.left, right: r.right, top: r.top, height: r.height })
+      }
     }
+    const rects = rows.map((row) => {
+      // Expand to full line-height, centered on the glyph center.
+      const top = row.top + row.height / 2 - lineHeight / 2
+      return new DOMRect(row.left - elRect.left, top - elRect.top, row.right - row.left, lineHeight)
+    })
     setSelectionRects(rects)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contentSelection?.[0], contentSelection?.[1], content, hasContentSelection, directiveResults])

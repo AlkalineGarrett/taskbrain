@@ -202,3 +202,56 @@
 .directiveContent.grabbable {
   cursor: grab;
 }
+
+/* A directive chip inside the hovered selection is part of it — show grab, not the
+   chip's own `pointer`, so grabbing the chip drags the whole selection. The
+   .directiveContent.grabbable(2 classes) + [data-directive-range](attr) selector
+   out-specifies the chip's `.chip` rule, so no `!important`. */
+.directiveContent.grabbable [data-directive-range] {
+  cursor: grab;
+}
+
+/* Editing a directive line: the chips stay visible (see .directiveContent) and this
+ * transparent textarea sits behind them purely to capture keyboard/IME + hold the
+ * native selection. pointer-events:none so clicks reach the chips/text below; the
+ * native caret is hidden (caret-color) because it sits at the RAW-source position,
+ * which doesn't match the collapsed chip layout — .customCaret is drawn instead. */
+.inputBehindChips {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 0.25rem 0 0;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-family: inherit;
+  font-size: var(--font-size-editor);
+  line-height: 1.5rem;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.inputBehindChips::selection {
+  background: transparent;
+}
+
+/* Custom caret for a focused directive line, positioned in chip-display space. */
+.customCaret {
+  position: absolute;
+  width: 2px;
+  background: var(--color-text);
+  pointer-events: none;
+  animation: caretBlink 1.06s steps(1, end) infinite;
+}
+
+@keyframes caretBlink {
+  0%, 50% { opacity: 1; }
+  50.01%, 100% { opacity: 0; }
+}

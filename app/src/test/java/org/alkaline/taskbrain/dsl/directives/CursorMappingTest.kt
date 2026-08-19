@@ -114,16 +114,18 @@ class CursorMappingTest {
     }
 
     @Test
-    fun `display-to-source with cursor inside directive snaps to source end + 1`() {
-        val r = displayResult("ab2cd", directiveRange(2..5, 2..2))
-        // Display position 2 is exactly at directive start — falls into the "before" branch.
-        // Display positions inside the directive only exist when the display range spans
-        // multiple chars; build a longer-display directive to test.
+    fun `display-to-source snaps a chip to the nearer edge, splitting at its midpoint`() {
+        // A chip is atomic — a display position inside it snaps to whichever edge is
+        // nearer, splitting at the chip's midpoint (mirrors web mapDisplayOffsetToSource).
+        // Before this, any interior position snapped to the end, so dragging across a wide
+        // chip jumped the caret to its far edge (to the right of the touch).
+        // Build a wide-display directive: source 0..3 (ends at 4), display 0..11 (12 chars),
+        // midpoint = 0 + 12/2 = 6. Left half → source start (0); right half → source end+1 (4).
         val r2 = displayResult("XX longResultXX", directiveRange(0..3, 0..11))
-        // Display offsets 1..11 are inside; should all map to source end+1 = 4
-        assertEquals(4, mapDisplayToSourceOffset(1, r2))
-        assertEquals(4, mapDisplayToSourceOffset(6, r2))
-        assertEquals(4, mapDisplayToSourceOffset(11, r2))
+        assertEquals(0, mapDisplayToSourceOffset(1, r2))   // left half → before the chip
+        assertEquals(0, mapDisplayToSourceOffset(5, r2))   // still left half
+        assertEquals(4, mapDisplayToSourceOffset(6, r2))   // at the midpoint → after the chip
+        assertEquals(4, mapDisplayToSourceOffset(11, r2))  // right half → after the chip
     }
 
     // endregion

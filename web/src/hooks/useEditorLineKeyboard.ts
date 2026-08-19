@@ -3,7 +3,26 @@ import type { EditorController } from '@/editor/EditorController'
 import type { EditorState } from '@/editor/EditorState'
 import type { LineState } from '@/editor/LineState'
 import { isOnFirstVisualRow, isOnLastVisualRow } from '@/editor/TextMeasure'
+import { findDirectives } from '@/dsl/directives/DirectiveFinder'
+import { hasDirectives } from '@/dsl/directives/DirectiveSegmenter'
 import { useUndoActions } from '@/editor/UndoActionsContext'
+
+/**
+ * Horizontal arrow step that treats a directive's collapsed source as ATOMIC: you can
+ * land at its start or end, never inside (which would put the caret at the chip while
+ * many key presses appear to do nothing). Returns the next caret offset in `dir`,
+ * clamped to [0, content.length]. A no-op skip for lines with no directives.
+ */
+function atomicCaretStep(content: string, from: number, dir: -1 | 1): number {
+  let target = from + dir
+  for (const d of findDirectives(content)) {
+    if (target > d.startOffset && target < d.endOffset) {
+      target = dir < 0 ? d.startOffset : d.endOffset
+      break
+    }
+  }
+  return Math.max(0, Math.min(content.length, target))
+}
 
 interface UseEditorLineKeyboardOptions {
   controller: EditorController
@@ -92,6 +111,38 @@ export function useEditorLineKeyboard({
       const cursor = input.selectionStart ?? 0
       const hasSel = editorState.hasSelection
 
+      // Single primitive for horizontal movement on a DIRECTIVE line — used identically
+      // for the caret (extend=false) and selection (extend=true), so the endpoint lands
+      // in the same place either way and a directive is always crossed whole. Driven
+      // solely by editorState's focus (never the native textarea's selectionStart, which
+      // steps char-by-char through collapsed source), so caret, selection, and rendering
+      // can't drift. Plain lines keep native, grapheme-correct nav (see the arrow cases).
+      const moveHorizontalOnDirectiveLine = (dir: -1 | 1, extend: boolean): void => {
+        const contentStart = editorState.getContentStartOffset(lineIndex)
+        const focusContent = editorState.getCursorGlobalOffset() - contentStart
+        // At a content edge → cross to the neighbor line (or stay put at the ends).
+        if (dir < 0 && focusContent <= 0) {
+          const target = controller.findVisibleNeighbor(lineIndex - 1, -1)
+          if (target === null) return
+          const prev = editorState.lines[target]!
+          if (extend) editorState.extendSelectionTo(editorState.getLineStartOffset(target) + prev.text.length)
+          else controller.setCursor(prev.effectiveId, prev.text.length)
+          return
+        }
+        if (dir > 0 && focusContent >= content.length) {
+          const target = controller.findVisibleNeighbor(lineIndex + 1, 1)
+          if (target === null) return
+          const next = editorState.lines[target]!
+          if (extend) editorState.extendSelectionTo(editorState.getContentStartOffset(target))
+          else controller.setCursor(next.effectiveId, next.prefix.length)
+          return
+        }
+        // Within the line: one atomic step, skipping any directive whole.
+        const nextContent = atomicCaretStep(content, focusContent, dir)
+        if (extend) editorState.extendSelectionTo(contentStart + nextContent)
+        else { line.updateContent(content, nextContent); editorState.requestFocusUpdate() }
+      }
+
       if (e.metaKey || e.ctrlKey) {
         if (e.key === 'z') {
           e.preventDefault()
@@ -166,15 +217,14 @@ export function useEditorLineKeyboard({
         switch (e.key) {
           case 'ArrowLeft': {
             e.preventDefault()
-            const target = Math.max(0, curGlobal - 1)
-            editorState.extendSelectionTo(target)
+            if (hasDirectives(content)) moveHorizontalOnDirectiveLine(-1, true)
+            else editorState.extendSelectionTo(Math.max(0, curGlobal - 1))
             return
           }
           case 'ArrowRight': {
             e.preventDefault()
-            const maxOffset = editorState.text.length
-            const target = Math.min(maxOffset, curGlobal + 1)
-            editorState.extendSelectionTo(target)
+            if (hasDirectives(content)) moveHorizontalOnDirectiveLine(1, true)
+            else editorState.extendSelectionTo(Math.min(editorState.text.length, curGlobal + 1))
             return
           }
           case 'ArrowUp': {
@@ -236,24 +286,36 @@ export function useEditorLineKeyboard({
           break
 
         case 'ArrowLeft': {
-          const target = controller.findVisibleNeighbor(lineIndex - 1, -1)
-          if (cursor === 0 && target !== null) {
+          if (hasDirectives(content)) {
+            // Fully editorState-driven on directive lines (within-line atomic step +
+            // line-boundary cross), identical to the shift path above.
             e.preventDefault()
-            controller.setCursor(editorState.lines[target]!.effectiveId, editorState.lines[target]!.text.length)
+            moveHorizontalOnDirectiveLine(-1, false)
           } else {
-            syncCursorAfterNativeNav()
+            const target = controller.findVisibleNeighbor(lineIndex - 1, -1)
+            if (cursor === 0 && target !== null) {
+              e.preventDefault()
+              controller.setCursor(editorState.lines[target]!.effectiveId, editorState.lines[target]!.text.length)
+            } else {
+              syncCursorAfterNativeNav()
+            }
           }
           break
         }
 
         case 'ArrowRight': {
-          const target = controller.findVisibleNeighbor(lineIndex + 1, 1)
-          if (cursor === content.length && target !== null) {
+          if (hasDirectives(content)) {
             e.preventDefault()
-            const nextLine = editorState.lines[target]!
-            controller.setCursor(editorState.lines[target]!.effectiveId, nextLine.prefix.length)
+            moveHorizontalOnDirectiveLine(1, false)
           } else {
-            syncCursorAfterNativeNav()
+            const target = controller.findVisibleNeighbor(lineIndex + 1, 1)
+            if (cursor === content.length && target !== null) {
+              e.preventDefault()
+              const nextLine = editorState.lines[target]!
+              controller.setCursor(editorState.lines[target]!.effectiveId, nextLine.prefix.length)
+            } else {
+              syncCursorAfterNativeNav()
+            }
           }
           break
         }

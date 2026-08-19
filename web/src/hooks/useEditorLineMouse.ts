@@ -12,7 +12,6 @@ interface UseEditorLineMouseOptions {
   lineIndex: number
   line: LineState
   content: string
-  prefix: string
   directiveResults: Map<string, DirectiveResult> | undefined
   inputRef: RefObject<HTMLTextAreaElement | null>
   overlayRef: RefObject<HTMLDivElement | null>
@@ -23,6 +22,9 @@ interface UseEditorLineMouseOptions {
 
 interface EditorLineMouseHandlers {
   handleMouseDown: (e: MouseEvent<HTMLTextAreaElement | HTMLDivElement>) => void
+  /** Capture-phase: starts a drag-move when the mousedown is over the selection, so it
+   *  fires over directive chips too (they stop propagation for their own click). */
+  handleMouseDownCapture: (e: MouseEvent<HTMLTextAreaElement | HTMLDivElement>) => void
   handleContextMenu: (e: MouseEvent<HTMLTextAreaElement | HTMLDivElement>) => void
   /** Track whether the pointer is over the active selection, so the caller can show
    *  the grab (drag-move) cursor only there — not across the whole line. */
@@ -47,7 +49,6 @@ export function useEditorLineMouse({
   lineIndex,
   line,
   content,
-  prefix,
   directiveResults,
   inputRef,
   overlayRef,
@@ -75,23 +76,42 @@ export function useEditorLineMouse({
   const isOffsetOverSelection = useCallback(
     (globalOffset: number): boolean => {
       if (!editorState.hasSelection) return false
-      const lineTextStart = editorState.getLineStartOffset(lineIndex) + prefix.length
+      const lineTextStart = editorState.getContentStartOffset(lineIndex)
       const [selStart, selEnd] = editorState.getEffectiveSelectionRange()
       const cappedEnd = Math.min(selEnd, lineTextStart + content.length)
       return globalOffset >= selStart && globalOffset < cappedEnd
     },
-    [editorState, lineIndex, prefix.length, content],
+    [editorState, lineIndex, content],
   )
 
   const handleContextMenu = useCallback(
     (e: MouseEvent<HTMLTextAreaElement | HTMLDivElement>) => {
       const charIdx = getSourceCharIndex(e)
-      const globalOffset = editorState.getLineStartOffset(lineIndex) + prefix.length + charIdx
+      const globalOffset = editorState.getContentStartOffset(lineIndex) + charIdx
       if (!editorState.hasSelection) {
         controller.setCursorFromGlobalOffset(globalOffset)
       }
     },
-    [getSourceCharIndex, controller, editorState, lineIndex, prefix.length],
+    [getSourceCharIndex, controller, editorState, lineIndex],
+  )
+
+  // A plain mousedown over the selection starts a drag-MOVE of the whole selection.
+  // Runs in the CAPTURE phase so it also fires over a directive chip — whose own
+  // mousedown stops propagation (for its edit-row click) and would otherwise swallow
+  // the move. A chip inside a selection is part of that selection, so grabbing it drags
+  // the selection like grabbing any other selected glyph. stopPropagation here prevents
+  // both the chip's handlers and handleMouseDown from also running.
+  const handleMouseDownCapture = useCallback(
+    (e: MouseEvent<HTMLTextAreaElement | HTMLDivElement>) => {
+      if (e.shiftKey || e.detail !== 1) return
+      const globalOffset = editorState.getContentStartOffset(lineIndex) + getSourceCharIndex(e)
+      if (isOffsetOverSelection(globalOffset)) {
+        e.preventDefault()
+        e.stopPropagation()
+        onMoveStart?.()
+      }
+    },
+    [getSourceCharIndex, editorState, lineIndex, isOffsetOverSelection, onMoveStart],
   )
 
   const handleMouseDown = useCallback(
@@ -99,19 +119,13 @@ export function useEditorLineMouse({
       e.preventDefault()
 
       const charIdx = getSourceCharIndex(e)
-      const globalOffset = editorState.getLineStartOffset(lineIndex) + prefix.length + charIdx
-
-      // Drag-move starts only where the grab cursor shows (same predicate).
-      if (!e.shiftKey && e.detail === 1 && isOffsetOverSelection(globalOffset)) {
-        onMoveStart?.()
-        return
-      }
+      const globalOffset = editorState.getContentStartOffset(lineIndex) + charIdx
 
       if (e.shiftKey) {
         editorState.extendSelectionTo(globalOffset)
       } else if (e.detail === 2) {
         const wordBounds = getWordBoundsAt(content, charIdx)
-        const lineStart = editorState.getLineStartOffset(lineIndex) + prefix.length
+        const lineStart = editorState.getContentStartOffset(lineIndex)
         controller.setSelection(lineStart + wordBounds[0], lineStart + wordBounds[1])
       } else if (e.detail >= 3) {
         const lineStart = editorState.getLineStartOffset(lineIndex)
@@ -122,22 +136,29 @@ export function useEditorLineMouse({
         onDragStart?.(globalOffset)
       }
     },
-    [getSourceCharIndex, controller, editorState, lineIndex, prefix.length, content, line, onDragStart, onMoveStart, isOffsetOverSelection],
+    [getSourceCharIndex, controller, editorState, lineIndex, content, line, onDragStart],
   )
 
   const [isOverSelection, setIsOverSelection] = useState(false)
 
   const handleMouseMove = useCallback(
     (e: MouseEvent<HTMLTextAreaElement | HTMLDivElement>) => {
-      const globalOffset = editorState.getLineStartOffset(lineIndex) + prefix.length + getSourceCharIndex(e)
+      // The grab cursor is a HOVER affordance ("mouse is over a selection you can drag").
+      // While a button is held the user is drag-selecting, not hovering — don't compute
+      // it (it'd flicker as the mouse rides the selection edge, and re-render per move).
+      if (e.buttons !== 0) {
+        setIsOverSelection(false)
+        return
+      }
+      const globalOffset = editorState.getContentStartOffset(lineIndex) + getSourceCharIndex(e)
       // setState bails the re-render when the boolean is unchanged, so this stays
       // cheap even firing per mouse-move.
       setIsOverSelection(isOffsetOverSelection(globalOffset))
     },
-    [getSourceCharIndex, editorState, lineIndex, prefix.length, isOffsetOverSelection],
+    [getSourceCharIndex, editorState, lineIndex, isOffsetOverSelection],
   )
 
   const handleMouseLeave = useCallback(() => setIsOverSelection(false), [])
 
-  return { handleMouseDown, handleContextMenu, handleMouseMove, handleMouseLeave, isOverSelection }
+  return { handleMouseDown, handleMouseDownCapture, handleContextMenu, handleMouseMove, handleMouseLeave, isOverSelection }
 }

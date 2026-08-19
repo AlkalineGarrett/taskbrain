@@ -233,6 +233,13 @@ export function NoteEditorScreen() {
     handleRedo,
   })
 
+  // Per-line segments so the drag/gutter hit-test maps chip clicks to source offsets
+  // (a focused directive line renders chips, not raw text). See useGutterRouting.
+  const getSegments = useCallback((lineIndex: number) => {
+    const l = editorState.lines[lineIndex]
+    return l ? segmentLine(l.content, l.effectiveId, directiveResults, l.branchIds[0]) : null
+  }, [editorState, directiveResults])
+
   const {
     editorRef,
     dropCursorRef,
@@ -249,6 +256,7 @@ export function NoteEditorScreen() {
     activateSession,
     deactivateSession,
     unifiedUndoManager,
+    getSegments,
     moveDraggingClassName: styles.moveDragging,
   })
 
