@@ -128,10 +128,12 @@ export function EditorLine({
       controller, editorState, lineIndex, line, content, inputRef, overlayRef,
     })
 
-  const { handleMouseDown, handleContextMenu } = useEditorLineMouse({
+  const { handleMouseDown, handleContextMenu, handleMouseMove, handleMouseLeave, isOverSelection } = useEditorLineMouse({
     controller, editorState, lineIndex, line, content, prefix, directiveResults,
     inputRef, overlayRef, directiveContentRef, onDragStart, onMoveStart,
   })
+  // Grab (drag-move) cursor only while hovering the selection itself, not the whole line.
+  const grabbable = hasContentSelection && isOverSelection
 
   const handleFocus = useCallback(() => {
     if (lineIndex !== editorState.focusedLineIndex) {
@@ -249,7 +251,7 @@ export function EditorLine({
         </div>
       ) : null}
       {showRichContent ? (
-        <div ref={directiveContentRef} className={`${styles.directiveContent}${hasContentSelection ? ` ${styles.grabbable}` : ''}`} data-directive-content onMouseDown={handleMouseDown} onContextMenu={handleContentContextMenu}>
+        <div ref={directiveContentRef} className={`${styles.directiveContent}${grabbable ? ` ${styles.grabbable}` : ''}`} data-directive-content onMouseDown={handleMouseDown} onMouseMove={hasContentSelection ? handleMouseMove : undefined} onMouseLeave={hasContentSelection ? handleMouseLeave : undefined} onContextMenu={handleContentContextMenu}>
           {selectionRects.length > 0 && (
             <div className={styles.highlightLayer} aria-hidden>
               {selectionRects.map((r, i) => (
@@ -276,12 +278,14 @@ export function EditorLine({
         <div className={styles.inputWrapper}>
           <textarea
             ref={inputRef}
-            className={`${styles.input}${hasContentSelection ? ` ${styles.grabbable}` : ''}`}
+            className={`${styles.input}${grabbable ? ` ${styles.grabbable}` : ''}`}
             value={content}
             rows={1}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
             onMouseDown={handleMouseDown}
+            onMouseMove={hasContentSelection ? handleMouseMove : undefined}
+            onMouseLeave={hasContentSelection ? handleMouseLeave : undefined}
             onContextMenu={handleContentContextMenu}
             onPaste={handlePaste}
             onFocus={handleFocus}

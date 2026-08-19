@@ -1,4 +1,4 @@
-import { useCallback, type MouseEvent, type RefObject } from 'react'
+import { useCallback, useState, type MouseEvent, type RefObject } from 'react'
 import type { EditorController } from '@/editor/EditorController'
 import type { EditorState } from '@/editor/EditorState'
 import type { LineState } from '@/editor/LineState'
@@ -24,6 +24,11 @@ interface UseEditorLineMouseOptions {
 interface EditorLineMouseHandlers {
   handleMouseDown: (e: MouseEvent<HTMLTextAreaElement | HTMLDivElement>) => void
   handleContextMenu: (e: MouseEvent<HTMLTextAreaElement | HTMLDivElement>) => void
+  /** Track whether the pointer is over the active selection, so the caller can show
+   *  the grab (drag-move) cursor only there — not across the whole line. */
+  handleMouseMove: (e: MouseEvent<HTMLTextAreaElement | HTMLDivElement>) => void
+  handleMouseLeave: () => void
+  isOverSelection: boolean
 }
 
 /**
@@ -62,6 +67,22 @@ export function useEditorLineMouse({
     [content, line, directiveResults, inputRef, overlayRef, directiveContentRef],
   )
 
+  // Whether [globalOffset] is over the CURRENT selection, capped to THIS line's text.
+  // The cap + strict end mean the empty area past the text — including a selected
+  // trailing newline, whose selEnd runs into the NEXT line — does NOT count. This is
+  // the single source of truth for BOTH the grab cursor and the drag-move hit region:
+  // they must be identical, or the cursor lies about where a click starts a move.
+  const isOffsetOverSelection = useCallback(
+    (globalOffset: number): boolean => {
+      if (!editorState.hasSelection) return false
+      const lineTextStart = editorState.getLineStartOffset(lineIndex) + prefix.length
+      const [selStart, selEnd] = editorState.getEffectiveSelectionRange()
+      const cappedEnd = Math.min(selEnd, lineTextStart + content.length)
+      return globalOffset >= selStart && globalOffset < cappedEnd
+    },
+    [editorState, lineIndex, prefix.length, content],
+  )
+
   const handleContextMenu = useCallback(
     (e: MouseEvent<HTMLTextAreaElement | HTMLDivElement>) => {
       const charIdx = getSourceCharIndex(e)
@@ -80,12 +101,10 @@ export function useEditorLineMouse({
       const charIdx = getSourceCharIndex(e)
       const globalOffset = editorState.getLineStartOffset(lineIndex) + prefix.length + charIdx
 
-      if (!e.shiftKey && e.detail === 1 && editorState.hasSelection) {
-        const [selStart, selEnd] = editorState.getEffectiveSelectionRange()
-        if (globalOffset >= selStart && globalOffset <= selEnd) {
-          onMoveStart?.()
-          return
-        }
+      // Drag-move starts only where the grab cursor shows (same predicate).
+      if (!e.shiftKey && e.detail === 1 && isOffsetOverSelection(globalOffset)) {
+        onMoveStart?.()
+        return
       }
 
       if (e.shiftKey) {
@@ -103,8 +122,22 @@ export function useEditorLineMouse({
         onDragStart?.(globalOffset)
       }
     },
-    [getSourceCharIndex, controller, editorState, lineIndex, prefix.length, content, line, onDragStart, onMoveStart],
+    [getSourceCharIndex, controller, editorState, lineIndex, prefix.length, content, line, onDragStart, onMoveStart, isOffsetOverSelection],
   )
 
-  return { handleMouseDown, handleContextMenu }
+  const [isOverSelection, setIsOverSelection] = useState(false)
+
+  const handleMouseMove = useCallback(
+    (e: MouseEvent<HTMLTextAreaElement | HTMLDivElement>) => {
+      const globalOffset = editorState.getLineStartOffset(lineIndex) + prefix.length + getSourceCharIndex(e)
+      // setState bails the re-render when the boolean is unchanged, so this stays
+      // cheap even firing per mouse-move.
+      setIsOverSelection(isOffsetOverSelection(globalOffset))
+    },
+    [getSourceCharIndex, editorState, lineIndex, prefix.length, isOffsetOverSelection],
+  )
+
+  const handleMouseLeave = useCallback(() => setIsOverSelection(false), [])
+
+  return { handleMouseDown, handleContextMenu, handleMouseMove, handleMouseLeave, isOverSelection }
 }
