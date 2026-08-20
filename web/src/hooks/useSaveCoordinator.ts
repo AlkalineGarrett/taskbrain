@@ -8,7 +8,7 @@ import { noteStore } from '@/data/NoteStore'
 import { firestoreUsage } from '@/data/FirestoreUsage'
 import type { InlineEditSession } from '@/editor/InlineEditSession'
 import type { InlineSessionManager } from '@/editor/InlineSessionManager'
-import type { SaveStatus } from '@/components/CommandBar'
+import type { SaveStatus } from '@/components/NoteStatusBar'
 import { getDb, auth } from '@/firebase/config'
 
 interface UseSaveCoordinatorOptions {

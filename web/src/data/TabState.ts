@@ -1,6 +1,11 @@
 import type { RecentTab } from './RecentTabsRepository'
 
-const MAX_DISPLAY_LENGTH = 12
+// Generous cap: the tab's own max-width (12rem) is the real visual bound — CSS
+// ellipsis does the on-screen truncation (see RecentTabsBar), so this only guards
+// the stored string's size. Keeping it well above the ~26 chars a 12rem tab shows
+// means the visible "…" is always the CSS one at the tab edge, not a mid-label
+// JS cut (which wasted room and double-counted emoji as 2 chars → premature elide).
+const MAX_DISPLAY_LENGTH = 40
 const ALARM_SYMBOL = '⏰'
 const ALARM_DIRECTIVE_REGEX = /\{alarm\("[^"]+"\)\}/g
 const RECURRING_ALARM_DIRECTIVE_REGEX = /\{recurringAlarm\("[^"]+"\)\}/g

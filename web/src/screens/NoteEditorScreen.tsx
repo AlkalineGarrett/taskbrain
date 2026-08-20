@@ -21,6 +21,7 @@ import { useGutterRouting } from '@/hooks/useGutterRouting'
 import { useNoteDeletion } from '@/hooks/useNoteDeletion'
 import { useNavigateToNote } from '@/hooks/useNavigateToNote'
 import { CommandBar } from '@/components/CommandBar'
+import { NoteStatusBar } from '@/components/NoteStatusBar'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { FlattenGuardDialog } from '@/components/FlattenGuardDialog'
 import { EditorLineRow } from '@/components/EditorLineRow'
@@ -428,8 +429,11 @@ export function NoteEditorScreen() {
         }
       />
 
-      <CommandBar
-        controller={activeController}
+      {/* Two bars above the note, mirroring Android: the NoteStatusBar (save +
+          undo/redo + note menu) on top, then the CommandBar (per-line controls).
+          Android puts the CommandBar below the note; on web both sit above — the
+          one intentional layout difference. */}
+      <NoteStatusBar
         onSave={saveAll}
         onUndo={handleUndo}
         onRedo={handleRedo}
@@ -446,6 +450,9 @@ export function NoteEditorScreen() {
           onDelete: () => setShowDeleteConfirm(true),
           onRestore: () => void handleRestoreNote(),
         }}
+      />
+      <CommandBar
+        controller={activeController}
         onCopyReferenceLine={handleCopyReferenceLine}
         onMarkCancelled={() => activeController.cancelTasks(activeController.state.focusedLineId)}
       />

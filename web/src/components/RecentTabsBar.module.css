@@ -10,10 +10,18 @@
 }
 
 .tab {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  padding: 0.25rem 0.5rem;
+  /* Keep each tab at its natural width (up to max-width); when the bar is full it
+     scrolls (see .bar overflow-x) rather than squeezing tabs so a label that fits
+     gets needlessly ellipsized. A label only truncates when it alone exceeds
+     max-width. */
+  flex-shrink: 0;
+  /* Right padding trimmed because the close × is overlaid (see .closeButton), not an
+     inline column — so the label runs closer to the tab edge. */
+  padding: 0.25rem 0.4rem 0.25rem 0.5rem;
   font-size: 0.8125rem;
   border: 1px solid var(--color-border-input);
   border-radius: 4px;
@@ -35,6 +43,7 @@
 .tabText {
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .needsFixIndicator {
@@ -43,11 +52,17 @@
   line-height: 1;
 }
 
+/* Pinned to the tab's top-right corner and lifted out of the text line, so it
+   doesn't reserve an inline column that would push the label's ellipsis leftward.
+   For an elided label it lands over the trailing "…"; for a short label it sits in
+   the corner past the text. */
 .closeButton {
-  font-size: 1rem;
+  position: absolute;
+  top: -0.0625rem;
+  right: 0.1875rem;
+  font-size: 0.8125rem;
   line-height: 1;
   color: var(--color-text-tertiary);
-  padding: 0 0.125rem;
 }
 
 .closeButton:hover {
