@@ -40,6 +40,7 @@ import org.alkaline.taskbrain.ui.currentnote.gestures.editorPointerInput
 import org.alkaline.taskbrain.ui.currentnote.gestures.rememberFocusRequestersById
 import org.alkaline.taskbrain.ui.currentnote.gestures.rememberLineLayoutCache
 import org.alkaline.taskbrain.ui.currentnote.rendering.CompletedPlaceholderRow
+import org.alkaline.taskbrain.ui.currentnote.rendering.isLineInSelection
 import org.alkaline.taskbrain.ui.currentnote.rendering.EditorLineItem
 import org.alkaline.taskbrain.ui.currentnote.rendering.ButtonCallbacks
 import org.alkaline.taskbrain.ui.currentnote.rendering.DirectiveCallbacks
@@ -329,7 +330,7 @@ internal fun InlineNoteEditor(
             // Render lines using DisplayItem so completed subtrees collapse into a
             // "(N completed)" placeholder when the parent's showCompleted is false —
             // mirroring HangingIndentEditor's main-editor behavior.
-            for (item in displayItems) {
+            for ((itemIdx, item) in displayItems.withIndex()) {
                 // Defensive: skip a visible line whose backing LineState is gone.
                 // Done via the (non-inline) for-loop `continue`, NOT a return@key
                 // out of the inline key{} lambda below — D8 cannot represent a
@@ -355,11 +356,17 @@ internal fun InlineNoteEditor(
                 when (item) {
                     is CompletedLineUtils.DisplayItem.CompletedPlaceholder -> {
                         val blockStart = item.blockStartIndex
+                        // Highlight when any line in the collapsed block [blockStart, blockEnd)
+                        // is gutter-selected — same range the gutter box and the main editor
+                        // use. Hopper mode has no gutter selection; the row suppresses the
+                        // highlight there (see CompletedPlaceholderRow).
+                        val blockEnd = CompletedLineUtils.blockEndExclusive(displayItems, itemIdx, editorState.lines.size)
                         CompletedPlaceholderRow(
                             count = item.count,
                             indentLevel = item.indentLevel,
                             textStyle = textStyle,
                             hopper = hopperVisibleIds != null,
+                            isSelected = (blockStart until blockEnd).any { isLineInSelection(it, editorState) },
                             onHeightMeasured = { height ->
                                 editorState.lines.getOrNull(blockStart)?.let { line ->
                                     if (lineLayoutCache.get(line.effectiveId)?.height != height) {

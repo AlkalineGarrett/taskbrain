@@ -66,6 +66,20 @@ object CompletedLineUtils {
     }
 
     /**
+     * Exclusive end line-index of the collapsed block that `displayItems[itemIdx]`
+     * (a [DisplayItem.CompletedPlaceholder]) represents: the start of the next
+     * display item, or [totalLines] when it's the last item. This is the same
+     * `[start, endExclusive)` range `computeGutterRows` derives for a gutter row,
+     * used to test whether the block is inside a gutter selection.
+     */
+    fun blockEndExclusive(displayItems: List<DisplayItem>, itemIdx: Int, totalLines: Int): Int =
+        when (val next = displayItems.getOrNull(itemIdx + 1)) {
+            is DisplayItem.VisibleLine -> next.realIndex
+            is DisplayItem.CompletedPlaceholder -> next.blockStartIndex
+            null -> totalLines
+        }
+
+    /**
      * Computes display items from lines: either visible lines or placeholder summaries
      * for contiguous hidden blocks.
      */

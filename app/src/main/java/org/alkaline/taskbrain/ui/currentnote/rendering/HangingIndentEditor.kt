@@ -759,7 +759,7 @@ private fun EditorContent(
         // event lambda) and capture in EditorLineItem's onLineFocused below.
         val lineFocusCoordinator = LocalSelectionCoordinator.current
 
-        for (item in displayItems) {
+        for ((itemIdx, item) in displayItems.withIndex()) {
             // Key each row by a STABLE per-line identity so a move (which reorders
             // the list) makes Compose MOVE the row subtree — its TextField,
             // FocusRequester, and cached layout follow the line — rather than reuse
@@ -781,10 +781,15 @@ private fun EditorContent(
             when (item) {
                 is CompletedLineUtils.DisplayItem.CompletedPlaceholder -> {
                     val blockStart = item.blockStartIndex
+                    // Highlight the placeholder when any line in its collapsed block
+                    // [blockStart, blockEnd) is gutter-selected — same range the gutter
+                    // box uses (computeGutterRows), matching web.
+                    val blockEnd = CompletedLineUtils.blockEndExclusive(displayItems, itemIdx, state.lines.size)
                     CompletedPlaceholderRow(
                         count = item.count,
                         indentLevel = item.indentLevel,
                         textStyle = textStyle,
+                        isSelected = (blockStart until blockEnd).any { isLineInSelection(it, state) },
                         onHeightMeasured = { height ->
                             state.lines.getOrNull(blockStart)?.let { line ->
                                 if (cache.get(line.effectiveId)?.height != height) {
