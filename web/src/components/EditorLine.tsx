@@ -34,7 +34,7 @@ export interface EditorLineProps {
   onDragStart?: (anchorGlobalOffset: number) => void
   onGutterDragStart?: (lineIndex: number, clientY?: number) => void
   onGutterDragUpdate?: (lineIndex: number, clientY?: number) => void
-  onMoveStart?: () => void
+  onMoveStart?: (clientX: number, clientY: number) => void
   /** When false, the focus effect won't call focus() on the textarea. Used by embedded
    *  editors (views) to prevent stealing focus when the view session isn't active. */
   allowAutoFocus?: boolean

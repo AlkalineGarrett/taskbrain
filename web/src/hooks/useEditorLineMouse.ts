@@ -17,7 +17,7 @@ interface UseEditorLineMouseOptions {
   overlayRef: RefObject<HTMLDivElement | null>
   directiveContentRef: RefObject<HTMLDivElement | null>
   onDragStart?: (anchorGlobalOffset: number) => void
-  onMoveStart?: () => void
+  onMoveStart?: (clientX: number, clientY: number) => void
 }
 
 interface EditorLineMouseHandlers {
@@ -40,7 +40,8 @@ interface EditorLineMouseHandlers {
  *   - shift-click → extend selection
  *   - double-click → select word
  *   - triple+ click → select line
- *   - click inside existing selection → drag-move
+ *   - press inside existing selection → arm drag-move (mouseup decides: a real
+ *     drag moves the selection; a click-without-drag collapses it to a caret)
  *   - plain click → place cursor + start drag-select
  */
 export function useEditorLineMouse({
@@ -108,7 +109,7 @@ export function useEditorLineMouse({
       if (isOffsetOverSelection(globalOffset)) {
         e.preventDefault()
         e.stopPropagation()
-        onMoveStart?.()
+        onMoveStart?.(e.clientX, e.clientY)
       }
     },
     [getSourceCharIndex, editorState, lineIndex, isOffsetOverSelection, onMoveStart],

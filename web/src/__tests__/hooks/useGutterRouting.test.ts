@@ -145,9 +145,9 @@ describe('useGutterRouting', () => {
     // Manually attach the ref so the class is added/removed on the right element.
     ;(result.current.editorRef as { current: HTMLDivElement | null }).current = editorEl
 
-    act(() => result.current.handleMoveStart())
+    act(() => result.current.handleMoveStart(10, 20))
     expect(editorEl.classList.contains('moveDragging')).toBe(true)
-    expect(baseHandlers.handleMoveStart).toHaveBeenCalled()
+    expect(baseHandlers.handleMoveStart).toHaveBeenCalledWith(10, 20)
 
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
     expect(editorEl.classList.contains('moveDragging')).toBe(false)
@@ -159,9 +159,9 @@ describe('useGutterRouting', () => {
     const editorEl = document.createElement('div')
     ;(result.current.editorRef as { current: HTMLDivElement | null }).current = editorEl
 
-    act(() => result.current.handleMoveStart())
+    act(() => result.current.handleMoveStart(10, 20))
     // No class added, but the underlying base handler still fires.
     expect(editorEl.classList.length).toBe(0)
-    expect(baseHandlers.handleMoveStart).toHaveBeenCalled()
+    expect(baseHandlers.handleMoveStart).toHaveBeenCalledWith(10, 20)
   })
 })

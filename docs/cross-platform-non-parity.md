@@ -95,6 +95,13 @@ A directive's collapsed source (`{alarm(id)}` rendered as one `⏰` chip) is mea
 - **How it's plumbed (Android):** `CurrentNoteViewModel.markCreatedForFocus(id)` sets a one-shot flag at the create sites (`MainScreen` "+" wiring via `NoteListScreen.onNoteCreated`; the first-note path inside `loadContent`); `CurrentNoteScreen`'s `LoadStatus.Success` effect consumes it via `consumeCreatedFocus(id)` and calls `requestFocusUpdate()`.
 - **How to apply:** Don't port the *existing-note* open focus grab to Android or treat its absence as a bug. If you touch Android's `LoadStatus.Success` focus logic, preserve both the new-note flag consumption and the mid-edit re-grab guard.
 
+### Click on a selection — web places the caret, Android keeps the selection
+
+- **Where it lives:** web `editor/useEditorInteractions.ts` (the move-drag mouseup, gated by `moveDidDragRef` / `MOVE_DRAG_THRESHOLD_PX`). Android's selection drag-move is in `EditorGestureHandler` and has no equivalent click-collapses-to-caret path.
+- **What differs:** On web, a mousedown on selected text arms a drag-move; if the pointer never travels past ~4px it's treated as a plain **click** and the selection collapses to a caret at the release point (standard desktop-editor behavior — contenteditable / CodeMirror / Monaco all do this). Android leaves this alone.
+- **Why:** The user is intentionally moving the web editor toward standard desktop-editor mouse semantics while keeping Android on its own touch conventions. Deferring the decision to mouseup is the only correct seam — at mousedown it's unknowable whether a drag will follow, and the native caret has already been suppressed to arm the move.
+- **How to apply:** Web-only by intent. Don't port the click-to-place-caret behavior to Android or treat its absence as a bug.
+
 ## Known gaps (parity intended, not yet implemented)
 
 ### DSL `refresh{}` time-trigger scheduler — Android only

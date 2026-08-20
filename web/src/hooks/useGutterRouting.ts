@@ -57,8 +57,8 @@ export function useGutterRouting({
     'data-line-index', getSegments ?? null, unifiedUndoManager,
   )
 
-  const handleMoveStart = useCallback(() => {
-    baseHandleMoveStart()
+  const handleMoveStart = useCallback((clientX: number, clientY: number) => {
+    baseHandleMoveStart(clientX, clientY)
     if (moveDraggingClassName) editorRef.current?.classList.add(moveDraggingClassName)
   }, [baseHandleMoveStart, moveDraggingClassName])
 
