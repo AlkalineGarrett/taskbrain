@@ -8,6 +8,7 @@ import { ActionButton } from '@/components/ActionButton'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { useDropdown, DropdownMenuContainer, DropdownMenuPanel, MenuItem } from '@/components/DropdownMenu'
 import { useClickOutside } from '@/hooks/useClickOutside'
+import { IC_ADD } from '@/components/MaterialIconPaths'
 import {
   ADD_NOTE, DELETE_NOTE, RESTORE_NOTE, SECTION_DELETED_NOTES,
   NO_NOTES_FOUND, EMPTY_NOTE, REFRESH, LOADING, NOTE_MENU,
@@ -20,7 +21,6 @@ import type { NoteSortMode } from '@/data/NoteFilteringUtils'
 import { firstLineOf } from '@/data/Note'
 import styles from './NoteListScreen.module.css'
 
-const IC_ADD = "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"
 const IC_SEARCH = "M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"
 const IC_REFRESH = "M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"
 

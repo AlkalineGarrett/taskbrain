@@ -6,6 +6,7 @@ import { COPY_REFERENCE, NOTE_MENU } from '@/strings'
 function defaultProps(menuOverrides: Partial<NoteMenuActions> = {}) {
   return {
     onSave: vi.fn(),
+    onNewNote: vi.fn(),
     onUndo: vi.fn(),
     onRedo: vi.fn(),
     canUndo: false,

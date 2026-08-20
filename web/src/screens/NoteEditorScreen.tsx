@@ -328,6 +328,19 @@ export function NoteEditorScreen() {
   const navigateToNote = useNavigateToNote()
   const navigate = useNavigate()
 
+  // Create a new note and open it — mirrors the note list's "+ New note" button,
+  // so the action is reachable without leaving the editor. Uses NoteRepository
+  // directly rather than useNotes() to avoid pulling the notes-list subscriptions
+  // into this screen.
+  const handleNewNote = useCallback(async () => {
+    try {
+      const id = await new NoteRepository(getDb(), auth).createNote()
+      navigate(`/note/${id}`)
+    } catch (e) {
+      window.alert(`Failed to create note: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }, [navigate])
+
   const handleCopyReference = loadedNoteId
     ? async () => {
         try {
@@ -435,6 +448,7 @@ export function NoteEditorScreen() {
           one intentional layout difference. */}
       <NoteStatusBar
         onSave={saveAll}
+        onNewNote={handleNewNote}
         onUndo={handleUndo}
         onRedo={handleRedo}
         canUndo={unifiedUndoManager.canUndo}

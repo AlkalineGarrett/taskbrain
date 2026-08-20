@@ -67,10 +67,14 @@
   color: var(--color-status-unsaved);
 }
 
+/* Size scheme matches ActionButton (the "+ New note" button beside it): content-
+   sized, same padding/radius/font. (Previously a min-width made it a bit larger.)
+   The right margin keeps a gap from the adjacent "+ New note" button (.bar has
+   gap:0 so the circular icon buttons can sit flush). */
 .saveButton {
   width: auto;
-  min-width: 4.5rem;
   height: auto;
+  margin-right: 0.5rem;
   padding: 0.25rem 0.5rem;
   border-radius: 0.5rem;
   font-size: 0.875rem;

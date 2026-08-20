@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -33,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.alkaline.taskbrain.R
 import org.alkaline.taskbrain.ui.Dimens
+import org.alkaline.taskbrain.ui.components.ActionButton
 import org.alkaline.taskbrain.ui.components.ActionButtonBar
 import org.alkaline.taskbrain.ui.currentnote.UnifiedSaveStatus
 
@@ -57,6 +59,7 @@ data class NoteMenuActions(
 fun StatusBar(
     saveStatus: UnifiedSaveStatus,
     onSaveClick: () -> Unit,
+    onAddNote: () -> Unit = {},
     noteNeedsFix: Boolean = false,
     canUndo: Boolean = false,
     canRedo: Boolean = false,
@@ -161,6 +164,15 @@ fun StatusBar(
                 fontSize = Dimens.StatusBarButtonTextSize
             )
         }
+
+        // "+ New note" — same action as the note list's button, reachable without
+        // leaving the editor. Shares ActionButton's sizing with the Save button.
+        Spacer(modifier = Modifier.width(Dimens.StatusTextIconSpacing))
+        ActionButton(
+            text = stringResource(R.string.action_add_note),
+            icon = Icons.Filled.Add,
+            onClick = onAddNote,
+        )
 
         // Flexible spacer pushes undo/redo to right
         Spacer(modifier = Modifier.weight(1f))

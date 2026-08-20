@@ -670,6 +670,19 @@ fun CurrentNoteScreen(
             onShowCompletedToggle = { currentNoteViewModel.toggleShowCompleted() },
             onCopyReference = copyReferenceCallback,
             showOfflineIcon = showOfflineIcon,
+            onAddNote = {
+                // Create a new note and switch to it, same as the note list's "+ New
+                // note" button but without leaving the editor. Persist the current
+                // note's edits first, then flag the new (empty) note for auto-focus so
+                // the user can type immediately.
+                persistDirtyEditorBeforeSwitch()
+                currentNoteViewModel.createNote { newId ->
+                    currentNoteViewModel.markCreatedForFocus(newId)
+                    pushSwitchToHistory(newId)
+                    pendingScrollTargetLineId = null
+                    displayedNoteId = newId
+                }
+            },
             onDeleteNote = {
                 currentNoteViewModel.deleteCurrentNote(onSuccess = {
                     recentTabsViewModel.closeTab(displayedNoteId ?: "")
@@ -1431,6 +1444,7 @@ private fun NoteStatusBar(
     onShowCompletedToggle: () -> Unit,
     onDeleteNote: () -> Unit,
     onCopyReference: (() -> Unit)?,
+    onAddNote: () -> Unit,
     showOfflineIcon: Boolean,
 ) {
     val activeContextId = coordinator.activeSession?.let { inlineContextId(it.noteId) } ?: MAIN_CONTEXT_ID
@@ -1482,6 +1496,7 @@ private fun NoteStatusBar(
                 controller.consumePendingSoftDeletes(),
             )
         },
+        onAddNote = onAddNote,
         canUndo = canUndo,
         canRedo = canRedo,
         onUndoClick = {

@@ -45,7 +45,7 @@ export const FIRESTORE_USAGE_CLOSE = 'Close'
 export const FIRESTORE_USAGE_RESET = 'Reset counters'
 
 // NoteBranch list (Android: action_add_note, action_delete_note, action_restore_note, etc.)
-export const ADD_NOTE = 'Add note'
+export const ADD_NOTE = 'New note'
 
 // NoteBranch list sort modes (Android: sort_recent, sort_frequent, sort_consistent, sort_alphabetical)
 export const SORT_RECENT = 'Recent'

@@ -507,6 +507,24 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Create a new empty note and invoke [onSuccess] with its id (on the main
+     * thread). Backs the status-bar "+ New note" button — the caller navigates to
+     * the id. Mirrors [NoteListViewModel.createNote]; on failure logs and no-ops
+     * (nothing is created, so nothing to switch to).
+     */
+    fun createNote(onSuccess: (String) -> Unit) {
+        viewModelScope.launch {
+            repository.createNote().fold(
+                onSuccess = { newId ->
+                    Log.d(TAG, "createNote: created $newId")
+                    onSuccess(newId)
+                },
+                onFailure = { e -> Log.e(TAG, "createNote failed", e) },
+            )
+        }
+    }
+
     fun loadContent(noteId: String? = null, recentTabsViewModel: RecentTabsViewModel? = null) {
         val resolvedId = noteId?.takeIf { it.isNotEmpty() }
             ?: sharedPreferences.getString(LAST_VIEWED_NOTE_KEY, null)

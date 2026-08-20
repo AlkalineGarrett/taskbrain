@@ -1,9 +1,11 @@
 import { MdIcon } from './MdIcon'
+import { ActionButton } from './ActionButton'
 import { FlattenGuardCounter } from './FlattenGuardCounter'
 import { useDropdown, DropdownMenuContainer, DropdownMenuPanel, MenuItem } from './DropdownMenu'
+import { IC_ADD } from './MaterialIconPaths'
 import { CHECKBOX_CHECKED, CHECKBOX_UNCHECKED } from '@/editor/LinePrefixes'
 import {
-  SAVE, SAVING, SAVED, NEEDS_FIX,
+  SAVE, SAVING, SAVED, NEEDS_FIX, ADD_NOTE,
   DELETE_NOTE, RESTORE_NOTE, NOTE_MENU, COPY_REFERENCE, SHOW_COMPLETED,
 } from '@/strings'
 import styles from './toolbar.module.css'
@@ -26,6 +28,8 @@ export interface NoteMenuActions {
 
 interface NoteStatusBarProps {
   onSave: () => void
+  /** Create a new note and open it. Shown as a "+ New note" button beside Save. */
+  onNewNote: () => void
   onUndo: () => void
   onRedo: () => void
   canUndo: boolean
@@ -42,7 +46,7 @@ interface NoteStatusBarProps {
  * per-line command controls live in a separate `CommandBar` below this one.
  */
 export function NoteStatusBar({
-  onSave, onUndo, onRedo, canUndo, canRedo, anyDirty, saveStatus, needsFix, menu: menuActions,
+  onSave, onNewNote, onUndo, onRedo, canUndo, canRedo, anyDirty, saveStatus, needsFix, menu: menuActions,
 }: NoteStatusBarProps) {
   const { isDeleted, showCompleted, onToggleShowCompleted, onCopyReference, onDelete, onRestore } = menuActions
   const menu = useDropdown()
@@ -72,6 +76,8 @@ export function NoteStatusBar({
           ? NEEDS_FIX
           : SAVED}
       </button>
+
+      <ActionButton icon={IC_ADD} label={ADD_NOTE} onClick={onNewNote} />
 
       <div className={styles.spacer} />
 
