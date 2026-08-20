@@ -74,18 +74,23 @@
   background-color: var(--color-link-bg);
 }
 
-/* Link directives are rendered as a label chip + a small gear button.
- * The group is `inline-flex` so the gear hugs the chip's right edge
- * without breaking onto its own line, even when the chip wraps. */
-.linkGroup {
+/* A chip + its pencil edit affordance, laid out inline so the pencil hugs the
+ * chip's right edge without breaking onto its own line, even when the chip wraps.
+ * Shared by link (.linkGroup) and button (.buttonGroup) directives. */
+.chipGroup {
   display: inline-flex;
   align-items: center;
   gap: 2px;
 }
 
-/* Match Android's gear sizing: 24x24 button, 16px icon. The SVG sits
- * centered via inline-flex. */
-.linkEditGear {
+.linkGroup {
+  composes: chipGroup;
+}
+
+/* Generic pencil edit affordance next to a directive chip (link + button).
+ * Matches Android's sizing: 24x24 button, 16px icon, centered via inline-flex,
+ * muted until hover. Color is set per-directive by the composing class. */
+.editGear {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -95,13 +100,18 @@
   border: none;
   background: none;
   cursor: pointer;
-  color: var(--color-link);
+  color: var(--color-text-secondary);
   opacity: 0.6;
   transition: opacity 0.15s;
 }
 
-.linkEditGear:hover {
+.editGear:hover {
   opacity: 1;
+}
+
+.linkEditGear {
+  composes: editGear;
+  color: var(--color-link);
 }
 
 .button:hover {
@@ -118,8 +128,16 @@
   pointer-events: none;
 }
 
+/* Button directive layout: the button (with its overhanging result badge in its
+ * own `.buttonWrap` box) plus a pencil edit affordance. */
+.buttonGroup {
+  composes: chipGroup;
+}
+
 /* Persistent result badge overhanging the button's upper-right corner: green
-   check on success, red cross on error. The button itself stays blue. */
+   check on success, red cross on error. The button itself stays blue. Kept as
+   its own relative box (inside `.buttonGroup`) so the badge's `right: -6px`
+   anchors to the button's corner, not past the pencil. */
 .buttonWrap {
   position: relative;
   display: inline-block;

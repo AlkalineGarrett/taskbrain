@@ -3,12 +3,34 @@ import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
 import { directiveResultToDisplayString, directiveResultToValue, isComputed } from '@/dsl/directives/DirectiveResult'
 import { EMPTY_VIEW } from '@/strings'
 import { MdIcon } from './MdIcon'
-import { IC_SETTINGS } from './MaterialIconPaths'
+import { IC_EDIT } from './MaterialIconPaths'
 import styles from './DirectiveChip.module.css'
 
 /** Minimum time a button stays grayed-out on click, so the feedback is
  *  perceptible even when the action completes near-instantly. */
 const MIN_LOADING_MS = 300
+
+/**
+ * Pencil affordance next to a directive chip that opens the generic edit row.
+ * It's a separate target from the chip body, whose own click navigates (link) or
+ * runs the action (button) — so editing needs its own click. stopPropagation on
+ * mousedown keeps the click from focusing the line (which would swap in the raw
+ * textarea and swallow the click).
+ */
+function EditPencil({ className, label, onEdit }: { className?: string; label: string; onEdit?: () => void }) {
+  return (
+    <button
+      type="button"
+      className={className}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => { e.stopPropagation(); onEdit?.() }}
+      title={label}
+      aria-label={label}
+    >
+      <MdIcon path={IC_EDIT} size={16} />
+    </button>
+  )
+}
 
 interface DirectiveChipProps {
   sourceText: string
@@ -122,32 +144,26 @@ export function DirectiveChip({
         <span className={chipClass} data-directive-range={sourceRange} onMouseDown={stopMouseDown} onClick={handleClick} title={sourceText}>
           {labelText}
         </span>
-        <button
-          type="button"
-          className={styles.linkEditGear}
-          onMouseDown={stopMouseDown}
-          onClick={(e) => { e.stopPropagation(); onClick?.() }}
-          title="Edit link"
-          aria-label="Edit link"
-        >
-          <MdIcon path={IC_SETTINGS} size={16} />
-        </button>
+        <EditPencil className={styles.linkEditGear} label="Edit link" onEdit={onClick} />
       </span>
     )
   }
 
   if (isButton && value?.kind === 'ButtonVal') {
     return (
-      <span className={styles.buttonWrap}>
-        <span className={chipClass} data-directive-range={sourceRange} onMouseDown={stopMouseDown} onClick={handleClick} title={sourceText}>
-          {`▶ ${value.label}`}
+      <span className={styles.buttonGroup}>
+        <span className={styles.buttonWrap}>
+          <span className={chipClass} data-directive-range={sourceRange} onMouseDown={stopMouseDown} onClick={handleClick} title={sourceText}>
+            {`▶ ${value.label}`}
+          </span>
+          {buttonState === 'success' && (
+            <span className={`${styles.badge} ${styles.badgeSuccess}`} aria-label="Succeeded">✓</span>
+          )}
+          {buttonState === 'error' && (
+            <span className={`${styles.badge} ${styles.badgeError}`} aria-label="Failed">✕</span>
+          )}
         </span>
-        {buttonState === 'success' && (
-          <span className={`${styles.badge} ${styles.badgeSuccess}`} aria-label="Succeeded">✓</span>
-        )}
-        {buttonState === 'error' && (
-          <span className={`${styles.badge} ${styles.badgeError}`} aria-label="Failed">✕</span>
-        )}
+        <EditPencil className={styles.editGear} label="Edit button" onEdit={onClick} />
       </span>
     )
   }

@@ -19,7 +19,7 @@ import { computeCompletedDisplay, toTabIndentedTexts } from '@/editor/CompletedL
 import { EditorLineRow } from './EditorLineRow'
 import { CompletedPlaceholderRow } from './CompletedPlaceholderRow'
 import { MdIcon } from './MdIcon'
-import { IC_SETTINGS, IC_OPEN_IN_NEW } from './MaterialIconPaths'
+import { IC_EDIT, IC_OPEN_IN_NEW } from './MaterialIconPaths'
 import { SAVE_ERROR_BANNER, SAVE_ERROR_DISMISS } from '@/strings'
 import styles from './ViewDirectiveRenderer.module.css'
 
@@ -384,7 +384,7 @@ function ViewNoteSection({
           title="Edit directive"
           aria-label="Edit directive"
         >
-          <MdIcon path={IC_SETTINGS} size={16} />
+          <MdIcon path={IC_EDIT} size={16} />
         </button>
       )}
       <button
