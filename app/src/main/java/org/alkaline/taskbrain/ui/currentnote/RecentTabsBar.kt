@@ -63,9 +63,17 @@ fun RecentTabsBar(
 
     val listState = rememberLazyListState()
 
-    // Scroll to the current tab whenever it moves (tab list reorder or note change)
-    val currentTabIndex = tabs.indexOfFirst { it.noteId == currentNoteId }
-    LaunchedEffect(currentTabIndex) {
+    // Re-anchor the strip to the current tab on every switch. The current tab is
+    // PINNED at index 0 (TabState.computeDisplayTabs), so currentTabIndex is always
+    // 0 — keying the effect on it fired only once (first composition) and never
+    // again on a within-screen switch. That left the persistent LazyListState
+    // anchored to the OUTGOING tab as it slid out of slot 0, scrolling the incoming
+    // (now left-most) tab half off the left edge. Opening from the note list dodged
+    // it only because that path rebuilds a fresh listState at offset 0. Key on
+    // currentNoteId so the scroll-to-current runs each switch; index 0 is stable
+    // (pinning), so the Firestore reorder of the rest never needs a re-scroll.
+    LaunchedEffect(currentNoteId) {
+        val currentTabIndex = tabs.indexOfFirst { it.noteId == currentNoteId }
         if (currentTabIndex >= 0) {
             listState.animateScrollToItem(currentTabIndex)
         }
