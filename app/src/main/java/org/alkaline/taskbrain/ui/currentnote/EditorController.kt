@@ -681,7 +681,7 @@ class EditorController(
                 }
             }
 
-            val clipText = getSelectedTextWithPrefix()
+            val clipText = getSelectedTextWithPrefix(normalizeIndentToRoot = true)
             if (clipText.isNotEmpty()) {
                 clipboard.setText(AnnotatedString(clipText))
                 state.deleteSelectionInternal()
@@ -906,7 +906,7 @@ class EditorController(
      * Copies selected text to clipboard without modifying state.
      */
     fun copySelection(clipboard: ClipboardManager) {
-        val clipText = getSelectedTextWithPrefix()
+        val clipText = getSelectedTextWithPrefix(normalizeIndentToRoot = true)
         if (clipText.isNotEmpty()) {
             clipboard.setText(AnnotatedString(clipText))
         }
@@ -917,8 +917,14 @@ class EditorController(
      * starts at the beginning of content (right after the prefix). This ensures
      * cut/copy of full line content preserves structure (checkboxes, bullets, indentation),
      * while partial selections within content are returned as-is.
+     *
+     * [normalizeIndentToRoot]: strip the block's common indentation so its shallowest
+     * line sits at level 0. External-clipboard callers (copy/cut) pass true so a paste
+     * into another app lands at the target's indentation, not the note's absolute depth.
+     * Internal move callers keep it false — they hand the text straight to paste, which
+     * re-anchors relative to the destination, so normalization there would be a no-op.
      */
-    private fun getSelectedTextWithPrefix(): String {
+    private fun getSelectedTextWithPrefix(normalizeIndentToRoot: Boolean = false): String {
         val text = state.getSelectedText()
         if (text.isEmpty()) return text
 
@@ -942,26 +948,29 @@ class EditorController(
         // Multi-line selection: re-add each line's structural-depth tabs (Phase 6 —
         // depth left `LineState.text`) so the clipboard carries hierarchy for external
         // paste and internal re-paste. A line whose start is inside the selection gets
-        // its depth tabs; a partially-selected first line does not.
+        // its depth tabs; a partially-selected first line does not. When normalizing,
+        // subtract the block's shallowest depth (minDepth) from every line — minDepth
+        // spans all selected content lines (a partially-selected first line counts
+        // toward it even though it emits no tabs). The trailing boundary line
+        // (endLocal == 0) is not content: [lastContentLine] excludes it from both the
+        // min scan and the emit loop, and a bare terminator is appended afterward.
         val depths = state.tabDepthsFromStructure()
+        val lastContentLine = if (endLocal == 0 && endLine > startLine) endLine - 1 else endLine
+        val minDepth =
+            if (normalizeIndentToRoot) (startLine..lastContentLine).minOf { depths.getOrElse(it) { 0 } } else 0
         val parts = StringBuilder()
-        for (i in startLine..endLine) {
+        for (i in startLine..lastContentLine) {
             val line = state.lines.getOrNull(i) ?: continue
-            // When the selection ends at the very start of [endLine] (endLocal == 0),
-            // that line isn't part of the selection — it's only the trailing boundary.
-            // Emit a bare terminator (empty, NO depth tabs) so the clipboard ends in a
-            // clean "\n" rather than a stray whitespace line that paste treats as
-            // content (which would insert a spurious empty line).
-            if (i == endLine && endLocal == 0 && endLine > startLine) {
-                parts.append('\n')
-                break
-            }
             val from = if (i == startLine) startLocal else 0
             val to = if (i == endLine) endLocal else line.text.length
-            val tabs = if (from == 0) "\t".repeat(depths.getOrElse(i) { 0 }) else ""
+            val tabs = if (from == 0) "\t".repeat((depths.getOrElse(i) { 0 } - minDepth).coerceAtLeast(0)) else ""
             if (i > startLine) parts.append('\n')
             parts.append(tabs).append(line.text.substring(from.coerceIn(0, line.text.length), to.coerceIn(0, line.text.length)))
         }
+        // Trailing boundary: the selection ends at the very start of [endLine], so that
+        // line is only a boundary, not content. Emit a bare terminator so the clip ends
+        // in a clean "\n" rather than a stray whitespace line paste treats as content.
+        if (endLocal == 0 && endLine > startLine) parts.append('\n')
         return parts.toString()
     }
 

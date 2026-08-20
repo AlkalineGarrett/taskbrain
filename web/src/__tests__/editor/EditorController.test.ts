@@ -1,10 +1,11 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { EditorState } from '../../editor/EditorState'
 import { EditorController } from '../../editor/EditorController'
 import { LineState } from '../../editor/LineState'
 import { tabDepth } from '../../editor/deriveParentBranchIds'
 import { getIndentLevel } from '../../editor/IndentationUtils'
 import { BULLET, CHECKBOX_UNCHECKED } from '../../editor/LinePrefixes'
+import { controllerWithTabs } from './idStabilityHelpers'
 
 // Mock navigator.clipboard for cut/copy tests
 const mockClipboard = { writeText: vi.fn().mockResolvedValue(undefined) }
@@ -48,11 +49,56 @@ describe('EditorController getSelectedText', () => {
 })
 
 describe('EditorController copy', () => {
+  beforeEach(() => mockClipboard.writeText.mockClear())
+
   it('copies selected text to clipboard', () => {
     const ctrl = controllerWithText('hello world')
     ctrl.state.setSelection(6, 11) // "world"
     ctrl.copySelection()
     expect(mockClipboard.writeText).toHaveBeenCalledWith('world')
+  })
+
+  // Fixtures mirror app/.../CopyCommonIndentTest.kt exactly (shared tab-authoring
+  // helper + selectLineRange). Depth here is DISPLAY level: the note root (line 0)
+  // and its direct children render flush-left, so only sub-trees below top level
+  // carry a common indent worth stripping.
+  it('strips the selection’s common indentation so the shallowest line is at root', () => {
+    const ctrl = controllerWithTabs(
+      { text: 'Title', branchIds: ['root'] },       // line 0 (root, display 0)
+      { text: '\tsection', branchIds: ['s'] },       // display 0
+      { text: '\t\titem', branchIds: ['i'] },        // display 1
+      { text: '\t\t\tsub', branchIds: ['sub'] },     // display 2
+    )
+    ctrl.state.selectLineRange(2, 3)
+    // item (display 1) + sub (display 2), common indent 1 stripped → item at root,
+    // sub one level under it — NOT the literal "\titem\n\t\tsub" the old code produced.
+    ctrl.copySelection()
+    expect(mockClipboard.writeText).toHaveBeenCalledWith('item\n\tsub')
+  })
+
+  it('preserves relative nesting of a sibling-rooted block after stripping', () => {
+    const ctrl = controllerWithTabs(
+      { text: 'Title', branchIds: ['root'] },
+      { text: '\ta', branchIds: ['a'] },             // display 0
+      { text: '\t\ta1', branchIds: ['a1'] },         // display 1
+      { text: '\tb', branchIds: ['b'] },             // display 0
+      { text: '\t\tb1', branchIds: ['b1'] },         // display 1
+    )
+    ctrl.state.selectLineRange(1, 4)
+    // Common indent 0 (the two siblings are already at display 0), nesting as-is.
+    ctrl.copySelection()
+    expect(mockClipboard.writeText).toHaveBeenCalledWith('a\n\ta1\nb\n\tb1')
+  })
+
+  it('leaves an already-flush block unchanged (common indent 0)', () => {
+    const ctrl = controllerWithTabs(
+      { text: 'Title', branchIds: ['root'] },
+      { text: '\tx', branchIds: ['x'] },             // display 0
+      { text: '\ty', branchIds: ['y'] },             // display 0
+    )
+    ctrl.state.selectLineRange(1, 2)
+    ctrl.copySelection()
+    expect(mockClipboard.writeText).toHaveBeenCalledWith('x\ny')
   })
 })
 

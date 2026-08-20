@@ -40,3 +40,25 @@ you're holding.
   compare (#2) where the child's `parentBranchId` (#1) was the real signal.
 - **Cut left/added a stray line** — the copy serializer emitted a boundary line's
   depth tabs (#3) for a line that wasn't actually selected.
+
+## Copy/cut strip the selection's common indentation
+
+The serializer (`getSelectedTextWithPrefix`, both platforms) emits #3 tabs from
+each selected line's #2 depth. When its `normalizeIndentToRoot` flag is set it
+subtracts the **shallowest selected line's depth** from every line, so the block
+starts at level 0 with relative nesting preserved — an external paste then lands
+at the target context's indentation instead of the note's absolute depth. Because
+#2 already collapses the note root + top-level lines to 0, only a selection
+reaching *below* top level has a non-zero common indent to strip. `minDepth` spans
+every selected content line (a partially-selected first line counts toward it even
+though it emits no tabs); the trailing boundary line (`endLocal == 0`) is excluded.
+
+**Which callers normalize:** copy and cut (they populate the OS clipboard for an
+external consumer) pass `normalizeIndentToRoot = true`. Internal move
+(`moveSelectionTo`, web `moveSelectionAcrossEditors`) does **not** — it hands the
+text straight to `PasteHandler`, which re-anchors relative to the destination
+(`indentDelta = destDepth - parsed[0].indent`), so a constant subtraction is a
+no-op on re-paste anyway. Keeping normalization off the internal path avoids
+depending on that paste invariant to stay correct. Covered by
+`CopyCommonIndentTest` / the "EditorController copy" block in
+`EditorController.test.ts`.

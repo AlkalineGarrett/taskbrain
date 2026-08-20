@@ -499,7 +499,7 @@ export class EditorController {
       // until a later paste claims them.
       parkCutIdsForReclaim(sharedCutLines)
 
-      const clipText = this.getSelectedTextWithPrefix()
+      const clipText = this.getSelectedTextWithPrefix(true)
       if (clipText.length > 0) {
         void navigator.clipboard.writeText(clipText)
         this.state.deleteSelectionInternal()
@@ -678,8 +678,16 @@ export class EditorController {
     return true
   }
 
-  /** Returns the selected text, prepending the first line's prefix when selection starts at content boundary. */
-  private getSelectedTextWithPrefix(): string {
+  /**
+   * Returns the selected text, prepending the first line's prefix when selection starts at content boundary.
+   *
+   * `normalizeIndentToRoot`: strip the block's common indentation so its shallowest
+   * line sits at level 0. External-clipboard callers (copy/cut) pass true so a paste
+   * into another app lands at the target's indentation, not the note's absolute depth.
+   * Internal move callers keep it false — they hand the text straight to paste, which
+   * re-anchors relative to the destination, so normalization there would be a no-op.
+   */
+  private getSelectedTextWithPrefix(normalizeIndentToRoot = false): string {
     const text = this.state.getSelectedText()
     if (text.length === 0) return text
 
@@ -700,27 +708,33 @@ export class EditorController {
     }
 
     // Multi-line selection: re-add each line's structural-depth tabs (Phase 6 —
-    // depth left `LineState.text`) so the clipboard carries hierarchy for
-    // external paste and internal re-paste. A line whose start is inside the
-    // selection gets its depth tabs; a partially-selected first line does not.
+    // depth left `LineState.text`) so the clipboard carries hierarchy for external
+    // paste and internal re-paste. A line whose start is inside the selection gets
+    // its depth tabs; a partially-selected first line does not. When normalizing,
+    // subtract the block's shallowest depth (minDepth) from every line — minDepth
+    // spans all selected content lines (a partially-selected first line counts toward
+    // it even though it emits no tabs). The trailing boundary line (endLocal === 0)
+    // is not content: `lastContentLine` excludes it from both the min scan and the
+    // emit loop, and a bare terminator is appended afterward.
     const depths = this.state.tabDepthsFromStructure()
+    const lastContentLine = endLocal === 0 && endLine > startLine ? endLine - 1 : endLine
+    let minDepth = 0
+    if (normalizeIndentToRoot) {
+      minDepth = depths[startLine] ?? 0
+      for (let i = startLine + 1; i <= lastContentLine; i++) minDepth = Math.min(minDepth, depths[i] ?? 0)
+    }
     const parts: string[] = []
-    for (let i = startLine; i <= endLine; i++) {
+    for (let i = startLine; i <= lastContentLine; i++) {
       const line = this.state.lines[i]!
-      // When the selection ends at the very start of `endLine` (endLocal === 0),
-      // that line isn't part of the selection — it's only the trailing boundary.
-      // Emit a bare terminator (empty, NO depth tabs) so the clipboard ends in a
-      // clean "\n" rather than a stray whitespace line that paste treats as
-      // content (which would insert a spurious empty line).
-      if (i === endLine && endLocal === 0 && endLine > startLine) {
-        parts.push('')
-        break
-      }
       const from = i === startLine ? startLocal : 0
       const to = i === endLine ? endLocal : line.text.length
-      const tabs = from === 0 ? '\t'.repeat(depths[i]!) : ''
+      const tabs = from === 0 ? '\t'.repeat(Math.max(0, (depths[i] ?? 0) - minDepth)) : ''
       parts.push(tabs + line.text.slice(from, to))
     }
+    // Trailing boundary: the selection ends at the very start of `endLine`, so that
+    // line is only a boundary, not content. Emit a bare terminator so the clip ends
+    // in a clean "\n" rather than a stray whitespace line paste treats as content.
+    if (endLocal === 0 && endLine > startLine) parts.push('')
     return parts.join('\n')
   }
 
@@ -809,7 +823,7 @@ export class EditorController {
   }
 
   copySelection(): void {
-    const text = this.getSelectedTextWithPrefix()
+    const text = this.getSelectedTextWithPrefix(true)
     if (text.length > 0) {
       void navigator.clipboard.writeText(text)
     }
