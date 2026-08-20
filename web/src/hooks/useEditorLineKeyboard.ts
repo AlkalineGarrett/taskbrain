@@ -119,7 +119,12 @@ export function useEditorLineKeyboard({
       // can't drift. Plain lines keep native, grapheme-correct nav (see the arrow cases).
       const moveHorizontalOnDirectiveLine = (dir: -1 | 1, extend: boolean): void => {
         const contentStart = editorState.getContentStartOffset(lineIndex)
-        const focusContent = editorState.getCursorGlobalOffset() - contentStart
+        // When extending a selection, pivot off its MOVING end (same as the plain-line
+        // shift path) — a mouse drag can leave the per-line caret desynced from it.
+        const fromGlobal = extend && editorState.hasSelection
+          ? editorState.selectionMovingEnd()
+          : editorState.getCursorGlobalOffset()
+        const focusContent = fromGlobal - contentStart
         // At a content edge → cross to the neighbor line (or stay put at the ends).
         if (dir < 0 && focusContent <= 0) {
           const target = controller.findVisibleNeighbor(lineIndex - 1, -1)
@@ -213,39 +218,42 @@ export function useEditorLineKeyboard({
       }
 
       if (e.shiftKey) {
-        const curGlobal = editorState.getCursorGlobalOffset()
+        // Extend from the selection's MOVING end (the edge opposite the anchor), not
+        // the per-line caret: a mouse drag can leave `cursorPosition` at the
+        // selection's START (the native textarea reports its start), so extending
+        // from the caret would shrink the selection to one char instead of growing it.
+        const movingEnd = editorState.selectionMovingEnd()
+        const [movLine, movCol] = editorState.getLineAndLocalOffset(movingEnd)
         switch (e.key) {
           case 'ArrowLeft': {
             e.preventDefault()
             if (hasDirectives(content)) moveHorizontalOnDirectiveLine(-1, true)
-            else editorState.extendSelectionTo(Math.max(0, curGlobal - 1))
+            else editorState.extendSelectionTo(Math.max(0, movingEnd - 1))
             return
           }
           case 'ArrowRight': {
             e.preventDefault()
             if (hasDirectives(content)) moveHorizontalOnDirectiveLine(1, true)
-            else editorState.extendSelectionTo(Math.min(editorState.text.length, curGlobal + 1))
+            else editorState.extendSelectionTo(Math.min(editorState.text.length, movingEnd + 1))
             return
           }
           case 'ArrowUp': {
-            const target = controller.findVisibleNeighbor(lineIndex - 1, -1)
+            const target = controller.findVisibleNeighbor(movLine - 1, -1)
             if (target !== null) {
               e.preventDefault()
               const prevLine = editorState.lines[target]!
               const prevLineStart = editorState.getLineStartOffset(target)
-              const localPos = Math.min(line.cursorPosition, prevLine.text.length)
-              editorState.extendSelectionTo(prevLineStart + localPos)
+              editorState.extendSelectionTo(prevLineStart + Math.min(movCol, prevLine.text.length))
             }
             return
           }
           case 'ArrowDown': {
-            const target = controller.findVisibleNeighbor(lineIndex + 1, 1)
+            const target = controller.findVisibleNeighbor(movLine + 1, 1)
             if (target !== null) {
               e.preventDefault()
               const nextLine = editorState.lines[target]!
               const nextLineStart = editorState.getLineStartOffset(target)
-              const localPos = Math.min(line.cursorPosition, nextLine.text.length)
-              editorState.extendSelectionTo(nextLineStart + localPos)
+              editorState.extendSelectionTo(nextLineStart + Math.min(movCol, nextLine.text.length))
             }
             return
           }
@@ -255,7 +263,12 @@ export function useEditorLineKeyboard({
       if (hasSel && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' ||
                      e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault()
-        controller.clearSelection()
+        // Collapse to the correct EDGE — Left/Up → selection start, Right/Down → end
+        // (standard editor behavior) — regardless of where the possibly drag-desynced
+        // caret currently sits.
+        const [selStart, selEnd] = editorState.getEffectiveSelectionRange()
+        const collapseTo = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? selStart : selEnd
+        controller.setCursorFromGlobalOffset(collapseTo)
         return
       }
 

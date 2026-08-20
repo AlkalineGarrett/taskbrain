@@ -3,7 +3,6 @@ import {
   type EditorSelection,
   SELECTION_NONE,
   hasSelection as hasSel,
-  selMin,
 } from './EditorSelection'
 import * as SC from './SelectionCoordinates'
 import * as IU from './IndentationUtils'
@@ -125,13 +124,24 @@ export class EditorState {
     return SC.getLineSelection(this.lines, lineIndex, this.selection)
   }
 
-  setSelection(start: number, end: number): void {
-    this.selection = { start, end }
-    const cursorPos = selMin(this.selection)
-    const [lineIndex, localOffset] = this.getLineAndLocalOffset(cursorPos)
+  /**
+   * Selects [anchor]..[caret] (global offsets, in any order). The CARET is the
+   * moving end — where the visible cursor sits and where a subsequent shift+arrow
+   * extends from — and [anchor] is the fixed end it pivots around. Callers pass the
+   * ends in (fixed, moving) order: a left→right / top→bottom selection is
+   * `setSelection(lo, hi)` so the caret lands on the right/bottom; swap the args for
+   * the reverse direction. [coverageEnd] widens the stored range's end (e.g. +1 to
+   * keep an otherwise-degenerate empty-line selection visible) WITHOUT moving the
+   * caret. Focuses the caret's line (preventScroll) so the next shift+arrow keydown
+   * is handled there rather than by whatever line was previously focused.
+   */
+  setSelection(anchor: number, caret: number, coverageEnd?: number): void {
+    this.selection = { start: Math.min(anchor, caret), end: coverageEnd ?? Math.max(anchor, caret) }
+    this.selectionAnchor = anchor
+    const [lineIndex, localOffset] = this.getLineAndLocalOffset(caret)
     this.focusedLineIndex = lineIndex
     this.lines[lineIndex]?.updateFull(this.lines[lineIndex]!.text, localOffset)
-    this.notifySelectionChange()
+    this.requestFocusUpdate()
   }
 
   clearSelection(): void {
@@ -301,6 +311,21 @@ export class EditorState {
       (this.lines[this.focusedLineIndex]?.cursorPosition ?? 0)
   }
 
+  /**
+   * The selection's MOVING end — the endpoint opposite the anchor, i.e. where a
+   * shift+arrow should extend from and where a plain arrow's caret conceptually
+   * lives. Prefer this over the per-line `cursorPosition` for selection ops: a
+   * mouse drag can leave the caret desynced from the selection's moving end (the
+   * native textarea reports its start), but the anchor + selection endpoints stay
+   * correct. Falls back to the caret when there is no selection.
+   */
+  selectionMovingEnd(): number {
+    if (!this.hasSelection) return this.getCursorGlobalOffset()
+    const lo = Math.min(this.selection.start, this.selection.end)
+    const hi = Math.max(this.selection.start, this.selection.end)
+    return Math.abs(this.selectionAnchor - lo) <= Math.abs(this.selectionAnchor - hi) ? hi : lo
+  }
+
   selectAll(): void {
     const fullText = this.text
     if (fullText.length > 0) {
@@ -322,6 +347,32 @@ export class EditorState {
         ? this.getLineStartOffset(last + 1)
         : this.getLineStartOffset(last) + this.lines[last]!.text.length
     if (selEnd > selStart) this.setSelection(selStart, selEnd)
+  }
+
+  /**
+   * Directional full-line selection for a gutter drag from [fromLine] (drag start)
+   * to [toLine] (current). The caret follows the drag end so shift+arrow extends
+   * from the right place: dragging DOWN puts the caret at the end of the last line;
+   * dragging UP puts it at the start of the first line; a single line counts as
+   * "down" (caret at its end). Anchor is the opposite edge. Mirrors what a text
+   * drag-select leaves behind, but for whole lines.
+   */
+  selectLinesFromGutter(fromLine: number, toLine: number): void {
+    const maxLine = this.lines.length - 1
+    const first = Math.max(0, Math.min(fromLine, toLine))
+    const last = Math.min(maxLine, Math.max(fromLine, toLine))
+    if (first > last) return
+    const topEdge = this.getLineStartOffset(first)
+    const lastLine = this.lines[last]!
+    const bottomEdge = this.getLineStartOffset(last) + lastLine.text.length
+    // An empty non-final line has no chars for getEffectiveSelectionRange to swallow
+    // a trailing newline against, so widen the coverage by 1 to keep it visible —
+    // without letting the caret land past the newline.
+    const coverageEnd = lastLine.text.length === 0 && last < maxLine ? bottomEdge + 1 : undefined
+    const downward = toLine >= fromLine
+    const anchor = downward ? topEdge : bottomEdge
+    const caret = downward ? bottomEdge : topEdge
+    this.setSelection(anchor, caret, coverageEnd)
   }
 
   handleSpaceWithSelectionInternal(): boolean {

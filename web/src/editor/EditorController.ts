@@ -1338,11 +1338,14 @@ export class EditorController {
 
   hasSelection(): boolean { return this.state.hasSelection }
 
-  setSelection(start: number, end: number): void {
-    if (start === end) {
-      this.setCursorFromGlobalOffset(start)
+  /** See [EditorState.setSelection]: ([anchor], [caret]) are the fixed and moving
+   *  ends; [coverageEnd] optionally widens the visible range. Collapses to a caret
+   *  when the two ends coincide and nothing widens the coverage. */
+  setSelection(anchor: number, caret: number, coverageEnd?: number): void {
+    if (anchor === caret && coverageEnd === undefined) {
+      this.setCursorFromGlobalOffset(anchor)
     } else {
-      this.state.setSelection(start, end)
+      this.state.setSelection(anchor, caret, coverageEnd)
     }
   }
 

@@ -67,20 +67,12 @@ export function useEditorInteractions(
 
   // --- Gutter selection ---
 
+  // fromLine = the gutter drag's anchor line, toLine = the current line — order
+  // preserved (NOT min/max'd) so selectLinesFromGutter can put the caret on the
+  // drag-end edge for shift+arrow.
   const selectLineRange = useCallback((fromLine: number, toLine: number) => {
-    const state = getState()
-    const ctrl = getController()
-    if (!state || !ctrl) return
-    const first = Math.max(0, Math.min(fromLine, toLine))
-    const last = Math.min(state.lines.length - 1, Math.max(fromLine, toLine))
-    const start = state.getLineStartOffset(first)
-    const lastLine = state.lines[last]
-    let end = state.getLineStartOffset(last) + (lastLine?.text.length ?? 0)
-    if ((lastLine?.text.length ?? 0) === 0 && last < state.lines.length - 1) {
-      end += 1
-    }
-    ctrl.setSelection(start, end)
-  }, [getState, getController])
+    getState()?.selectLinesFromGutter(fromLine, toLine)
+  }, [getState])
 
   const handleGutterDragStart = useCallback((lineIndex: number) => {
     gutterAnchorRef.current = [lineIndex, lineIndex]
@@ -88,9 +80,9 @@ export function useEditorInteractions(
   }, [selectLineRange])
 
   const handleGutterDragUpdate = useCallback((lineIndex: number) => {
-    const [anchorStart, anchorEnd] = gutterAnchorRef.current
-    if (anchorStart < 0) return
-    selectLineRange(Math.min(anchorStart, lineIndex), Math.max(anchorEnd, lineIndex))
+    const [anchorLine] = gutterAnchorRef.current
+    if (anchorLine < 0) return
+    selectLineRange(anchorLine, lineIndex)
   }, [selectLineRange])
 
   const handleDragStart = useCallback((anchorGlobalOffset: number) => {

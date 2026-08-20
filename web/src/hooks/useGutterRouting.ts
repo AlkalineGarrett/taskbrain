@@ -85,18 +85,14 @@ export function useGutterRouting({
   // closes over a single getState/getController pair, so a second invocation
   // for the session would create a second set of drag/anchor refs we don't
   // want — better to compute the bounds inline here.
+  // fromLine = gutter drag anchor, toLine = current — order preserved so the caret
+  // follows the drag end (see EditorState.selectLinesFromGutter).
   const selectViewLineRange = (
     session: InlineEditSession,
-    first: number,
-    last: number,
+    fromLine: number,
+    toLine: number,
   ) => {
-    const state = session.editorState
-    const ctrl = session.controller
-    const start = state.getLineStartOffset(first)
-    const lastLine = state.lines[last]
-    let end = state.getLineStartOffset(last) + (lastLine?.text.length ?? 0)
-    if ((lastLine?.text.length ?? 0) === 0 && last < state.lines.length - 1) end += 1
-    ctrl.setSelection(start, end)
+    session.editorState.selectLinesFromGutter(fromLine, toLine)
   }
 
   const handleGutterDragStart = useCallback((lineIndex: number, clientY?: number) => {
@@ -120,12 +116,9 @@ export function useGutterRouting({
       const viewHit = resolveViewLineAtY(clientY)
       if (viewHit) {
         const { viewLineIndex, session } = viewHit
-        const [anchorStart, anchorEnd] = gutterAnchorRef.current
-        if (anchorStart < 0) return
-        const state = session.editorState
-        const first = Math.max(0, Math.min(anchorStart, viewLineIndex))
-        const last = Math.min(state.lines.length - 1, Math.max(anchorEnd, viewLineIndex))
-        selectViewLineRange(session, first, last)
+        const [anchorLine] = gutterAnchorRef.current
+        if (anchorLine < 0) return
+        selectViewLineRange(session, anchorLine, viewLineIndex)
         return
       }
     }

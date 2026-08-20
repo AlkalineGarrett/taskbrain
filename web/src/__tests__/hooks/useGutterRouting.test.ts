@@ -84,8 +84,8 @@ describe('useGutterRouting', () => {
   })
 
   it('routes gutter clicks on a view line to the matching session and selects the line there', () => {
+    // "view A\nview B": line 1 "view B" spans offsets 7..13.
     const session = new InlineEditSession('view1', linesFromContent('view1', 'view A\nview B'))
-    const setSelectionSpy = vi.spyOn(session.controller, 'setSelection').mockImplementation(() => {})
 
     const fakeEl = document.createElement('div')
     fakeEl.setAttribute('data-view-line-index', '1')
@@ -96,7 +96,10 @@ describe('useGutterRouting', () => {
     act(() => result.current.handleGutterDragStart(99, 200))
 
     expect(activate).toHaveBeenCalledWith(session)
-    expect(setSelectionSpy).toHaveBeenCalled()
+    // The line is selected in the SESSION (single line → caret at its end, anchor start).
+    expect(session.editorState.hasSelection).toBe(true)
+    expect(session.editorState.selectionAnchor).toBe(7)
+    expect(session.editorState.getCursorGlobalOffset()).toBe(13)
     // The base parent handler must NOT fire when a view line was hit.
     expect(baseHandlers.handleGutterDragStart).not.toHaveBeenCalled()
     expect(parent.state.hasSelection).toBe(false)
@@ -114,8 +117,8 @@ describe('useGutterRouting', () => {
   })
 
   it('extends an existing view-line gutter selection when dragging within the view', () => {
+    // "L0\nL1\nL2\nL3": line offsets 0/3/6/9; line 2 "L2" ends at 8.
     const session = new InlineEditSession('view1', linesFromContent('view1', 'L0\nL1\nL2\nL3'))
-    const setSelectionSpy = vi.spyOn(session.controller, 'setSelection').mockImplementation(() => {})
 
     const fakeEl = document.createElement('div')
     fakeEl.setAttribute('data-view-line-index', '2')
@@ -127,7 +130,11 @@ describe('useGutterRouting', () => {
     baseHandlers.gutterAnchorRef.current = [0, 0]
 
     act(() => result.current.handleGutterDragUpdate(99, 300))
-    expect(setSelectionSpy).toHaveBeenCalled()
+    // Dragging DOWN from anchor line 0 to line 2 selects lines 0..2 with the caret
+    // at the end of line 2 (drag end), anchor at the start of line 0.
+    expect(session.editorState.hasSelection).toBe(true)
+    expect(session.editorState.selectionAnchor).toBe(0)
+    expect(session.editorState.getCursorGlobalOffset()).toBe(8)
     expect(baseHandlers.handleGutterDragUpdate).not.toHaveBeenCalled()
   })
 
