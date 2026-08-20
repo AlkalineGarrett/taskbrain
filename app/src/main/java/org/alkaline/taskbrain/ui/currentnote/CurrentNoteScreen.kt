@@ -1169,7 +1169,6 @@ private fun DataLoadingEffects(
     }
 
     // Update content when loaded from ViewModel
-    var initialFocusDone by remember(displayedNoteId) { mutableStateOf(false) }
     LaunchedEffect(loadStatus) {
         if (loadStatus is LoadStatus.Success) {
             // Guard: only apply content if it's for the currently displayed note.
@@ -1213,23 +1212,31 @@ private fun DataLoadingEffects(
                 controller.undoManager.setBaseline(editorState)
             }
             controller.undoManager.beginEditingLine(editorState, editorState.focusedLineId)
-            // Grab focus on the FIRST load of a note, and re-grab after a reload
-            // that rebuilt the lines IF the editor was focused going in (typing then
-            // saving: the save re-emits LoadStatus with re-sorted/normalized content
-            // → contentChanged → reloadFrom rebuilds the lines → focus is dropped;
-            // re-grab so the keyboard doesn't retract mid-edit). requestFocusUpdate
-            // fires the focus effect, whose focusable() bring-into-view scrolls to
-            // the focused line — but the blur-on-scroll-off effect guarantees focus
-            // only exists while the caret is ON-screen, so re-grabbing here can't
-            // scroll a multi-screen note away (the checkbox case had already blurred
-            // because the caret was scrolled off, so hadFocus is false there). A
-            // reload with focus already cleared preserves the cursor in state
-            // without a focus-grab; genuine navigation uses focusLine +
-            // requestScrollIntoView (~L697).
-            if (!initialFocusDone || (contentChanged && hadFocus)) {
+            // Do NOT grab focus on note open/switch. The default state is
+            // unfocused so the soft keyboard stays down and the user sees as much
+            // of the note as possible (an explicit product choice; web auto-focuses
+            // on open but has no soft keyboard, so this is an intentional non-parity
+            // — see docs/cross-platform-non-parity.md). Two exceptions grab focus:
+            //  (1) A BRAND-NEW note (just created via "+" or the first-note path):
+            //      the create site flags its id, consumed one-shot here — an empty
+            //      note has nothing to scan, so focus it to type immediately.
+            //  (2) A reload that rebuilt the lines while the editor was focused
+            //      going in (typing then saving: the save re-emits LoadStatus with
+            //      re-sorted/normalized content → contentChanged → reloadFrom
+            //      rebuilds the lines → focus is dropped; re-grab so the keyboard
+            //      doesn't retract mid-edit).
+            // requestFocusUpdate fires the focus effect, whose focusable() bring-
+            // into-view scrolls to the focused line — but the blur-on-scroll-off
+            // effect guarantees focus only exists while the caret is ON-screen, so
+            // re-grabbing here can't scroll a multi-screen note away (the checkbox
+            // case had already blurred because the caret was scrolled off, so
+            // hadFocus is false there). Genuine link navigation to a target line
+            // uses focusLine + requestScrollIntoView (~L765). Consume the created-
+            // focus flag unconditionally (before the ||) so it's always cleared.
+            val newlyCreated = currentNoteViewModel.consumeCreatedFocus(loadStatus.noteId)
+            if (newlyCreated || (contentChanged && hadFocus)) {
                 editorState.requestFocusUpdate()
             }
-            initialFocusDone = true
         }
     }
     // Created-id remap after save is now applied directly on the session's editor

@@ -87,6 +87,14 @@ A directive's collapsed source (`{alarm(id)}` rendered as one `⏰` chip) is mea
 - **Why:** These are in-memory cache keys only — never persisted, transmitted, or migrated. The cache is rebuilt from scratch each session per platform. Android picks up `Sha256Hasher` as a transitive dependency; web avoids adding a crypto dependency for a per-session in-memory map.
 - **How to apply:** Don't "fix" this. The cache key just needs to be deterministic and collision-resistant within one platform.
 
+### Focus on note open/switch — web auto-focuses, Android stays unfocused
+
+- **Where it lives:** Android `ui/currentnote/CurrentNoteScreen.kt` (the `LaunchedEffect(loadStatus)` that used to grab focus on first load); web `hooks/useEditor.ts` (`populateEditor` calls `editorState.requestFocusUpdate()` right after `initFromNoteLines`).
+- **What differs:** On web, opening/switching a note focuses the editor (caret ready to type). On Android, opening/switching an **existing** note leaves the editor **unfocused** — no line grabs focus, so the soft keyboard stays down. A **brand-new** note (created via "+" or the first-note-for-new-user path) is the exception: Android focuses it on open so the user can type immediately (matching web for that case).
+- **Why:** Android's soft keyboard covers ~40% of the screen; popping it on every note open hides content the user wants to scan first. Web has no soft keyboard, so auto-focus costs nothing and saves a click. An empty new note has nothing to scan, so focusing it is pure win. Android also RE-grabs focus after a mid-edit save reload (`contentChanged && hadFocus`) so the keyboard doesn't retract while typing, and explicit link-to-line navigation still focuses its target (`focusLine`).
+- **How it's plumbed (Android):** `CurrentNoteViewModel.markCreatedForFocus(id)` sets a one-shot flag at the create sites (`MainScreen` "+" wiring via `NoteListScreen.onNoteCreated`; the first-note path inside `loadContent`); `CurrentNoteScreen`'s `LoadStatus.Success` effect consumes it via `consumeCreatedFocus(id)` and calls `requestFocusUpdate()`.
+- **How to apply:** Don't port the *existing-note* open focus grab to Android or treat its absence as a bug. If you touch Android's `LoadStatus.Success` focus logic, preserve both the new-note flag consumption and the mid-edit re-grab guard.
+
 ## Known gaps (parity intended, not yet implemented)
 
 ### DSL `refresh{}` time-trigger scheduler — Android only

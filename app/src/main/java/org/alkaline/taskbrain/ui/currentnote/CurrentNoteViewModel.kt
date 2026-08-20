@@ -175,6 +175,33 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     )
     val currentNoteIdLiveData: LiveData<String?> = _currentNoteIdLiveData
 
+    // One-shot "focus this note on its next open" flag. Opening/switching an
+    // existing note deliberately leaves the editor unfocused (soft keyboard stays
+    // down so more of the note is visible). A BRAND-NEW note is the exception: an
+    // empty note has nothing to scan and the intent is to type immediately, so the
+    // create sites (the "+" button via markCreatedForFocus, and the first-note-for-
+    // new-user path below) flag its id here; CurrentNoteScreen's load effect
+    // consumes it once and grabs focus. Plain var (not LiveData): set + read on the
+    // main thread, never observed.
+    private var pendingFocusNoteId: String? = null
+
+    /** Flag [noteId] to auto-focus the editor on its next open (see [pendingFocusNoteId]). */
+    fun markCreatedForFocus(noteId: String) {
+        pendingFocusNoteId = noteId
+    }
+
+    /**
+     * One-shot: true if [noteId] was flagged by [markCreatedForFocus], clearing the
+     * flag so the focus grab happens only on the first load after creation.
+     */
+    fun consumeCreatedFocus(noteId: String): Boolean {
+        if (pendingFocusNoteId == noteId) {
+            pendingFocusNoteId = null
+            return true
+        }
+        return false
+    }
+
     init {
         directiveManager.start()
         // Start the NoteStore collection listener so notes stay fresh
@@ -504,6 +531,8 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 repository.createNote().fold(
                     onSuccess = { newId ->
                         Log.d(TAG, "loadContent: created first note for new user: $newId")
+                        // Brand-new empty note — focus it on open so the user can type.
+                        markCreatedForFocus(newId)
                         loadContent(newId, recentTabsViewModel)
                     },
                     onFailure = { e ->

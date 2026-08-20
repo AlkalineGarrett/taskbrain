@@ -83,6 +83,11 @@ import org.alkaline.taskbrain.ui.components.ErrorDialog
 fun NoteListScreen(
     noteListViewModel: NoteListViewModel = viewModel(),
     onNoteClick: (String) -> Unit = {},
+    // Distinct from onNoteClick so the caller can flag the note for auto-focus on
+    // open — a brand-new empty note should pop the keyboard to type, while merely
+    // opening an existing note leaves the editor unfocused. Defaults to onNoteClick
+    // for callers that don't care about the distinction.
+    onNoteCreated: (String) -> Unit = onNoteClick,
     onSaveCompleted: SharedFlow<Unit>? = null
 ) {
     val notes by noteListViewModel.notes.observeAsState(emptyList())
@@ -131,7 +136,7 @@ fun NoteListScreen(
                 NoteListTopBar(
                     onAddNoteClick = {
                         noteListViewModel.createNote(onSuccess = { noteId ->
-                            onNoteClick(noteId)
+                            onNoteCreated(noteId)
                         })
                     },
                     onRefreshClick = { noteListViewModel.loadNotes() },

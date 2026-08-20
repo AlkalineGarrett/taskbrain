@@ -329,15 +329,24 @@ fun MainScreen(
                 )
             }
             composable(Screen.NoteList.route) {
-                NoteListScreen(
-                    onNoteClick = { noteId ->
-                        navController.navigate("${Screen.CurrentNote.route}?noteId=$noteId") {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
+                val navigateToNote: (String) -> Unit = { noteId ->
+                    navController.navigate("${Screen.CurrentNote.route}?noteId=$noteId") {
+                        popUpTo(navController.graph.findStartDestination().id) {
+                            saveState = true
                         }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
+                NoteListScreen(
+                    onNoteClick = navigateToNote,
+                    // A freshly-created note should open focused (empty note → type
+                    // immediately); flag it before navigating. CurrentNoteScreen's
+                    // load effect consumes the flag. Opening an existing note goes
+                    // through onNoteClick and stays unfocused.
+                    onNoteCreated = { noteId ->
+                        currentNoteViewModel.markCreatedForFocus(noteId)
+                        navigateToNote(noteId)
                     },
                     onSaveCompleted = currentNoteViewModel.saveCompleted
                 )
