@@ -2,6 +2,7 @@ package org.alkaline.taskbrain.dsl.directives
 
 import android.util.Log
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.Exclude
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 
@@ -15,6 +16,21 @@ enum class DirectiveWarningType(val displayMessage: String) {
 
     /** Pattern created but never used for matching */
     NO_EFFECT_PATTERN("Unused pattern has no effect")
+}
+
+/**
+ * The category of a directive failure, tagged at the ORIGIN (the code that holds the
+ * actual exception) rather than re-derived later by keyword-matching the message string.
+ * The cache maps this to its richer `DirectiveError` — the single source of truth for
+ * whether the failure is cacheable (deterministic) — via `DirectiveErrorFactory.fromKind`.
+ *
+ * Only failures whose category is known with certainty at the throw site are tagged;
+ * everything else leaves `errorKind == null` and the cache falls back to string
+ * classification. Grow this enum as more origins gain typed categories.
+ */
+enum class DirectiveErrorKind {
+    /** Lex/parse failure. */
+    SYNTAX,
 }
 
 /**
@@ -32,7 +48,14 @@ data class DirectiveResult(
     val executedAt: Timestamp? = null,
     val error: String? = null,
     val warning: DirectiveWarningType? = null,
-    val collapsed: Boolean = true
+    val collapsed: Boolean = true,
+    /**
+     * Typed category of [error], set at the throw site when known (see [DirectiveErrorKind]).
+     * In-memory only — not persisted (like [warning], it's absent from the Firestore write
+     * map); it exists to let the cache classify a fresh failure without string-matching.
+     */
+    @get:Exclude
+    val errorKind: DirectiveErrorKind? = null
 ) {
     /**
      * Deserialize the result to a DslValue.
@@ -143,12 +166,21 @@ data class DirectiveResult(
 
         /**
          * Create a DirectiveResult from a failed execution.
+         *
+         * @param errorKind typed category of the failure when known at the throw site
+         *   (lets the cache classify without string-matching); null means "let the cache
+         *   fall back to message classification".
          */
-        fun failure(errorMessage: String, collapsed: Boolean = true): DirectiveResult {
+        fun failure(
+            errorMessage: String,
+            collapsed: Boolean = true,
+            errorKind: DirectiveErrorKind? = null
+        ): DirectiveResult {
             return DirectiveResult(
                 result = null,
                 error = errorMessage,
-                collapsed = collapsed
+                collapsed = collapsed,
+                errorKind = errorKind
             )
         }
 

@@ -5,7 +5,7 @@ package org.alkaline.taskbrain.data
 // so the visible truncation is the UI's, not a premature mid-label JS cut. Mirror
 // of web `TabState.ts` MAX_DISPLAY_LENGTH — keep the two in sync (shared Firestore
 // displayText).
-private const val MAX_DISPLAY_LENGTH = 40
+internal const val MAX_DISPLAY_LENGTH = 40
 
 /** Tabs visible in the bar. The Firestore-backed history stores 2x this. */
 const val MAX_DISPLAYED = 5

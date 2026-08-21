@@ -5,7 +5,7 @@ export { analyze, analysisToPartialDependencies, type DirectiveAnalysis } from '
 export { shouldReExecute, isStale } from './StalenessChecker'
 export { validate, containsMutations, validationErrorMessage, type ValidationResult } from './MutationValidator'
 export { computeCacheKey, normalize } from './AstNormalizer'
-export { classifyError, type DirectiveError, type DirectiveErrorKind } from './DirectiveError'
+export { classifyError, errorFromKind, type DirectiveError, type ClassifiedErrorKind } from './DirectiveError'
 export {
   type DirectiveDependencies,
   type HierarchyDependency,

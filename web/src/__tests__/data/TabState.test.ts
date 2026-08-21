@@ -4,6 +4,7 @@ import {
   nextNoteIdAfterRemove,
   extractDisplayText,
   MAX_DISPLAYED,
+  MAX_DISPLAY_LENGTH,
 } from '../../data/TabState'
 import type { RecentTab } from '../../data/RecentTabsRepository'
 
@@ -79,10 +80,15 @@ describe('extractDisplayText', () => {
   })
 
   it('truncates long text', () => {
-    const long = 'A'.repeat(20)
+    const long = 'A'.repeat(MAX_DISPLAY_LENGTH + 10)
     const result = extractDisplayText(long)
-    expect(result).toHaveLength(12)
+    expect(result).toHaveLength(MAX_DISPLAY_LENGTH)
     expect(result.endsWith('…')).toBe(true)
+  })
+
+  it('does not truncate text at or under the cap', () => {
+    const atCap = 'A'.repeat(MAX_DISPLAY_LENGTH)
+    expect(extractDisplayText(atCap)).toBe(atCap)
   })
 
   it('returns (empty) for empty content', () => {

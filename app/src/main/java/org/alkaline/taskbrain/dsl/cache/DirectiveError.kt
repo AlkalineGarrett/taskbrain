@@ -265,6 +265,19 @@ object DirectiveErrorFactory {
     }
 
     /**
+     * Map a typed origin [DirectiveErrorKind] (tagged where the failure was thrown) to
+     * its rich [DirectiveError]. Preferred over [fromExecutionException] when the kind is
+     * known, so classification doesn't depend on the error message wording.
+     */
+    fun fromKind(
+        kind: org.alkaline.taskbrain.dsl.directives.DirectiveErrorKind,
+        message: String,
+        position: Int? = null
+    ): DirectiveError = when (kind) {
+        org.alkaline.taskbrain.dsl.directives.DirectiveErrorKind.SYNTAX -> SyntaxError(message, position)
+    }
+
+    /**
      * Create an appropriate error from an execution exception.
      * Analyzes the message to determine the error category.
      */

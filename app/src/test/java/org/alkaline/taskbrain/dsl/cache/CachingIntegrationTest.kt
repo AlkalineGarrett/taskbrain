@@ -247,14 +247,18 @@ class CachingIntegrationTest {
     fun `syntax errors are cached`() {
         val currentNote = testNotes.find { it.id == "current" }
 
-        // First execution - parse error
+        // First execution - parse error (cache miss)
         val result1 = executor.execute("{invalid syntax", testNotes, currentNote)
+        assertFalse(result1.cacheHit)
         assertFalse(result1.result.isComputed)  // Has error
 
-        // Second execution should NOT be a cache hit for unparseable directives
-        // because we can't generate a cache key
+        // Second execution IS a cache hit: a parse error is deterministic (the same
+        // text always fails the same way) and the cache key is hashDirective(sourceText),
+        // which needs no successful parse. Without this, every recompute re-lexes and
+        // re-parses the broken directive and re-logs the ParseException.
         val result2 = executor.execute("{invalid syntax", testNotes, currentNote)
-        assertFalse(result2.cacheHit)
+        assertTrue(result2.cacheHit)
+        assertFalse(result2.result.isComputed)  // Still an error
     }
 
     @Test

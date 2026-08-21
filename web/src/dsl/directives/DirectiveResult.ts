@@ -7,6 +7,22 @@ export enum DirectiveWarningType {
 }
 
 /**
+ * The category of a directive failure, tagged at the ORIGIN (the code that holds the
+ * actual exception) rather than re-derived later by keyword-matching the message string.
+ * The cache maps this to its richer `DirectiveError` — the single source of truth for
+ * whether the failure is cacheable (deterministic) — via `errorFromKind`.
+ *
+ * Only failures whose category is certain at the throw site are tagged; everything else
+ * leaves `errorKind` undefined and the cache falls back to string classification. Grow
+ * this enum as more origins gain typed categories. (Distinct from the cache's
+ * `ClassifiedErrorKind`, which is the classifier's fuller output taxonomy.)
+ */
+export enum DirectiveErrorKind {
+  /** Lex/parse failure. */
+  Syntax = 'Syntax',
+}
+
+/**
  * Execution-error markers for an unresolvable note/branch reference. Produced by
  * the `note()` / `branch()` builtins (`dsl/builtins/NoteFunctions.ts`) and
  * recognized here so a broken view/hopper (e.g. `{view(hopper(note(id: "gone")))}`)
@@ -48,6 +64,12 @@ export interface DirectiveResult {
   error: string | null
   warning: DirectiveWarningType | null
   collapsed: boolean
+  /**
+   * Typed category of `error`, set at the throw site when known (see DirectiveErrorKind).
+   * In-memory only — not persisted (like `warning`, it's absent from the Firestore write
+   * map); it lets the cache classify a fresh failure without string-matching.
+   */
+  errorKind?: DirectiveErrorKind
 }
 
 export function directiveResultToValue(dr: DirectiveResult): DslValue | null {
@@ -89,8 +111,12 @@ export function directiveResultSuccess(value: DslValue, collapsed: boolean = tru
   }
 }
 
-export function directiveResultFailure(errorMessage: string, collapsed: boolean = true): DirectiveResult {
-  return { result: null, executedAt: null, error: errorMessage, warning: null, collapsed }
+export function directiveResultFailure(
+  errorMessage: string,
+  collapsed: boolean = true,
+  errorKind?: DirectiveErrorKind,
+): DirectiveResult {
+  return { result: null, executedAt: null, error: errorMessage, warning: null, collapsed, errorKind }
 }
 
 export function directiveResultWarning(warningType: DirectiveWarningType, collapsed: boolean = true): DirectiveResult {

@@ -77,17 +77,14 @@ class CachedDirectiveExecutor(
         noteOperations: NoteOperations? = null,
         viewStack: List<String> = emptyList()
     ): CachedExecutionResult {
-        // Step 1: Parse and analyze for cache key and dependencies
-        val analysisResult = analyzeDirective(sourceText)
-        if (analysisResult == null) {
-            // Parsing failed - execute to get the error
-            return executeFresh(sourceText, notes, currentNote, noteOperations, viewStack)
-        }
-
-        val (cacheKey, analysis) = analysisResult
-        val noteId = currentNote?.id ?: GLOBAL_CACHE_PLACEHOLDER
-        val isMutating = analysis.isMutating
+        // Step 1: Parse and analyze for cache key and dependencies. A parse failure
+        // yields an EMPTY analysis (see analyzeDirective), so an unparseable directive
+        // flows through the SAME cache-check + cache-on-execute path as any other and
+        // isn't re-parsed on every recompute.
+        val (cacheKey, analysis) = analyzeDirective(sourceText)
         val dependencies = analysis.toPartialDependencies()
+        val isMutating = analysis.isMutating
+        val noteId = currentNote?.id ?: GLOBAL_CACHE_PLACEHOLDER
 
         // Step 2: Check if we should suppress staleness (during inline editing)
         val shouldSuppressStaleness = currentNote?.id != null &&
@@ -155,48 +152,23 @@ class CachedDirectiveExecutor(
 
     /**
      * Analyze a directive to get its cache key and dependencies.
-     * Returns null if parsing fails (will be executed fresh to get error).
+     *
+     * The cache key is hashDirective(sourceText) — it needs no successful parse — so a
+     * parse failure returns [DirectiveAnalysis.EMPTY] (no dependencies) rather than null:
+     * the resulting error is deterministic and gets cached like any other, instead of
+     * re-lexing/re-parsing the broken directive on every recompute.
      */
-    private fun analyzeDirective(sourceText: String): Pair<String, DirectiveAnalysis>? {
+    private fun analyzeDirective(sourceText: String): Pair<String, DirectiveAnalysis> {
+        val cacheKey = DirectiveResult.hashDirective(sourceText)
         return try {
             val tokens = Lexer(sourceText).tokenize()
             val directive = Parser(tokens, sourceText).parseDirective()
-            val cacheKey = DirectiveResult.hashDirective(sourceText)
-            val analysis = DependencyAnalyzer.analyze(directive.expression)
-            Pair(cacheKey, analysis)
+            Pair(cacheKey, DependencyAnalyzer.analyze(directive.expression))
         } catch (e: LexerException) {
-            null
+            Pair(cacheKey, DirectiveAnalysis.EMPTY)
         } catch (e: ParseException) {
-            null
+            Pair(cacheKey, DirectiveAnalysis.EMPTY)
         }
-    }
-
-    /**
-     * Execute directive without caching (for parse errors or when analysis fails).
-     *
-     * Passes this executor for nested view() execution.
-     */
-    private fun executeFresh(
-        sourceText: String,
-        notes: List<Note>,
-        currentNote: Note?,
-        noteOperations: NoteOperations?,
-        viewStack: List<String>
-    ): CachedExecutionResult {
-        val execResult = DirectiveFinder.executeDirective(
-            sourceText = sourceText,
-            notes = notes,
-            currentNote = currentNote,
-            noteOperations = noteOperations,
-            viewStack = viewStack,
-            cachedExecutor = this  // Pass executor for nested directives
-        )
-        return CachedExecutionResult(
-            result = execResult.result,
-            cacheHit = false,
-            dependencies = DirectiveDependencies.EMPTY,
-            mutations = execResult.mutations
-        )
     }
 
     /**
@@ -257,17 +229,22 @@ class CachedDirectiveExecutor(
     }
 
     /**
-     * Check if an error result should be cached.
-     * Only deterministic errors are cached.
+     * Classify a failed result into a [DirectiveError]. Prefers the typed [errorKind]
+     * tagged at the throw site; only falls back to matching the message string when the
+     * origin left the kind untyped. Returns null when the result isn't an error.
      */
-    private fun shouldCacheError(result: DirectiveResult): Boolean {
-        if (result.isComputed) return false
-        val errorMessage = result.error ?: return false
-
-        // Use DirectiveErrorFactory to classify
-        val error = DirectiveErrorFactory.fromExecutionException(errorMessage)
-        return error.isDeterministic
+    private fun classifyError(result: DirectiveResult): DirectiveError? {
+        if (result.isComputed) return null
+        val errorMessage = result.error ?: return null
+        return result.errorKind?.let { DirectiveErrorFactory.fromKind(it, errorMessage) }
+            ?: DirectiveErrorFactory.fromExecutionException(errorMessage)
     }
+
+    /**
+     * Check if an error result should be cached. Only deterministic errors are cached.
+     */
+    private fun shouldCacheError(result: DirectiveResult): Boolean =
+        classifyError(result)?.isDeterministic == true
 
     /**
      * Enrich dependencies with viewed note IDs from ViewVal results.
@@ -313,8 +290,9 @@ class CachedDirectiveExecutor(
         return if (value != null) {
             builder.buildSuccess(value)
         } else {
-            val errorMessage = result.error ?: "Unknown error"
-            val error = DirectiveErrorFactory.fromExecutionException(errorMessage)
+            // Same typed-kind-preferred classification as the shouldCacheError gate.
+            val error = classifyError(result)
+                ?: DirectiveErrorFactory.fromExecutionException(result.error ?: "Unknown error")
             builder.buildError(error)
         }
     }

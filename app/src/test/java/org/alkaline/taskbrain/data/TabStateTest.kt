@@ -128,10 +128,16 @@ class TabStateTest {
 
     @Test
     fun `extractDisplayText truncates long text`() {
-        val long = "A".repeat(20)
+        val long = "A".repeat(MAX_DISPLAY_LENGTH + 10)
         val result = TabState.extractDisplayText(long)
-        assertEquals(12, result.length)
+        assertEquals(MAX_DISPLAY_LENGTH, result.length)
         assert(result.endsWith("…"))
+    }
+
+    @Test
+    fun `extractDisplayText does not truncate text at or under the cap`() {
+        val atCap = "A".repeat(MAX_DISPLAY_LENGTH)
+        assertEquals(atCap, TabState.extractDisplayText(atCap))
     }
 
     @Test

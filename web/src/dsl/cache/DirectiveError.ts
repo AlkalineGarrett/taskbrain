@@ -1,15 +1,22 @@
+import { DirectiveErrorKind } from '../directives/DirectiveResult'
+
 /**
  * Represents an error that occurred during directive execution.
  * Categorized by whether they are deterministic (cacheable) or not.
  */
 export interface DirectiveError {
-  kind: DirectiveErrorKind
+  kind: ClassifiedErrorKind
   message: string
   position?: number
   isDeterministic: boolean
 }
 
-export type DirectiveErrorKind =
+/**
+ * The classifier's fuller error taxonomy — the output of {@link classifyError}. Distinct
+ * from the coarse origin {@link DirectiveErrorKind} tagged at the throw site; when a result
+ * carries an origin kind, prefer {@link errorFromKind} over string classification.
+ */
+export type ClassifiedErrorKind =
   | 'SyntaxError'
   | 'TypeError'
   | 'ArgumentError'
@@ -24,12 +31,24 @@ export type DirectiveErrorKind =
   | 'PermissionError'
   | 'ExternalServiceError'
 
-function deterministicError(kind: DirectiveErrorKind, message: string, position?: number): DirectiveError {
+function deterministicError(kind: ClassifiedErrorKind, message: string, position?: number): DirectiveError {
   return { kind, message, position, isDeterministic: true }
 }
 
-function nonDeterministicError(kind: DirectiveErrorKind, message: string, position?: number): DirectiveError {
+function nonDeterministicError(kind: ClassifiedErrorKind, message: string, position?: number): DirectiveError {
   return { kind, message, position, isDeterministic: false }
+}
+
+/**
+ * Map a typed origin {@link DirectiveErrorKind} (tagged where the failure was thrown) to
+ * its rich {@link DirectiveError}. Preferred over {@link classifyError} when the kind is
+ * known, so classification doesn't depend on the error message wording.
+ */
+export function errorFromKind(kind: DirectiveErrorKind, message: string, position?: number): DirectiveError {
+  switch (kind) {
+    case DirectiveErrorKind.Syntax:
+      return deterministicError('SyntaxError', message, position)
+  }
 }
 
 /**

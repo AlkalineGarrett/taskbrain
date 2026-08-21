@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { DirectiveCacheManager } from '../../../dsl/cache/DirectiveCache'
+import { CachedDirectiveExecutor } from '../../../dsl/cache/CachedDirectiveExecutor'
+import { executeDirectiveWithMutations } from '../../../dsl/directives/DirectiveExecutor'
+import { DirectiveErrorKind } from '../../../dsl/directives/DirectiveResult'
+import { errorFromKind } from '../../../dsl/cache/DirectiveError'
 import { EditSessionManager, InvalidationReason } from '../../../dsl/cache/EditSessionManager'
 import { cachedResultSuccess, cachedResultError, shouldRetryError } from '../../../dsl/cache/CachedDirectiveResult'
 import { EMPTY_DEPENDENCIES, type DirectiveDependencies } from '../../../dsl/cache/DirectiveDependencies'
@@ -196,6 +200,34 @@ describe('CachingIntegration', () => {
     it('successful results should not be retried', () => {
       const cached = cachedResultSuccess(numberVal(42), EMPTY_DEPENDENCIES)
       expect(shouldRetryError(cached)).toBe(false)
+    })
+
+    it('caches parse errors so they are not re-parsed on every recompute', () => {
+      // A parse error is deterministic and has no note dependencies, so — like an
+      // execution error — the second execute() must be a cache HIT rather than a
+      // re-lex/re-parse of the broken directive. Mirrors Android
+      // CachingIntegrationTest `syntax errors are cached`.
+      const executor = new CachedDirectiveExecutor(cacheManager)
+      const currentNote = makeNote('note1')
+      const notes = [currentNote]
+
+      const first = executor.execute('{invalid syntax', notes, currentNote)
+      expect(first.cacheHit).toBe(false)
+      expect(first.result.result).toBeNull() // has error
+
+      const second = executor.execute('{invalid syntax', notes, currentNote)
+      expect(second.cacheHit).toBe(true)
+      expect(second.result.result).toBeNull() // still an error
+    })
+
+    it('tags parse failures with a typed errorKind at the origin', () => {
+      // The kind comes from the caught ParseException, NOT from matching the message
+      // string — so rewording the error can never silently reclassify it.
+      const result = executeDirectiveWithMutations('{invalid syntax', [], null).result
+      expect(result.error).not.toBeNull()
+      expect(result.errorKind).toBe(DirectiveErrorKind.Syntax)
+      // errorFromKind is the single source of truth for a kind's cacheability.
+      expect(errorFromKind(DirectiveErrorKind.Syntax, 'x').isDeterministic).toBe(true)
     })
   })
 })

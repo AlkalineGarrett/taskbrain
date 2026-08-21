@@ -2,10 +2,11 @@ import type { Note } from "@/data/Note"
 import type { NoteOperations } from '../runtime/NoteOperations'
 import type { NoteMutation } from '../runtime/NoteMutation'
 import type { DirectiveResult } from './DirectiveResult'
-import { directiveResultSuccess, directiveResultFailure, directiveResultWarning, DirectiveWarningType } from './DirectiveResult'
+import { directiveResultSuccess, directiveResultFailure, directiveResultWarning, DirectiveWarningType, DirectiveErrorKind } from './DirectiveResult'
 import { findDirectives, directiveKey } from './DirectiveFinder'
-import { Lexer } from '../language/Lexer'
+import { Lexer, LexerException } from '../language/Lexer'
 import { Parser } from '../language/Parser'
+import { ParseException } from '../language/ParseException'
 import { Executor } from '../runtime/Executor'
 import { Environment } from '../runtime/Environment'
 import { ExecutionException } from '../runtime/ExecutionException'
@@ -82,7 +83,12 @@ export function executeDirectiveWithMutations(
     return { result: directiveResultSuccess(result), mutations, awaitMutations }
   } catch (e) {
     const message = e instanceof ExecutionException ? e.message : (e instanceof Error ? e.message : String(e))
-    return { result: directiveResultFailure(message ?? 'Unknown error'), mutations: [], awaitMutations: null }
+    // Tag lex/parse failures with a typed kind at the origin (where we hold the actual
+    // exception) so the cache classifies them by type, not by matching the message string.
+    const errorKind = (e instanceof LexerException || e instanceof ParseException)
+      ? DirectiveErrorKind.Syntax
+      : undefined
+    return { result: directiveResultFailure(message ?? 'Unknown error', true, errorKind), mutations: [], awaitMutations: null }
   }
 }
 

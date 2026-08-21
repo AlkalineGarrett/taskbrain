@@ -1,6 +1,8 @@
 package org.alkaline.taskbrain.dsl.cache
 
 import org.alkaline.taskbrain.testutil.testNote
+import org.alkaline.taskbrain.dsl.directives.DirectiveErrorKind
+import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
 import org.alkaline.taskbrain.dsl.runtime.values.NumberVal
 import org.junit.Assert.*
 import org.junit.Before
@@ -90,6 +92,36 @@ class ErrorCachingTest {
             noteContentHashes = emptyMap(),
             metadataHashes = MetadataHashes.EMPTY
         )
+    }
+
+    // endregion
+
+    // region Typed error kind (parse failures classified by type, not message string)
+
+    @Test
+    fun `parse failure tags errorKind SYNTAX at the origin`() {
+        // The kind comes from the caught ParseException, NOT from matching the message
+        // string — so rewording the error can never silently reclassify it.
+        val result = DirectiveFinder.executeDirective("{invalid syntax").result
+        assertFalse(result.isComputed)
+        assertEquals(DirectiveErrorKind.SYNTAX, result.errorKind)
+    }
+
+    @Test
+    fun `malformed string literal tags errorKind SYNTAX at the origin`() {
+        // Unterminated string — a lex/parse failure, tagged SYNTAX by its catch site.
+        val result = DirectiveFinder.executeDirective("{\"unterminated}").result
+        assertFalse(result.isComputed)
+        assertEquals(DirectiveErrorKind.SYNTAX, result.errorKind)
+    }
+
+    @Test
+    fun `SYNTAX kind maps to a deterministic SyntaxError`() {
+        // fromKind is the single source of truth for a kind's cacheability.
+        val error = DirectiveErrorFactory.fromKind(DirectiveErrorKind.SYNTAX, "boom", position = 3)
+        assertTrue(error is SyntaxError)
+        assertTrue(error.isDeterministic)
+        assertEquals(3, error.position)
     }
 
     // endregion

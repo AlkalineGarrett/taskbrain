@@ -5,7 +5,7 @@ import type { RecentTab } from './RecentTabsRepository'
 // the stored string's size. Keeping it well above the ~26 chars a 12rem tab shows
 // means the visible "…" is always the CSS one at the tab edge, not a mid-label
 // JS cut (which wasted room and double-counted emoji as 2 chars → premature elide).
-const MAX_DISPLAY_LENGTH = 40
+export const MAX_DISPLAY_LENGTH = 40
 const ALARM_SYMBOL = '⏰'
 const ALARM_DIRECTIVE_REGEX = /\{alarm\("[^"]+"\)\}/g
 const RECURRING_ALARM_DIRECTIVE_REGEX = /\{recurringAlarm\("[^"]+"\)\}/g

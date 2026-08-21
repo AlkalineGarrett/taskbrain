@@ -5,9 +5,9 @@ import type { DirectiveResult } from '../directives/DirectiveResult'
 import { directiveResultSuccess, directiveResultFailure } from '../directives/DirectiveResult'
 import { DirectiveCacheManager } from './DirectiveCache'
 import { EditSessionManager, InvalidationReason } from './EditSessionManager'
-import { analyze, analysisToPartialDependencies } from './DependencyAnalyzer'
+import { analyze, analysisToPartialDependencies, EMPTY_ANALYSIS, type DirectiveAnalysis } from './DependencyAnalyzer'
 import { EMPTY_DEPENDENCIES, mergeDependencies } from './DirectiveDependencies'
-import { classifyError } from './DirectiveError'
+import { classifyError, errorFromKind, type DirectiveError } from './DirectiveError'
 import { cachedResultSuccess, cachedResultError } from './CachedDirectiveResult'
 import type { CachedDirectiveResult } from './CachedDirectiveResult'
 import { computeContentHashes } from './ContentHasher'
@@ -44,16 +44,13 @@ export class CachedDirectiveExecutor {
     noteOperations?: NoteOperations,
     viewStack: string[] = [],
   ): CachedExecutionResult {
-    // Step 1: Parse and analyze
-    const analysisResult = this.analyzeDirective(sourceText)
-    if (!analysisResult) {
-      return this.executeFresh(sourceText, notes, currentNote, noteOperations, viewStack)
-    }
-
-    const { cacheKey, analysis } = analysisResult
-    const noteId = currentNote?.id ?? GLOBAL_CACHE_PLACEHOLDER
-    const isMutating = analysis.isMutating
+    // Step 1: Parse and analyze. A parse failure yields an EMPTY analysis (see
+    // analyzeDirective), so an unparseable directive flows through the SAME cache-check
+    // + cache-on-execute path as any other and isn't re-parsed on every recompute.
+    const { cacheKey, analysis } = this.analyzeDirective(sourceText)
     const baseDependencies = analysisToPartialDependencies(analysis)
+    const isMutating = analysis.isMutating
+    const noteId = currentNote?.id ?? GLOBAL_CACHE_PLACEHOLDER
 
     // Step 2: Suppress staleness during inline editing
     const shouldSuppressStaleness =
@@ -94,28 +91,23 @@ export class CachedDirectiveExecutor {
     )
   }
 
-  private analyzeDirective(sourceText: string): { cacheKey: string; analysis: ReturnType<typeof analyze> } | null {
+  /**
+   * Analyze a directive to get its cache key and dependencies.
+   *
+   * The cache key is directiveHash(sourceText) — it needs no successful parse — so a
+   * parse failure returns EMPTY_ANALYSIS (no dependencies) rather than null: the
+   * resulting error is deterministic and gets cached like any other, instead of
+   * re-lexing/re-parsing the broken directive on every recompute.
+   */
+  private analyzeDirective(sourceText: string): { cacheKey: string; analysis: DirectiveAnalysis } {
+    const cacheKey = directiveHash(sourceText) // same key as DirectiveFinder
     try {
       const tokens = new Lexer(sourceText).tokenize()
       const directive = new Parser(tokens, sourceText).parseDirective()
-      // Use source text hash as cache key (same as DirectiveFinder)
-      const cacheKey = directiveHash(sourceText)
-      const analysis = analyze(directive.expression)
-      return { cacheKey, analysis }
+      return { cacheKey, analysis: analyze(directive.expression) }
     } catch {
-      return null
+      return { cacheKey, analysis: EMPTY_ANALYSIS }
     }
-  }
-
-  private executeFresh(
-    sourceText: string,
-    notes: Note[],
-    currentNote: Note | null,
-    noteOperations?: NoteOperations,
-    viewStack: string[] = [],
-  ): CachedExecutionResult {
-    const { result, mutations } = executeDirectiveWithMutations(sourceText, notes, currentNote, noteOperations, viewStack)
-    return { result, cacheHit: false, dependencies: EMPTY_DEPENDENCIES, mutations }
   }
 
   private executeFreshWithCaching(
@@ -151,12 +143,24 @@ export class CachedDirectiveExecutor {
 
     // Build and store cached result
     const isComputed = result.result !== null && result.error === null
-    if (isComputed || (result.error && classifyError(result.error).isDeterministic)) {
+    if (isComputed || this.classifyResultError(result)?.isDeterministic) {
       const cached = this.buildCachedResult(result, finalDependencies, notes)
       this.cacheManager.put(cacheKey, noteId, cached)
     }
 
     return { result, cacheHit: false, dependencies: finalDependencies, mutations }
+  }
+
+  /**
+   * Classify a failed result into a DirectiveError. Prefers the typed errorKind tagged at
+   * the throw site; only falls back to matching the message string when the origin left
+   * the kind untyped. Returns null when the result isn't an error.
+   */
+  private classifyResultError(result: DirectiveResult): DirectiveError | null {
+    if (result.result !== null && result.error === null) return null
+    const message = result.error
+    if (message === null) return null
+    return result.errorKind !== undefined ? errorFromKind(result.errorKind, message) : classifyError(message)
   }
 
   private buildCachedResult(
@@ -193,7 +197,8 @@ export class CachedDirectiveExecutor {
       }
     }
 
-    const error = classifyError(result.error ?? 'Unknown error')
+    // Same typed-kind-preferred classification as the caching gate above.
+    const error = this.classifyResultError(result) ?? classifyError(result.error ?? 'Unknown error')
     return cachedResultError(error, dependencies, contentHashes, metadataHashes)
   }
 

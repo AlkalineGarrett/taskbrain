@@ -192,10 +192,16 @@ object DirectiveFinder {
             DirectiveExecutionResult(DirectiveResult.success(value), env.getMutations())
         } catch (e: LexerException) {
             Log.e(TAG, "executeDirective: LexerException", e)
-            DirectiveExecutionResult(DirectiveResult.failure("Lexer error: ${e.message}"), env.getMutations())
+            DirectiveExecutionResult(
+                DirectiveResult.failure("Lexer error: ${e.message}", errorKind = DirectiveErrorKind.SYNTAX),
+                env.getMutations()
+            )
         } catch (e: ParseException) {
             Log.e(TAG, "executeDirective: ParseException", e)
-            DirectiveExecutionResult(DirectiveResult.failure("Parse error: ${e.message}"), env.getMutations())
+            DirectiveExecutionResult(
+                DirectiveResult.failure("Parse error: ${e.message}", errorKind = DirectiveErrorKind.SYNTAX),
+                env.getMutations()
+            )
         } catch (e: ExecutionException) {
             Log.e(TAG, "executeDirective: ExecutionException", e)
             DirectiveExecutionResult(DirectiveResult.failure("Execution error: ${e.message}"), env.getMutations())
