@@ -31,6 +31,7 @@ import org.alkaline.taskbrain.dsl.ui.DirectiveEditRow
 import org.alkaline.taskbrain.ui.currentnote.InlineEditSession
 import org.alkaline.taskbrain.ui.currentnote.collectBlurOnScrollOut
 import org.alkaline.taskbrain.ui.currentnote.LocalInlineButtonExecutor
+import org.alkaline.taskbrain.ui.currentnote.LocalNavigateToNote
 import org.alkaline.taskbrain.ui.currentnote.LocalInlineEditState
 import org.alkaline.taskbrain.ui.currentnote.LocalParentScrollState
 import org.alkaline.taskbrain.ui.currentnote.LocalParentShowCompleted
@@ -118,6 +119,11 @@ internal fun InlineNoteEditor(
     // executeButton with THIS session's noteId as the target, so a `{button}` inside a
     // viewed note runs against that note (main-editor parity). Null in display-only hosts.
     val buttonExecutor = LocalInlineButtonExecutor.current
+    // Note-link tap → navigate, same handler the main editor uses (bridged via a
+    // composition local since this editor has no param path). Without this, a note-link
+    // in an embedded note is non-tappable (DirectiveOverlayText gates link boxes on a
+    // non-null onLinkTap) — a main/embedded parity gap.
+    val navigateToNote = LocalNavigateToNote.current
     val buttonCallbacks = buttonExecutor?.let { exec ->
         ButtonCallbacks(
             onClick = { directiveKey, buttonVal, sourceText ->
@@ -126,7 +132,39 @@ internal fun InlineNoteEditor(
             executionStates = exec.executionStates,
             errors = exec.errors,
         )
-    } ?: ButtonCallbacks()
+    } ?: ButtonCallbacks.None
+
+    // Built ONCE (remembered) and shared by every line, like the main editor's
+    // rememberDirectiveCallbacks — none of these lambdas capture per-line state (their
+    // args arrive at call time), so constructing a fresh bundle per line per recompose
+    // would be pure waste. Every field is listed explicitly (DirectiveCallbacks has no
+    // defaults) so this embedded bundle can't silently drift from the main editor's
+    // factory. A NESTED view directive's SOURCE edits (confirm/cancel/refresh/edit) act
+    // on one of THIS session's lines, so they route through the same inlineEditState path
+    // the generic DirectiveEditRow uses below — not the main editor's VM factory.
+    val directiveCallbacks = remember(inlineEditState, navigateToNote) {
+        val toggleExpanded: (String, String) -> Unit = { directiveKey, _ ->
+            inlineEditState?.toggleDirectiveExpanded(directiveKey)
+        }
+        DirectiveCallbacks(
+            onDirectiveTap = toggleExpanded,
+            onViewEditDirective = toggleExpanded,
+            onViewDirectiveRefresh = { _, directiveKey, _, newText ->
+                inlineEditState?.refreshDirective(directiveKey, newText)
+            },
+            onViewDirectiveConfirm = { lineIndex, directiveKey, sourceText, newText ->
+                inlineEditState?.confirmDirective(lineIndex, directiveKey, sourceText, newText)
+            },
+            onViewDirectiveCancel = { _, directiveKey, _ ->
+                inlineEditState?.collapseDirective(directiveKey)
+            },
+            // Saving a note nested two views deep is recursive inline editing we don't
+            // support (no save path for a third note). Explicit null per the no-default
+            // contract, so the boundary is visible rather than silently omitted.
+            onViewNoteTap = null,
+            onNavigateToNote = navigateToNote,
+        )
+    }
 
     var isEditorFocused by remember { mutableStateOf(false) }
     // Track line count at last focus gain — if it changed when focus is lost,
@@ -393,11 +431,7 @@ internal fun InlineNoteEditor(
                             onLineFocused = { pendingFocusLineIndex = -1 },
                             onTapStarting = { pendingFocusLineIndex = index },
                             directiveResults = directiveResults,
-                            directiveCallbacks = DirectiveCallbacks(
-                                onDirectiveTap = { directiveKey, _ ->
-                                    inlineEditState?.toggleDirectiveExpanded(directiveKey)
-                                }
-                            ),
+                            directiveCallbacks = directiveCallbacks,
                             buttonCallbacks = buttonCallbacks,
                             symbolOverlays = symbolOverlaysLookup(lineState.content),
                             onSymbolTap = onSymbolTapCallback,

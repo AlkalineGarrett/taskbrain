@@ -3,6 +3,7 @@ package org.alkaline.taskbrain.ui.currentnote
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -13,6 +14,15 @@ import org.alkaline.taskbrain.dsl.directives.DirectiveResult
 import org.alkaline.taskbrain.ui.currentnote.components.NoteTextField
 import org.alkaline.taskbrain.ui.currentnote.util.LocalSymbolOverlaysProvider
 import org.alkaline.taskbrain.ui.currentnote.util.SymbolTapInfo
+
+/**
+ * Note-link navigation, bridged to embedded editors the same way [LocalInlineButtonExecutor]
+ * bridges button execution: the main editor takes its navigate handler as a direct callback,
+ * but an [org.alkaline.taskbrain.ui.currentnote.ime.InlineNoteEditor] is buried under a
+ * view directive with no param path, so it reads the handler from here. Provided in
+ * [NoteEditorBody]; null in hosts without navigation (link taps then no-op).
+ */
+val LocalNavigateToNote = compositionLocalOf<((noteId: String) -> Unit)?> { null }
 
 /**
  * Editor body section: composes [NoteTextField] inside the composition-local
@@ -98,6 +108,7 @@ fun ColumnScope.NoteEditorBody(
         LocalAlarmSymbolTapHandler provides onAlarmSymbolTap,
         LocalSaveInFlight provides isSaveInFlight,
         LocalInlineButtonExecutor provides inlineButtonExecutor,
+        LocalNavigateToNote provides onNavigateToNote,
     ) {
         ProvideInlineEditState(inlineEditState) {
             key(displayedNoteId) {

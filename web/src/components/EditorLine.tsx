@@ -27,10 +27,18 @@ export interface EditorLineProps {
   controller: EditorController
   editorState: EditorState
   directiveResults?: Map<string, DirectiveResult>
-  onDirectiveEdit?: (key: string, newSourceText: string) => void
-  onDirectiveRefresh?: (key: string, sourceText: string) => void
-  onButtonClick?: (sourceText: string) => Promise<void> | void
-  onLinkClick?: (noteId: string) => void
+  // The directive-interaction callbacks are REQUIRED KEYS (value may be `undefined`) —
+  // NOT optional props — on purpose: the main editor (`NoteEditorScreen`) and the embedded
+  // editor (`ViewDirectiveRenderer`) each build their own `lineProps`, and an optional
+  // callback silently omitted at one surface is a main/embedded parity hole (this is how
+  // Android's embedded note-link `onLinkClick` gap shipped). Requiring the key forces each
+  // surface to wire a handler or write an explicit `undefined` a reviewer can question, and
+  // a newly-added callback breaks both `lineProps` literals until addressed. Consumers still
+  // gate on the value being defined (e.g. DirectiveChip's `&& onLinkClick`).
+  onDirectiveEdit: ((key: string, newSourceText: string) => void) | undefined
+  onDirectiveRefresh: ((key: string, sourceText: string) => void) | undefined
+  onButtonClick: ((sourceText: string) => Promise<void> | void) | undefined
+  onLinkClick: ((noteId: string) => void) | undefined
   onDragStart?: (anchorGlobalOffset: number) => void
   onGutterDragStart?: (lineIndex: number, clientY?: number) => void
   onGutterDragUpdate?: (lineIndex: number, clientY?: number) => void

@@ -51,8 +51,8 @@ internal fun EditorLineItem(
     onLineFocused: () -> Unit = {},
     onTapStarting: (() -> Unit)? = null,
     directiveResults: Map<String, DirectiveResult> = emptyMap(),
-    directiveCallbacks: DirectiveCallbacks = DirectiveCallbacks(),
-    buttonCallbacks: ButtonCallbacks = ButtonCallbacks(),
+    directiveCallbacks: DirectiveCallbacks = DirectiveCallbacks.None,
+    buttonCallbacks: ButtonCallbacks = ButtonCallbacks.None,
     onSymbolTap: ((lineIndex: Int, charOffsetInLine: Int) -> Unit)? = null,
     symbolOverlays: List<SymbolOverlay> = emptyList(),
     /** Prepended to the row's root modifier. The embedded editor uses it to attach a

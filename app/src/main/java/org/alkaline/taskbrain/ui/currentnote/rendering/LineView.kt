@@ -118,8 +118,8 @@ internal fun ControlledLineView(
     onTextLayoutResult: (TextLayoutResult) -> Unit,
     onPrefixWidthMeasured: (Float) -> Unit = {},
     directiveResults: Map<String, DirectiveResult> = emptyMap(),
-    directiveCallbacks: DirectiveCallbacks = DirectiveCallbacks(),
-    buttonCallbacks: ButtonCallbacks = ButtonCallbacks(),
+    directiveCallbacks: DirectiveCallbacks = DirectiveCallbacks.None,
+    buttonCallbacks: ButtonCallbacks = ButtonCallbacks.None,
     onSymbolTap: ((lineIndex: Int, charOffsetInLine: Int) -> Unit)? = null,
     symbolOverlays: List<SymbolOverlay> = emptyList(),
     /** Called before a tap changes cursor/focus — used by inline editors to track pending focus. */

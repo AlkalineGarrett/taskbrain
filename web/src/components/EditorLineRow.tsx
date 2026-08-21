@@ -15,8 +15,9 @@ import { rowOpacityStyle } from '@/editor/CompletedLineUtils'
  * hiding + nested `ViewDirectiveRenderer`s. See docs/main-vs-inline-editor.md.
  */
 export interface EditorLineRowProps {
-  /** Everything forwarded to the inner `<EditorLine>` (directive callbacks are
-   *  main-only; `allowAutoFocus`/`showFocusHighlight` differ per surface). */
+  /** Everything forwarded to the inner `<EditorLine>`. Both surfaces wire the directive
+   *  callbacks (they're required keys on [EditorLineProps] so neither can silently drop
+   *  one); `allowAutoFocus`/`showFocusHighlight` differ per surface. */
   lineProps: EditorLineProps
   /** Reduced-opacity styling: a recently-checked line kept visible until save, or a
    *  still-shown closed line. Never hand-roll this — it's the whole point. */

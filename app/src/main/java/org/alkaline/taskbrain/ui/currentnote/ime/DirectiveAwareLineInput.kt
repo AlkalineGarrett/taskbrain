@@ -71,8 +71,8 @@ internal fun DirectiveAwareLineInput(
     directiveResults: Map<String, DirectiveResult>,
     onFocusChanged: (Boolean) -> Unit,
     onTextLayoutResult: (TextLayoutResult) -> Unit,
-    directiveCallbacks: DirectiveCallbacks = DirectiveCallbacks(),
-    buttonCallbacks: ButtonCallbacks = ButtonCallbacks(),
+    directiveCallbacks: DirectiveCallbacks = DirectiveCallbacks.None,
+    buttonCallbacks: ButtonCallbacks = ButtonCallbacks.None,
     onSymbolTap: ((lineIndex: Int, charOffsetInLine: Int) -> Unit)? = null,
     symbolOverlays: List<SymbolOverlay> = emptyList(),
     /** Called before a tap changes cursor/focus — used by inline editors to track pending focus. */
