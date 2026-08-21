@@ -759,115 +759,65 @@ private fun EditorContent(
         // event lambda) and capture in EditorLineItem's onLineFocused below.
         val lineFocusCoordinator = LocalSelectionCoordinator.current
 
-        for ((itemIdx, item) in displayItems.withIndex()) {
-            // Key each row by a STABLE per-line identity so a move (which reorders
-            // the list) makes Compose MOVE the row subtree — its TextField,
-            // FocusRequester, and cached layout follow the line — rather than reuse
-            // the slot by position and flash the previous occupant's indent for a
-            // frame. This also makes the id-keyed focusRequestersById actually take
-            // effect. Safe now that lineLayouts is id-keyed (Stage 2).
-            // Key by `tempId` (NOT effectiveId): on Android the LineState instance
-            // survives both a move (Stage 2 rearranges instances) and the post-save
-            // sentinel→real remap (same instance), changing only on a full reconcile.
-            // effectiveId changes at that remap, which would recreate the row and
-            // drop focus/IME after a new line's first save.
-            val itemKey: Any = when (item) {
-                is CompletedLineUtils.DisplayItem.CompletedPlaceholder ->
-                    "ph:" + (state.lines.getOrNull(item.blockStartIndex)?.tempId ?: item.blockStartIndex)
-                is CompletedLineUtils.DisplayItem.VisibleLine ->
-                    state.lines.getOrNull(item.realIndex)?.tempId ?: "line:${item.realIndex}"
-            }
-            key(itemKey) {
-            when (item) {
-                is CompletedLineUtils.DisplayItem.CompletedPlaceholder -> {
-                    val blockStart = item.blockStartIndex
-                    // Highlight the placeholder when any line in its collapsed block
-                    // [blockStart, blockEnd) is gutter-selected — same range the gutter
-                    // box uses (computeGutterRows), matching web.
-                    val blockEnd = CompletedLineUtils.blockEndExclusive(displayItems, itemIdx, state.lines.size)
-                    CompletedPlaceholderRow(
-                        count = item.count,
-                        indentLevel = item.indentLevel,
-                        textStyle = textStyle,
-                        isSelected = (blockStart until blockEnd).any { isLineInSelection(it, state) },
-                        onHeightMeasured = { height ->
-                            state.lines.getOrNull(blockStart)?.let { line ->
-                                if (cache.get(line.effectiveId)?.height != height) {
-                                    cache.update(line.effectiveId) { it.copy(height = height) }
-                                }
-                            }
-                        }
-                    )
-                }
-                is CompletedLineUtils.DisplayItem.VisibleLine -> {
-                    val index = item.realIndex
-                    val lineState = state.lines.getOrNull(index) ?: return@Column
-                    if (index < focusRequesters.size) {
-                        EditorLineItem(
-                            index = index,
-                            lineState = lineState,
-                            state = state,
-                            controller = controller,
-                            textStyle = textStyle,
-                            focusRequester = focusRequesters[index],
-                            cache = cache,
-                            alpha = CompletedLineUtils.completedLineAlpha(index, fadedIndices, lineState.text),
-                            onLineFocused = {
-                                lineFocusCoordinator?.activate(EditorId.Parent)
-                                onEditorFocusChanged?.invoke(true)
-                            },
-                            directiveResults = directiveResults,
-                            directiveCallbacks = directiveCallbacks,
-                            buttonCallbacks = buttonCallbacks,
-                            onSymbolTap = onSymbolTap,
-                            symbolOverlays = symbolOverlaysProvider?.invoke(index) ?: emptyList(),
-                        )
-
-                        // Render edit rows for directives on this line whose result asks
-                        // for one. Guard on directiveResults so a note with no directives
-                        // skips the per-line findDirectives + key work entirely. The key is
-                        // `onceAwareKey` (NOT raw hashDirective) so it matches how
-                        // directiveResults is keyed (DirectiveSegment.segmentLine) — a
-                        // `once{}` directive keys as "branchId:hash", so hashDirective alone
-                        // missed the lookup and its edit row never rendered.
-                        if (directiveResults.isNotEmpty()) {
-                            for (found in DirectiveFinder.findDirectives(lineState.content)) {
-                                val dirKey = onceAwareKey(found.sourceText, lineState.branchIds.firstOrNull())
-                                val result = directiveResults[dirKey]
-                                // Suppress the generic edit row only for a HEALTHY view
-                                // (it hosts its own row in ViewDirectiveInlineContent). A
-                                // broken view renders as the error overlay with no row, so
-                                // it must fall through here — see
-                                // DirectiveResult.shouldShowGenericEditRow.
-                                if (result != null && result.shouldShowGenericEditRow()) {
-                                    key(dirKey) {
-                                        DirectiveEditRow(
-                                            initialText = found.sourceText,
-                                            textStyle = textStyle,
-                                            errorMessage = result.displayError,
-                                            warningMessage = result.warning?.displayMessage,
-                                            onRefresh = { newText ->
-                                                directiveCallbacks.onViewDirectiveRefresh?.invoke(index, dirKey, found.sourceText, newText)
-                                            },
-                                            onConfirm = { newText ->
-                                                directiveCallbacks.onViewDirectiveConfirm?.invoke(index, dirKey, found.sourceText, newText)
-                                            },
-                                            onCancel = {
-                                                directiveCallbacks.onViewDirectiveCancel?.invoke(index, dirKey, found.sourceText)
-                                            },
-                                            onHeightMeasured = { height ->
-                                                onDirectiveEditHeightMeasured?.invoke(dirKey, height)
-                                            }
-                                        )
+        // Shared line loop (identical to the embedded editor — see EditorLineList).
+        EditorLineList(
+            displayItems = displayItems,
+            state = state,
+            controller = controller,
+            textStyle = textStyle,
+            cache = cache,
+            fadedIndices = fadedIndices,
+            directiveResults = directiveResults,
+            directiveCallbacks = directiveCallbacks,
+            buttonCallbacks = buttonCallbacks,
+            hopper = false, // the main note is never a hopper view
+            focusRequesterFor = { index, _ -> focusRequesters[index] },
+            onLineFocused = {
+                lineFocusCoordinator?.activate(EditorId.Parent)
+                onEditorFocusChanged?.invoke(true)
+            },
+            onSymbolTap = onSymbolTap,
+            symbolOverlaysFor = { index, _ -> symbolOverlaysProvider?.invoke(index) ?: emptyList() },
+            lineExtras = { index, lineState ->
+                // Generic directive edit rows for this line whose result asks for one.
+                // Guard on directiveResults so a note with no directives skips the per-line
+                // findDirectives + key work. `onceAwareKey` (NOT raw hashDirective) matches
+                // how directiveResults is keyed — a `once{}` keys as "branchId:hash", so
+                // hashDirective alone missed the lookup and the edit row never rendered.
+                if (directiveResults.isNotEmpty()) {
+                    for (found in DirectiveFinder.findDirectives(lineState.content)) {
+                        val dirKey = onceAwareKey(found.sourceText, lineState.branchIds.firstOrNull())
+                        val result = directiveResults[dirKey]
+                        // Suppress the generic row only for a HEALTHY view (it hosts its own
+                        // row in ViewDirectiveInlineContent). A broken view renders as the
+                        // error overlay with no row, so it falls through here — see
+                        // DirectiveResult.shouldShowGenericEditRow.
+                        if (result != null && result.shouldShowGenericEditRow()) {
+                            key(dirKey) {
+                                DirectiveEditRow(
+                                    initialText = found.sourceText,
+                                    textStyle = textStyle,
+                                    errorMessage = result.displayError,
+                                    warningMessage = result.warning?.displayMessage,
+                                    onRefresh = { newText ->
+                                        directiveCallbacks.onViewDirectiveRefresh?.invoke(index, dirKey, found.sourceText, newText)
+                                    },
+                                    onConfirm = { newText ->
+                                        directiveCallbacks.onViewDirectiveConfirm?.invoke(index, dirKey, found.sourceText, newText)
+                                    },
+                                    onCancel = {
+                                        directiveCallbacks.onViewDirectiveCancel?.invoke(index, dirKey, found.sourceText)
+                                    },
+                                    onHeightMeasured = { height ->
+                                        onDirectiveEditHeightMeasured?.invoke(dirKey, height)
                                     }
-                                }
+                                )
                             }
                         }
                     }
                 }
-            }
-            }
-        }
+            },
+        )
     }
 }
 

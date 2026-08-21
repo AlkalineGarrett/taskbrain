@@ -40,9 +40,7 @@ import org.alkaline.taskbrain.ui.currentnote.gestures.EMPTY_LINE_LAYOUT
 import org.alkaline.taskbrain.ui.currentnote.gestures.editorPointerInput
 import org.alkaline.taskbrain.ui.currentnote.gestures.rememberFocusRequestersById
 import org.alkaline.taskbrain.ui.currentnote.gestures.rememberLineLayoutCache
-import org.alkaline.taskbrain.ui.currentnote.rendering.CompletedPlaceholderRow
-import org.alkaline.taskbrain.ui.currentnote.rendering.isLineInSelection
-import org.alkaline.taskbrain.ui.currentnote.rendering.EditorLineItem
+import org.alkaline.taskbrain.ui.currentnote.rendering.EditorLineList
 import org.alkaline.taskbrain.ui.currentnote.rendering.ButtonCallbacks
 import org.alkaline.taskbrain.ui.currentnote.rendering.DirectiveCallbacks
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelectionLayer
@@ -357,7 +355,8 @@ internal fun InlineNoteEditor(
                     } else if (!focusState.hasFocus && wasFocused) {
                         val lineCountChanged = editorState.lines.size != lineCountAtFocusGain
                         val guardVersionChanged = (selectionCoordinator?.focusGuardVersion ?: 0) != guardVersionAtFocusGain
-                        if (pendingFocusLineIndex >= 0 || lineCountChanged || guardVersionChanged) {
+                        val suppressed = pendingFocusLineIndex >= 0 || lineCountChanged || guardVersionChanged
+                        if (suppressed) {
                             // Suppress transient focus loss from line moves or guarded operations
                         } else {
                             onFocusChanged(false)
@@ -365,122 +364,75 @@ internal fun InlineNoteEditor(
                     }
                 }
         ) {
-            // Render lines using DisplayItem so completed subtrees collapse into a
-            // "(N completed)" placeholder when the parent's showCompleted is false —
-            // mirroring HangingIndentEditor's main-editor behavior.
-            for ((itemIdx, item) in displayItems.withIndex()) {
-                // Defensive: skip a visible line whose backing LineState is gone.
-                // Done via the (non-inline) for-loop `continue`, NOT a return@key
-                // out of the inline key{} lambda below — D8 cannot represent a
-                // non-local return from a @Composable inline lambda in dex format.
-                // realIndex comes from the current lines list, so this ~never fires.
-                if (item is CompletedLineUtils.DisplayItem.VisibleLine &&
-                    item.realIndex !in editorState.lines.indices
-                ) continue
-
-                // Key each row by a STABLE per-line identity (tempId) so a move
-                // makes Compose MOVE the row subtree — its TextField, FocusRequester,
-                // and cached layout follow the line — rather than reuse the slot by
-                // position (mirrors HangingIndentEditor Stage 3). tempId survives a
-                // move AND the sentinel→real save on the same LineState instance,
-                // where effectiveId would change and drop focus/IME.
-                val itemKey: Any = when (item) {
-                    is CompletedLineUtils.DisplayItem.CompletedPlaceholder ->
-                        "ph:" + (editorState.lines.getOrNull(item.blockStartIndex)?.tempId ?: item.blockStartIndex)
-                    is CompletedLineUtils.DisplayItem.VisibleLine ->
-                        editorState.lines.getOrNull(item.realIndex)?.tempId ?: "line:${item.realIndex}"
-                }
-                key(itemKey) {
-                when (item) {
-                    is CompletedLineUtils.DisplayItem.CompletedPlaceholder -> {
-                        val blockStart = item.blockStartIndex
-                        // Highlight when any line in the collapsed block [blockStart, blockEnd)
-                        // is gutter-selected — same range the gutter box and the main editor
-                        // use. Hopper mode has no gutter selection; the row suppresses the
-                        // highlight there (see CompletedPlaceholderRow).
-                        val blockEnd = CompletedLineUtils.blockEndExclusive(displayItems, itemIdx, editorState.lines.size)
-                        CompletedPlaceholderRow(
-                            count = item.count,
-                            indentLevel = item.indentLevel,
-                            textStyle = textStyle,
-                            hopper = hopperVisibleIds != null,
-                            isSelected = (blockStart until blockEnd).any { isLineInSelection(it, editorState) },
-                            onHeightMeasured = { height ->
-                                editorState.lines.getOrNull(blockStart)?.let { line ->
-                                    if (lineLayoutCache.get(line.effectiveId)?.height != height) {
-                                        lineLayoutCache.update(line.effectiveId) { it.copy(height = height) }
-                                    }
-                                }
-                            }
-                        )
+            // Read the expanded-directive set HERE, in this editor's own composition, so a
+            // tap that toggles it recomposes InlineNoteEditor and re-invokes EditorLineList.
+            // If it were read only inside the `lineExtras` closure below, this composable
+            // wouldn't subscribe to it (the read moved out of scope in the shared-loop
+            // refactor) and the edit row would never appear. Capturing the value in the
+            // lambda also makes lineExtras a fresh instance on change, forcing EditorLineList
+            // to recompose. (The main editor gets this for free — its lineExtras reads
+            // `directiveResults`, a real EditorLineList param.)
+            val expandedDirectiveKeys = session.expandedDirectiveKeys
+            // Shared line loop (identical to the main editor — see EditorLineList).
+            EditorLineList(
+                displayItems = displayItems,
+                state = editorState,
+                controller = controller,
+                textStyle = textStyle,
+                cache = lineLayoutCache,
+                fadedIndices = fadedIndices,
+                directiveResults = directiveResults,
+                directiveCallbacks = directiveCallbacks,
+                buttonCallbacks = buttonCallbacks,
+                hopper = hopperVisibleIds != null,
+                focusRequesterFor = { _, lineState -> focusRequestersById.getValue(lineState.effectiveId) },
+                onLineFocused = { pendingFocusLineIndex = -1 },
+                onTapStarting = { index -> pendingFocusLineIndex = index },
+                onSymbolTap = onSymbolTapCallback,
+                symbolOverlaysFor = { _, lineState -> symbolOverlaysLookup(lineState.content) },
+                // Attach the scroll requester + visibility probe to the focused line by
+                // IDENTITY, not index — a move/split permutes line positions ("position is
+                // not identity", CLAUDE.md). The embedded editor owns no scroll surface, so it
+                // bubbles scroll-into-view to the parent's verticalScroll via this requester.
+                rowModifierFor = { lineState ->
+                    if (lineState.effectiveId == editorState.focusedLineId) {
+                        Modifier
+                            .bringIntoViewRequester(scrollIntoViewRequester)
+                            .onGloballyPositioned { focusedLineCoords = it }
+                    } else {
+                        Modifier
                     }
-                    is CompletedLineUtils.DisplayItem.VisibleLine -> {
-                        val index = item.realIndex
-                        // In-bounds guaranteed by the continue guard at the loop top.
-                        val lineState = editorState.lines[index]
-
-                        EditorLineItem(
-                            index = index,
-                            lineState = lineState,
-                            state = editorState,
-                            controller = controller,
-                            textStyle = textStyle,
-                            focusRequester = focusRequestersById.getValue(lineState.effectiveId),
-                            cache = lineLayoutCache,
-                            alpha = CompletedLineUtils.completedLineAlpha(index, fadedIndices, lineState.text),
-                            onLineFocused = { pendingFocusLineIndex = -1 },
-                            onTapStarting = { pendingFocusLineIndex = index },
-                            directiveResults = directiveResults,
-                            directiveCallbacks = directiveCallbacks,
-                            buttonCallbacks = buttonCallbacks,
-                            symbolOverlays = symbolOverlaysLookup(lineState.content),
-                            onSymbolTap = onSymbolTapCallback,
-                            // Attach the scroll requester + visibility probe to the
-                            // focused line by IDENTITY, not index — a move/split permutes
-                            // line positions, so an index gate could target the wrong row
-                            // ("position is not identity", CLAUDE.md).
-                            rowModifier = if (lineState.effectiveId == editorState.focusedLineId) {
-                                Modifier
-                                    .bringIntoViewRequester(scrollIntoViewRequester)
-                                    .onGloballyPositioned { focusedLineCoords = it }
-                            } else {
-                                Modifier
-                            },
-                        )
-
-                        // Expanded directive editors below this line — MULTIPLE may be
-                        // open at once (main-editor parity). The directive key is the
-                        // content-hash-based `onceAwareKey` (NOT a "lineId:offset" — that
-                        // was the earlier bug), so associate each of THIS line's directives
-                        // with the expanded set by recomputing that same key, exactly like
-                        // the main editor recomputes `hashDirective`. Guarded on the set so a
-                        // line with no open rows skips the per-line findDirectives + hash.
-                        if (session.expandedDirectiveKeys.isNotEmpty()) {
-                            for (found in DirectiveFinder.findDirectives(lineState.content)) {
-                                val dirKey = onceAwareKey(found.sourceText, lineState.branchIds.firstOrNull())
-                                if (dirKey !in session.expandedDirectiveKeys) continue
-                                val result = directiveResults[dirKey]
-                                key(dirKey) {
-                                    DirectiveEditRow(
-                                        initialText = found.sourceText,
-                                        textStyle = textStyle,
-                                        errorMessage = result?.displayError,
-                                        warningMessage = result?.warning?.displayMessage,
-                                        onRefresh = { currentText ->
-                                            inlineEditState?.refreshDirective(dirKey, currentText)
-                                        },
-                                        onConfirm = { newText ->
-                                            inlineEditState?.confirmDirective(index, dirKey, found.sourceText, newText)
-                                        },
-                                        onCancel = { inlineEditState?.collapseDirective(dirKey) }
-                                    )
-                                }
+                },
+                lineExtras = { index, lineState ->
+                    // Expanded directive editors below this line — MULTIPLE may be open at
+                    // once. The directive key is the content-hash-based `onceAwareKey` (NOT a
+                    // "lineId:offset" — that was the earlier bug), recomputed per line exactly
+                    // like the main editor. Guarded on the set so a line with no open rows
+                    // skips the per-line findDirectives + hash.
+                    if (expandedDirectiveKeys.isNotEmpty()) {
+                        for (found in DirectiveFinder.findDirectives(lineState.content)) {
+                            val dirKey = onceAwareKey(found.sourceText, lineState.branchIds.firstOrNull())
+                            if (dirKey !in expandedDirectiveKeys) continue
+                            val result = directiveResults[dirKey]
+                            key(dirKey) {
+                                DirectiveEditRow(
+                                    initialText = found.sourceText,
+                                    textStyle = textStyle,
+                                    errorMessage = result?.displayError,
+                                    warningMessage = result?.warning?.displayMessage,
+                                    onRefresh = { currentText ->
+                                        inlineEditState?.refreshDirective(dirKey, currentText)
+                                    },
+                                    onConfirm = { newText ->
+                                        inlineEditState?.confirmDirective(index, dirKey, found.sourceText, newText)
+                                    },
+                                    onCancel = { inlineEditState?.collapseDirective(dirKey) }
+                                )
                             }
                         }
                     }
-                }
-                }
-            }
+                },
+            )
         }
     }
 }
