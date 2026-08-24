@@ -222,6 +222,8 @@ Both share the recurrence engine (next-occurrence / reconcile); the payload stay
 
 ## Staging (land without breaking working alarms)
 
+*Coarse stages below; the ground-up, least-disruptive-first build order is `docs/unified-schedule-roadmap.md`.*
+
 1. **Introduce the model + the two pure functions** — `levelAt`, `reconcile`, the `recur`/`escalate`/`start_after`/`due` vocabulary. Cross-platform, unit-tested in isolation.
 2. **Reroot the existing alarm stack onto it** (first, direct) — representation-first, then swap the Android scheduler to the thin driver over `reconcile`. No migration; existing alarm docs dropped.
 3. **Recurring tasks** as `normal`-peak schedules — per-item mark, spawn-on-complete + open-time reconcile, glyph as source of truth.

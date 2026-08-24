@@ -1,0 +1,151 @@
+# Unified schedule — implementation roadmap
+
+> **Status: Plan (2026-08-24), not started.** The ground-up build order for the design in `docs/unified-schedule.md` (read that first for the *what* and *why* — this doc is only the *order*). Refines the coarse "Staging" section there into independently-landable phases, ordered **least-disruptive-first**: pure primitives that touch nothing existing come first, the working alarm stack is rerooted only after the model is validated and proven on a lower-stakes consumer, and the new server component comes last.
+
+## Ordering principles (from the hopper roadmap)
+
+- **Primitives before wiring.** Build pure, standalone, exhaustively-unit-tested functions/types first — wired to nothing, changing no behavior. Disruption rises phase by phase.
+- **Validate against the hardest consumer early, but cheaply.** "Reroot alarms first" (the design decision) means validate the *representation* against alarms early (pure mapping + a conformance oracle), **not** cut over the live firing early. Representation-first is low-disruption; the driver swap is high-disruption and lands late.
+- **Each phase is independently landable and verifiable**, with a concrete definition of done, and lands **both platforms** together (Kotlin `app/` + TS `web/`) per `docs/cross-platform-parity.md` — except the Android device tier / scheduler and the server, which are single-surface by nature.
+- **Every new read/write calls `firestoreUsage.recordRead`/`recordWrite`** (`docs/firestore-efficiency.md`); the completion→spawn seam stays **local-first** (`docs/live-cross-platform-sync.md`).
+
+## Phase map at a glance
+
+| phase | builds | disruption | user-visible | platforms |
+|---|---|---|---|---|
+| 0 | pure core (levels, `levelAt`, `reconcile`, recurrence, det-id) | none | no | both |
+| 1 | directive + attribute parsing | low (additive) | no | both |
+| 2 | `⊡` implied-completion glyph | low (additive) | yes (cosmetic) | both |
+| 3 | derived `attrs` bag | medium (save path) | no | both |
+| 4 | line-history store (out-of-tree, paged) | low (additive) | no | both |
+| 5 | alarm representation + conformance oracle | low (validation only) | no | Android |
+| 6 | **recurring tasks on the model** | medium | **yes** | both |
+| 7 | deferral + prominence overrides | medium | yes | both |
+| 8 | alarm driver reroot (direct cutover) | **high** | yes | Android |
+| 9 | server materializer + device registry + eager | high (new component) | yes | server + both |
+| 10 | long-offline horizon + hardening | medium | no | both |
+
+---
+
+## Phase 0 — Pure core primitives
+
+*Zero disruption. New code wired to nothing; changes no behavior.*
+
+- `AttentionLevel` ordered enum: `hidden < dimmed < normal < device_top_n < device_bleed < device_alarm`.
+- `levelAt(now, anchor, glyph, stages, startAfter, prominenceOverride)` — the three-clamp pure function (§ "prominence resolves in three clamps"). Clamps below `device_*` once the glyph is closed.
+- `reconcile(rule, now, existingOccurrences) → materializations` — idempotent; materialize occurrences past the watermark, surface superseded-open as missed, advance the watermark.
+- `deterministicBranchId(sourceBranchId, anchor, path)` — extend the existing shared FNV-1a `directiveHash` to a valid 20-char id.
+- **Cross-platform recurrence engine** — the real work of this phase. `RRuleParser` is Android-only today and web has only `ScheduleFrequency`; port/extract one shared next-occurrence implementation covering RRULE **and** after-completion. Everything downstream depends on this being identical on both platforms.
+
+**Done when:** exhaustive unit tests pass both platforms (`:app:testDebugUnitTest`, `npx vitest run`); a golden-vector suite pins `levelAt`/`reconcile`/next-occurrence identical across Kotlin and TS. Nothing else in the app references any of it yet.
+
+## Phase 1 — Directive & attribute parsing
+
+*Low disruption. Additive to the DSL; existing directives untouched.*
+
+- Task-facing rule directives: `{recur(...)}`, `{escalate([...])}`, `{start_after(...)}` — parse to the Phase-0 rule types. Level-first grammar.
+- Dot-assignment attributes `{.key: value}` for `.due` / `.prominence` / `.resolved_at` — formalize the existing `{.path:...}` precedent into a general attribute parser.
+- `parseLine(content) → { rule, occurrenceAttrs, glyph }` — pure, no writes.
+
+**Done when:** parse/round-trip tests both platforms; a fuzz check that adding these keys leaves all existing directive parsing unchanged. Still fires nothing. *(UI rendering of `{.key:value}` chips is deferred — see design "Open questions".)*
+
+## Phase 2 — The `⊡` implied-completion glyph
+
+*Low disruption. Same shape as the cancelled-glyph (`⊘`) landing.*
+
+- Add `⊡` to `LINE_PREFIXES` / `SOURCE_PREFIX_TO_GLYPH` (one entry); extend `isClosed`/`isClosedCheckbox`; render dimmed like `☑`.
+- No cascade behavior yet (that's Phase 6) — just the glyph exists, filters, and renders.
+
+**Done when:** prefix/predicate/filter tests both platforms; on-device + browser render check. Independent of everything else — can land any time; sequenced here because it's trivially safe.
+
+## Phase 3 — The derived `attrs` bag
+
+*Medium disruption. First save-path touch.*
+
+- Add an `attrs` map field to `NoteBranch`; regenerate `attrs = parse(content)` on **every** save, written **atomically with `content`** so a field-level merge can't leave it lagging. Strictly derived, never hand-edited.
+- `recordRead`/`recordWrite` accounting; no extra reads.
+
+**Done when:** parse→bag correctness both platforms; a merge test proving the bag never diverges from content across a concurrent edit; an index smoke test that `attrs.due` is queryable. This is a derived cache, so a bug degrades queries but cannot corrupt the source of truth.
+
+## Phase 4 — Line-history store
+
+*Low disruption. New out-of-tree collection; touches nothing in the note tree.*
+
+- Per-`branchId`, append-only, paged collection + repository (both platforms). **Never hydrated** with the note.
+- Append with deterministic id `f(branchId, anchor)`; paged read (order by anchor-encoded doc id or `attrs.due`); minimal `glyph + {.due}` (+ optional `{.resolved_at}`) records.
+
+**Done when:** append idempotency (duplicate append dedups); paging works; a test proving note load/reconstruction never reads the history collection. No writer wired yet (Phase 6 writes it).
+
+## Phase 5 — Alarm representation + conformance oracle
+
+*Low disruption. Pure mapping + tests; the "reroot-first" validation, with no live cutover.*
+
+- Map existing `Alarm`/`RecurringAlarm` → the unified rule + occurrences (data shape only).
+- **Conformance oracle:** a test suite proving `levelAt`/`reconcile` over the mapped representation reproduce the current alarm stage-firing offsets and recurrence advancement (compare model output against `AlarmScheduler`/`RecurrenceScheduler` expectations).
+
+**Done when:** the oracle is green across the alarm behaviors in `docs/alarm-requirements.md`. **No live firing changed** — this only proves the abstraction can express the hardest consumer before Phase 6 builds on it. If it can't, the model changes here, cheaply.
+
+## Phase 6 — Recurring tasks on the model
+
+*Medium disruption. The first user-visible feature; entirely ≤ `normal`, so no scheduler.*
+
+- Wire `reconcile` into the editor/save: a line with `{recur}` + `{escalate}` (peaking at `normal`) spawns-on-complete + reconciles at note-open (lazy). Roll = append outgoing state to Phase-4 history + reset the managed line for the next `{.due}`.
+- **Parent-clear cascade:** checking a parent converts still-`☐` descendants to `⊡` (Phase 2 glyph); `☑`/`⊘` left as-is.
+- `levelAt` drives render: `normal`/`dimmed`/`hidden` via the existing `CompletedLineUtils` hide/dim path.
+- The completion→spawn→append seam stays **local-first** (optimistic; the echo reconciles, never drives the spawn).
+
+**Done when:** e2e recurring-task flow both platforms (create → complete → roll → history entry → cascade), mirroring `HopperFlowTest` rigor; on-device + browser. **Gating test:** verify `childrenBase` empty-base merge preserves a user edit interleaved with a fresh occurrence create (the offline-convergence crux). This is the payoff milestone — recurring tasks ship without touching alarms or the server.
+
+## Phase 7 — Deferral + prominence overrides
+
+*Medium disruption. Cross-platform, still ≤ `normal`.*
+
+- `start_after` gate (hidden until satisfied; absolute or `due`-relative); manual `{.prominence}` override written as an occurrence-scoped attribute.
+- Full three-clamp `prominence(now)` resolution driving render; override resets at the next occurrence.
+
+**Done when:** defer hides until `start_after`; a manual override sticks to the current occurrence and is gone after roll; device stages (none yet) unaffected by a prominence override. Both platforms + on-device/browser.
+
+## Phase 8 — Alarm driver reroot (direct cutover)
+
+*High disruption. Rewrites the live Android alarm stack. Highest-risk phase — deliberately after 5–7.*
+
+- Swap `AlarmScheduler`/`RecurrenceScheduler` to the `reconcile` driver; alarms become `device_alarm`-peak schedules; **delete `Alarm.status: DONE`** (glyph authoritative). **Drop existing alarm data** (decision — no migration).
+- Reroot directive-`schedule()`'s recurrence onto the shared engine (keep its lambda payload); collapse the two duplicated scheduler subsystems into one engine.
+- Device tier rendering: `device_top_n`/`device_bleed`/`device_alarm` presentation.
+
+**Done when:** the alarm instrumentation tests (`docs/alarm-requirements.md`) pass through the reroot; on-device fire / snooze / recurrence / reboot-recovery verified. **Direct cutover, no shadow-run** — justified only because alarms aren't load-bearing now (`docs/unified-schedule.md` decision 1; re-raise if that changes before this phase).
+
+## Phase 9 — Server materializer + device registry + eager
+
+*High disruption via a new component, but isolated from existing client behavior. Required once sharing lands.*
+
+- Scheduled Cloud Function (or Cloud Tasks per-occurrence — preferred, so "what's due" lives in the queue, not a new source-of-truth field) that eagerly materializes shared state and reconciles concurrently with clients (dedup via deterministic ids).
+- FCM / Web Push; **device registry** (id, type, user role/priority, token, last-seen); `deliveredAt` per `(occurrence, stage, device)`.
+- Ack-driven escalation (ordered device list; presence reorders, never gates; ring-all terminal).
+- Eager materialization of the state/action tier; covers the dark cell + closed-web notifications.
+
+**Done when:** the server fires when all clients are inactive; a client reconcile after the server's converges to one doc (no duplicate); escalation across two Android devices behaves (primary → fallback on no-ack); ack from any device silences all. `firestore.rules` review (the `docs/firestore-billing-deploy.md` caution goes live here).
+
+## Phase 10 — Long-offline horizon + hardening
+
+*Medium disruption. Robustness, mostly client-side.*
+
+- Work-budget horizon: suspend local catch-up past a budget, wait for a server pull, resume from the server watermark. Server-advertised **minimum-supported-version** gate (distinct guard for code divergence).
+- Bounded reconcile (materialize within a window, summarize older misses); chunked/incremental catch-up that yields to the UI.
+
+**Done when:** a forced tiny-budget test exercises suspend-and-defer; a large synthetic backfill neither freezes the device nor materializes unbounded misses; the version gate blocks a stale client. (The real long-horizon case cannot be tested short-term — keep the defer path the simplest code in the system.)
+
+---
+
+## Cross-cutting, every phase
+
+- **Parity:** land Kotlin + TS together; document any intentional non-parity in `docs/cross-platform-non-parity.md` (the device tier and server are the known Android/server-only exceptions).
+- **Identity:** `branchId` is the sole identity for a line, its schedule, and its history. Any branchId-churn path found is a bug to fix (`docs/line-id-stability-catalog.md`), never routed around.
+- **Efficiency & local-first:** `recordRead`/`recordWrite` on all new I/O; the glyph→spawn seam is one-directional and optimistic.
+
+## Related
+
+- `docs/unified-schedule.md` — the design (what/why).
+- `docs/alarm-requirements.md` — the behavior Phase 5's oracle must reproduce and Phase 8 must preserve.
+- `docs/hopper.md` / `docs/archive/hopper-roadmap.md` — the primitives-first, phase-per-landing precedent this mirrors.
+- `docs/line-id-stability-catalog.md`, `docs/firestore-efficiency.md`, `docs/cross-platform-parity.md` — the standing constraints.
