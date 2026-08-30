@@ -25,12 +25,12 @@ data class RecurVal(val rrule: String?, val after: DayTimeOffsetVal?) : DslValue
         rrule?.let { "recur($it)" } ?: "recur(after ${after?.toDisplayString()})"
     override fun serializeValue(): Any = mapOf(
         "rrule" to rrule,
-        "after" to after?.let { offsetInnerMap(it) },
+        "after" to after?.toInner(),
     )
 
     companion object {
         fun deserialize(map: Map<String, Any?>): RecurVal =
-            RecurVal(map["rrule"] as String?, offsetFromMap(map["after"]))
+            RecurVal(map["rrule"] as String?, DayTimeOffsetVal.fromInner(map["after"]))
     }
 }
 
@@ -54,26 +54,16 @@ data class EscalateVal(
         return "escalate(${parts.joinToString(", ")})"
     }
     override fun serializeValue(): Any = mapOf(
-        "top_n" to topN?.let { offsetInnerMap(it) },
-        "bleed" to bleed?.let { offsetInnerMap(it) },
-        "alarm" to alarm?.let { offsetInnerMap(it) },
+        "top_n" to topN?.toInner(),
+        "bleed" to bleed?.toInner(),
+        "alarm" to alarm?.toInner(),
     )
 
     companion object {
         fun deserialize(map: Map<String, Any?>): EscalateVal = EscalateVal(
-            offsetFromMap(map["top_n"]),
-            offsetFromMap(map["bleed"]),
-            offsetFromMap(map["alarm"]),
+            DayTimeOffsetVal.fromInner(map["top_n"]),
+            DayTimeOffsetVal.fromInner(map["bleed"]),
+            DayTimeOffsetVal.fromInner(map["alarm"]),
         )
     }
-}
-
-/** The serialized inner shape of an offset (`{ days, timeMs }`) — [DslValue.serializeValue] is protected. */
-private fun offsetInnerMap(o: DayTimeOffsetVal): Map<String, Any?> = mapOf("days" to o.days, "timeMs" to o.timeMs)
-
-/** Reconstruct a [DayTimeOffsetVal] from its serialized inner map (`{ days, timeMs }`), or null. */
-private fun offsetFromMap(raw: Any?): DayTimeOffsetVal? {
-    @Suppress("UNCHECKED_CAST")
-    val m = raw as Map<String, Any?>? ?: return null
-    return DayTimeOffsetVal((m["days"] as Number).toInt(), (m["timeMs"] as Number).toLong())
 }

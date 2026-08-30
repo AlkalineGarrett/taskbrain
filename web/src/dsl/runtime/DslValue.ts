@@ -508,8 +508,9 @@ export function deserializeValue(map: Record<string, unknown>): DslValue {
     case 'time': return timeVal(value as string)
     case 'datetime': return dateTimeVal(value as string)
     case 'day_time_offset': {
-      const m = value as Record<string, unknown>
-      return dayTimeOffsetVal(m.days as number, m.timeMs as number)
+      const v = offsetFromInner(value)
+      if (!v) throw new Error(`Invalid day_time_offset value: ${JSON.stringify(value)}`)
+      return v
     }
     case 'pattern': return patternVal([], new RegExp(value as string))
     case 'note': return deserializeNoteVal(value as Record<string, unknown>)

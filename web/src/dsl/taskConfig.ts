@@ -1,9 +1,10 @@
 import { AttentionLevel } from '../data/AttentionLevel'
 import type { Recurrence, Stage } from '../data/AttentionSchedule'
 import { findDirectives } from './directives/DirectiveFinder'
-import type { Directive, Expression } from './language/Expression'
+import type { Expression } from './language/Expression'
 import { Lexer } from './language/Lexer'
 import { Parser } from './language/Parser'
+import { Environment } from './runtime/Environment'
 import { Executor } from './runtime/Executor'
 import type { DayTimeOffsetVal, DslValue, EscalateVal, RecurVal } from './runtime/DslValue'
 
@@ -58,21 +59,21 @@ export function extractTaskConfig(lineText: string): TaskConfig {
   let prominence: DslValue | null = null
   let resolvedAt: DslValue | null = null
   const executor = new Executor()
+  const env = Environment.create()
 
   for (const found of findDirectives(lineText)) {
-    const directive = parse(found.sourceText)
-    if (!directive) continue
-    const expr = directive.expression
+    const expr = parse(found.sourceText)
+    if (!expr) continue
     if (expr.kind === 'CallExpr' && expr.name === 'recur') {
-      const v = evalDirective(executor, directive)
+      const v = evalExpr(executor, env, expr)
       if (v && v.kind === 'RecurVal') recurrence = toRecurrence(v)
     } else if (expr.kind === 'CallExpr' && expr.name === 'escalate') {
-      const v = evalDirective(executor, directive)
+      const v = evalExpr(executor, env, expr)
       if (v && v.kind === 'EscalateVal') stages = toStages(v)
     } else if (expr.kind === 'Assignment') {
       const target = expr.target
       if (target.kind === 'PropertyAccess' && target.target.kind === 'CurrentNoteRef' && ATTR_KEYS.has(target.property)) {
-        const v = evalDirective(executor, wrap(expr.value, found.sourceText))
+        const v = evalExpr(executor, env, expr.value)
         if (!v) continue
         switch (target.property) {
           case 'due': due = v; break
@@ -87,22 +88,18 @@ export function extractTaskConfig(lineText: string): TaskConfig {
   return { recurrence, stages, attrs: { due, start, prominence, resolvedAt }, glyph }
 }
 
-function parse(sourceText: string): Directive | null {
+function parse(sourceText: string): Expression | null {
   try {
-    return new Parser(new Lexer(sourceText).tokenize(), sourceText).parseDirective()
+    return new Parser(new Lexer(sourceText).tokenize(), sourceText).parseDirective().expression
   } catch {
     return null // not a well-formed directive — leave it alone
   }
 }
 
-function wrap(expression: Expression, sourceText: string): Directive {
-  return { expression, sourceText, startPosition: 0 }
-}
-
-function evalDirective(executor: Executor, directive: Directive): DslValue | null {
+function evalExpr(executor: Executor, env: Environment, expr: Expression): DslValue | null {
   try {
-    // recur/escalate/parse_* are synchronous builtins, so execute returns a DslValue directly.
-    return executor.execute(directive)
+    // pure recur/escalate/parse_* — evaluate the sub-expression directly (no once/refresh validation needed).
+    return executor.evaluate(expr, env)
   } catch {
     return null
   }

@@ -86,7 +86,14 @@ data class DateTimeVal(val value: String) : DslValue() {
 data class DayTimeOffsetVal(val days: Int, val timeMs: Long) : DslValue() {
     override val typeName: String = "day_time_offset"
     override fun toDisplayString(): String = format(days, timeMs)
-    override fun serializeValue(): Any = mapOf("days" to days, "timeMs" to timeMs)
+    override fun serializeValue(): Any = toInner()
+
+    /**
+     * The inner serialized shape `{ days, timeMs }` — the one place that pins it, so a
+     * value that embeds an offset (e.g. [RecurVal], [EscalateVal]) can pack it without
+     * calling the protected [serializeValue]. [fromInner] is the inverse.
+     */
+    fun toInner(): Map<String, Any?> = mapOf("days" to days, "timeMs" to timeMs)
 
     /** The calendar day-part as a DST-safe [Period]. */
     fun toPeriod(): Period = Period.ofDays(days)
@@ -103,6 +110,14 @@ data class DayTimeOffsetVal(val days: Int, val timeMs: Long) : DslValue() {
 
     companion object {
         private val TERM = Regex("""([+-]?\d+)\s*([dwhms])""")
+        private val ZERO = Regex("""[+-]?0+""")
+
+        /** Reconstruct from the [toInner] shape (`{ days, timeMs }`), or null. */
+        fun fromInner(raw: Any?): DayTimeOffsetVal? {
+            @Suppress("UNCHECKED_CAST")
+            val m = raw as? Map<String, Any?> ?: return null
+            return DayTimeOffsetVal((m["days"] as Number).toInt(), (m["timeMs"] as Number).toLong())
+        }
 
         /**
          * Parse `"-2d"`, `"-2h"`, `"-2d -3h"`, `"90m"` → value; `null` if the string
@@ -112,7 +127,7 @@ data class DayTimeOffsetVal(val days: Int, val timeMs: Long) : DslValue() {
         fun parse(input: String): DayTimeOffsetVal? {
             val s = input.trim()
             if (s.isEmpty()) return null
-            if (s.matches(Regex("""[+-]?0+"""))) return DayTimeOffsetVal(0, 0L) // bare "0" = at-anchor, unit-free
+            if (s.matches(ZERO)) return DayTimeOffsetVal(0, 0L) // bare "0" = at-anchor, unit-free
             var days = 0
             var timeMs = 0L
             var consumed = 0

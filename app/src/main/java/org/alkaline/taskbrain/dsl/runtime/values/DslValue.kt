@@ -62,11 +62,8 @@ sealed class DslValue {
                 "date" -> DateVal(value as String)
                 "time" -> TimeVal(value as String)
                 "datetime" -> DateTimeVal(value as String)
-                "day_time_offset" -> {
-                    @Suppress("UNCHECKED_CAST")
-                    val m = value as Map<String, Any?>
-                    DayTimeOffsetVal((m["days"] as Number).toInt(), (m["timeMs"] as Number).toLong())
-                }
+                "day_time_offset" -> DayTimeOffsetVal.fromInner(value)
+                    ?: throw IllegalArgumentException("Invalid day_time_offset value: $value")
                 "pattern" -> {
                     // Patterns are stored as regex string; reconstruct PatternVal
                     val regexString = value as String

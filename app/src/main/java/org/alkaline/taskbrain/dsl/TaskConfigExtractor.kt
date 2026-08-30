@@ -7,10 +7,11 @@ import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
 import org.alkaline.taskbrain.dsl.language.Assignment
 import org.alkaline.taskbrain.dsl.language.CallExpr
 import org.alkaline.taskbrain.dsl.language.CurrentNoteRef
-import org.alkaline.taskbrain.dsl.language.Directive
+import org.alkaline.taskbrain.dsl.language.Expression
 import org.alkaline.taskbrain.dsl.language.Lexer
 import org.alkaline.taskbrain.dsl.language.Parser
 import org.alkaline.taskbrain.dsl.language.PropertyAccess
+import org.alkaline.taskbrain.dsl.runtime.Environment
 import org.alkaline.taskbrain.dsl.runtime.Executor
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.values.EscalateVal
@@ -67,19 +68,19 @@ object TaskConfigExtractor {
         var prominence: DslValue? = null
         var resolvedAt: DslValue? = null
         val executor = Executor()
+        val env = Environment()
 
         for (found in DirectiveFinder.findDirectives(lineText)) {
-            val directive = parse(found.sourceText) ?: continue
-            val expr = directive.expression
+            val expr = parse(found.sourceText) ?: continue
             when {
                 expr is CallExpr && expr.name == "recur" ->
-                    (eval(executor, directive) as? RecurVal)?.let { recurrence = toRecurrence(it) }
+                    (eval(executor, env, expr) as? RecurVal)?.let { recurrence = toRecurrence(it) }
                 expr is CallExpr && expr.name == "escalate" ->
-                    (eval(executor, directive) as? EscalateVal)?.let { stages = toStages(it) }
+                    (eval(executor, env, expr) as? EscalateVal)?.let { stages = toStages(it) }
                 expr is Assignment -> {
                     val target = expr.target
                     if (target is PropertyAccess && target.target is CurrentNoteRef && target.property in ATTR_KEYS) {
-                        val v = eval(executor, Directive(expr.value, found.sourceText, 0)) ?: continue
+                        val v = eval(executor, env, expr.value) ?: continue
                         when (target.property) {
                             "due" -> due = v
                             "start" -> start = v
@@ -93,14 +94,14 @@ object TaskConfigExtractor {
         return TaskConfig(recurrence, stages, TaskAttrs(due, start, prominence, resolvedAt), glyph)
     }
 
-    private fun parse(sourceText: String): Directive? = try {
-        Parser(Lexer(sourceText).tokenize(), sourceText).parseDirective()
+    private fun parse(sourceText: String): Expression? = try {
+        Parser(Lexer(sourceText).tokenize(), sourceText).parseDirective().expression
     } catch (e: Exception) {
         null // not a well-formed directive — leave it alone
     }
 
-    private fun eval(executor: Executor, directive: Directive): DslValue? = try {
-        executor.execute(directive)
+    private fun eval(executor: Executor, env: Environment, expr: Expression): DslValue? = try {
+        executor.evaluate(expr, env) // pure recur/escalate/parse_* — no once/refresh validation needed
     } catch (e: Exception) {
         null
     }
