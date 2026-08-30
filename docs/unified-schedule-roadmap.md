@@ -82,14 +82,18 @@
 
 **Done:** append idempotency (same anchor → same doc id → overwrite), paging (cursor via `startAfter`), and a test on **both** platforms proving `loadNote`/reconstruction never touches the `lineHistory` collection (the load path stays entirely within `notes`). Full suites green (web 2290, Android unit passing).
 
-## Phase 5 — Alarm representation + conformance oracle
+## Phase 5 — Alarm representation + conformance oracle — ✅ COMPLETE
 
 *Low disruption. Pure mapping + tests; the "reroot-first" validation, with no live cutover.*
 
-- Map existing `Alarm`/`RecurringAlarm` → the unified rule + occurrences (data shape only).
-- **Conformance oracle:** a test suite proving `levelAt`/`reconcile` over the mapped representation reproduce the current alarm stage-firing offsets and recurrence advancement (compare model output against `AlarmScheduler`/`RecurrenceScheduler` expectations).
+- ✅ `AlarmScheduleMapping` (data-shape only, nothing rerouted yet): `Alarm.stages`→`List<Stage>` (`offsetMs` negated: alarm "before due" → unified "relative to anchor"), `AlarmStageType`→device tier (`SOUND_ALARM`/`LOCK_SCREEN`/`NOTIFICATION` → `DEVICE_ALARM`/`DEVICE_BLEED`/`DEVICE_TOP_N`), `RecurringAlarm`→`Recurrence` (`FIXED`→`Rrule`, `RELATIVE`→`AfterCompletion`), `DONE`/`CANCELLED`→`resolved`.
+- ✅ **Conformance oracle** (`AlarmConformanceOracleTest`, green): `levelAt` over the mapped stages == `Alarm.currentTriggeredStage` (mapped) at every point on the curve + the resolution clamp; `RecurrenceEngine.nextOccurrence` == `RRuleParser.nextOccurrence` for every alarm RRULE vector (DAILY / INTERVAL / WEEKLY±BYDAY in-week+wrap / MONTHLY month-end clamp); `AfterCompletion` == the relative-interval advance. The `escalatedLevel`↔`currentTriggeredStage` equivalence rests on priority order == level order.
 
-**Done when:** the oracle is green across the alarm behaviors in `docs/alarm-requirements.md`. **No live firing changed** — this only proves the abstraction can express the hardest consumer before Phase 6 builds on it. If it can't, the model changes here, cheaply.
+**Model-expressibility findings** (the "cheap to change the model now" gate — the abstraction holds):
+- `AlarmStage.absoluteTimeOfDay` (a stage firing at a fixed wall-clock time, e.g. "08:00", not a due-relative offset) **is** expressible — resolved **per occurrence** to a concrete anchor-relative offset via the alarm's DST-aware `AlarmStage.resolveTime` (sets `HOUR:MINUTE` in local time on the occurrence's due date, so "08:00" stays 08:00 wall-clock across a DST transition; the resolved offset differs per occurrence, correctly). No wall-clock field on `Stage`; the flat model carries the resolved offset. Pinned by an oracle test that resolves an "08:00" stage on each side of the LA 2026-03-08 spring-forward.
+- Snooze / `notifiedStageType` are **delivery-level** (Phase 7 / Phase 9 `deliveredAt`), not escalation — outside the oracle's scope by design.
+
+**Done:** oracle green; no live firing changed. The model can express its hardest consumer.
 
 ## Phase 6 — Recurring tasks on the model
 
