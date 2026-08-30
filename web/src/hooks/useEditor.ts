@@ -7,6 +7,7 @@ import { toEditorLines, structuralSignature, signaturesEqual, type EditorLineInp
 import { NoteRepository, type SaveResult } from '@/data/NoteRepository'
 import { DeletionSource } from '@/data/DeletionSource'
 import { noteStatsRepo } from '@/data/NoteStatsRepository'
+import { lineHistoryRepo } from '@/data/LineHistoryRepository'
 import { noteStore } from '@/data/NoteStore'
 import { flattenGuardPromptStore } from '@/data/flattenGuardPrompt'
 import { flattenGuardStore } from '@/data/FlattenGuardStore'
@@ -550,6 +551,24 @@ export function useEditor(noteId: string | undefined) {
       }
     }
   }, [noteId, editorState, saveNoteById])
+
+  // Phase 6c reconcile-on-open: once a note finishes loading, advance any completed (☑)
+  // recurring line whose next occurrence has arrived, append the finished occurrence to
+  // line-history, and persist the reset. Idempotent — an advanced (☐) line reconciles to
+  // nothing, so the save's own echo re-runs this to a no-op (no ping-pong). Mirrors the
+  // post-load reconcile in Android's CurrentNoteScreen.
+  useEffect(() => {
+    if (!loadedNoteId) return
+    const rollovers = controller.reconcileOnLoad(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone)
+    if (rollovers.length === 0) return
+    for (const [branchId, r] of rollovers) {
+      void lineHistoryRepo
+        .append({ branchId, anchorMs: r.anchorMs, glyph: r.glyph, due: r.dueIso, resolvedAt: r.resolvedAtIso })
+        .catch((e) => console.error(`[useEditor] appendLineHistory failed for ${branchId}`, e))
+    }
+    void saveNoteById(loadedNoteId).catch((e) => console.error('[useEditor] reconcile save failed', e))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadedNoteId])
 
   const clearSaveError = useCallback(() => setSaveError(null), [])
 

@@ -3,6 +3,7 @@ import type { Firestore } from 'firebase/firestore'
 import { noteStore } from '@/data/NoteStore'
 import { noteStatsRepo } from '@/data/NoteStatsRepository'
 import { recentTabsRepo } from '@/data/RecentTabsRepository'
+import { lineHistoryRepo } from '@/data/LineHistoryRepository'
 import { firestoreLifecycle } from './lifecycle'
 import { startIdleLifecycleObserver } from './idleLifecycleObserver'
 
@@ -23,7 +24,7 @@ export function installFirestoreBootstrap(): void {
   if (installed) return
   installed = true
 
-  for (const repo of [noteStore, noteStatsRepo, recentTabsRepo] as LifecycleBoundRepo[]) {
+  for (const repo of [noteStore, noteStatsRepo, recentTabsRepo, lineHistoryRepo] as LifecycleBoundRepo[]) {
     firestoreLifecycle.subscribe(
       ({ db, auth }) => repo.attach(db, auth),
       () => repo.detach(),

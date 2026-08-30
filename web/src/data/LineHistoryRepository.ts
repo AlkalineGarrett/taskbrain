@@ -67,6 +67,11 @@ export class LineHistoryRepository {
     this.auth = auth
   }
 
+  detach(): void {
+    this.db = null
+    this.auth = null
+  }
+
   private requireDb(): Firestore {
     if (!this.db) throw new Error('LineHistoryRepository not attached')
     return this.db
