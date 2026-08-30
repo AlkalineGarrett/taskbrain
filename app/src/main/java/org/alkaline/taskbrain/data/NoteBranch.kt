@@ -64,6 +64,18 @@ data class NoteBranch(
      * a fresh batch.
      */
     val deletionBatchId: String? = null,
+    /**
+     * Derived query cache — a flat projection of the task-scheduling *directive*
+     * values parsed from [selfLine] (`{.due}` / `{.start}` / `{.prominence}` /
+     * `{.resolved_at}`), so the server can index e.g. `attrs.due` and history can
+     * page by it without reading `content`. See `docs/unified-schedule.md`.
+     *
+     * **Strictly derived, never hand-edited.** Regenerated from text and written
+     * **atomically with `content`** on every save (the write omits the field
+     * entirely when there are no attributes), so it converges wherever the text
+     * converges. Not projected into [Note] — it lives only on the raw branch.
+     */
+    val attrs: Map<String, Any> = emptyMap(),
 )
 
 fun NoteBranch.firstLine(): String = selfLine.lineSequence().firstOrNull() ?: ""

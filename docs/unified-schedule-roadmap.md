@@ -61,14 +61,16 @@
 
 **Done:** prefix/predicate/filter/recycle tests both platforms (green — web 2275, Android unit suite passing). On-device/browser render check still pending a manual pass.
 
-## Phase 3 — The derived `attrs` bag
+## Phase 3 — The derived `attrs` bag — ✅ COMPLETE (index smoke test pending emulator)
 
 *Medium disruption. First save-path touch.*
 
-- Add an `attrs` map field to `NoteBranch`; regenerate `attrs = parse(content)` on **every** save, written **atomically with `content`** so a field-level merge can't leave it lagging. Strictly derived, never hand-edited.
-- `recordRead`/`recordWrite` accounting; no extra reads.
+- ✅ `attrs: Map` field added to `NoteBranch` (both platforms; Android POJO-mapper auto-reads it, web parses in `noteFromFirestore`). Not projected into `Note` — it lives only on the raw branch.
+- ✅ `TaskConfigExtractor.extractAttrs(selfLine)` (both platforms) projects the four occurrence *directive* attributes — `{.due}` / `{.start}` / `{.prominence}` / `{.resolved_at}` — flattened to primitives (temporals → ISO strings so `attrs.due` sorts). **Glyph / recurrence / escalate are NOT in the bag** — it's the dot-attribute values only.
+- ✅ Written **atomically with `content`** on *every* content-write path — `planSave` root+descendant (merge writes, using a `FieldValue.delete()` sentinel when empty to clear stale attrs), plus the full-`set` create paths (`newNoteData`/`createNote`, `createMultiLineNote` nodes, using conditional-include-when-non-empty since `delete()` is invalid in a non-merge set). Since attrs and content are built from the same source line and set in the same op, the bag can't diverge; the 3-way `childrenBase` merge only touches `children`.
+- ✅ No extra reads (`extractAttrs` is pure); rides the existing per-batch `recordWrite`.
 
-**Done when:** parse→bag correctness both platforms; a merge test proving the bag never diverges from content across a concurrent edit; an index smoke test that `attrs.due` is queryable. This is a derived cache, so a bug degrades queries but cannot corrupt the source of truth.
+**Done:** parse→bag correctness both platforms (`extractAttrs` unit tests); a save-path test both platforms proving `attrs` is written in the same op as `content` (atomic, can't diverge) and cleared via the delete sentinel when the directive is removed. Full suites green (web 2283, Android unit passing). **Still pending:** an `attrs.due` **index smoke test** (queryable) — needs the Firestore emulator, not a unit test. This is a derived cache, so a bug degrades queries but cannot corrupt the source of truth.
 
 ## Phase 4 — Line-history store
 

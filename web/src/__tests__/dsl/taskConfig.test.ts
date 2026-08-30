@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { extractTaskConfig } from '../../dsl/taskConfig'
+import { extractTaskConfig, extractAttrs } from '../../dsl/taskConfig'
 import { AttentionLevel } from '../../data/AttentionLevel'
 import type { DateVal, DateTimeVal, DayTimeOffsetVal, StringVal } from '../../dsl/runtime/DslValue'
 
@@ -77,5 +77,32 @@ describe('extractTaskConfig', () => {
     const c = extractTaskConfig('☑ Done {some_unknown_thing(} {recur("FREQ=DAILY")}')
     expect(c.glyph).toBe('☑')
     expect(c.recurrence).toEqual({ kind: 'rrule', rule: 'FREQ=DAILY' })
+  })
+})
+
+describe('extractAttrs (the derived NoteBranch.attrs bag)', () => {
+  it('flattens .due to a sortable ISO string', () => {
+    expect(extractAttrs('☐ File taxes {.due: parse_datetime("2026-04-15 17:00")}')).toEqual({
+      due: '2026-04-15T17:00:00',
+    })
+  })
+
+  it('flattens an absolute .start (date) and a due-relative .start (offset display form)', () => {
+    expect(extractAttrs('☐ x {.start: parse_date("2026-03-01")}')).toEqual({ start: '2026-03-01' })
+    expect(extractAttrs('☐ x {.start: parse_day_time_offset("-2d")}')).toEqual({ start: '-2d' })
+  })
+
+  it('carries prominence + resolved_at, and all four together', () => {
+    expect(extractAttrs('☐ x {.prominence: "hidden"}')).toEqual({ prominence: 'hidden' })
+    expect(
+      extractAttrs(
+        '☐ Standup {recur("FREQ=DAILY")} {escalate(alarm: "0")} {.start: parse_day_time_offset("-2d")} {.due: parse_datetime("2026-01-05 09:00")} {.prominence: "hidden"}',
+      ),
+    ).toEqual({ start: '-2d', due: '2026-01-05T09:00:00', prominence: 'hidden' })
+  })
+
+  it('is empty for a line with no task attributes (recur/escalate are NOT in the bag)', () => {
+    expect(extractAttrs('just a normal line')).toEqual({})
+    expect(extractAttrs('☐ Take vitamins {recur("FREQ=DAILY")} {escalate(top_n: "-2h")}')).toEqual({})
   })
 })

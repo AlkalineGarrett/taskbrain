@@ -3,6 +3,7 @@ package org.alkaline.taskbrain.dsl
 import org.alkaline.taskbrain.data.AttentionLevel
 import org.alkaline.taskbrain.data.Recurrence
 import org.alkaline.taskbrain.data.Stage
+import org.alkaline.taskbrain.dsl.TaskConfigExtractor.extractAttrs
 import org.alkaline.taskbrain.dsl.TaskConfigExtractor.extractTaskConfig
 import org.alkaline.taskbrain.dsl.runtime.values.DateTimeVal
 import org.alkaline.taskbrain.dsl.runtime.values.DateVal
@@ -104,5 +105,39 @@ class TaskConfigExtractorTest {
         val c = extractTaskConfig("""☐ x {escalate(alarm: "0", top_n: "-2h")}""")
         // toStages emits top_n, bleed, alarm in level order — not argument order.
         assertTrue(c.stages.map { it.level } == listOf(AttentionLevel.DEVICE_TOP_N, AttentionLevel.DEVICE_ALARM))
+    }
+
+    // ==================== extractAttrs (the derived NoteBranch.attrs bag) ====================
+
+    @Test
+    fun `extractAttrs flattens due to a sortable ISO string`() {
+        assertEquals(
+            mapOf("due" to "2026-04-15T17:00:00"),
+            extractAttrs("""☐ File taxes {.due: parse_datetime("2026-04-15 17:00")}"""),
+        )
+    }
+
+    @Test
+    fun `extractAttrs flattens an absolute date start and a due-relative offset start`() {
+        assertEquals(mapOf("start" to "2026-03-01"), extractAttrs("""☐ x {.start: parse_date("2026-03-01")}"""))
+        assertEquals(mapOf("start" to "-2d"), extractAttrs("""☐ x {.start: parse_day_time_offset("-2d")}"""))
+    }
+
+    @Test
+    fun `extractAttrs carries prominence and all four together`() {
+        assertEquals(mapOf("prominence" to "hidden"), extractAttrs("""☐ x {.prominence: "hidden"}"""))
+        assertEquals(
+            mapOf("start" to "-2d", "due" to "2026-01-05T09:00:00", "prominence" to "hidden"),
+            extractAttrs(
+                """☐ Standup {recur("FREQ=DAILY")} {escalate(alarm: "0")} {.start: parse_day_time_offset("-2d")} {.due: parse_datetime("2026-01-05 09:00")} {.prominence: "hidden"}"""
+            ),
+        )
+    }
+
+    @Test
+    fun `extractAttrs is empty for a line with no task attributes`() {
+        assertEquals(emptyMap<String, Any>(), extractAttrs("just a normal line"))
+        // recur/escalate are rules, NOT occurrence attributes — they stay out of the bag.
+        assertEquals(emptyMap<String, Any>(), extractAttrs("""☐ Take vitamins {recur("FREQ=DAILY")} {escalate(top_n: "-2h")}"""))
     }
 }

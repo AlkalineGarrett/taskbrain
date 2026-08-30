@@ -9,6 +9,7 @@ import {
   serverTimestamp,
   writeBatch,
   updateDoc,
+  deleteField,
   type Firestore,
   type DocumentReference,
 } from 'firebase/firestore'
@@ -25,6 +26,7 @@ import { isLive, NoteState } from './NoteState'
 import { DeletionSource, newDeletionBatchId } from './DeletionSource'
 import { UserDocSignal } from './UserDocSignal'
 import { performSimilarityMatching } from '@/editor/ContentSimilarity'
+import { extractAttrs } from '@/dsl/taskConfig'
 
 export interface NoteLoadResult {
   lines: NoteLine[]
@@ -382,6 +384,17 @@ export class NoteRepository {
     }
   }
 
+  /**
+   * The derived `attrs` bag for a line's `content`, written atomically with the
+   * `content` field (Phase 3, docs/unified-schedule.md). Returns a delete-field
+   * sentinel when the line has no task attributes, so removing a `{.due}` clears
+   * the stale cache and non-task lines never carry an empty map.
+   */
+  private attrsField(content: string): unknown {
+    const attrs = extractAttrs(content)
+    return Object.keys(attrs).length === 0 ? deleteField() : attrs
+  }
+
   private newNoteData(userId: string, content: string, parentId?: string) {
     return {
       userId,
@@ -389,7 +402,14 @@ export class NoteRepository {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
       parentNoteId: parentId ?? null,
+      ...this.attrsForCreate(content),
     }
+  }
+
+  /** Attrs bag for a full-`set` create — include only when non-empty (deleteField() is invalid in a non-merge set). */
+  private attrsForCreate(content: string): { attrs?: Record<string, unknown> } {
+    const attrs = extractAttrs(content)
+    return Object.keys(attrs).length === 0 ? {} : { attrs }
   }
 
   /**
@@ -411,6 +431,7 @@ export class NoteRepository {
       id, userId, parentId, selfLine, createdAt: null, updatedAt: null,
       tags: [], children, state: null, path: '', rootId, showCompleted: true,
       onceCache: {}, childrenBase: null, deletionBatchId: null,
+      attrs: extractAttrs(selfLine),
     }
   }
 
@@ -985,6 +1006,7 @@ export class NoteRepository {
       const rootData: Record<string, unknown> = {
         ...this.baseNoteData(userId, rootContent),
         containedNotes: mergedContained[0]!,
+        attrs: this.attrsField(rootContent),
       }
       // Stamp containedNotesBase only when an anchor was recorded — skipping
       // when null avoids writing a tautological field on legacy paths that
@@ -1006,6 +1028,7 @@ export class NoteRepository {
       const base = childrenBases?.get(id) ?? null
       const data: Record<string, unknown> = {
         content,
+        attrs: this.attrsField(content),
         parentNoteId: parentId,
         rootNoteId: effectiveRootId,
         containedNotes: mergedContained[i]!,
@@ -1348,6 +1371,7 @@ export class NoteRepository {
           containedNotes: node.children,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
+          ...this.attrsForCreate(node.content),
         })
       }
 

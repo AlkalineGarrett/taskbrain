@@ -7,6 +7,7 @@ import { Parser } from './language/Parser'
 import { Environment } from './runtime/Environment'
 import { Executor } from './runtime/Executor'
 import type { DayTimeOffsetVal, DslValue, EscalateVal, RecurVal } from './runtime/DslValue'
+import { toDisplayString } from './runtime/DslValue'
 
 /**
  * The four occurrence-state attributes read off a task line's text — the parsed
@@ -52,6 +53,13 @@ export function extractTaskConfig(lineText: string): TaskConfig {
   const firstChar = lineText.trimStart().charAt(0)
   const glyph = TASK_GLYPHS.has(firstChar) ? firstChar : null
 
+  // Fast path: the overwhelming majority of lines carry no directive. findDirectives
+  // would return empty anyway, but only after we'd allocated an Executor + Environment
+  // per line — and this runs per line on every save (via extractAttrs). Skip it.
+  if (!lineText.includes('{')) {
+    return { recurrence: { kind: 'none' }, stages: [], attrs: { due: null, start: null, prominence: null, resolvedAt: null }, glyph }
+  }
+
   let recurrence: Recurrence = { kind: 'none' }
   let stages: Stage[] = []
   let due: DslValue | null = null
@@ -86,6 +94,39 @@ export function extractTaskConfig(lineText: string): TaskConfig {
   }
 
   return { recurrence, stages, attrs: { due, start, prominence, resolvedAt }, glyph }
+}
+
+/**
+ * The task-scheduling attribute values projected to a flat, Firestore-storable
+ * map — the derived `NoteBranch.attrs` bag (Phase 3, docs/unified-schedule.md).
+ * Temporal values become their ISO string (so `attrs.due` sorts / indexes); an
+ * offset becomes its terse display form. Empty when the line has no attributes,
+ * so the save layer can omit the field entirely. Only the four occurrence
+ * *directive* attributes are projected — not the glyph, recurrence, or escalate.
+ */
+export function extractAttrs(lineText: string): Record<string, unknown> {
+  const a = extractTaskConfig(lineText).attrs
+  const out: Record<string, unknown> = {}
+  if (a.due) out.due = flattenAttr(a.due)
+  if (a.start) out.start = flattenAttr(a.start)
+  if (a.prominence) out.prominence = flattenAttr(a.prominence)
+  if (a.resolvedAt) out.resolved_at = flattenAttr(a.resolvedAt)
+  return out
+}
+
+/** DslValue → primitive: dates/times to their ISO string (sortable), else the display form. */
+function flattenAttr(v: DslValue): unknown {
+  switch (v.kind) {
+    case 'DateTimeVal':
+    case 'DateVal':
+    case 'TimeVal':
+    case 'StringVal':
+    case 'NumberVal':
+    case 'BooleanVal':
+      return v.value
+    default:
+      return toDisplayString(v)
+  }
 }
 
 function parse(sourceText: string): Expression | null {

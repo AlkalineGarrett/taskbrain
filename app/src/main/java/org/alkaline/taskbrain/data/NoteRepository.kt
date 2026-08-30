@@ -3,6 +3,7 @@ package org.alkaline.taskbrain.data
 import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentReference
+import org.alkaline.taskbrain.dsl.TaskConfigExtractor
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
@@ -105,14 +106,30 @@ class NoteRepository(
         "updatedAt" to FieldValue.serverTimestamp()
     )
 
+    /**
+     * The derived `attrs` bag for a line's [content], written atomically with the
+     * `content` field (Phase 3, `docs/unified-schedule.md`). Returns a delete-field
+     * sentinel when the line has no task attributes, so removing a `{.due}` clears
+     * the stale cache and non-task lines never carry an empty map.
+     */
+    private fun attrsField(content: String): Any {
+        val attrs = TaskConfigExtractor.extractAttrs(content)
+        return if (attrs.isEmpty()) FieldValue.delete() else attrs
+    }
+
     private fun newNoteData(userId: String, content: String, parentId: String? = null): HashMap<String, Any?> =
-        hashMapOf(
+        hashMapOf<String, Any?>(
             "userId" to userId,
             "content" to content,
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp(),
             "parentNoteId" to parentId
-        )
+        ).apply {
+            // A full `set` create can't use the delete sentinel; just include the bag
+            // when non-empty (a new doc has no stale attrs to clear).
+            val attrs = TaskConfigExtractor.extractAttrs(content)
+            if (attrs.isNotEmpty()) put("attrs", attrs)
+        }
 
     // ── Load operations ─────────────────────────────────────────────────
 
@@ -745,6 +762,7 @@ class NoteRepository(
             val rootBase = childrenBases?.get(noteId)
             val rootData = baseNoteData(userId, rootContent).apply {
                 put("containedNotes", mergedContained[0])
+                put("attrs", attrsField(rootContent))
                 // Stamp childrenBase only when an anchor was recorded —
                 // skipping when null avoids writing a tautological field on
                 // legacy paths that don't track an edit-session anchor.
@@ -776,6 +794,7 @@ class NoteRepository(
             }
             val descData = HashMap<String, Any?>().apply {
                 put("content", content)
+                put("attrs", attrsField(content))
                 put("parentNoteId", parentId)
                 put("rootNoteId", effectiveRootId)
                 put("containedNotes", mergedContained[i])
@@ -1081,7 +1100,10 @@ class NoteRepository(
                 "containedNotes" to node.children.toList(),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp(),
-            ))
+            ).apply {
+                val attrs = TaskConfigExtractor.extractAttrs(node.content)
+                if (attrs.isNotEmpty()) put("attrs", attrs)
+            })
         }
 
         batch.commit().await()

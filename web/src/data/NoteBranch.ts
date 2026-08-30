@@ -50,6 +50,18 @@ export interface NoteBranch {
    * undelete so a re-delete starts a fresh batch.
    */
   deletionBatchId: string | null
+  /**
+   * Derived query cache — a flat projection of the task-scheduling *directive*
+   * values parsed from `selfLine` (`{.due}` / `{.start}` / `{.prominence}` /
+   * `{.resolved_at}`), so the server can index e.g. `attrs.due` and history can
+   * page by it without reading `content`. See `docs/unified-schedule.md`.
+   *
+   * **Strictly derived, never hand-edited.** Regenerated from text and written
+   * **atomically with `content`** on every save (the write omits the field
+   * entirely when there are no attributes), so it converges wherever the text
+   * converges. Not projected into `Note` — it lives only on the raw branch.
+   */
+  attrs: Record<string, unknown>
 }
 
 /**
@@ -96,5 +108,6 @@ export function noteFromFirestore(id: string, data: Record<string, unknown>): No
     onceCache: (data.onceCache as Record<string, Record<string, unknown>>) ?? {},
     childrenBase: (data.containedNotesBase as string[]) ?? null,
     deletionBatchId: (data.deletionBatchId as string) ?? null,
+    attrs: (data.attrs as Record<string, unknown>) ?? {},
   }
 }

@@ -13,9 +13,15 @@ import org.alkaline.taskbrain.dsl.language.Parser
 import org.alkaline.taskbrain.dsl.language.PropertyAccess
 import org.alkaline.taskbrain.dsl.runtime.Environment
 import org.alkaline.taskbrain.dsl.runtime.Executor
+import org.alkaline.taskbrain.dsl.runtime.values.BooleanVal
+import org.alkaline.taskbrain.dsl.runtime.values.DateTimeVal
+import org.alkaline.taskbrain.dsl.runtime.values.DateVal
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.values.EscalateVal
+import org.alkaline.taskbrain.dsl.runtime.values.NumberVal
 import org.alkaline.taskbrain.dsl.runtime.values.RecurVal
+import org.alkaline.taskbrain.dsl.runtime.values.StringVal
+import org.alkaline.taskbrain.dsl.runtime.values.TimeVal
 
 /**
  * The four occurrence-state attributes read off a task line's text — the parsed
@@ -61,6 +67,11 @@ object TaskConfigExtractor {
 
     fun extractTaskConfig(lineText: String): TaskConfig {
         val glyph = lineText.trimStart().firstOrNull()?.takeIf { it in TASK_GLYPHS }
+        // Fast path: the overwhelming majority of lines carry no directive. `findDirectives`
+        // would return empty anyway, but only after we'd allocated an Executor + Environment
+        // per line — and this runs per line on every save (via extractAttrs). Skip it.
+        if ('{' !in lineText) return TaskConfig(glyph = glyph)
+
         var recurrence: Recurrence = Recurrence.None
         var stages: List<Stage> = emptyList()
         var due: DslValue? = null
@@ -92,6 +103,35 @@ object TaskConfigExtractor {
             }
         }
         return TaskConfig(recurrence, stages, TaskAttrs(due, start, prominence, resolvedAt), glyph)
+    }
+
+    /**
+     * The task-scheduling attribute values projected to a flat, Firestore-storable
+     * map — the derived `NoteBranch.attrs` bag (Phase 3, `docs/unified-schedule.md`).
+     * Temporal values become their ISO string (so `attrs.due` sorts / indexes); an
+     * offset becomes its terse display form. Empty when the line has no attributes,
+     * so the save layer can omit the field entirely. Only the four occurrence
+     * *directive* attributes are projected — not the glyph, recurrence, or escalate.
+     */
+    fun extractAttrs(lineText: String): Map<String, Any> {
+        val a = extractTaskConfig(lineText).attrs
+        return buildMap {
+            a.due?.let { put("due", flattenAttr(it)) }
+            a.start?.let { put("start", flattenAttr(it)) }
+            a.prominence?.let { put("prominence", flattenAttr(it)) }
+            a.resolvedAt?.let { put("resolved_at", flattenAttr(it)) }
+        }
+    }
+
+    /** DslValue → primitive: dates/times to their ISO string (sortable), else the display form. */
+    private fun flattenAttr(v: DslValue): Any = when (v) {
+        is DateTimeVal -> v.value
+        is DateVal -> v.value
+        is TimeVal -> v.value
+        is StringVal -> v.value
+        is NumberVal -> v.value
+        is BooleanVal -> v.value
+        else -> v.toDisplayString()
     }
 
     private fun parse(sourceText: String): Expression? = try {

@@ -20,6 +20,7 @@ vi.mock('firebase/firestore', () => {
   const mockServerTimestamp = vi.fn(() => 'SERVER_TIMESTAMP')
   const mockWriteBatch = vi.fn()
   const mockUpdateDoc = vi.fn()
+  const mockDeleteField = vi.fn(() => 'DELETE_FIELD')
 
   return {
     collection: mockCollection,
@@ -32,6 +33,7 @@ vi.mock('firebase/firestore', () => {
     serverTimestamp: mockServerTimestamp,
     writeBatch: mockWriteBatch,
     updateDoc: mockUpdateDoc,
+    deleteField: mockDeleteField,
   }
 })
 
@@ -283,6 +285,35 @@ describe('NoteRepository', () => {
       expect(childWrite).toBeDefined()
       expect(childWrite![1].content).toBe('New child')
       expect(childWrite![1].userId).toBe(USER_ID)
+    })
+
+    it('writes the derived attrs bag atomically with content (a {.due} line)', async () => {
+      vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] }) as any)
+      const { setSpy } = setupSaveBatch()
+
+      await repository.saveNote('note_1', [
+        { content: 'Parent', branchId: 'note_1' },
+        { content: '\tPay rent {.due: parse_datetime("2026-04-15 17:00")}', branchId: 'child_due' },
+      ], null)
+
+      const write = setSpy.mock.calls.find((c: any[]) => c[0]?.id === 'child_due')!
+      // attrs is in the SAME data object as content — one merge op, so the bag can't diverge.
+      expect(write[1].content).toContain('{.due:')
+      expect(write[1].attrs).toEqual({ due: '2026-04-15T17:00:00' })
+    })
+
+    it('clears the attrs bag (delete sentinel) on a line with no task attributes', async () => {
+      vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args[args.length - 1] }) as any)
+      const { setSpy } = setupSaveBatch()
+
+      await repository.saveNote('note_1', [
+        { content: 'Parent', branchId: 'note_1' },
+        { content: '\tplain line', branchId: 'child_plain' },
+      ], null)
+
+      const write = setSpy.mock.calls.find((c: any[]) => c[0]?.id === 'child_plain')!
+      // deleteField() sentinel (mocked to 'DELETE_FIELD') so removing a directive clears stale attrs.
+      expect(write[1].attrs).toBe('DELETE_FIELD')
     })
 
     it('persists trailing empty lines as docs', async () => {

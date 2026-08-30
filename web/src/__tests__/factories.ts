@@ -23,6 +23,7 @@ export function branch(overrides: Partial<NoteBranch> & { id: string }): NoteBra
     onceCache: {},
     childrenBase: null,
     deletionBatchId: null,
+    attrs: {},
     ...overrides,
   }
 }

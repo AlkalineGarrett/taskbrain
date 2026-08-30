@@ -9,6 +9,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QueryDocumentSnapshot
 import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.WriteBatch
 import io.mockk.Runs
@@ -398,6 +399,46 @@ class NoteRepositoryTest {
         assertEquals(USER_ID, payload.captured["userId"])
         assertEquals("Pasted line", payload.captured["content"])
         assertNotNull(payload.captured["createdAt"])
+    }
+
+    @Test
+    fun `saveNote writes the derived attrs bag atomically with content`() = runTest {
+        mockDocument("note_1", null)
+        val childRef = mockDocument("child_due", null)
+        val batch = mockBatch()
+        val payload = slot<Map<String, Any?>>()
+        every { batch.set(childRef, capture(payload), any<SetOptions>()) } returns batch
+
+        repository.saveNote(
+            "note_1",
+            listOf(
+                NoteLine("Parent", "note_1"),
+                NoteLine("""	Pay rent {.due: parse_datetime("2026-04-15 17:00")}""", "child_due"),
+            ),
+            extraOpsBuilder = null, childrenBases = null,
+        ).getOrThrow()
+
+        // attrs rides the SAME data map as content — one merge op, so the bag can't diverge.
+        assertTrue((payload.captured["content"] as String).contains("{.due:"))
+        assertEquals(mapOf("due" to "2026-04-15T17:00:00"), payload.captured["attrs"])
+    }
+
+    @Test
+    fun `saveNote clears the attrs bag (delete sentinel) on a line with no task attributes`() = runTest {
+        mockDocument("note_1", null)
+        val childRef = mockDocument("child_plain", null)
+        val batch = mockBatch()
+        val payload = slot<Map<String, Any?>>()
+        every { batch.set(childRef, capture(payload), any<SetOptions>()) } returns batch
+
+        repository.saveNote(
+            "note_1",
+            listOf(NoteLine("Parent", "note_1"), NoteLine("\tplain line", "child_plain")),
+            extraOpsBuilder = null, childrenBases = null,
+        ).getOrThrow()
+
+        // delete-field sentinel removes any stale attrs when the directive is gone.
+        assertTrue(payload.captured["attrs"] is FieldValue)
     }
 
     @Test
