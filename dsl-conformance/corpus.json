@@ -66,6 +66,50 @@
       "directive": "{parse_datetime(\"2024-01-15 14:30\")}",
       "expected": { "type": "datetime", "value": "2024-01-15T14:30:00" } },
 
+    { "name": "parse_day_time_offset day-only is a calendar part",
+      "directive": "{parse_day_time_offset(\"-2d\")}",
+      "expected": { "type": "day_time_offset", "value": { "days": -2, "timeMs": 0 } } },
+
+    { "name": "parse_day_time_offset hour-only is a fixed part",
+      "directive": "{parse_day_time_offset(\"-2h\")}",
+      "expected": { "type": "day_time_offset", "value": { "days": 0, "timeMs": -7200000 } } },
+
+    { "name": "parse_day_time_offset combines day and time parts",
+      "directive": "{parse_day_time_offset(\"-2d -3h\")}",
+      "expected": { "type": "day_time_offset", "value": { "days": -2, "timeMs": -10800000 } } },
+
+    { "name": "parse_day_time_offset folds weeks into days",
+      "directive": "{parse_day_time_offset(\"2w\")}",
+      "expected": { "type": "day_time_offset", "value": { "days": 14, "timeMs": 0 } } },
+
+    { "name": "parse_day_time_offset minutes to the time part",
+      "directive": "{parse_day_time_offset(\"90m\")}",
+      "expected": { "type": "day_time_offset", "value": { "days": 0, "timeMs": 5400000 } } },
+
+    { "name": "day_time_offset builds from named parts (non-negative — grammar has no negative literals; use the string form for before-due offsets)",
+      "directive": "{day_time_offset(days: 2, hours: 3)}",
+      "expected": { "type": "day_time_offset", "value": { "days": 2, "timeMs": 10800000 } } },
+
+    { "name": "day_time_offset with no args is zero",
+      "directive": "{day_time_offset()}",
+      "expected": { "type": "day_time_offset", "value": { "days": 0, "timeMs": 0 } } },
+
+    { "name": "recur calendar rrule",
+      "directive": "{recur(\"FREQ=DAILY\")}",
+      "expected": { "type": "recur", "value": { "rrule": "FREQ=DAILY", "after": null } } },
+
+    { "name": "recur after-completion via named offset string",
+      "directive": "{recur(after: \"3d\")}",
+      "expected": { "type": "recur", "value": { "rrule": null, "after": { "days": 3, "timeMs": 0 } } } },
+
+    { "name": "escalate with top_n and at-due alarm",
+      "directive": "{escalate(top_n: \"-2h\", alarm: \"0\")}",
+      "expected": { "type": "escalate", "value": { "top_n": { "days": 0, "timeMs": -7200000 }, "bleed": null, "alarm": { "days": 0, "timeMs": 0 } } } },
+
+    { "name": "escalate with a single bleed level",
+      "directive": "{escalate(bleed: \"-30m\")}",
+      "expected": { "type": "escalate", "value": { "top_n": null, "bleed": { "days": 0, "timeMs": -1800000 }, "alarm": null } } },
+
     { "name": "datetime() composes date and time",
       "directive": "{once{datetime(date, time)}}",
       "env": { "mockedTime": "2025-06-15T10:30:45" },

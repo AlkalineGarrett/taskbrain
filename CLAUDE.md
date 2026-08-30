@@ -98,6 +98,7 @@ These triggers live here (not inside the docs) so the agent knows to load them. 
 - **Adding or changing a mutation that has undo/redo semantics** → `docs/undo-redo-architecture.md`, plus `app/src/main/java/org/alkaline/taskbrain/ui/currentnote/requirements.md` for the full spec.
 - **Starting a refactor** → `docs/refactoring-workflow.md` (process), `docs/refactoring-checklist.md` (what to look for), `docs/refactoring-backlog.md` (tracked items).
 - **Working on alarms / a feature listed in a `requirements.md`** → that requirements file, plus the relevant `docs/*.md` (e.g., `alarm-requirements.md`, `paste-requirements.md`).
+- **Adding a Mindl DSL builtin, value type, directive, or coercion rule** → `docs/mindl-conventions.md`. The language's design conventions — the small-grammar rule, the two-form split (`{fn()}` vs `{.key: value}`), the typed value families, and especially the terse/explicit coercion line (directive args interpret their own strings; general value slots require explicit `parse_*`). Read it before extending the DSL so the language stays coherent.
 - **Touching alarms, deferral, recurrence, or building recurring tasks / scheduled attention** → `docs/unified-schedule.md`. The settled (not-yet-implemented) design that unifies all of these into one text-authoritative "attention over time" model; it supersedes the separate alarm stack. Read it before extending the old alarm/`schedule()` subsystems — the plan is to reroot them, not grow them.
 
 ## Subsystem-specific guidance

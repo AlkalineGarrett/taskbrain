@@ -10,6 +10,7 @@ import org.alkaline.taskbrain.dsl.builtins.NoteFunctions
 import org.alkaline.taskbrain.dsl.builtins.PatternFunctions
 import org.alkaline.taskbrain.dsl.builtins.SortConstants
 import org.alkaline.taskbrain.dsl.builtins.StringFunctions
+import org.alkaline.taskbrain.dsl.builtins.TaskScheduleFunctions
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 
 /**
@@ -53,6 +54,7 @@ object BuiltinRegistry {
         SortConstants.register(this)
         ActionFunctions.register(this)
         StringFunctions.register(this)
+        TaskScheduleFunctions.register(this)
     }
 
     /**

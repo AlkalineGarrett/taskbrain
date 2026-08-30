@@ -62,6 +62,11 @@ sealed class DslValue {
                 "date" -> DateVal(value as String)
                 "time" -> TimeVal(value as String)
                 "datetime" -> DateTimeVal(value as String)
+                "day_time_offset" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val m = value as Map<String, Any?>
+                    DayTimeOffsetVal((m["days"] as Number).toInt(), (m["timeMs"] as Number).toLong())
+                }
                 "pattern" -> {
                     // Patterns are stored as regex string; reconstruct PatternVal
                     val regexString = value as String
@@ -96,6 +101,14 @@ sealed class DslValue {
                     @Suppress("UNCHECKED_CAST")
                     val scheduleMap = value as Map<String, Any?>
                     ScheduleVal.deserialize(scheduleMap)
+                }
+                "recur" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    RecurVal.deserialize(value as Map<String, Any?>)
+                }
+                "escalate" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    EscalateVal.deserialize(value as Map<String, Any?>)
                 }
                 "alarm" -> {
                     @Suppress("UNCHECKED_CAST")

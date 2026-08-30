@@ -23,7 +23,7 @@ import org.alkaline.taskbrain.dsl.runtime.values.TimeVal
 sealed interface ArgType {
     enum class Kind {
         ANY, NUMBER, STRING, BOOLEAN,
-        DATE, TIME, DATETIME,
+        DATE, TIME, DATETIME, DAY_TIME_OFFSET,
         PATTERN, LAMBDA, NOTE,
         VIEW, LIST, UNDEFINED,
         BUTTON, SCHEDULE, ALARM,
@@ -41,6 +41,7 @@ sealed interface ArgType {
         val DATE: ArgType = Scalar(Kind.DATE)
         val TIME: ArgType = Scalar(Kind.TIME)
         val DATETIME: ArgType = Scalar(Kind.DATETIME)
+        val DAY_TIME_OFFSET: ArgType = Scalar(Kind.DAY_TIME_OFFSET)
         val PATTERN: ArgType = Scalar(Kind.PATTERN)
         val LAMBDA: ArgType = Scalar(Kind.LAMBDA)
         val NOTE: ArgType = Scalar(Kind.NOTE)
@@ -252,6 +253,7 @@ private fun typeNameFor(kind: ArgType.Kind): String = when (kind) {
     ArgType.Kind.DATE -> "date"
     ArgType.Kind.TIME -> "time"
     ArgType.Kind.DATETIME -> "datetime"
+    ArgType.Kind.DAY_TIME_OFFSET -> "day_time_offset"
     ArgType.Kind.PATTERN -> "pattern"
     ArgType.Kind.LAMBDA -> "lambda"
     ArgType.Kind.NOTE -> "note"

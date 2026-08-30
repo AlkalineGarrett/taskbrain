@@ -43,9 +43,9 @@
 
 *Low disruption. Additive to the DSL; existing directives untouched.*
 
-- Task-facing rule directives: `{recur(...)}`, `{escalate([...])}`, `{start_after(...)}` — parse to the Phase-0 rule types. Level-first grammar.
-- Dot-assignment attributes `{.key: value}` for `.due` / `.prominence` / `.resolved_at` — formalize the existing `{.path:...}` precedent into a general attribute parser.
-- `parseLine(content) → { rule, occurrenceAttrs, glyph }` — pure, no writes.
+- Task-facing rule directives: `{recur(...)}` (one verb — `after:` named arg for completion-anchored), `{escalate(top_n?, bleed?, alarm?)}` (named-param device levels) — parse to the Phase-0 rule types. Level-first grammar. New value type `DayTimeOffsetVal` + `day_time_offset`/`parse_day_time_offset` builtins.
+- Dot-assignment attributes `{.key: value}` for `.due` / `.start` / `.prominence` / `.resolved_at` — formalize the existing `{.path:...}` precedent into a general attribute parser. `.start` is the eligibility gate (former `start_after` directive, demoted to an attribute per the execution-model split — see `docs/mindl-conventions.md` §2).
+- `extractTaskConfig(content) → { recurrence, stages, attrs{due,start,prominence,resolved_at}, glyph }` — pure, no writes.
 
 **Done when:** parse/round-trip tests both platforms; a fuzz check that adding these keys leaves all existing directive parsing unchanged. Still fires nothing. *(UI rendering of `{.key:value}` chips is deferred — see design "Open questions".)*
 
@@ -100,10 +100,10 @@
 
 *Medium disruption. Cross-platform, still ≤ `normal`.*
 
-- `start_after` gate (hidden until satisfied; absolute or `due`-relative); manual `{.prominence}` override written as an occurrence-scoped attribute.
+- `.start` gate (hidden until satisfied; absolute or `due`-relative offset); manual `{.prominence}` override written as an occurrence-scoped attribute.
 - Full three-clamp `prominence(now)` resolution driving render; override resets at the next occurrence.
 
-**Done when:** defer hides until `start_after`; a manual override sticks to the current occurrence and is gone after roll; device stages (none yet) unaffected by a prominence override. Both platforms + on-device/browser.
+**Done when:** defer hides until `.start`; a manual override sticks to the current occurrence and is gone after roll; device stages (none yet) unaffected by a prominence override. Both platforms + on-device/browser.
 
 ## Phase 8 — Alarm driver reroot (direct cutover)
 

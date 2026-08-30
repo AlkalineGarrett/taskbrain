@@ -60,26 +60,26 @@ The payloads differ, but everything above the payload line is duplicated. The se
 A managed task line carries everything in its content on one `NoteBranch`; `branchId` is the identity. branchId loss on split / cut-paste is a **bug to fix** (see `docs/line-id-stability-catalog.md`), not a case to route around with a parallel id.
 
 ```
-☐ Water the plants  {recur("FREQ=DAILY")}  {escalate([top_n(-2h), alarm(0)])}  {.due:"2026-08-24T08:00"}  {.prominence:"hidden"}
+☐ Water the plants  {recur("FREQ=DAILY")}  {escalate(top_n:"-2h", alarm:"0")}  {.due:"2026-08-24T08:00"}  {.prominence:"hidden"}
 ```
 
-Two layers coexist on the line:
+Two layers coexist on the line, split by **execution model** (see `docs/mindl-conventions.md` §2):
 
-- **Rule layer** (the recurring definition): `{recur(...)}`, `{escalate([...])}`, `{start_after(...)}` — computations, function-form directives.
-- **Occurrence-state layer** (this instance): `{.due}`, `{.prominence}`, `{.resolved_at}` — values, dot-assignment attributes. A manual change to occurrence-state sticks to the **current occurrence**, never the rule.
+- **Rule layer** (the recurring definition): `{recur(...)}`, `{escalate(...)}` — **effectful** directives, a runner fires them (materialize the next occurrence; arm device stages).
+- **Occurrence-state layer** (this instance): `{.due}`, `{.start}`, `{.prominence}`, `{.resolved_at}` — **inert** dot-assignment attributes the engine reads at render. A manual change to occurrence-state sticks to the **current occurrence**, never the rule.
 
 Four things the line's text encodes:
 
 | facet | form | examples | kind |
 |---|---|---|---|
 | resolution | glyph prefix | `☐ ☑ ⊡ ⊘` | the singular state |
-| rule | `{fn(…)}` | `recur` · `escalate` · `start_after` | computation |
-| occurrence-state | `{.key: value}` | `.due` · `.prominence` · `.resolved_at` | value / state |
-| query cache | `attrs` bag | `{ due, prominence, … }` | **derived**, regenerated with content |
+| rule | `{fn(…)}` | `recur` · `escalate` | effectful · runner-fired |
+| occurrence-state | `{.key: value}` | `.due` · `.start` · `.prominence` · `.resolved_at` | declarative · inert |
+| query cache | `attrs` bag | `{ due, start, … }` | **derived**, regenerated with content |
 
 ### Attribute syntax `{.key: value}`
 
-Line attributes use the (pre-existing, largely-unused) directive dot-assignment syntax — `{.path: "journal/today"}` is the precedent. This is the reason there are **no per-feature schema fields**: prominence, due, resolved_at, and anything future all live as `{.key: value}` in the content. New feature = new key, no schema migration, and it all round-trips through clipboard/export. (Function directives `{fn(...)}` are for rules/computations; dot-assignments `{.key: value}` are for state/values.)
+Line attributes use the (pre-existing, largely-unused) directive dot-assignment syntax — `{.path: "journal/today"}` is the precedent. This is the reason there are **no per-feature schema fields**: prominence, due, start, resolved_at, and anything future all live as `{.key: value}` in the content. New feature = new key, no schema migration, and it all round-trips through clipboard/export. (Form follows execution model: `{fn(...)}` for the effectful rules a runner fires; `{.key: value}` for the inert state the engine reads — see `docs/mindl-conventions.md` §2.)
 
 ### The `attrs` bag (derived query cache)
 
@@ -97,7 +97,7 @@ A single generic map field on the branch, `attrs = parse(content)`, is the one d
 
 ```
 prominence(now) =
-    hidden                       if now < start_after          (the gate)
+    hidden                       if now < {.start}             (the gate)
     else {.prominence} override  if present                     (occurrence-scoped; gone next occurrence)
     else escalate(now)           relative to {.due}             (the computed fallback)
 ```
@@ -108,9 +108,9 @@ Deterministic, and only the final fallback is computed — every override is a t
 
 Three distinct roles, deliberately separate:
 
-- **`start_after`** — eligibility gate; clamps prominence to `hidden` until satisfied. Absolute (`on("2026-09-01")`) or due-relative (`due - 2d`).
-- **`due`** — the deadline / reference point `escalate` counts down to. Because escalation offsets are relative to `due`, moving the due date drags the whole curve with it.
-- **`recur`** — the generator; produces the sequence of dues. Each occurrence gets its own due + start_after + escalation.
+- **`.start`** — eligibility gate (attribute); clamps prominence to `hidden` until satisfied. Absolute (`parse_date("2026-09-01")`) or due-relative (`parse_day_time_offset("-2d")`). This is the former `start_after` directive, demoted to an attribute: it holds one value and fires nothing, so by execution model it is inert state, not a verb.
+- **`due`** — the deadline / reference point `escalate` counts down to (the `.due` attribute). Because escalation offsets are relative to `due`, moving the due date drags the whole curve with it.
+- **`recur`** — the generator directive; produces the sequence of dues. Each occurrence gets its own due + start + escalation.
 
 Level-first grammar throughout: say *what level to reach* and *when*. Defer = target `normal`; reminder = `device_top_n`; alarm = `device_alarm`.
 
@@ -207,7 +207,7 @@ Degenerate cases: **1 web + 1 android** → android is the only sound-capable de
 
 Two directive families over one recurrence engine:
 
-- **Task-facing** — `{recur(...)}` / `{escalate([...])}` / `{start_after(...)}` + `{.due}` / `{.prominence}` / `{.resolved_at}` attributes. Payload: raise a task's attention. Replaces the old `{alarm("id")}` marker, which was shaped backwards (identity in text, meaning in a doc — the cause of the "remove the directive but it still fires" drift). The directive is now **authoritative**: reconciliation on save is **total** (adds *and* removes — a line whose directive is gone has its schedule ended), so *what fires is exactly what's written*.
+- **Task-facing** — `{recur(...)}` / `{escalate(...)}` directives + `{.due}` / `{.start}` / `{.prominence}` / `{.resolved_at}` attributes. Payload: raise a task's attention. Replaces the old `{alarm("id")}` marker, which was shaped backwards (identity in text, meaning in a doc — the cause of the "remove the directive but it still fires" drift). The directive is now **authoritative**: reconciliation on save is **total** (adds *and* removes — a line whose directive is gone has its schedule ended), so *what fires is exactly what's written*.
 - **Code-facing** — `{schedule(freq, lambda)}`. Payload: run arbitrary code on a cadence. Kept separate deliberately.
 
 Both share the recurrence engine (next-occurrence / reconcile); the payload stays polymorphic.
@@ -224,10 +224,10 @@ Both share the recurrence engine (next-occurrence / reconcile); the payload stay
 
 *Coarse stages below; the ground-up, least-disruptive-first build order is `docs/unified-schedule-roadmap.md`.*
 
-1. **Introduce the model + the two pure functions** — `levelAt`, `reconcile`, the `recur`/`escalate`/`start_after`/`due` vocabulary. Cross-platform, unit-tested in isolation.
+1. **Introduce the model + the two pure functions** — `levelAt`, `reconcile`, the `recur`/`escalate` directives + `due`/`start` vocabulary. Cross-platform, unit-tested in isolation.
 2. **Reroot the existing alarm stack onto it** (first, direct) — representation-first, then swap the Android scheduler to the thin driver over `reconcile`. No migration; existing alarm docs dropped.
 3. **Recurring tasks** as `normal`-peak schedules — per-item mark, spawn-on-complete + open-time reconcile, glyph as source of truth.
-4. **Deferral + the history view** — defer = `start_after` + a hidden→normal `escalate` ramp; per-task timelines from the out-of-tree paged history.
+4. **Deferral + the history view** — defer = the `.start` gate + a hidden→normal `escalate` ramp; per-task timelines from the out-of-tree paged history.
 5. **Server-side materializer + long-offline horizon** (with sharing) — scheduled Cloud Function, FCM / Web Push, the `deliveredAt` guard, the work-budget horizon + version gate.
 
 ## Risks

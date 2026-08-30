@@ -11,6 +11,7 @@ import { getListFunctions } from '../builtins/ListFunctions'
 import { getSortConstants } from '../builtins/SortConstants'
 import { getActionFunctions } from '../builtins/ActionFunctions'
 import { getStringFunctions } from '../builtins/StringFunctions'
+import { getTaskScheduleFunctions } from '../builtins/TaskScheduleFunctions'
 
 export interface BuiltinFunction {
   name: string
@@ -37,6 +38,7 @@ function ensureInitialized(): void {
     ...getSortConstants(),
     ...getActionFunctions(),
     ...getStringFunctions(),
+    ...getTaskScheduleFunctions(),
   ]
 
   for (const fn of allFunctions) {

@@ -18,6 +18,7 @@ export type DslValue =
   | DateVal
   | TimeVal
   | DateTimeVal
+  | DayTimeOffsetVal
   | PatternVal
   | NoteVal
   | ListVal
@@ -27,6 +28,8 @@ export type DslValue =
   | ButtonVal
   | ScheduleVal
   | AlarmVal
+  | RecurVal
+  | EscalateVal
 
 // ---- Primitive values ----
 
@@ -102,6 +105,60 @@ export interface DateTimeVal {
 
 export function dateTimeVal(isoDateTime: string): DateTimeVal {
   return { kind: 'DateTimeVal', value: isoDateTime }
+}
+
+/**
+ * A signed offset with two parts, mirroring DateTimeVal's date+time. There is
+ * ONE offset type (not a day/time pair), parallel to the single DateTimeVal:
+ *  - `days` — the CALENDAR part, applied as a Period (DST-safe: "2 days before"
+ *    keeps its wall-clock across a DST boundary). A `w` term folds to `days * 7`.
+ *  - `timeMs` — the FIXED part, applied as a Duration (exact milliseconds).
+ * In a terse string the suffix routes each term to a *part*: `d`/`w` → day-part,
+ * `h`/`m`/`s` → time-part (see `parseDayTimeOffset`). Mirrors Android
+ * `DayTimeOffsetVal`; serialized shape `{ days, timeMs }` is identical across platforms.
+ */
+export interface DayTimeOffsetVal {
+  readonly kind: 'DayTimeOffsetVal'
+  readonly days: number // calendar part (Period); `w` folds to days*7
+  readonly timeMs: number // fixed part (Duration), milliseconds
+}
+
+export function dayTimeOffsetVal(days: number, timeMs: number): DayTimeOffsetVal {
+  return { kind: 'DayTimeOffsetVal', days, timeMs }
+}
+
+const OFFSET_TERM = /([+-]?\d+)\s*([dwhms])/g
+
+/**
+ * Parse "-2d", "-2h", "-2d -3h", "90m" → value; null if the string has no valid
+ * terms or any non-whitespace gap/leftover. Suffix routes each term: d/w →
+ * day-part (w = ×7 days), h/m/s → time-part. Mirrors Android `DayTimeOffsetVal.parse`.
+ */
+export function parseDayTimeOffset(input: string): DayTimeOffsetVal | null {
+  const s = input.trim()
+  if (s.length === 0) return null
+  if (/^[+-]?0+$/.test(s)) return dayTimeOffsetVal(0, 0) // bare "0" = at-anchor, unit-free
+  let days = 0
+  let timeMs = 0
+  let consumed = 0
+  let any = false
+  OFFSET_TERM.lastIndex = 0
+  let m: RegExpExecArray | null
+  while ((m = OFFSET_TERM.exec(s)) !== null) {
+    if (s.slice(consumed, m.index).trim() !== '') return null // non-ws gap between terms
+    const n = parseInt(m[1]!, 10)
+    switch (m[2]) {
+      case 'd': days += n; break
+      case 'w': days += n * 7; break
+      case 'h': timeMs += n * 3_600_000; break
+      case 'm': timeMs += n * 60_000; break
+      case 's': timeMs += n * 1_000; break
+    }
+    consumed = m.index + m[0].length
+    any = true
+  }
+  if (!any || s.slice(consumed).trim() !== '') return null
+  return dayTimeOffsetVal(days, timeMs)
 }
 
 // ---- Complex values ----
@@ -221,6 +278,37 @@ export function alarmVal(alarmId: string): AlarmVal {
   return { kind: 'AlarmVal', alarmId }
 }
 
+// ---- Task-scheduling rule values (Phase 1, docs/unified-schedule.md) ----
+// Inert here: recur/escalate return these and fire nothing; a future runner
+// consumes them. Mirror Android RecurVal/EscalateVal; serialized shapes match.
+
+/** The parsed `{recur(...)}` rule. Exactly one of `rrule` / `after` is non-null. */
+export interface RecurVal {
+  readonly kind: 'RecurVal'
+  readonly rrule: string | null // calendar RRULE
+  readonly after: DayTimeOffsetVal | null // completion-anchored offset
+}
+
+export function recurVal(rrule: string | null, after: DayTimeOffsetVal | null): RecurVal {
+  return { kind: 'RecurVal', rrule, after }
+}
+
+/** The parsed `{escalate(...)}` curve — each named device level an offset from `{.due}`. */
+export interface EscalateVal {
+  readonly kind: 'EscalateVal'
+  readonly topN: DayTimeOffsetVal | null
+  readonly bleed: DayTimeOffsetVal | null
+  readonly alarm: DayTimeOffsetVal | null
+}
+
+export function escalateVal(
+  topN: DayTimeOffsetVal | null,
+  bleed: DayTimeOffsetVal | null,
+  alarm: DayTimeOffsetVal | null,
+): EscalateVal {
+  return { kind: 'EscalateVal', topN, bleed, alarm }
+}
+
 // ---- Display ----
 
 export function toDisplayString(val: DslValue): string {
@@ -242,6 +330,8 @@ export function toDisplayString(val: DslValue): string {
       const [date, time] = val.value.split('T')
       return `${date}, ${time}`
     }
+    case 'DayTimeOffsetVal':
+      return formatDayTimeOffset(val)
     case 'PatternVal':
       return `pattern(${val.compiledRegex.source})`
     case 'NoteVal': {
@@ -273,7 +363,31 @@ export function toDisplayString(val: DslValue): string {
     }
     case 'AlarmVal':
       return '⏰'
+    case 'RecurVal':
+      return val.rrule !== null ? `recur(${val.rrule})` : `recur(after ${val.after ? formatDayTimeOffset(val.after) : ''})`
+    case 'EscalateVal': {
+      const parts: string[] = []
+      if (val.topN) parts.push(`top_n=${formatDayTimeOffset(val.topN)}`)
+      if (val.bleed) parts.push(`bleed=${formatDayTimeOffset(val.bleed)}`)
+      if (val.alarm) parts.push(`alarm=${formatDayTimeOffset(val.alarm)}`)
+      return `escalate(${parts.join(', ')})`
+    }
   }
+}
+
+/** Canonical display like "-2d -3h" (or "0"). Cosmetic — round-trip fidelity rests on serialize. */
+function formatDayTimeOffset(val: DayTimeOffsetVal): string {
+  if (val.days === 0 && val.timeMs === 0) return '0'
+  const parts: string[] = []
+  if (val.days !== 0) parts.push(`${val.days}d`)
+  const totalSec = Math.trunc(val.timeMs / 1000)
+  const h = Math.trunc(totalSec / 3600)
+  const mnt = Math.trunc((totalSec % 3600) / 60)
+  const sec = totalSec % 60
+  if (h !== 0) parts.push(`${h}h`)
+  if (mnt !== 0) parts.push(`${mnt}m`)
+  if (sec !== 0) parts.push(`${sec}s`)
+  return parts.join(' ')
 }
 
 // ---- Type name ----
@@ -287,6 +401,7 @@ export function typeName(val: DslValue): string {
     case 'DateVal': return 'date'
     case 'TimeVal': return 'time'
     case 'DateTimeVal': return 'datetime'
+    case 'DayTimeOffsetVal': return 'day_time_offset'
     case 'PatternVal': return 'pattern'
     case 'NoteVal': return 'note'
     case 'ListVal': return 'list'
@@ -296,6 +411,8 @@ export function typeName(val: DslValue): string {
     case 'ButtonVal': return 'button'
     case 'ScheduleVal': return 'schedule'
     case 'AlarmVal': return 'alarm'
+    case 'RecurVal': return 'recur'
+    case 'EscalateVal': return 'escalate'
   }
 }
 
@@ -314,6 +431,7 @@ function serializeInner(val: DslValue): unknown {
     case 'DateVal': return val.value
     case 'TimeVal': return val.value
     case 'DateTimeVal': return val.value
+    case 'DayTimeOffsetVal': return { days: val.days, timeMs: val.timeMs }
     case 'PatternVal': return val.compiledRegex.source
     case 'NoteVal': return {
       id: val.note.id,
@@ -357,7 +475,23 @@ function serializeInner(val: DslValue): unknown {
       precise: val.precise,
     }
     case 'AlarmVal': return { alarmId: val.alarmId }
+    case 'RecurVal': return {
+      rrule: val.rrule,
+      after: val.after ? serializeInner(val.after) : null,
+    }
+    case 'EscalateVal': return {
+      top_n: val.topN ? serializeInner(val.topN) : null,
+      bleed: val.bleed ? serializeInner(val.bleed) : null,
+      alarm: val.alarm ? serializeInner(val.alarm) : null,
+    }
   }
+}
+
+/** Reconstruct a DayTimeOffsetVal from its serialized inner map (`{ days, timeMs }`), or null. */
+function offsetFromInner(raw: unknown): DayTimeOffsetVal | null {
+  if (raw === null || raw === undefined) return null
+  const m = raw as Record<string, unknown>
+  return dayTimeOffsetVal(m.days as number, m.timeMs as number)
 }
 
 export function deserializeValue(map: Record<string, unknown>): DslValue {
@@ -373,6 +507,10 @@ export function deserializeValue(map: Record<string, unknown>): DslValue {
     case 'date': return dateVal(value as string)
     case 'time': return timeVal(value as string)
     case 'datetime': return dateTimeVal(value as string)
+    case 'day_time_offset': {
+      const m = value as Record<string, unknown>
+      return dayTimeOffsetVal(m.days as number, m.timeMs as number)
+    }
     case 'pattern': return patternVal([], new RegExp(value as string))
     case 'note': return deserializeNoteVal(value as Record<string, unknown>)
     case 'list': return listVal((value as Record<string, unknown>[]).map(deserializeValue))
@@ -385,6 +523,14 @@ export function deserializeValue(map: Record<string, unknown>): DslValue {
     case 'button': return deserializeButtonVal(value as Record<string, unknown>)
     case 'schedule': return deserializeScheduleVal(value as Record<string, unknown>)
     case 'alarm': return alarmVal((value as Record<string, unknown>).alarmId as string)
+    case 'recur': {
+      const m = value as Record<string, unknown>
+      return recurVal((m.rrule as string | null) ?? null, offsetFromInner(m.after))
+    }
+    case 'escalate': {
+      const m = value as Record<string, unknown>
+      return escalateVal(offsetFromInner(m.top_n), offsetFromInner(m.bleed), offsetFromInner(m.alarm))
+    }
     default: throw new Error(`Unknown DslValue type: ${type}`)
   }
 }

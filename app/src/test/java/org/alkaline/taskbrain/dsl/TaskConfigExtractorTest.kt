@@ -1,0 +1,108 @@
+package org.alkaline.taskbrain.dsl
+
+import org.alkaline.taskbrain.data.AttentionLevel
+import org.alkaline.taskbrain.data.Recurrence
+import org.alkaline.taskbrain.data.Stage
+import org.alkaline.taskbrain.dsl.TaskConfigExtractor.extractTaskConfig
+import org.alkaline.taskbrain.dsl.runtime.values.DateTimeVal
+import org.alkaline.taskbrain.dsl.runtime.values.DateVal
+import org.alkaline.taskbrain.dsl.runtime.values.DayTimeOffsetVal
+import org.alkaline.taskbrain.dsl.runtime.values.StringVal
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Parity companion: web/src/__tests__/dsl/taskConfig.test.ts asserts the SAME lines
+ * produce the SAME recurrence/stages/attrs/glyph. The nine worked examples are the
+ * DSL spec's feature matrix.
+ */
+class TaskConfigExtractorTest {
+
+    @Test
+    fun `deadline no nag — a bare due, no recur or stages`() {
+        val c = extractTaskConfig("""☐ File taxes {.due: parse_datetime("2026-04-15 17:00")}""")
+        assertEquals('☐', c.glyph)
+        assertEquals(Recurrence.None, c.recurrence)
+        assertEquals(emptyList<Stage>(), c.stages)
+        assertEquals(DateTimeVal("2026-04-15T17:00:00"), c.attrs.due)
+    }
+
+    @Test
+    fun `one-shot alarm — escalate alarm 0 is a single at-due stage, no recur`() {
+        val c = extractTaskConfig("""☐ Call dentist {escalate(alarm: "0")} {.due: parse_datetime("2026-09-05 09:00")}""")
+        assertEquals(Recurrence.None, c.recurrence)
+        assertEquals(listOf(Stage(AttentionLevel.DEVICE_ALARM, 0L)), c.stages)
+    }
+
+    @Test
+    fun `daily reminder — rrule plus a top_n stage two fixed hours before due`() {
+        val c = extractTaskConfig("""☐ Take vitamins {recur("FREQ=DAILY")} {escalate(top_n: "-2h")} {.due: parse_datetime("2026-01-01 08:00")}""")
+        assertEquals(Recurrence.Rrule("FREQ=DAILY"), c.recurrence)
+        assertEquals(listOf(Stage(AttentionLevel.DEVICE_TOP_N, -2 * 3_600_000L)), c.stages)
+    }
+
+    @Test
+    fun `deferred plain task — start is an absolute date, no recur or escalate`() {
+        val c = extractTaskConfig("""☐ Start tax prep {.start: parse_date("2026-03-01")}""")
+        assertEquals(Recurrence.None, c.recurrence)
+        assertEquals(emptyList<Stage>(), c.stages)
+        assertEquals(DateVal("2026-03-01"), c.attrs.start)
+    }
+
+    @Test
+    fun `after-completion recurrence — recur after 3d folds to a 3-day interval`() {
+        val c = extractTaskConfig("""☐ Water plants {recur(after: "3d")} {escalate(top_n: "-2h")} {.due: parse_datetime("2026-01-01 09:00")}""")
+        assertEquals(Recurrence.AfterCompletion(3 * 86_400_000L), c.recurrence)
+        assertEquals(listOf(Stage(AttentionLevel.DEVICE_TOP_N, -2 * 3_600_000L)), c.stages)
+    }
+
+    @Test
+    fun `weekday alarm surfaced two days early — every layer at once`() {
+        val c = extractTaskConfig(
+            """☐ Standup prep {recur("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR")} {escalate(bleed: "-30m", alarm: "0")} {.start: parse_day_time_offset("-2d")} {.due: parse_datetime("2026-01-05 09:00")}"""
+        )
+        assertEquals(Recurrence.Rrule("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"), c.recurrence)
+        assertEquals(
+            listOf(
+                Stage(AttentionLevel.DEVICE_BLEED, -30 * 60_000L),
+                Stage(AttentionLevel.DEVICE_ALARM, 0L),
+            ),
+            c.stages,
+        )
+        assertEquals(DayTimeOffsetVal(-2, 0L), c.attrs.start)
+    }
+
+    @Test
+    fun `prominence override is captured as a raw string value`() {
+        val c = extractTaskConfig("""☐ Dim me {.prominence: "hidden"}""")
+        assertEquals(StringVal("hidden"), c.attrs.prominence)
+    }
+
+    @Test
+    fun `plain text with no directives — all defaults, no glyph`() {
+        val c = extractTaskConfig("just a normal line")
+        assertNull(c.glyph)
+        assertEquals(Recurrence.None, c.recurrence)
+        assertEquals(emptyList<Stage>(), c.stages)
+        assertNull(c.attrs.due)
+        assertNull(c.attrs.start)
+        assertNull(c.attrs.prominence)
+        assertNull(c.attrs.resolvedAt)
+    }
+
+    @Test
+    fun `ignores unrelated or malformed directives without throwing`() {
+        val c = extractTaskConfig("""☑ Done {some_unknown_thing(} {recur("FREQ=DAILY")}""")
+        assertEquals('☑', c.glyph)
+        assertEquals(Recurrence.Rrule("FREQ=DAILY"), c.recurrence)
+    }
+
+    @Test
+    fun `escalate maps device levels in ranked order regardless of arg order`() {
+        val c = extractTaskConfig("""☐ x {escalate(alarm: "0", top_n: "-2h")}""")
+        // toStages emits top_n, bleed, alarm in level order — not argument order.
+        assertTrue(c.stages.map { it.level } == listOf(AttentionLevel.DEVICE_TOP_N, AttentionLevel.DEVICE_ALARM))
+    }
+}

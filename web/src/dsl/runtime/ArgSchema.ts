@@ -19,7 +19,7 @@ import { ExecutionException } from './ExecutionException'
 export type ArgType =
   | 'any'
   | 'number' | 'string' | 'boolean'
-  | 'date' | 'time' | 'datetime'
+  | 'date' | 'time' | 'datetime' | 'day_time_offset'
   | 'pattern' | 'lambda' | 'note'
   | 'view' | 'list' | 'undefined'
   | 'button' | 'schedule' | 'alarm'

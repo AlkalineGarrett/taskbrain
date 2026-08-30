@@ -28,7 +28,20 @@ export function getProperty(nv: NoteVal, property: string, env: Environment): Ds
   }
 }
 
+/**
+ * The Phase-1 task-scheduling occurrence attributes (docs/unified-schedule.md).
+ * Recognized so `{.due: …}` / `{.start: …}` / `{.prominence: …}` / `{.resolved_at: …}`
+ * parse and render without error, but inert — executing the assignment does nothing
+ * (wiring is Phase 6/7). `extractTaskConfig` reads them structurally from the text,
+ * so the no-op never loses the value. Kept in lockstep with Android NotePropertyHandler.
+ */
+const TASK_SCHEDULE_ATTRS = new Set(['due', 'start', 'prominence', 'resolved_at'])
+
 export async function setProperty(nv: NoteVal, property: string, value: DslValue, env: Environment): Promise<void> {
+  // Inert task-scheduling attributes — no-op, and (unlike path/name) require no note
+  // operations, so a task line renders even without a mutation context.
+  if (TASK_SCHEDULE_ATTRS.has(property)) return
+
   const note = nv.note
   const ops = env.getNoteOperations()
   if (!ops) throw new ExecutionException('Cannot modify note properties: note operations not available')

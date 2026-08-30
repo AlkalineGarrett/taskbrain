@@ -5,11 +5,13 @@ import org.alkaline.taskbrain.dsl.runtime.ArgType
 import org.alkaline.taskbrain.dsl.runtime.BuiltinFunction
 import org.alkaline.taskbrain.dsl.runtime.BuiltinRegistry
 import org.alkaline.taskbrain.dsl.runtime.ExecutionException
+import org.alkaline.taskbrain.dsl.runtime.NamedSpec
 import org.alkaline.taskbrain.dsl.runtime.PositionalSpec
 import org.alkaline.taskbrain.dsl.runtime.oneOf
 import org.alkaline.taskbrain.dsl.runtime.values.BooleanVal
 import org.alkaline.taskbrain.dsl.runtime.values.DateTimeVal
 import org.alkaline.taskbrain.dsl.runtime.values.DateVal
+import org.alkaline.taskbrain.dsl.runtime.values.DayTimeOffsetVal
 import org.alkaline.taskbrain.dsl.runtime.values.NumberVal
 import org.alkaline.taskbrain.dsl.runtime.values.StringVal
 import org.alkaline.taskbrain.dsl.runtime.values.TimeVal
@@ -85,6 +87,37 @@ object DateFunctions {
             val datePart = match.groupValues[1]
             val timePart = match.groupValues[2].let { if (it.length == 5) "$it:00" else it }
             DateTimeVal("${datePart}T$timePart")
+        })
+
+        // day_time_offset(days?, hours?, minutes?, seconds?) — build an offset from parts,
+        // mirroring datetime(date, time). days → calendar part; hours/minutes/seconds → fixed part.
+        registry.register(BuiltinFunction(
+            name = "day_time_offset",
+            schema = ArgSchema(named = listOf(
+                NamedSpec("days", ArgType.NUMBER, default = NumberVal(0.0)),
+                NamedSpec("hours", ArgType.NUMBER, default = NumberVal(0.0)),
+                NamedSpec("minutes", ArgType.NUMBER, default = NumberVal(0.0)),
+                NamedSpec("seconds", ArgType.NUMBER, default = NumberVal(0.0)),
+            )),
+        ) { bound, _ ->
+            val days = bound.nmRequired<NumberVal>("days").value.toInt()
+            val hours = bound.nmRequired<NumberVal>("hours").value.toLong()
+            val minutes = bound.nmRequired<NumberVal>("minutes").value.toLong()
+            val seconds = bound.nmRequired<NumberVal>("seconds").value.toLong()
+            DayTimeOffsetVal(days, ((hours * 60 + minutes) * 60 + seconds) * 1000)
+        })
+
+        // parse_day_time_offset("-2d -3h") — the explicit escape hatch (parallel to parse_datetime).
+        registry.register(BuiltinFunction(
+            name = "parse_day_time_offset",
+            schema = ArgSchema(positionals = listOf(PositionalSpec("string", ArgType.STRING))),
+        ) { bound, _ ->
+            val str = bound.pos<StringVal>(0).value
+            DayTimeOffsetVal.parse(str)
+                ?: throw ExecutionException(
+                    "'parse_day_time_offset' failed to parse: '$str'. Expected terms like \"-2d\", \"-2h\", \"-2d -3h\" " +
+                        "(d/w = calendar days/weeks, h/m/s = fixed time)."
+                )
         })
 
         registry.register(BuiltinFunction(

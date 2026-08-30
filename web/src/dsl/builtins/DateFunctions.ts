@@ -1,5 +1,5 @@
 import type { DateVal, NumberVal, StringVal, TimeVal } from '../runtime/DslValue'
-import { booleanVal, dateVal, dateTimeVal, numberVal, timeVal } from '../runtime/DslValue'
+import { booleanVal, dateVal, dateTimeVal, dayTimeOffsetVal, numberVal, parseDayTimeOffset, timeVal } from '../runtime/DslValue'
 import type { BuiltinFunction } from '../runtime/BuiltinRegistry'
 import { ExecutionException } from '../runtime/ExecutionException'
 
@@ -101,6 +101,42 @@ export function getDateFunctions(): BuiltinFunction[] {
         }
         const timePart = match[2]!.length === 5 ? `${match[2]}:00` : match[2]!
         return dateTimeVal(`${match[1]}T${timePart}`)
+      },
+    },
+    // day_time_offset(days?, hours?, minutes?, seconds?) — build an offset from parts,
+    // mirroring datetime(date, time). days → calendar part; hours/minutes/seconds → fixed part.
+    {
+      name: 'day_time_offset',
+      schema: {
+        named: [
+          { name: 'days', type: 'number', default: numberVal(0) },
+          { name: 'hours', type: 'number', default: numberVal(0) },
+          { name: 'minutes', type: 'number', default: numberVal(0) },
+          { name: 'seconds', type: 'number', default: numberVal(0) },
+        ],
+      },
+      call: (bound) => {
+        const days = bound.nm<NumberVal>('days')!.value
+        const hours = bound.nm<NumberVal>('hours')!.value
+        const minutes = bound.nm<NumberVal>('minutes')!.value
+        const seconds = bound.nm<NumberVal>('seconds')!.value
+        return dayTimeOffsetVal(days, ((hours * 60 + minutes) * 60 + seconds) * 1000)
+      },
+    },
+    // parse_day_time_offset("-2d -3h") — the explicit escape hatch (parallel to parse_datetime).
+    {
+      name: 'parse_day_time_offset',
+      schema: { positionals: [{ name: 'string', type: 'string' }] },
+      call: (bound) => {
+        const str = bound.pos<StringVal>(0).value
+        const parsed = parseDayTimeOffset(str)
+        if (!parsed) {
+          throw new ExecutionException(
+            `'parse_day_time_offset' failed to parse: '${str}'. Expected terms like "-2d", "-2h", "-2d -3h" ` +
+              `(d/w = calendar days/weeks, h/m/s = fixed time).`,
+          )
+        }
+        return parsed
       },
     },
     {

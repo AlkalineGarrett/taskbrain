@@ -33,7 +33,7 @@ Both runners read `corpus.json` via `../dsl-conformance/corpus.json` (relative t
 
 ### Type names
 
-`number` · `string` · `boolean` · `date` · `time` · `datetime` · `pattern` · `note` · `list` · `view` · `button` · `schedule` · `alarm`
+`number` · `string` · `boolean` · `date` · `time` · `datetime` · `day_time_offset` · `pattern` · `note` · `list` · `view` · `button` · `schedule` · `alarm`
 
 ### Optional fields
 
