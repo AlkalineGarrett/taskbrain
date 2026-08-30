@@ -53,11 +53,12 @@ describe('check propagation across a same-level selection (#3/#5)', () => {
     expect(state.lines.map((l) => l.text)).toEqual(['Tasks', '☑ A', '☑ B'])
   })
 
-  it('affects only the anchor level — not children or other-level lines', () => {
+  it('propagates ☑ to same-level siblings; the anchor’s child gets ⊡ via the parent-clear cascade', () => {
     const { controller, state } = controllerWithLines('Tasks', '☐ A', '\t☐ A1', '☐ B')
     selectLines(state, 1, 3)
-    controller.toggleCheckboxOnLine(id(state, 1)) // A is level 0
-    expect(state.lines.map((l) => l.text)).toEqual(['Tasks', '☑ A', '☐ A1', '☑ B'])
+    controller.toggleCheckboxOnLine(id(state, 1)) // A is level 0; A1 is A's child
+    // Sibling B → ☑ (same-level propagation); A1 → ⊡ (parent-clear cascade), NOT ☑.
+    expect(state.lines.map((l) => l.text)).toEqual(['Tasks', '☑ A', '⊡ A1', '☑ B'])
   })
 
   it('skips non-task lines inside the selection', () => {
@@ -113,6 +114,71 @@ describe('cancelTasks across a same-level selection (#2/#4)', () => {
     selectLines(state, 1, 2)
     controller.cancelTasks(id(state, 1))
     expect(controller.recentlyCheckedIndices).toEqual(new Set([1, 2]))
+  })
+})
+
+describe('parent-clear cascade (Phase 6 ⊡)', () => {
+  // Checking a parent implies-completes its still-☐ descendants (⊡); already-closed
+  // (☑/⊘) and non-task descendants are untouched. Fires only on check (☐→☑), and only
+  // for parents that have descendants. See docs/unified-schedule.md. Text is tab-free
+  // (structure lives in parentBranchId), so expectations carry no leading tabs.
+
+  it('checking a parent flips its still-unchecked descendants to implied-complete', () => {
+    const { controller, state } = controllerWithLines('Root', '☐ Parent', '\t☐ Child1', '\t☐ Child2')
+    controller.toggleCheckboxOnLine(id(state, 1))
+    expect(state.lines.map((l) => l.text)).toEqual(['Root', '☑ Parent', '⊡ Child1', '⊡ Child2'])
+  })
+
+  it('cascade reaches grandchildren', () => {
+    const { controller, state } = controllerWithLines('Root', '☐ Parent', '\t☐ Child', '\t\t☐ Grandchild')
+    controller.toggleCheckboxOnLine(id(state, 1))
+    expect(state.lines.map((l) => l.text)).toEqual(['Root', '☑ Parent', '⊡ Child', '⊡ Grandchild'])
+  })
+
+  it('leaves already-closed children as they are', () => {
+    const { controller, state } = controllerWithLines('Root', '☐ Parent', '\t☑ Done', '\t⊘ Cancelled', '\t☐ Open')
+    controller.toggleCheckboxOnLine(id(state, 1))
+    expect(state.lines.map((l) => l.text)).toEqual(['Root', '☑ Parent', '☑ Done', '⊘ Cancelled', '⊡ Open'])
+  })
+
+  it('skips non-task descendants', () => {
+    const { controller, state } = controllerWithLines('Root', '☐ Parent', '\tplain note', '\t☐ Open')
+    controller.toggleCheckboxOnLine(id(state, 1))
+    expect(state.lines.map((l) => l.text)).toEqual(['Root', '☑ Parent', 'plain note', '⊡ Open'])
+  })
+
+  it('does not cascade when unchecking a parent', () => {
+    const { controller, state } = controllerWithLines('Root', '☑ Parent', '\t⊡ Child')
+    controller.toggleCheckboxOnLine(id(state, 1))
+    expect(state.lines.map((l) => l.text)).toEqual(['Root', '☐ Parent', '⊡ Child'])
+  })
+
+  it('bulk-checking a selection cascades each same-level parent to its own descendants', () => {
+    const { controller, state } = controllerWithLines('Root', '☐ A', '\t☐ A1', '☐ B', '\t☐ B1')
+    selectLines(state, 1, 4)
+    controller.toggleCheckboxOnLine(id(state, 1))
+    // A and B both propagate to ☑; each cascades to its own child.
+    expect(state.lines.map((l) => l.text)).toEqual(['Root', '☑ A', '⊡ A1', '☑ B', '⊡ B1'])
+  })
+
+  it('checking a childless task does not affect siblings', () => {
+    const { controller, state } = controllerWithLines('Root', '☐ A', '☐ B')
+    controller.toggleCheckboxOnLine(id(state, 1))
+    expect(state.lines.map((l) => l.text)).toEqual(['Root', '☑ A', '☐ B'])
+  })
+
+  it('marks cascaded descendants recently-closed so they fade', () => {
+    const { controller, state } = controllerWithLines('Root', '☐ Parent', '\t☐ Child1', '\t☐ Child2')
+    controller.toggleCheckboxOnLine(id(state, 1))
+    expect(controller.recentlyCheckedIndices).toEqual(new Set([1, 2, 3]))
+  })
+
+  it('undo reverts the parent check and the cascade together', () => {
+    const { controller, state } = controllerWithLines('Root', '☐ Parent', '\t☐ Child')
+    controller.toggleCheckboxOnLine(id(state, 1))
+    expect(state.lines.map((l) => l.text)).toEqual(['Root', '☑ Parent', '⊡ Child'])
+    controller.undo()
+    expect(state.lines.map((l) => l.text)).toEqual(['Root', '☐ Parent', '☐ Child'])
   })
 })
 

@@ -52,11 +52,12 @@ class CancelBulkLogicTest {
     }
 
     @Test
-    fun `affects only the anchor level - not children or other levels`() {
+    fun `propagates checked to same-level siblings while the anchor child gets implied-complete via cascade`() {
         val (controller, state) = controllerWith("Tasks", "☐ A", "\t☐ A1", "☐ B")
         selectLines(state, 1, 3)
         controller.toggleCheckboxOnLine(id(state, 1))
-        assertEquals(listOf("Tasks", "☑ A", "☐ A1", "☑ B"), texts(state))
+        // Sibling B → ☑ (same-level propagation); A1 → ⊡ (parent-clear cascade), NOT ☑.
+        assertEquals(listOf("Tasks", "☑ A", "⊡ A1", "☑ B"), texts(state))
     }
 
     @Test
@@ -154,6 +155,78 @@ class CancelBulkLogicTest {
         val (controller, state) = controllerWith("Tasks", "plain")
         controller.uncancelLine(id(state, 1))
         assertEquals("plain", state.lines[1].text)
+    }
+
+    // ==================== parent-clear cascade (Phase 6 ⊡) ====================
+    // Checking a parent implies-completes its still-☐ descendants (⊡); already-closed
+    // (☑/⊘) and non-task descendants are untouched. Fires only on check (☐→☑), and
+    // only for parents that have descendants. See docs/unified-schedule.md.
+
+    @Test
+    fun `checking a parent flips its still-unchecked descendants to implied-complete`() {
+        val (controller, state) = controllerWith("Root", "☐ Parent", "\t☐ Child1", "\t☐ Child2")
+        controller.toggleCheckboxOnLine(id(state, 1))
+        assertEquals(listOf("Root", "☑ Parent", "⊡ Child1", "⊡ Child2"), texts(state))
+    }
+
+    @Test
+    fun `parent-clear cascade reaches grandchildren`() {
+        val (controller, state) = controllerWith("Root", "☐ Parent", "\t☐ Child", "\t\t☐ Grandchild")
+        controller.toggleCheckboxOnLine(id(state, 1))
+        assertEquals(listOf("Root", "☑ Parent", "⊡ Child", "⊡ Grandchild"), texts(state))
+    }
+
+    @Test
+    fun `parent-clear cascade leaves already-closed children as they are`() {
+        val (controller, state) = controllerWith("Root", "☐ Parent", "\t☑ Done", "\t⊘ Cancelled", "\t☐ Open")
+        controller.toggleCheckboxOnLine(id(state, 1))
+        assertEquals(listOf("Root", "☑ Parent", "☑ Done", "⊘ Cancelled", "⊡ Open"), texts(state))
+    }
+
+    @Test
+    fun `parent-clear cascade skips non-task descendants`() {
+        val (controller, state) = controllerWith("Root", "☐ Parent", "\tplain note", "\t☐ Open")
+        controller.toggleCheckboxOnLine(id(state, 1))
+        assertEquals(listOf("Root", "☑ Parent", "plain note", "⊡ Open"), texts(state))
+    }
+
+    @Test
+    fun `unchecking a parent does not cascade`() {
+        val (controller, state) = controllerWith("Root", "☑ Parent", "\t⊡ Child")
+        controller.toggleCheckboxOnLine(id(state, 1))
+        assertEquals(listOf("Root", "☐ Parent", "⊡ Child"), texts(state))
+    }
+
+    @Test
+    fun `bulk-checking a selection cascades each same-level parent to its own descendants`() {
+        val (controller, state) = controllerWith("Root", "☐ A", "\t☐ A1", "☐ B", "\t☐ B1")
+        selectLines(state, 1, 4)
+        controller.toggleCheckboxOnLine(id(state, 1))
+        // A and B both propagate to ☑; each cascades to its own child.
+        assertEquals(listOf("Root", "☑ A", "⊡ A1", "☑ B", "⊡ B1"), texts(state))
+    }
+
+    @Test
+    fun `checking a childless task does not affect siblings`() {
+        val (controller, state) = controllerWith("Root", "☐ A", "☐ B")
+        controller.toggleCheckboxOnLine(id(state, 1))
+        assertEquals(listOf("Root", "☑ A", "☐ B"), texts(state))
+    }
+
+    @Test
+    fun `cascaded descendants are marked recently-closed so they fade`() {
+        val (controller, state) = controllerWith("Root", "☐ Parent", "\t☐ Child1", "\t☐ Child2")
+        controller.toggleCheckboxOnLine(id(state, 1))
+        assertEquals(setOf(1, 2, 3), controller.recentlyCheckedIndices)
+    }
+
+    @Test
+    fun `undo reverts the parent check and the cascade together`() {
+        val (controller, state) = controllerWith("Root", "☐ Parent", "\t☐ Child")
+        controller.toggleCheckboxOnLine(id(state, 1))
+        assertEquals(listOf("Root", "☑ Parent", "⊡ Child"), texts(state))
+        controller.undo()
+        assertEquals(listOf("Root", "☐ Parent", "☐ Child"), texts(state))
     }
 
     // ============ scroll preservation: gutter ops must not grab focus ============

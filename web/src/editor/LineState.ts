@@ -175,6 +175,11 @@ export class LineState {
   setCancelled(): void {
     this.setCheckboxPrefix(LP.CHECKBOX_CANCELLED)
   }
+
+  /** Marks this task line implied-complete (`⊡`) — the parent-clear cascade. No-op on non-task lines. */
+  setImplied(): void {
+    this.setCheckboxPrefix(LP.CHECKBOX_IMPLIED)
+  }
 }
 
 export function extractPrefix(line: string): string {

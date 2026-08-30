@@ -1394,12 +1394,21 @@ export class EditorController {
     // #3/#5: when a multi-line selection is active and this box is inside it,
     // force every other same-level task line in the selection to this box's
     // resulting state (overrides cancelled — D2).
-    const propagated = this.applySameLevelCheckedToSelection(lineIndex, isCheckedLine(line.text))
+    const nowChecked = isCheckedLine(line.text)
+    const propagated = this.applySameLevelCheckedToSelection(lineIndex, nowChecked)
+    // Parent-clear cascade: checking a parent (☐→☑) implies-completes its still-☐
+    // descendants (⊡); ☑/⊘ children are left as they are. In a multi-line selection every
+    // same-level sibling that got checked cascades to its own descendants too (the anchor's
+    // block and each sibling's block are disjoint). See docs/unified-schedule.md.
+    const cascaded =
+      wasUnchecked && nowChecked
+        ? [lineIndex, ...propagated].flatMap((i) => this.cascadeImpliedToDescendants(i))
+        : []
     this.undoManager.commitAfterCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
     this.state.requestFocusUpdate()
     this.state.notifyChange()
     this.trackRecentlyChecked(lineIndex, wasUnchecked)
-    for (const i of propagated) this.trackRecentlyClosed(i)
+    for (const i of [...propagated, ...cascaded]) this.trackRecentlyClosed(i)
   }
 
   /**
@@ -1416,6 +1425,26 @@ export class EditorController {
       if (i === anchorIndex) continue
       this.state.lines[i]!.setCheckedState(checked)
       changed.push(i)
+    }
+    return changed
+  }
+
+  /**
+   * Parent-clear cascade (unified-schedule Phase 6): checking a parent line
+   * implies-completes its still-☐ descendants — they flip to ⊡. Already-closed
+   * children (☑/⊘/⊡) and non-task descendants are left untouched. Operates over the
+   * parent's logical block (getLogicalBlock walks the full subtree, hidden lines
+   * included). Returns the changed indices (for fade tracking).
+   */
+  private cascadeImpliedToDescendants(parentIndex: number): number[] {
+    const [, last] = this.state.getLogicalBlock(parentIndex)
+    const changed: number[] = []
+    for (let i = parentIndex + 1; i <= last; i++) {
+      const d = this.state.lines[i]
+      if (d && d.prefix.includes(LP.CHECKBOX_UNCHECKED)) {
+        d.setImplied()
+        changed.push(i)
+      }
     }
     return changed
   }

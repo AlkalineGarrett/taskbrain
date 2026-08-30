@@ -1886,7 +1886,15 @@ class EditorController(
         // #3/#5: when a multi-line selection is active and this box is inside it,
         // force every other same-level task line in the selection to this box's
         // resulting state (overrides cancelled — D2).
-        val propagated = applySameLevelCheckedToSelection(lineIndex, isCheckedLine(line.text))
+        val nowChecked = isCheckedLine(line.text)
+        val propagated = applySameLevelCheckedToSelection(lineIndex, nowChecked)
+        // Parent-clear cascade: checking a parent (☐→☑) implies-completes its still-☐
+        // descendants (⊡); ☑/⊘ children are left as they are. In a multi-line selection
+        // every same-level sibling that got checked cascades to its own descendants too
+        // (the anchor's block and each sibling's block are disjoint). See docs/unified-schedule.md.
+        val cascaded = if (wasUnchecked && nowChecked) {
+            (listOf(lineIndex) + propagated).flatMap { cascadeImpliedToDescendants(it) }
+        } else emptyList()
         undoManager.commitAfterCommand(state, CommandType.CHECKBOX)
         // Silent (stateVersion only): a gutter checkbox tap is a content mutation,
         // not an edit intent — the text cursor is usually on some other, earlier
@@ -1896,7 +1904,7 @@ class EditorController(
         state.requestSilentUpdate()
         state.notifyChange()
         trackRecentlyChecked(lineIndex, wasUnchecked)
-        propagated.forEach { trackRecentlyClosed(it) }
+        for (i in propagated + cascaded) trackRecentlyClosed(i)
     }
 
     /**
@@ -1912,6 +1920,26 @@ class EditorController(
             if (i == anchorIndex) continue
             state.lines.getOrNull(i)?.setCheckedState(checked)
             changed.add(i)
+        }
+        return changed
+    }
+
+    /**
+     * Parent-clear cascade (unified-schedule Phase 6): checking a parent line
+     * implies-completes its still-`☐` descendants — they flip to `⊡`. Already-closed
+     * children (`☑`/`⊘`/`⊡`) and non-task descendants are left untouched. Operates over
+     * the parent's logical block ([EditorState.getLogicalBlock], which walks the full
+     * subtree, hidden lines included). Returns the changed indices (for fade tracking).
+     */
+    private fun cascadeImpliedToDescendants(parentIndex: Int): List<Int> {
+        val last = state.getLogicalBlock(parentIndex).last
+        val changed = mutableListOf<Int>()
+        for (i in (parentIndex + 1)..last) {
+            val d = state.lines.getOrNull(i) ?: continue
+            if (d.prefix.contains(LinePrefixes.CHECKBOX_UNCHECKED)) {
+                d.setImplied()
+                changed.add(i)
+            }
         }
         return changed
     }
