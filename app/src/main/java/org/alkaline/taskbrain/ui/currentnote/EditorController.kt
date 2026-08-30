@@ -17,8 +17,10 @@ import org.alkaline.taskbrain.ui.currentnote.undo.UndoSnapshot
 import org.alkaline.taskbrain.ui.currentnote.util.ClipboardParser
 import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
 import org.alkaline.taskbrain.data.LinePrefixes
+import org.alkaline.taskbrain.dsl.RecurrenceBookkeeping
 import org.alkaline.taskbrain.ui.currentnote.util.PasteHandler
 import org.alkaline.taskbrain.ui.currentnote.util.PasteResult
+import java.time.ZoneId
 
 /**
  * Operation types for discrete editing actions.
@@ -866,7 +868,52 @@ class EditorController(
      */
     fun prepareForSave() {
         finalizeAutoTrailingSpaces()
+        stampResolvedForRecurringLines(System.currentTimeMillis(), ZoneId.systemDefault().id)
         sortCompletedToBottom()
+    }
+
+    /**
+     * Save-time recurring-task bookkeeping (Phase 6b, `docs/unified-schedule.md`): a
+     * completed (`☑`) recurring line that has no `{.resolved_at}` yet just got checked,
+     * so stamp `{.resolved_at: now}` into it (and a `{.due: now}` when it had none). The
+     * finished occurrence is left `☑`; the note-open reconcile (6c) advances it to the
+     * next occurrence once `now >= nextDue`. Idempotent — [RecurrenceBookkeeping.stampResolvedAt]
+     * returns null once stamped — so re-running is a no-op. Not an undo boundary (a
+     * save-time normalization, like [finalizeAutoTrailingSpaces]). Returns true if any
+     * line changed. [nowMs]/[zoneId] are injectable for deterministic tests.
+     */
+    fun stampResolvedForRecurringLines(nowMs: Long, zoneId: String): Boolean {
+        var changed = false
+        for (line in state.lines) {
+            val stamped = RecurrenceBookkeeping.stampResolvedAt(line.text, nowMs, zoneId) ?: continue
+            line.updateFull(stamped, line.cursorPosition.coerceIn(0, stamped.length))
+            changed = true
+        }
+        return changed
+    }
+
+    /**
+     * Note-open reconcile (Phase 6c, `docs/unified-schedule.md`): advance every completed
+     * (`☑`) recurring line whose next occurrence has arrived — reset it to `☐`, move `{.due}`
+     * forward, drop `{.resolved_at}` — mutating the [LineState] in place. Returns the head
+     * branchId paired with each finished occurrence's [RecurrenceBookkeeping.OccurrenceRollover],
+     * so the caller (the load site) can append the occurrence to `LineHistoryRepository` and
+     * persist the reset; the controller itself stays I/O-free (like [prepareForSave]).
+     *
+     * A line without a real branchId is skipped — a loaded line always has one, and history
+     * is keyed by branchId. Idempotent: an already-advanced (`☐`) line reconciles to nothing.
+     * [nowMs]/[zoneId] are injectable for deterministic tests.
+     */
+    fun reconcileOnLoad(nowMs: Long, zoneId: String): List<Pair<String, RecurrenceBookkeeping.OccurrenceRollover>> {
+        val rollovers = mutableListOf<Pair<String, RecurrenceBookkeeping.OccurrenceRollover>>()
+        for (line in state.lines) {
+            val rollover = RecurrenceBookkeeping.reconcileCompletedOccurrence(line.text, nowMs, zoneId) ?: continue
+            val branchId = line.branchIds.firstOrNull() ?: continue
+            line.updateFull(rollover.newLineText, line.cursorPosition.coerceIn(0, rollover.newLineText.length))
+            rollovers.add(branchId to rollover)
+        }
+        if (rollovers.isNotEmpty()) state.notifyChange()
+        return rollovers
     }
 
     /**

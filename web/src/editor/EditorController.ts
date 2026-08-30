@@ -3,6 +3,7 @@ import { EditorState } from './EditorState'
 import { CommandType, UndoManager, type UndoSnapshot } from './UndoManager'
 import * as LP from './LinePrefixes'
 import { isCheckedLine } from '@/data/checkbox'
+import { stampResolvedAt, reconcileCompletedOccurrence, type OccurrenceRollover } from '@/dsl/recurrenceBookkeeping'
 import { parseClipboardContent } from './ClipboardParser'
 import { sortCompletedToBottomIndexed, toTabIndentedTexts } from './CompletedLineUtils'
 import { executePaste } from './PasteHandler'
@@ -644,7 +645,55 @@ export class EditorController {
    * Android-only); this is the seam for future ones.
    */
   prepareForSave(): void {
+    this.stampResolvedForRecurringLines(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone)
     this.sortCompletedToBottom()
+  }
+
+  /**
+   * Save-time recurring-task bookkeeping (Phase 6b, `docs/unified-schedule.md`): a
+   * completed (`☑`) recurring line that has no `{.resolved_at}` yet just got checked,
+   * so stamp `{.resolved_at: now}` into it (and a `{.due: now}` when it had none). The
+   * finished occurrence is left `☑`; the note-open reconcile (6c) advances it to the
+   * next occurrence once `now >= nextDue`. Idempotent — `stampResolvedAt` returns null
+   * once stamped — so re-running is a no-op. Not an undo boundary (a save-time
+   * normalization). Returns true if any line changed. `nowMs`/`zoneId` are injectable
+   * for deterministic tests.
+   */
+  stampResolvedForRecurringLines(nowMs: number, zoneId: string): boolean {
+    let changed = false
+    for (const line of this.state.lines) {
+      const stamped = stampResolvedAt(line.text, nowMs, zoneId)
+      if (stamped == null) continue
+      line.updateFull(stamped, Math.min(line.cursorPosition, stamped.length))
+      changed = true
+    }
+    return changed
+  }
+
+  /**
+   * Note-open reconcile (Phase 6c, `docs/unified-schedule.md`): advance every completed
+   * (`☑`) recurring line whose next occurrence has arrived — reset it to `☐`, move `{.due}`
+   * forward, drop `{.resolved_at}` — mutating the LineState in place. Returns the head
+   * branchId paired with each finished occurrence's `OccurrenceRollover`, so the caller (the
+   * load site) can append the occurrence to `LineHistoryRepository` and persist the reset;
+   * the controller itself stays I/O-free (like `prepareForSave`).
+   *
+   * A line without a real branchId is skipped — a loaded line always has one, and history
+   * is keyed by branchId. Idempotent: an already-advanced (`☐`) line reconciles to nothing.
+   * `nowMs`/`zoneId` are injectable for deterministic tests.
+   */
+  reconcileOnLoad(nowMs: number, zoneId: string): Array<[string, OccurrenceRollover]> {
+    const rollovers: Array<[string, OccurrenceRollover]> = []
+    for (const line of this.state.lines) {
+      const rollover = reconcileCompletedOccurrence(line.text, nowMs, zoneId)
+      if (rollover == null) continue
+      const branchId = line.branchIds[0]
+      if (branchId == null) continue
+      line.updateFull(rollover.newLineText, Math.min(line.cursorPosition, rollover.newLineText.length))
+      rollovers.push([branchId, rollover])
+    }
+    if (rollovers.length > 0) this.state.notifyChange()
+    return rollovers
   }
 
   /**

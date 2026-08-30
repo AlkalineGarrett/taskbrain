@@ -1,0 +1,90 @@
+import { describe, it, expect } from 'vitest'
+import { EditorState } from '../../editor/EditorState'
+import { EditorController } from '../../editor/EditorController'
+import { LineState } from '../../editor/LineState'
+
+/**
+ * Parity companion: app/src/test/java/org/alkaline/taskbrain/ui/currentnote/RecurrenceStampSaveTest.kt.
+ * Verifies prepareForSave's recurring-task completion stamp (Phase 6b) — the WIRING; the
+ * pure transform is pinned in recurrenceBookkeeping.test.ts. epoch 0 / UTC = "1970-01-01 00:00:00".
+ */
+function controllerWith(...texts: string[]): { controller: EditorController; state: EditorState } {
+  const state = new EditorState()
+  state.lines = texts.map((t, i) => {
+    const l = new LineState(t)
+    l.branchIds = [`seed${i}`]
+    return l
+  })
+  state.focusedLineIndex = 0
+  return { controller: new EditorController(state), state }
+}
+
+describe('stampResolvedForRecurringLines (prepareForSave wiring)', () => {
+  it('stamps a completed recurring line at save time', () => {
+    const { controller, state } = controllerWith('☑ Water plants {recur(after: "3d")} {.due: parse_datetime("2026-01-01 09:00")}')
+    const changed = controller.stampResolvedForRecurringLines(0, 'UTC')
+    expect(changed).toBe(true)
+    expect(state.lines[0]!.text).toContain('{.resolved_at: parse_datetime("1970-01-01 00:00:00")}')
+    expect(state.lines[0]!.text).toContain('{.due: parse_datetime("2026-01-01 09:00")}') // due untouched
+  })
+
+  it('leaves non-recurring and unchecked lines alone', () => {
+    const { controller, state } = controllerWith(
+      '☑ File taxes {.due: parse_datetime("2026-04-15 17:00")}',
+      '☐ Water plants {recur(after: "3d")}',
+    )
+    expect(controller.stampResolvedForRecurringLines(0, 'UTC')).toBe(false)
+    expect(state.lines[0]!.text).not.toContain('resolved_at')
+    expect(state.lines[1]!.text).not.toContain('resolved_at')
+  })
+
+  it('is idempotent across repeated saves', () => {
+    const { controller, state } = controllerWith('☑ Water plants {recur(after: "3d")}')
+    controller.stampResolvedForRecurringLines(0, 'UTC')
+    const afterFirst = state.lines[0]!.text
+    expect(controller.stampResolvedForRecurringLines(1000, 'UTC')).toBe(false) // already stamped → no-op
+    expect(state.lines[0]!.text).toBe(afterFirst)
+  })
+
+  it('prepareForSave runs the stamp (uses the device clock/zone)', () => {
+    const { controller, state } = controllerWith('☑ Water plants {recur(after: "3d")} {.due: parse_datetime("2026-01-01 09:00")}')
+    controller.prepareForSave()
+    expect(state.lines[0]!.text).toContain('{.resolved_at:')
+  })
+})
+
+describe('reconcileOnLoad', () => {
+  const STAMPED =
+    '☑ Water {recur(after: "3d")} {.due: parse_datetime("2026-01-01 09:00")} {.resolved_at: parse_datetime("2026-01-01 10:00")}'
+
+  it('advances a due occurrence, resets the line, and returns its branchId + rollover', () => {
+    const { controller, state } = controllerWith(STAMPED)
+    const rollovers = controller.reconcileOnLoad(Date.UTC(2026, 0, 5), 'UTC') // past nextDue Jan 4 10:00
+    expect(rollovers).toHaveLength(1)
+    const [branchId, rollover] = rollovers[0]!
+    expect(branchId).toBe('seed0')
+    expect(rollover.anchorMs).toBe(Date.UTC(2026, 0, 1, 9, 0))
+    expect(state.lines[0]!.text.startsWith('☐ ')).toBe(true)
+    expect(state.lines[0]!.text).toContain('{.due: parse_datetime("2026-01-04 10:00:00")}')
+    expect(state.lines[0]!.text).not.toContain('resolved_at')
+  })
+
+  it('returns nothing and leaves lines untouched when nothing is due', () => {
+    const { controller, state } = controllerWith(STAMPED)
+    const before = state.lines[0]!.text
+    expect(controller.reconcileOnLoad(Date.UTC(2026, 0, 2), 'UTC')).toHaveLength(0) // before Jan 4
+    expect(state.lines[0]!.text).toBe(before)
+  })
+
+  it('is idempotent — a second reconcile after advancing does nothing', () => {
+    const { controller } = controllerWith(STAMPED)
+    controller.reconcileOnLoad(Date.UTC(2026, 0, 5), 'UTC')
+    expect(controller.reconcileOnLoad(Date.UTC(2026, 0, 6), 'UTC')).toHaveLength(0)
+  })
+
+  it('skips a line with no branchId (history is keyed by branchId)', () => {
+    const { controller, state } = controllerWith(STAMPED)
+    state.lines[0]!.branchIds = []
+    expect(controller.reconcileOnLoad(Date.UTC(2026, 0, 5), 'UTC')).toHaveLength(0)
+  })
+})
