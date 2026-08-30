@@ -82,6 +82,11 @@ class LinePrefixesTest {
     }
 
     @Test
+    fun `hasCheckbox returns true for implied-complete checkbox`() {
+        assertTrue(LinePrefixes.hasCheckbox("⊡ Implied"))
+    }
+
+    @Test
     fun `hasCheckbox returns true for indented checkbox`() {
         assertTrue(LinePrefixes.hasCheckbox("\t☐ Task"))
     }
@@ -170,5 +175,21 @@ class LinePrefixesTest {
     @Test
     fun `addPrefix preserves indentation when replacing`() {
         assertEquals("\t\t☐ Item", LinePrefixes.addPrefix("\t\t• Item", LinePrefixes.CHECKBOX_UNCHECKED))
+    }
+
+    // ==================== demoteToUnchecked ====================
+
+    @Test
+    fun `demoteToUnchecked maps every closed glyph to unchecked`() {
+        assertEquals("☐ x", LinePrefixes.demoteToUnchecked("☑ x"))
+        assertEquals("☐ x", LinePrefixes.demoteToUnchecked("⊘ x"))
+        assertEquals("☐ x", LinePrefixes.demoteToUnchecked("⊡ x"))
+    }
+
+    @Test
+    fun `demoteToUnchecked is a no-op on unchecked bullet or plain`() {
+        assertEquals("☐ x", LinePrefixes.demoteToUnchecked("☐ x"))
+        assertEquals("• x", LinePrefixes.demoteToUnchecked("• x"))
+        assertEquals("plain", LinePrefixes.demoteToUnchecked("plain"))
     }
 }

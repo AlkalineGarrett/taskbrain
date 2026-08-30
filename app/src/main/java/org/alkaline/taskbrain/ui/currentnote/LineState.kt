@@ -134,6 +134,10 @@ class LineState(
                 LinePrefixes.BULLET + afterTabs.substring(LinePrefixes.CHECKBOX_CANCELLED.length) to
                     (LinePrefixes.BULLET.length - LinePrefixes.CHECKBOX_CANCELLED.length)
             }
+            afterTabs.startsWith(LinePrefixes.CHECKBOX_IMPLIED) -> {
+                LinePrefixes.BULLET + afterTabs.substring(LinePrefixes.CHECKBOX_IMPLIED.length) to
+                    (LinePrefixes.BULLET.length - LinePrefixes.CHECKBOX_IMPLIED.length)
+            }
             else -> {
                 LinePrefixes.BULLET + afterTabs to LinePrefixes.BULLET.length
             }
@@ -166,6 +170,11 @@ class LineState(
                 LinePrefixes.CHECKBOX_UNCHECKED + afterTabs.substring(LinePrefixes.CHECKBOX_CANCELLED.length) to
                     (LinePrefixes.CHECKBOX_UNCHECKED.length - LinePrefixes.CHECKBOX_CANCELLED.length)
             }
+            afterTabs.startsWith(LinePrefixes.CHECKBOX_IMPLIED) -> {
+                // Implied-complete behaves like cancelled here: reactivate to unchecked.
+                LinePrefixes.CHECKBOX_UNCHECKED + afterTabs.substring(LinePrefixes.CHECKBOX_IMPLIED.length) to
+                    (LinePrefixes.CHECKBOX_UNCHECKED.length - LinePrefixes.CHECKBOX_IMPLIED.length)
+            }
             afterTabs.startsWith(LinePrefixes.BULLET) -> {
                 LinePrefixes.CHECKBOX_UNCHECKED + afterTabs.substring(LinePrefixes.BULLET.length) to
                     (LinePrefixes.CHECKBOX_UNCHECKED.length - LinePrefixes.BULLET.length)
@@ -195,9 +204,12 @@ class LineState(
             afterTabs.startsWith(LinePrefixes.CHECKBOX_CHECKED) -> {
                 LinePrefixes.CHECKBOX_UNCHECKED + afterTabs.substring(LinePrefixes.CHECKBOX_CHECKED.length)
             }
-            // Tapping a cancelled task reactivates it to unchecked (D3).
+            // Tapping a cancelled or implied-complete task reactivates it to unchecked (D3).
             afterTabs.startsWith(LinePrefixes.CHECKBOX_CANCELLED) -> {
                 LinePrefixes.CHECKBOX_UNCHECKED + afterTabs.substring(LinePrefixes.CHECKBOX_CANCELLED.length)
+            }
+            afterTabs.startsWith(LinePrefixes.CHECKBOX_IMPLIED) -> {
+                LinePrefixes.CHECKBOX_UNCHECKED + afterTabs.substring(LinePrefixes.CHECKBOX_IMPLIED.length)
             }
             else -> return // Not a checkbox, do nothing
         }

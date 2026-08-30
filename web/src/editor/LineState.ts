@@ -86,6 +86,9 @@ export class LineState {
     } else if (afterTabs.startsWith(LP.CHECKBOX_CANCELLED)) {
       newAfterTabs = LP.BULLET + afterTabs.substring(LP.CHECKBOX_CANCELLED.length)
       cursorDelta = LP.BULLET.length - LP.CHECKBOX_CANCELLED.length
+    } else if (afterTabs.startsWith(LP.CHECKBOX_IMPLIED)) {
+      newAfterTabs = LP.BULLET + afterTabs.substring(LP.CHECKBOX_IMPLIED.length)
+      cursorDelta = LP.BULLET.length - LP.CHECKBOX_IMPLIED.length
     } else {
       newAfterTabs = LP.BULLET + afterTabs
       cursorDelta = LP.BULLET.length
@@ -115,6 +118,10 @@ export class LineState {
       // prepending a second prefix.
       newAfterTabs = LP.CHECKBOX_UNCHECKED + afterTabs.substring(LP.CHECKBOX_CANCELLED.length)
       cursorDelta = LP.CHECKBOX_UNCHECKED.length - LP.CHECKBOX_CANCELLED.length
+    } else if (afterTabs.startsWith(LP.CHECKBOX_IMPLIED)) {
+      // Implied-complete behaves like cancelled here: reactivate to unchecked.
+      newAfterTabs = LP.CHECKBOX_UNCHECKED + afterTabs.substring(LP.CHECKBOX_IMPLIED.length)
+      cursorDelta = LP.CHECKBOX_UNCHECKED.length - LP.CHECKBOX_IMPLIED.length
     } else if (afterTabs.startsWith(LP.BULLET)) {
       newAfterTabs = LP.CHECKBOX_UNCHECKED + afterTabs.substring(LP.BULLET.length)
       cursorDelta = LP.CHECKBOX_UNCHECKED.length - LP.BULLET.length
@@ -137,8 +144,10 @@ export class LineState {
     } else if (afterTabs.startsWith(LP.CHECKBOX_CHECKED)) {
       this.text = tabs + LP.CHECKBOX_UNCHECKED + afterTabs.substring(LP.CHECKBOX_CHECKED.length)
     } else if (afterTabs.startsWith(LP.CHECKBOX_CANCELLED)) {
-      // Tapping a cancelled task reactivates it to unchecked (D3).
+      // Tapping a cancelled or implied-complete task reactivates it to unchecked (D3).
       this.text = tabs + LP.CHECKBOX_UNCHECKED + afterTabs.substring(LP.CHECKBOX_CANCELLED.length)
+    } else if (afterTabs.startsWith(LP.CHECKBOX_IMPLIED)) {
+      this.text = tabs + LP.CHECKBOX_UNCHECKED + afterTabs.substring(LP.CHECKBOX_IMPLIED.length)
     }
     // Cursor position doesn't change since checkbox length is the same
   }

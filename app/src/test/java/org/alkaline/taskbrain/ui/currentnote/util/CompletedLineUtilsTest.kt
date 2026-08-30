@@ -31,6 +31,12 @@ class CompletedLineUtilsTest {
     }
 
     @Test
+    fun `isClosedCheckbox returns true for implied-complete line`() {
+        assertTrue(CompletedLineUtils.isClosedCheckbox("⊡ Implied"))
+        assertTrue(CompletedLineUtils.isClosedCheckbox("\t\t⊡ Implied"))
+    }
+
+    @Test
     fun `isClosedCheckbox returns false for unchecked line`() {
         assertFalse(CompletedLineUtils.isClosedCheckbox("☐ Todo"))
     }

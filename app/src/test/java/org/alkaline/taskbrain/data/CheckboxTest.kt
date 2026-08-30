@@ -23,9 +23,20 @@ class CheckboxTest {
     }
 
     @Test
-    fun `isClosedLine matches both terminal states but not open ones`() {
+    fun `isImpliedLine only matches implied-complete, distinct from cancelled and checked`() {
+        assertTrue(isImpliedLine("⊡ implied"))
+        assertFalse(isImpliedLine("⊘ cancelled"))
+        assertFalse(isImpliedLine("☑ done"))
+        assertFalse(isImpliedLine("☐ todo"))
+        // implied is NOT cancelled — the cancelled-specific strikethrough must not apply to it
+        assertFalse(isCancelledLine("⊡ implied"))
+    }
+
+    @Test
+    fun `isClosedLine matches all three terminal states but not open ones`() {
         assertTrue(isClosedLine("☑ done"))
         assertTrue(isClosedLine("⊘ cancelled"))
+        assertTrue(isClosedLine("⊡ implied"))
         assertFalse(isClosedLine("☐ todo"))
         assertFalse(isClosedLine("plain"))
     }
@@ -33,6 +44,7 @@ class CheckboxTest {
     @Test
     fun `predicates tolerate leading depth tabs`() {
         assertTrue(isCancelledLine("\t\t⊘ deep"))
+        assertTrue(isImpliedLine("\t\t⊡ deep"))
         assertTrue(isClosedLine("\t☑ x"))
     }
 }

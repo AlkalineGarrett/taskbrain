@@ -5,6 +5,7 @@ import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelection
 import org.alkaline.taskbrain.data.LinePrefixes.BULLET
 import org.alkaline.taskbrain.data.LinePrefixes.CHECKBOX_CANCELLED
 import org.alkaline.taskbrain.data.LinePrefixes.CHECKBOX_CHECKED
+import org.alkaline.taskbrain.data.LinePrefixes.CHECKBOX_IMPLIED
 import org.alkaline.taskbrain.data.LinePrefixes.CHECKBOX_UNCHECKED
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,6 +19,7 @@ class RecycleLogicTest {
     private fun u(s: String) = "$CHECKBOX_UNCHECKED$s"
     private fun c(s: String) = "$CHECKBOX_CHECKED$s"
     private fun x(s: String) = "$CHECKBOX_CANCELLED$s"
+    private fun i(s: String) = "$CHECKBOX_IMPLIED$s"
     private fun b(s: String) = "$BULLET$s"
 
     // Post-flip, runtime text is tab-free and outline depth lives in
@@ -51,6 +53,11 @@ class RecycleLogicTest {
     @Test
     fun `lineRecycleState cancelled is its own closed state`() {
         assertEquals(MoveTargetFinder.RecycleState.CANCELLED, MoveTargetFinder.lineRecycleState(x("task")))
+    }
+
+    @Test
+    fun `lineRecycleState implied-complete is its own closed state`() {
+        assertEquals(MoveTargetFinder.RecycleState.IMPLIED, MoveTargetFinder.lineRecycleState(i("task")))
     }
 
     @Test

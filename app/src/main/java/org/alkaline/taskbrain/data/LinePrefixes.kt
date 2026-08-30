@@ -12,6 +12,7 @@ object LinePrefixes {
     const val CHECKBOX_UNCHECKED = "☐ "
     const val CHECKBOX_CHECKED = "☑ "
     const val CHECKBOX_CANCELLED = "⊘ "
+    const val CHECKBOX_IMPLIED = "⊡ " // implied-completion (parent-clear cascade); see docs/unified-schedule.md
 
     // Source prefixes (what the user types)
     const val ASTERISK_SPACE = "* "
@@ -23,13 +24,13 @@ object LinePrefixes {
     const val TAB = "\t"
 
     // All display prefixes recognized as a line prefix (continuation on Enter,
-    // prefix stripping/replacement, clipboard). Cancelled is recognized here so
-    // editing a cancelled line behaves like any other task line; continuation
-    // maps it back to unchecked.
-    val LINE_PREFIXES = listOf(BULLET, CHECKBOX_UNCHECKED, CHECKBOX_CHECKED, CHECKBOX_CANCELLED)
+    // prefix stripping/replacement, clipboard). Cancelled and implied-complete are
+    // recognized here so editing such a line behaves like any other task line;
+    // continuation maps it back to unchecked.
+    val LINE_PREFIXES = listOf(BULLET, CHECKBOX_UNCHECKED, CHECKBOX_CHECKED, CHECKBOX_CANCELLED, CHECKBOX_IMPLIED)
 
-    /** The three checkbox-family (task-line) prefixes, in no particular order. */
-    val CHECKBOX_PREFIXES = listOf(CHECKBOX_UNCHECKED, CHECKBOX_CHECKED, CHECKBOX_CANCELLED)
+    /** The four checkbox-family (task-line) prefixes, in no particular order. */
+    val CHECKBOX_PREFIXES = listOf(CHECKBOX_UNCHECKED, CHECKBOX_CHECKED, CHECKBOX_CANCELLED, CHECKBOX_IMPLIED)
 
     /**
      * Typed source-prefix trigger → display glyph (each trigger includes its
@@ -44,12 +45,14 @@ object LinePrefixes {
     )
 
     /**
-     * Demote a checked/cancelled prefix (or a full line's text) to unchecked —
-     * used on Enter-continuation and split so a new or emptied line is never left
-     * closed. A no-op on unchecked/bullet/plain strings.
+     * Demote a checked/cancelled/implied-complete prefix (or a full line's text) to
+     * unchecked — used on Enter-continuation and split so a new or emptied line is
+     * never left closed. A no-op on unchecked/bullet/plain strings.
      */
     fun demoteToUnchecked(s: String): String =
-        s.replace(CHECKBOX_CHECKED, CHECKBOX_UNCHECKED).replace(CHECKBOX_CANCELLED, CHECKBOX_UNCHECKED)
+        s.replace(CHECKBOX_CHECKED, CHECKBOX_UNCHECKED)
+            .replace(CHECKBOX_CANCELLED, CHECKBOX_UNCHECKED)
+            .replace(CHECKBOX_IMPLIED, CHECKBOX_UNCHECKED)
 
     /**
      * Returns the display prefix if the line (after indentation) starts with one, null otherwise.

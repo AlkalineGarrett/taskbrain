@@ -49,14 +49,17 @@
 
 **Done when:** parse/round-trip tests both platforms; a fuzz check that adding these keys leaves all existing directive parsing unchanged. Still fires nothing. *(UI rendering of `{.key:value}` chips is deferred — see design "Open questions".)*
 
-## Phase 2 — The `⊡` implied-completion glyph
+## Phase 2 — The `⊡` implied-completion glyph — ✅ COMPLETE
 
 *Low disruption. Same shape as the cancelled-glyph (`⊘`) landing.*
 
-- Add `⊡` to `LINE_PREFIXES` / `SOURCE_PREFIX_TO_GLYPH` (one entry); extend `isClosed`/`isClosedCheckbox`; render dimmed like `☑`.
-- No cascade behavior yet (that's Phase 6) — just the glyph exists, filters, and renders.
+- ✅ `CHECKBOX_IMPLIED = "⊡ "` added to `LINE_PREFIXES` + `CHECKBOX_PREFIXES`; `isImpliedLine` predicate folded into `isClosedLine` (the hub) so hiding / sorting / fading / `hopper` cover it for free; `demoteToUnchecked` maps `⊡ → ☐`.
+- ✅ Renders **dimmed like `☑`** (via `isClosedLine` → `completedLineAlpha` / `rowOpacityStyle`), deliberately **not** the cancelled strikethrough (that stays keyed on `isCancelledLine`).
+- ✅ Defensive parity with `⊘`: tap reactivates to unchecked; recycle treats it as a closed, non-recyclable state (new `RecycleState.IMPLIED` / `'implied'`).
+- **No `SOURCE_PREFIX_TO_GLYPH` entry** (correcting the original plan): `⊘` itself has no typed source form, and `⊡` is set by the Phase-6 cascade, not typed — so mirroring `⊘` faithfully means no typed trigger.
+- No cascade behavior yet (that's Phase 6) — the glyph exists, filters, and renders.
 
-**Done when:** prefix/predicate/filter tests both platforms; on-device + browser render check. Independent of everything else — can land any time; sequenced here because it's trivially safe.
+**Done:** prefix/predicate/filter/recycle tests both platforms (green — web 2275, Android unit suite passing). On-device/browser render check still pending a manual pass.
 
 ## Phase 3 — The derived `attrs` bag
 

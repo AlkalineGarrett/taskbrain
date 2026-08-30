@@ -4,12 +4,14 @@ import {
   CHECKBOX_UNCHECKED,
   CHECKBOX_CHECKED,
   CHECKBOX_CANCELLED,
+  CHECKBOX_IMPLIED,
   getPrefix,
   hasBullet,
   hasCheckbox,
   hasAnyPrefix,
   removePrefix,
   addPrefix,
+  demoteToUnchecked,
 } from '../../editor/LinePrefixes'
 
 describe('getPrefix', () => {
@@ -63,6 +65,10 @@ describe('hasCheckbox', () => {
 
   it('returns true for cancelled', () => {
     expect(hasCheckbox(`${CHECKBOX_CANCELLED}text`)).toBe(true)
+  })
+
+  it('returns true for implied-complete', () => {
+    expect(hasCheckbox(`${CHECKBOX_IMPLIED}text`)).toBe(true)
   })
 
   it('returns true for indented checkbox', () => {
@@ -125,5 +131,19 @@ describe('addPrefix', () => {
 
   it('replaces existing prefix', () => {
     expect(addPrefix(`${BULLET}text`, CHECKBOX_UNCHECKED)).toBe(`${CHECKBOX_UNCHECKED}text`)
+  })
+})
+
+describe('demoteToUnchecked', () => {
+  it('demotes every closed glyph to unchecked (so a continued line is never left closed)', () => {
+    expect(demoteToUnchecked(`${CHECKBOX_CHECKED}x`)).toBe(`${CHECKBOX_UNCHECKED}x`)
+    expect(demoteToUnchecked(`${CHECKBOX_CANCELLED}x`)).toBe(`${CHECKBOX_UNCHECKED}x`)
+    expect(demoteToUnchecked(`${CHECKBOX_IMPLIED}x`)).toBe(`${CHECKBOX_UNCHECKED}x`)
+  })
+
+  it('is a no-op on unchecked / bullet / plain', () => {
+    expect(demoteToUnchecked(`${CHECKBOX_UNCHECKED}x`)).toBe(`${CHECKBOX_UNCHECKED}x`)
+    expect(demoteToUnchecked(`${BULLET}x`)).toBe(`${BULLET}x`)
+    expect(demoteToUnchecked('plain')).toBe('plain')
   })
 })
