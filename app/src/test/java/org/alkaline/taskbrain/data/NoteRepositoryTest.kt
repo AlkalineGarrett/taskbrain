@@ -197,6 +197,18 @@ class NoteRepositoryTest {
     }
 
     @Test
+    fun `loadNote never reads the out-of-tree lineHistory collection`() = runTest {
+        every { NoteStore.isLoaded() } returns false
+        mockDocument("note_1", NoteBranch(selfLine = "Parent", children = emptyList()))
+
+        repository.loadNote("note_1").getOrThrow()
+
+        // History lives in the top-level `lineHistory` collection — the load / reconstruction
+        // path touches only `notes`. If a future change wires per-branch history into load, this fails.
+        verify(exactly = 0) { mockFirestore.collection("lineHistory") }
+    }
+
+    @Test
     fun `loadNote returns empty line when document does not exist`() = runTest {
         mockDocument("note_1", null)
 

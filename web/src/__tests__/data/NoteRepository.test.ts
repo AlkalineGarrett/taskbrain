@@ -177,6 +177,23 @@ describe('NoteRepository', () => {
       expect(lines[0]!.branchId).toBe('note_1')
     })
 
+    it('never reads the out-of-tree lineHistory collection (Phase 4: history is not hydrated on load)', async () => {
+      vi.mocked(mockDoc).mockReturnValue({ id: 'note_1' } as any)
+      vi.mocked(mockGetDoc).mockResolvedValue({
+        exists: () => true,
+        data: () => ({ content: 'Parent content', containedNotes: [] }),
+        id: 'note_1',
+      } as any)
+
+      await repository.loadNote('note_1')
+
+      // The load / reconstruction path touches only `notes`. If a future change ever
+      // wires per-branch history into load, this fails.
+      expect(mockCollection).not.toHaveBeenCalledWith(
+        expect.anything(), 'lineHistory', expect.anything(), expect.anything(),
+      )
+    })
+
   })
 
   describe('loadUserNotes', () => {

@@ -72,14 +72,15 @@
 
 **Done:** parse→bag correctness both platforms (`extractAttrs` unit tests); a save-path test both platforms proving `attrs` is written in the same op as `content` (atomic, can't diverge) and cleared via the delete sentinel when the directive is removed. Full suites green (web 2283, Android unit passing). **Still pending:** an `attrs.due` **index smoke test** (queryable) — needs the Firestore emulator, not a unit test. This is a derived cache, so a bug degrades queries but cannot corrupt the source of truth.
 
-## Phase 4 — Line-history store
+## Phase 4 — Line-history store — ✅ COMPLETE
 
 *Low disruption. New out-of-tree collection; touches nothing in the note tree.*
 
-- Per-`branchId`, append-only, paged collection + repository (both platforms). **Never hydrated** with the note.
-- Append with deterministic id `f(branchId, anchor)`; paged read (order by anchor-encoded doc id or `attrs.due`); minimal `glyph + {.due}` (+ optional `{.resolved_at}`) records.
+- ✅ `LineHistoryRepository` + `LineHistoryEntry` (both platforms), stored **top-level, keyed by branchId**: `lineHistory/{branchId}/occurrences/{occurrenceId}` — parallel to `notes`, since history belongs to the line it's a history of (not a user path). Each occurrence carries a `userId` field; the security rule enforces ownership against the doc and trusts the allowlist for `list` (mirroring the `/notes/{id}/directiveResults` trade-off — no billed `get()` of the parent note, no `.where('userId')` filter, no composite index). **Never hydrated** with the note. ⚠️ **Added a `lineHistory` block to `firestore.rules`** — needs manual deployment via the console (prod rules aren't auto-deployed); not exercised until Phase 6 wires the writer.
+- ✅ Deterministic id `occurrenceId = zeroPad16(anchorMs)` — both idempotent (`set` at that id dedups a re-run) **and** anchor-sortable, so a page is `orderBy(__name__).limit().startAfter()` with **no composite index**. Record: `branchId`, `anchorMs`, `glyph`, `due`, `resolvedAt?` (null fields omitted). `firestoreUsage` accounted (`SET` / `GET_DOCS`).
+- ✅ **No writer wired** — Phase 6 (recurring-task roll) is the sole appender; the singleton is created but not `attach`ed into bootstrap yet.
 
-**Done when:** append idempotency (duplicate append dedups); paging works; a test proving note load/reconstruction never reads the history collection. No writer wired yet (Phase 6 writes it).
+**Done:** append idempotency (same anchor → same doc id → overwrite), paging (cursor via `startAfter`), and a test on **both** platforms proving `loadNote`/reconstruction never touches the `lineHistory` collection (the load path stays entirely within `notes`). Full suites green (web 2290, Android unit passing).
 
 ## Phase 5 — Alarm representation + conformance oracle
 

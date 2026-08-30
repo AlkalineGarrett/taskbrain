@@ -66,6 +66,22 @@ service cloud.firestore {
       }
     }
 
+    // ==================== Line-occurrence history ====================
+
+    // Out-of-tree, per-branchId occurrence history (docs/unified-schedule.md
+    // Phase 4). Top-level and keyed by branchId — history is owned by the line
+    // it is a history of, parallel to /notes. Each occurrence carries its own
+    // `userId` (stamped by LineHistoryRepository), so ownership is enforced
+    // against the doc itself rather than a billed get() of the parent note —
+    // the same trade-off as /notes/{noteId}/directiveResults above. `list`
+    // (a branch's paged history) trusts the user-allowlist gate so the query
+    // needs no .where('userId', '==', uid) filter (hence no composite index).
+    match /lineHistory/{branchId}/occurrences/{occurrenceId} {
+      allow create: if isAuthenticated() && incomingDataBelongsToUser();
+      allow list: if isAuthenticated();
+      allow get, update, delete: if isAuthenticated() && existingDataBelongsToUser();
+    }
+
     // ==================== User-scoped subcollections ====================
 
     // The bare /users/{userId} document. Holds the `lastNoteChange`
