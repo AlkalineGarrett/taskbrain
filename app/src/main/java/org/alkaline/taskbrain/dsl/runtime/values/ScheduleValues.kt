@@ -1,13 +1,12 @@
 package org.alkaline.taskbrain.dsl.runtime.values
 
 /**
- * Task-scheduling rule values (Phase 1 of `docs/unified-schedule.md`).
+ * Task-scheduling rule values.
  *
  * These are the parsed *rules* a task line carries — the effectful `{recur(...)}`
- * and `{escalate(...)}` directives. In Phase 1 they are **inert**: executing the
+ * and `{escalate(...)}` directives. They are **inert**: executing the
  * directive returns one of these values and fires nothing; a future runner
- * (Phase 6+) consumes them. `extractTaskConfig` maps them onto the Phase-0
- * `Recurrence` / `Stage` types.
+ * consumes them. `extractTaskConfig` maps them onto the * `Recurrence` / `Stage` types.
  *
  * Both mirror their web counterparts (`web/src/dsl/runtime/DslValue.ts`); the
  * serialized shapes are identical across platforms (pinned by the conformance corpus).

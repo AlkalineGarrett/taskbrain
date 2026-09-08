@@ -21,14 +21,14 @@ Run from the repo root:
 ./gradlew assembleRelease      # Build release APK
 ./gradlew installDebug         # Install on the connected device
 ./gradlew test                 # Unit tests
-./gradlew connectedAndroidTest # Instrumentation tests (needs an emulator + the Firebase emulator suite)
+./gradlew connectedDebugAndroidTest -PuseFirebaseEmulator=true # Requires AVD + Firebase emulators
 ./gradlew clean
 ```
 
 Single test class:
 ```bash
-./gradlew test --tests "org.alkaline.taskbrain.data.NoteLineTrackerTest"
-./gradlew connectedAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=org.alkaline.taskbrain.UndeleteSkipsEarlierBatchFlowTest
+./gradlew :app:testDebugUnitTest --tests "org.alkaline.taskbrain.data.NoteRepositoryTest"
+./gradlew connectedDebugAndroidTest -PuseFirebaseEmulator=true -Pandroid.testInstrumentationRunnerArguments.class=org.alkaline.taskbrain.UndeleteSkipsEarlierBatchFlowTest
 ```
 
 ## Running against the Firebase emulator

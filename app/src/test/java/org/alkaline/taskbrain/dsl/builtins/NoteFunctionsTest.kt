@@ -153,7 +153,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `find with date pattern returns matching notes`() {
-        // Pattern: digit*4 "-" digit*2 "-" digit*2 matches "2026-01-15", "2026-01-16"
+
         val result = execute(
             "{find(path: pattern(digit*4 \"-\" digit*2 \"-\" digit*2))}",
             notes = testNotes
@@ -170,7 +170,7 @@ class NoteFunctionsTest {
 
     @Test
     fun `find with prefix pattern`() {
-        // Pattern: "journal/" any*(1..) matches "journal/2026-01-17"
+
         val result = execute(
             "{find(path: pattern(\"journal/\" any*(1..)))}",
             notes = testNotes

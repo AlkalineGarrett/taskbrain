@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Phase 6: the multi-line boundary ops (surgical replace/delete-selection,
+ * the multi-line boundary ops (surgical replace/delete-selection,
  * paste, directive append, undo-restore) change line count in bulk. Each must
  * leave `parentBranchId` positionally consistent. Surgical replace/delete keep
  * untouched lines' structural depth and take boundary/new lines' depth from the

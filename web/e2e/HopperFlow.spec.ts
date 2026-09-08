@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { clearFirestore, gotoApp, seedMultiLineNote, unique, waitForNoteInStore, waitForSaved } from './support'
 
 /**
- * End-to-end hopper loop (Phase 7). Seeds a context note with three unchecked
+ * End-to-end hopper loop. Seeds a context note with three unchecked
  * tasks, and a "Today" note with `{view(hopper(note(id: <ctx>)))}`. Opening
  * Today renders the hopper: only the first unchecked task shows. Checking it and
  * saving re-derives the hopper — the checked task drops and the next rises.
@@ -69,10 +69,8 @@ test.describe('HopperFlow', () => {
   test('a checked item interspersed among the next-N does NOT fragment the "N more" placeholder', async ({ page }) => {
     await gotoApp(page)
 
-    // ☑ B sits BETWEEN unchecked A and C in document order; E is beyond N=3.
-    // The hopper (n=3) shows A, C, D. Hidden = {B (interspersed), E}. The old
-    // per-run rendering split this into a mid-list "(1 more)" + a trailing
-    // "(1 more)"; it must now be a single trailing "(2 more)".
+    // ☑ B sits BETWEEN unchecked A and C in document order; E is beyond N=3. The hopper (n=3) shows A, C, D.
+// Hidden = {B (interspersed), E}.
     const a = unique('A'); const c = unique('C'); const d = unique('D')
     const workId = await seedMultiLineNote(page, `Work\n☐ ${a}\n☑ ${unique('B')}\n☐ ${c}\n☐ ${d}\n☐ ${unique('E')}`)
     await waitForNoteInStore(page, workId)

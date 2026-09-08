@@ -86,11 +86,9 @@ export function useSelectionRects({
     const parsedLineHeight = parseFloat(getComputedStyle(el).lineHeight)
     const lineHeight = isNaN(parsedLineHeight) ? el.getBoundingClientRect().height : parsedLineHeight
     const rawRects = range.getClientRects()
-    // A Range returns MULTIPLE rects on the same visual row when the selection spans an
-    // inline chip (text-before | chip | text-after are separate fragments). Union each
-    // row's fragments into one spanning rect — dropping all-but-the-first (an earlier
-    // dedup-by-top) hid everything past the directive. Grouped by row so a wrapped line
-    // still yields one rect per visual row.
+    // A selection across an inline chip can yield multiple DOM rectangles on one visual row.
+    // Union those fragments per row so the highlight spans all selected text while preserving
+    // separate wrapped rows.
     const rows: { left: number; right: number; top: number; height: number }[] = []
     for (let i = 0; i < rawRects.length; i++) {
       const r = rawRects[i]!

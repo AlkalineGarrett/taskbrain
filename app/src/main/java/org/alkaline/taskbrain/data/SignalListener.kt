@@ -9,10 +9,7 @@ import org.alkaline.taskbrain.data.SignalListener.clear
 import org.alkaline.taskbrain.data.SignalListener.subscribe
 
 /**
- * Single shared snapshot listener on `users/{uid}` that demultiplexes per-
- * channel signal changes to subscribed callbacks. Replaces what used to be
- * one `addSnapshotListener` per subsystem (NoteStore + AlarmRepository),
- * collapsing the bookkeeping into one target.
+ * Single shared snapshot listener on `users/{uid}` that demultiplexes per- channel signal changes to subscribed callbacks.
  *
  * Each [UserDocSignal.Channel] subscriber gets fired when *its* field on
  * the user doc transitions to a new value. Fields owned by other channels
@@ -20,11 +17,11 @@ import org.alkaline.taskbrain.data.SignalListener.subscribe
  *
  * Lifecycle:
  * - [attach] runs from whichever subsystem first needs the listener. Safe
- *   to call repeatedly; subsequent calls are no-ops if the listener is up.
+ * to call repeatedly; subsequent calls are no-ops if the listener is up.
  * - [subscribe] returns an unsubscribe function. Subsystems call it from
- *   their `clear` (logout) paths.
+ * their `clear` (logout) paths.
  * - [clear] removes the underlying listener and drops all subscribers.
- *   Call on logout from the same place that resets the other repos.
+ * Call on logout from the same place that resets the other repos.
  */
 object SignalListener {
     private const val TAG = "SignalListener"

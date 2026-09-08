@@ -175,7 +175,7 @@ internal fun InlineNoteEditor(
 
     // Line layouts for gutter hit-testing / selection handles, keyed by line
     // identity so a measured layout follows its line across a reorder (mirrors
-    // the main editor — Stage 2/7). `orderedLayouts` is the positional view the
+    // the main editor — ). `orderedLayouts` is the positional view the
     // gutter and gesture consumers still read by index.
     val lineLayoutCache = rememberLineLayoutCache(editorState)
     val orderedLayouts = lineLayoutCache.ordered(editorState.lines)
@@ -247,12 +247,10 @@ internal fun InlineNoteEditor(
         } catch (_: Exception) {}
     }
 
-    // Publish the current ordered layouts for the cross-editor gutter (LineGutter
-    // reads viewLineLayouts[noteId] positionally). `orderedLayouts` is a fresh
-    // derived list rather than the old live mutableStateList, so it must be
-    // re-published on change. Keying the effect on the list dedupes to *structural*
-    // changes (List + LineLayoutInfo have value equality) — so the gutter only
-    // recomposes when a measurement actually changed, not on every keystroke.
+    // Publish the current ordered layouts for the cross-editor gutter (LineGutter reads viewLineLayouts[noteId]
+// positionally). Keying the effect on the list dedupes to *structural* changes (List + LineLayoutInfo have
+// value equality) — so the gutter only recomposes when a measurement actually changed, not on every
+// keystroke.
     LaunchedEffect(orderedLayouts) {
         inlineEditState?.viewLineLayouts?.set(session.noteId, orderedLayouts)
     }
@@ -272,7 +270,7 @@ internal fun InlineNoteEditor(
     // leave hidden indices empty.
     val parentShowCompleted = LocalParentShowCompleted.current
     val lineTexts = CompletedLineUtils.toTabIndentedTexts(editorState.lines)
-    // Hopper (Phase 7 Step 3): hide every line whose head branchId isn't in the
+    // Hopper : hide every line whose head branchId isn't in the
     // visible set (the label + first-N-unchecked subtrees). Supersedes the
     // showCompleted filter — the hopper already excludes checked items. The window
     // is FROZEN here — it advances only at save (CurrentNoteViewModel.saveAll calls
@@ -286,7 +284,7 @@ internal fun InlineNoteEditor(
                     val id = editorState.lines[it].branchIds.firstOrNull() ?: ""
                     // Visible if in the hopper set OR a freshly-inserted (not-yet-
                     // saved) line, so a line typed in the hopper stays visible until
-                    // save (Step 3d insert-after); the re-derive folds it in on save.
+                    // save; the re-derive folds it in on save.
                     id !in hopperVisibleIds && editorState.isSavedBranchId(id)
                 }
                 .toSet()
@@ -404,11 +402,9 @@ internal fun InlineNoteEditor(
                     }
                 },
                 lineExtras = { index, lineState ->
-                    // Expanded directive editors below this line — MULTIPLE may be open at
-                    // once. The directive key is the content-hash-based `onceAwareKey` (NOT a
-                    // "lineId:offset" — that was the earlier bug), recomputed per line exactly
-                    // like the main editor. Guarded on the set so a line with no open rows
-                    // skips the per-line findDirectives + hash.
+                    // Expanded directive editors use onceAwareKey(sourceText, branchId).
+                    // Recompute keys from each line and render only keys present in the session
+                    // expansion set.
                     if (expandedDirectiveKeys.isNotEmpty()) {
                         for (found in DirectiveFinder.findDirectives(lineState.content)) {
                             val dirKey = onceAwareKey(found.sourceText, lineState.branchIds.firstOrNull())

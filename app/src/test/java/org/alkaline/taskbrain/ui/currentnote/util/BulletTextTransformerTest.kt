@@ -421,10 +421,7 @@ class BulletTextTransformerTest {
         assertNull(result)
     }
 
-    // ============ Indentation: space does NOT convert to tab (parity with web) ============
-    // The Android-only space-to-tab affordance was removed so both platforms indent
-    // via the Tab key / indent button (and space-with-selection) only. These pin that
-    // a space typed in the indent area is left as a literal space, never a tab.
+    // These pin that a space typed in the indent area is left as a literal space, never a tab.
 
     @Test
     fun `space before bullet is left as a space (no tab conversion)`() {

@@ -195,11 +195,10 @@ class RecurrenceScheduler(
 
     /**
      * Finds and deactivates orphaned PENDING instances for a recurring alarm.
-     * Orphans can occur if multiple stages fire for the same alarm, each triggering
-     * [onFixedInstanceTriggered] before the deduplication guard was added.
+     *
      *
      * @param protectedAlarmIds IDs to skip — includes the newly created instance and
-     *   optionally the triggering alarm (which may still be active if a pre-due stage fired).
+     * optionally the triggering alarm (which may still be active if a pre-due stage fired).
      */
     private suspend fun cleanUpOrphanedInstances(recurringAlarmId: String, protectedAlarmIds: Set<String>) {
         val pendingInstances = alarmRepo.getPendingInstancesForRecurring(recurringAlarmId)

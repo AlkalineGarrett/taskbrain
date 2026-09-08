@@ -9,7 +9,7 @@ import java.time.ZonedDateTime
 
 /**
  * Parity companion: web/src/__tests__/editor/recurrenceStampSave.test.ts.
- * Verifies prepareForSave's recurring-task completion stamp (Phase 6b) — the WIRING; the
+ * Verifies prepareForSave's recurring-task completion stamp — the WIRING; the
  * pure transform is pinned in RecurrenceBookkeepingTest. epoch 0 / UTC = "1970-01-01 00:00:00".
  */
 class RecurrenceStampSaveTest {

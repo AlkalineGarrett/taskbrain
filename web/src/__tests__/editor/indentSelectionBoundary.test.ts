@@ -25,10 +25,7 @@ function selectWholeLines(state: EditorState, first: number, last: number): void
 }
 
 describe('indent/unindent whole-line selection boundary', () => {
-  // Post-flip, indent/unindent change no text — they only reparent
-  // (parentBranchId). Depth is read structurally, so assertions that used to
-  // check leading tabs in text now check getIndentLevel per line. Text is always
-  // tab-free.
+  // Text is always tab-free.
   const texts = (c: ReturnType<typeof controllerWith>) => c.state.lines.map((l) => l.text)
   const depths = (c: ReturnType<typeof controllerWith>) =>
     c.state.lines.map((_, i) => getIndentLevel(c.state.lines, i))

@@ -20,7 +20,7 @@ import org.junit.BeforeClass
 import org.junit.Test
 
 /**
- * Phase 4 — concurrent removal honored by the 3-way merge.
+ * concurrent removal honored by the 3-way merge.
  * IT-4b — primary's localBase contains a child the remote already
  * removed. Primary's save must respect that removal.
  */

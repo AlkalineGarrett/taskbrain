@@ -31,10 +31,9 @@ const NO_LIVE_MUTATIONS: NoteMutation[] = []
 
 interface ViewDirectiveRendererProps {
   viewVal: ViewVal
-  /** Click handler for the gear icon overlaid at the top-right of the
-   *  embedded view. Used to navigate the user to where they can edit
-   *  the directive that produced this view (typically focuses the
-   *  parent line). Omit to suppress the gear. */
+  /**
+   * Click handler for the gear icon overlaid at the top-right of the embedded view. Omit to suppress the gear.
+   */
   onEditDirective?: () => void
   /** Floated to the left of the first embedded note section as a small
    *  marker. Used when the parent directive line is hidden (pure
@@ -133,7 +132,7 @@ export function ViewDirectiveRenderer({ viewVal, onEditDirective, parentBranchId
     <div style={{ display: 'contents' }}>
       {notes.map((note, idx) => {
         // Synthesized (hopper) notes get an editable session over the FULL
-        // backing note, filtered to the visible lines (Phase 7 Step 3) — so they
+        // backing note, filtered to the visible lines — so they
         // render through the normal ViewNoteSection like any embedded note.
         const session = sessionManager.getSession(note.id)
         if (!session) return null
@@ -215,15 +214,9 @@ function ViewNoteSection({
   }, [parentShowCompletedArg, preCreatedSession])
 
   useEffect(() => {
-    // note.text is the directive's reconstructed multi-line view of the
-    // note (sourced from `notes.value`, which reflects optimistic
-    // updateNoteText writes). Pass it as the comparison anchor so
-    // post-save markSaved → directive-re-eval doesn't trigger a spurious
-    // reload — both sides of the equality are the same full-content shape.
-    // See InlineSessionManager.syncExternalChanges for the full contract
-    // and the 581c5a1 post-mortem.
+    // note.text is the directive's reconstructed multi-line view of the note (sourced from `notes.value`, which reflects optimistic updateNoteText writes). Pass it as the comparison anchor so post-save markSaved → directive-re-eval doesn't trigger a spurious reload — both sides of the equality are the same full-content shape.
     if (note.synthesized) {
-      // Hopper (Phase 7 Step 3b): re-derive the visibility filter from the fresh
+      // Hopper : re-derive the visibility filter from the fresh
       // synthesized note's visible line ids, reloading the full backing note.
       // This is the "check it → next rises" loop.
       sessionManager.syncHopperFilter(

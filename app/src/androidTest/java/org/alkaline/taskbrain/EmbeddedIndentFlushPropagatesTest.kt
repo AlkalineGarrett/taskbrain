@@ -25,17 +25,10 @@ import org.junit.runner.RunWith
 import java.util.UUID
 
 /**
- * Flush-path regression for the 2026-08-06 main-vs-embedded audit (bugs A1/A2).
- *
- * A structural edit (indent) inside an EMBEDDED (inline view-directive) note
- * changes `parentBranchId` but NOT the line text. Pre-fix, the note-switch flush
- * in `CurrentNoteScreen` re-gated the save on a TEXT diff (A1) and/or on the
- * MAIN note's `isSaved` flag (A2, the host here is never edited), so the reparent
- * was undoable-but-never-saved — it never reached Firestore and never propagated
- * to the other platform. This drives the real UI: open a host whose view
- * directive embeds a child note, indent a child line via the command bar, then
- * navigate away (the flush trigger), and assert the reparent actually persisted
- * to Firestore.
+ * A structural edit (indent) inside an EMBEDDED (inline view-directive) note changes `parentBranchId` but NOT
+ * the line text. This drives the real UI: open a host whose view directive embeds a child note, indent a
+ * child line via the command bar, then navigate away (the flush trigger), and assert the reparent actually
+ * persisted to Firestore.
  *
  * This is the coverage the unit tests can't reach — the flush lives in Compose
  * lifecycle effects, not in `EditorController`/`InlineEditSession`.
@@ -114,7 +107,6 @@ class EmbeddedIndentFlushPropagatesTest {
         composeTestRule.waitAndClickText(allNotesLabel)
 
         // Assert the reparent actually reached Firestore: c2.parentNoteId == c1.
-        // Pre-fix the flush skipped the save, so c2.parentNoteId stayed childRootId.
         val fs = FirebaseFirestore.getInstance()
         val finalParent = runBlocking {
             withTimeoutOrNull(15_000) {

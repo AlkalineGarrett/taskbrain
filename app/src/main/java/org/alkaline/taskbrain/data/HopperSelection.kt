@@ -43,12 +43,10 @@ fun hopperVisibleBranchIds(lines: List<NoteLine>, n: Int): Set<String> {
 }
 
 /**
- * Recovers the effective N from an already-synthesized visible set: the number
- * of OPEN (neither checked nor cancelled) direct children of the root that fall
- * inside [visibleIds]. At synthesis time every taken child is open, so this
- * equals `min(N, openCount)` — the count the session must preserve as items get
- * checked or cancelled. Used to seed / refresh the session's `hopperN` without
- * threading N through the DSL value round-trip.
+ * Recovers the effective N from an already-synthesized visible set: the number of OPEN (neither checked nor
+ * cancelled) direct children of the root that fall inside [visibleIds]. At synthesis time every taken child
+ * is open, so this equals `min(N, openCount)` — the count the session must preserve as items get checked or
+ * cancelled.
  *
  * Keep in sync with web: HopperSelection.ts.
  */

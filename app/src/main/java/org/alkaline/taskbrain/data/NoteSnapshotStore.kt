@@ -11,20 +11,18 @@ import java.io.File
 /**
  * Everything needed to repaint a note's editor view from disk on cold start,
  * without touching Firestore:
- *  - [lines]: the main note's per-line content + branchIds (identity-safe — the
- *    same shape the editor loads, never synthesized from text).
- *  - [directiveResults]: the computed directive output keyed by directive hash,
- *    including the `{view ...}` result (a serialized `ViewVal` carrying each
- *    embedded note's rendered content). This is what lets the embedded view
- *    paint before the full note store has hydrated.
- *  - [containedNoteIds]: ids of every note the view embeds, so a delta pull can
- *    mark this snapshot dirty when one of them changes remotely.
+ * - [lines]: the main note's per-line content + branchIds (identity-safe — the
+ * same shape the editor loads, never synthesized from text).
+ * - [directiveResults]: the computed directive output keyed by directive hash,
+ * including the `{view...}` result (a serialized `ViewVal` carrying each
+ * embedded note's rendered content). This is what lets the embedded view
+ * paint before the full note store has hydrated.
+ * - [containedNoteIds]: ids of every note the view embeds, so a delta pull can
+ * mark this snapshot dirty when one of them changes remotely.
  *
- * A snapshot is a NON-AUTHORITATIVE bootstrap cache. The background hydrate is
- * always the authority and always reconciles: a snapshot only has to be good
- * enough for the first paint, and is corrected within the same ~1.4s hydrate
- * the app already pays. [dirty] records that a remote change landed on a
- * contained note since the snapshot was written, so first paint can distrust it.
+ * A snapshot is a NON-AUTHORITATIVE bootstrap cache. The background hydrate is always the authority and
+ * always reconciles: a snapshot only has to be good enough for the first paint, and is corrected within the
+ * same ~1.4s hydrate the app already pays.
  */
 data class NoteSnapshot(
     val noteId: String,
@@ -162,7 +160,7 @@ object NoteSnapshotStore {
                 put(JSONObject().apply {
                     put("content", line.content)
                     put("branchId", line.branchId)
-                    // Phase 6 (the flip): persist structural depth so the cold-start
+                    // (the flip): persist structural depth so the cold-start
                     // bootstrap paints correct indentation before the hydrate — the
                     // editor derives depth from parentBranchId, not the (stripped) tabs.
                     put("parentBranchId", line.parentBranchId ?: JSONObject.NULL)

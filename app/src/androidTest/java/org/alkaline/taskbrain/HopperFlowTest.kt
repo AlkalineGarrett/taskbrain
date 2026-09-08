@@ -19,7 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * End-to-end hopper loop (Phase 7). Cross-platform mirror of
+ * End-to-end hopper loop. Cross-platform mirror of
  * web/e2e/HopperFlow.spec.ts. Seeds a context note with three unchecked tasks
  * and a "Today" note with `{view(hopper(note(id: <ctx>)))}`. Opening Today
  * renders the hopper: only the first unchecked task shows. Tapping its checkbox

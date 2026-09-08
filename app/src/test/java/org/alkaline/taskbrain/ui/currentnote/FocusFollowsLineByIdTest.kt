@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Stage 1 of the index→line-ID refactor: focus is stored as [EditorState.focusedLineId]
+ * of the index→line-ID refactor: focus is stored as [EditorState.focusedLineId]
  * (a stable `effectiveId`), so it follows its line across a reorder instead of
  * staying pinned to an array position.
  *

@@ -106,11 +106,7 @@ internal fun ControlledLineView(
     focusRequester: FocusRequester,
     selectionRange: IntRange?,
     /**
-     * Phase 6: outline depth of this line, from the structural `parentBranchId`
-     * chain (the editor's `LineState.text` is tab-free). Rendered as a leading
-     * indent whose width equals what `indentLevel` tabs used to occupy, so the
-     * hanging indent matches the pre-flip look and selection-handle positioning
-     * (which reads the reported prefix width) stays correct.
+     * outline depth of this line, from the structural `parentBranchId` chain (the editor's `LineState.text` is tab-free).
      */
     indentLevel: Int = 0,
     selectionIncludesNewline: Boolean = false,
@@ -129,7 +125,7 @@ internal fun ControlledLineView(
     val prefix = lineState.prefix
     val content = lineState.content
     val (prefixWidth, prefixWidthPx) = measurePrefixWidth(prefix, textStyle)
-    // Phase 6: leading structural indent, measured as the width `indentLevel` tabs
+    // leading structural indent, measured as the width `indentLevel` tabs
     // would occupy (the tabs no longer live in the text). Empty string → (0, 0).
     val (indentWidth, indentWidthPx) = measurePrefixWidth("\t".repeat(indentLevel), textStyle)
     val contentCursorPosition = lineState.contentCursorPosition
@@ -194,8 +190,7 @@ internal fun ControlledLineView(
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
     ) {
-        // Structural indent (Phase 6): a leading spacer standing in for the tabs
-        // that used to widen the prefix. Rendered even when the line has no bullet.
+        // Rendered even when the line has no bullet.
         if (indentLevel > 0) {
             Box(modifier = Modifier.width(indentWidth))
         }
@@ -362,4 +357,3 @@ private fun mapSourceRangeToDisplayRange(
 /**
  * Maps a cursor position from source text to display text.
  */
-

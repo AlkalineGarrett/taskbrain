@@ -26,10 +26,7 @@ export class NoteRepositoryOperations implements NoteOperations {
   constructor(
     private readonly db: Firestore,
     private readonly userId: string,
-    // Branch-aware save authority. Content mutations (append / setContent / new)
-    // MUST route through this — a note's lines are separate NoteBranch docs, so a
-    // raw single-doc `content` write would collapse the whole note into the root
-    // branch's first-line-only `selfLine` field (the 2026-05-26 schema split).
+    // Branch-aware save authority.
     private readonly noteRepository: NoteRepository,
   ) {
     this.notesRef = collection(db, 'notes')
@@ -112,12 +109,9 @@ export class NoteRepositoryOperations implements NoteOperations {
   }
 
   async appendToNote(noteId: string, text: string): Promise<Note> {
-    // Structural append, NOT content-matching: keep every existing line's real
-    // branchId untouched and give each appended line a fresh sentinel, then call
-    // saveNote directly. A full re-derive through content matching
-    // (saveNoteFromText) can resolve two lines onto the same effective id, which
-    // planSave rejects as a [collision] — especially on a note the old corrupting
-    // append left multi-line. Each editor line is its own NoteBranch doc.
+    // Structural append, NOT content-matching: keep every existing line's real branchId untouched and give each
+// appended line a fresh real branch ID, then call saveNote directly. Each editor line is its own NoteBranch
+// doc.
     const note = await this.noteRepository.loadNoteAwait(noteId)
     const existing = note.lines
     if (!existing) {

@@ -78,13 +78,8 @@ class UndeleteSkipsEarlierBatchFlowTest {
         val lineA = "undelete-flow-line-a-$ts"
         val lineB = "undelete-flow-line-b-$ts"
 
-        // ── Step 1+2: Seed a 3-line note via the data layer (no IME) and open it ──
-        // Authoring is not this test's subject — the deletionBatchId
-        // reconstruction is. Seeding writes the Firestore docs directly,
-        // bypassing the async IME pipeline whose cumulative per-line latency
-        // was the flake source (the typed line occasionally failed to render
-        // within the fixed 10s wait budget on a cold emulator). The title is
-        // unique per run, so opening it by text is unambiguous.
+        // Seed through the data layer: this test covers deletion-batch reconstruction, not text
+        // authoring or IME latency.
         val rootId = seedMultiLineNote("$title\n$lineA\n$lineB")
         Log.i(TAG, "Seeded fresh note rootId=$rootId")
         composeTestRule.waitForNoteInStore(rootId)
@@ -117,8 +112,8 @@ class UndeleteSkipsEarlierBatchFlowTest {
         val lineBId = descendantsByContent.entries.first { it.value.contains(lineB) }.key
         Log.i(TAG, "lineAId=$lineAId lineBId=$lineBId")
 
-        // ── Step 3+4: Tap gutter on the middle line (line-a) and pick
-        //    "Delete" from the selection context menu. ─────────────────
+        // ── Tap gutter on the middle line (line-a) and pick
+        // "Delete" from the selection context menu. ─────────────────
         // The gutter has 3 cells (one per line) of roughly equal height.
         // Clicking dead-center lands on cell index 1 — line-a — which
         // calls gutterSelectionState.selectLine(1, state) →
@@ -153,7 +148,7 @@ class UndeleteSkipsEarlierBatchFlowTest {
             lineABatch?.startsWith("selection-delete_") == true,
         )
 
-        // ── Step 5: Delete the whole note from All-notes ───────────────
+        // ── Delete the whole note from All-notes ───────────────
         composeTestRule.waitAndClickText(allNotesLabel)
         composeTestRule.waitUntilAtLeastOneExists(hasText(title), 10_000)
         // Address the overflow on OUR note's row specifically — there may
@@ -181,17 +176,7 @@ class UndeleteSkipsEarlierBatchFlowTest {
             lineABatch, batchIdOf(lineAId),
         )
 
-        // ── Step 6a: Open the *deleted* note and verify the editor
-        //    renders it via the same-batch reconstruction path. ────────
-        // The reconstruction path for a deleted parent (`getNoteLinesById`
-        // → `indexChildrenByParent` with `includeDeletedBatchId =
-        // root.deletionBatchId`) is only exercised here. A missing field
-        // on `NoteStore.parseNote` (the snapshot-listener parser) silently
-        // produces `deletionBatchId=null` for every note, the batch-match
-        // check returns false, same-batch descendants fail `acceptable()`
-        // and get dropped as orphan refs, the editor renders only the
-        // root line, and the save button flips to "Fix" — the live
-        // regression a user reported in this exact flow.
+        // ── Open the *deleted* note and verify the editor renders it via the same-batch reconstruction path. ──────── The reconstruction path for a deleted parent (`getNoteLinesById` → `indexChildrenByParent` with `includeDeletedBatchId = root.deletionBatchId`) is only exercised here.
         composeTestRule.onNodeWithText(title).performClick()
         // Saved status appears after the deleted note loads cleanly. If the
         // batch-match path had failed, this would be "Fix" instead.
@@ -224,7 +209,7 @@ class UndeleteSkipsEarlierBatchFlowTest {
         composeTestRule.waitAndClickText(allNotesLabel)
         composeTestRule.waitUntilAtLeastOneExists(hasText(deletedHeader), 10_000)
 
-        // ── Step 6b: Restore via deleted-section overflow ─────────────
+        // ── Restore via deleted-section overflow ─────────────
         // Address by title-ancestor for the same reason as the delete step
         // (stale rows from prior test runs).
         composeTestRule
@@ -237,7 +222,7 @@ class UndeleteSkipsEarlierBatchFlowTest {
             live.size == 1
         }
 
-        // ── Step 7: Verify line-a stayed deleted, line-b alive ─────────
+        // ── Verify line-a stayed deleted, line-b alive ─────────
         val (liveAfterRestore, deletedAfterRestore) =
             runBlocking { descendantsByState(rootId) }
         Log.i(TAG, "after restore: live=$liveAfterRestore deleted=$deletedAfterRestore")
@@ -262,8 +247,8 @@ class UndeleteSkipsEarlierBatchFlowTest {
             lineABatch, batchIdOf(lineAId),
         )
 
-        // ── Step 8: Open the restored note; verify line-a is gone, line-b
-        //    is rendered. ────────────────────────────────────────────
+        // ── Open the restored note; verify line-a is gone, line-b
+        // is rendered. ────────────────────────────────────────────
         composeTestRule.waitUntilDoesNotExist(hasText(deletedHeader), 10_000)
         composeTestRule.onNodeWithText(title).performClick()
         composeTestRule.waitUntilAtLeastOneExists(hasText(lineB, substring = true), 10_000)

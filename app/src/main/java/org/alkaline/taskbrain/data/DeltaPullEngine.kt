@@ -58,7 +58,7 @@ class DeltaPullEngine<T>(
         /** Surface a sync warning to the user (count mismatch, pull failure). */
         fun raiseSyncWarning(message: String)
 
-        /** Clear a previously-raised sync warning after self-healing. */
+
         fun clearSyncWarning()
     }
 

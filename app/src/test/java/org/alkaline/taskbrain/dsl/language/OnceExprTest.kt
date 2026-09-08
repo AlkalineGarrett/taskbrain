@@ -19,7 +19,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Tests for Phase 0c: once{...} execution block.
+ * Tests for once{...} execution block.
  *
  * Tests:
  * - once{...} parsing

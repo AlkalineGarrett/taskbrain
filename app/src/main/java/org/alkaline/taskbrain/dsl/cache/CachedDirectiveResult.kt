@@ -8,9 +8,7 @@ import org.alkaline.taskbrain.dsl.runtime.values.DslValue
  * Data structures and hashing infrastructure.
  * Added error support for error caching.
  *
- * This is stored in cache and used to check if the cached result is still valid.
- * A cached result may be either a success (result != null) or an error (error != null),
- * but not both.
+ * A cached result may be either a success (result != null) or an error (error != null), but not both.
  */
 data class CachedDirectiveResult(
     /** The computed value from directive execution (null if error) */

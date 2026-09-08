@@ -8,7 +8,7 @@ import org.junit.Test
 
 /**
  * Tests for transitive dependency collection and merging.
- * Phase 7: Transitive dependency merging.
+ * Transitive dependency merging.
  */
 class TransitiveDependencyTest {
 

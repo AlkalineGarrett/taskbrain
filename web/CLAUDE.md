@@ -43,4 +43,4 @@ The flag is read in `web/src/firebase/config.ts` as `import.meta.env.VITE_USE_FI
 ## Testing stack
 
 - **Vitest** for unit tests (`web/src/__tests__/`). Run with `npm --prefix web run test`.
-- **Playwright** for end-to-end (`web/e2e/`). Note: Vitest tries to scan `e2e/` and prints "FAIL Playwright Test did not expect test.describe()" — those aren't real failures, just incompatible runners. Use `npm --prefix web run test:e2e` to actually run them.
+- **Playwright** for end-to-end (`web/e2e/`). `web/vite.config.ts` excludes `e2e/` from Vitest; run these specs with `npm --prefix web run test:e2e`. A Playwright import failure during Vitest indicates a runner/configuration regression and must not be dismissed.

@@ -5,7 +5,7 @@ import { LineState } from '../../editor/LineState'
 
 /**
  * Parity companion: app/src/test/java/org/alkaline/taskbrain/ui/currentnote/RecurrenceStampSaveTest.kt.
- * Verifies prepareForSave's recurring-task completion stamp (Phase 6b) — the WIRING; the
+ * Verifies prepareForSave's recurring-task completion stamp — the WIRING; the
  * pure transform is pinned in recurrenceBookkeeping.test.ts. epoch 0 / UTC = "1970-01-01 00:00:00".
  */
 function controllerWith(...texts: string[]): { controller: EditorController; state: EditorState } {

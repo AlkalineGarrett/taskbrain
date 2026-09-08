@@ -10,7 +10,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
- * Pure text transforms for recurring-task bookkeeping (Phase 6, `docs/unified-schedule.md`).
+ * Pure text transforms for recurring-task bookkeeping.
  * They operate on a single task line's text — no editor state, no I/O — so they are shared
  * by the save-time completion stamp ([stampResolvedAt], via `EditorController.prepareForSave`)
  * and, later, the note-open reconcile that advances a finished occurrence to its next `.due`.
@@ -72,7 +72,7 @@ object RecurrenceBookkeeping {
      * [lineText]: replace an existing `{.<key>: …}` in place (preserving surrounding text),
      * or append one with a leading space when absent.
      *
-     * Phase 6c (reconcile) will need a `removeDirective(lineText, key)` counterpart to
+     * (reconcile) will need a `removeDirective(lineText, key)` counterpart to
      * clear `{.resolved_at}` when advancing a finished occurrence — add it with that caller,
      * not preemptively.
      */
@@ -103,7 +103,7 @@ object RecurrenceBookkeeping {
     }
 
     /**
-     * The advance a finished occurrence makes on note-open reconcile (Phase 6c): the reset
+     * The advance a finished occurrence makes on note-open reconcile : the reset
      * line text plus the finished occurrence's history record fields (the caller adds the
      * branchId to build a `LineHistoryEntry`).
      */

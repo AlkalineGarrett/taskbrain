@@ -112,7 +112,7 @@ allow get, update, delete: if isAuthenticated() &&
 ```
 
 The `!('userId' in resource.data)` half lets legacy docs (written before
-the userId stamp landed) stay readable. New writes always include
+the userId stamp existed) stay readable. New writes always include
 `userId`, so the legacy population shrinks as directives re-run.
 
 If you'd like to clean up faster (and tighten the rule), run a one-time

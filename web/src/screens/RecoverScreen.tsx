@@ -21,7 +21,7 @@ interface RecoverGroup {
   notes: NoteBranch[]
   timestamp: Date
   rootId: string | null
-  /** First line of the root note, used to prepopulate the "Create new note" title. */
+
   rootNoteTitle: string
 }
 

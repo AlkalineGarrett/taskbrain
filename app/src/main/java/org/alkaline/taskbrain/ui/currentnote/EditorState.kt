@@ -266,7 +266,7 @@ class EditorState {
      */
     internal fun replaceSelectionInternal(replacement: String): Int {
         // 1. Resolve the deletion range, then delete it (no-op if no selection).
-        // Phase 6: snapshot untouched lines' structural depth before mutating; the
+        // snapshot untouched lines' structural depth before mutating; the
         // affected range (deletion span, or the split line when there's no
         // selection) is excluded so its resulting lines take their tab depth.
         val anchorLineIdx: Int
@@ -404,8 +404,8 @@ class EditorState {
         line.updateFull(firstNewText, firstNewText.length)
         // line.branchIds intentionally unchanged.
 
-        // Middle replacement lines are new content — stamp SURGICAL sentinels so
-        // the save layer can attribute fresh-doc allocations to this path.
+        // Middle replacement lines are new content and receive real branch IDs
+        // at creation; save persists those IDs without remapping them.
         var insertAt = lineIdx + 1
         for (i in 1 until replacementLines.size - 1) {
             lines.add(insertAt, LineState(
@@ -479,7 +479,7 @@ class EditorState {
     internal fun tabDepthsFromStructure(): List<Int> = structuralIndentLevels(lines)
 
     /**
-     * Phase 6: after a structural edit has mutated [lines], reassign every line's
+     * after a structural edit has mutated [lines], reassign every line's
      * `parentBranchId` positionally from [newDepths] -- the post-edit tab-convention
      * depth of each line, aligned index-for-index to the new [lines]. The caller
      * computes [newDepths] from the pre-edit structural depths
@@ -509,13 +509,8 @@ class EditorState {
     var onParentsReassigned: ((before: List<String?>, after: List<String?>) -> Unit)? = null
 
     /**
-     * Phase 6: snapshot each UNTOUCHED line's structural depth (keyed by instance
-     * identity), for lines outside the affected range `[excludeFrom, excludeTo]`
-     * of a text-boundary edit. Capture BEFORE mutating. Returns the map plus the
-     * anchor depth (the affected range's first line's structural depth): boundary
-     * and newly-inserted lines aren't in the map, so [reassignParentsAfterBoundaryEdit]
-     * falls back to the anchor depth — post-flip the text is tab-free, so inserted
-     * lines must continue at the edited line's depth, not root (tab-depth 0).
+     * snapshot each UNTOUCHED line's structural depth (keyed by instance identity), for lines outside the
+     * affected range `[excludeFrom, excludeTo]` of a text-boundary edit. Capture BEFORE mutating.
      */
     private fun captureStructuralDepthsExcluding(
         excludeFrom: Int,
@@ -527,10 +522,12 @@ class EditorState {
         return map to preDepths.getOrElse(excludeFrom) { 0 }
     }
 
-    /** Phase 6: after a text-boundary edit, reassign parents — untouched survivors
-     *  keep structural depth (from [structuralByLine]); boundary/new lines take the
-     *  anchor line's depth ([anchorDepth]). Re-derives positionally so any line
-     *  below the edited range reattaches to its new nearest-shallower neighbour. */
+    /**
+     * after a text-boundary edit, reassign parents — untouched survivors
+     * keep structural depth (from [structuralByLine]); boundary/new lines take the
+     * anchor line's depth ([anchorDepth]). Re-derives positionally so any line
+     * below the edited range reattaches to its new nearest-shallower neighbour.
+     */
     private fun reassignParentsAfterBoundaryEdit(
         structuralByLine: java.util.IdentityHashMap<LineState, Int>,
         anchorDepth: Int,
@@ -589,14 +586,11 @@ class EditorState {
     /**
      * Whether [indentInternal] would change anything for [linesToIndent].
      *
-     * Decision #1 (Phase 6): a line indents only under an existing CONTENT-BEARING
+     * Decision #1 : a line indents only under an existing CONTENT-BEARING
      * previous sibling with the same parent. If the block's first line has none,
      * indent is a no-op (no reparent).
      *
-     * Reads the structural `parentBranchId` chain directly (post-flip depth lives
-     * there, not in tabs); a line's content is content-bearing when it has any
-     * non-empty text. Shared by [indentInternal] and the command-bar enablement so
-     * they can't drift.
+     * Shared by [indentInternal] and the command-bar enablement so they can't drift.
      */
     private fun canIndentLines(linesToIndent: List<Int>): Boolean {
         if (linesToIndent.isEmpty()) return false
@@ -647,9 +641,7 @@ class EditorState {
         val hadSelection = hasSelection
         val oldSelStart = selection.start
         val oldSelEnd = selection.end
-        // Map the boundary offsets to (line, local) BEFORE the toggle mutates the
-        // text — mapping the old offsets against the mutated text lands them on the
-        // wrong line (a shifted trailing newline), corrupting the end adjustment.
+
         val (startLine, startLocal) = getLineAndLocalOffset(oldSelStart)
         val (endLine, _) = getLineAndLocalOffset(oldSelEnd)
 
@@ -847,9 +839,7 @@ class EditorState {
     // =========================================================================
     // Surgical mutations for directive-driven content rewrites
     //
-    // These are the safe replacement for `editorState.text.replace(...) → updateFromText(...)`,
-    // which used to round-trip the entire editor through lossy text matching. Each helper
-    // modifies only the lines that actually change and preserves branchIds on every other line.
+    // Each helper modifies only the lines that actually change and preserves branchIds on every other line.
     // =========================================================================
 
     /**
@@ -868,8 +858,8 @@ class EditorState {
             // Defensive: shouldn't happen because EditorState always starts with a single
             // empty LineState, but seed the editor with the new content if it does.
             // The first new line gets parentId (if known) so save still attaches the
-            // parent doc; subsequent lines get DIRECTIVE sentinels (allocated fresh on save).
-            // Phase 6: the payload is an external tab-bearing representation — parse each
+            // parent doc; subsequent lines receive new real branch IDs at creation.
+            // the payload is an external tab-bearing representation — parse each
             // line's depth from its leading tabs, strip them (text is tab-free), and
             // re-derive parentBranchId positionally from the parsed depths.
             val firstIds = if (parentId.isNotEmpty()) listOf(parentId) else emptyList()
@@ -917,7 +907,7 @@ class EditorState {
      * without going through the lossy text-matching path.
      */
     internal fun appendContent(content: String) {
-        // Phase 6: the appended text is an external tab-bearing payload — parse each
+        // the appended text is an external tab-bearing payload — parse each
         // line's depth from its leading tabs, strip them (text is tab-free), and
         // attach the pushed lines positionally. Existing lines keep their depth.
         val preDepths = tabDepthsFromStructure()
@@ -965,7 +955,7 @@ class EditorState {
     /**
      * Convenience overload that accepts the [NoteLine] list directly.
      *
-     * Phase 6 (the flip): reconstruction re-prefixes tabs into `NoteLine.content`
+     * (the flip): reconstruction re-prefixes tabs into `NoteLine.content`
      * for the joined `Note.text`; the editor is tab-free (depth lives in
      * `parentBranchId`), so strip them here and seed each line's structural parent
      * directly from the reconstructed tree's `parentBranchId`.
@@ -992,7 +982,7 @@ class EditorState {
 
         parentId = noteLines.firstOrNull()?.second?.firstOrNull() ?: ""
         lines.clear()
-        // Phase 6 (the flip): text is tab-free; depth comes from `parentBranchId`,
+        // (the flip): text is tab-free; depth comes from `parentBranchId`,
         // seeded directly from the reconstructed tree (the stored `parentId`) when
         // the caller supplies it, rather than round-tripping through tabs. A caller
         // that supplies no parents (plain-text seeds, tests) gets a flat structure.
@@ -1020,7 +1010,7 @@ class EditorState {
         }
     }
 
-    /** True iff [id] is known to have a Firestore doc (loaded or previously saved). */
+
     internal fun isSavedBranchId(id: String?): Boolean = id != null && savedBranchIds.contains(id)
 
     /**
@@ -1083,7 +1073,7 @@ class EditorState {
         val rootId = rootIdOverride ?: parentId
         val contentLines = lines.map { it.text }
         val lineBranchIds = lines.map { it.branchIds }
-        // Phase 6 (the flip): thread the structural parent (positional index) from
+        // (the flip): thread the structural parent (positional index) from
         // the live pointer chain so planSave writes each doc's parent from it.
         val tracked = resolveBranchIds(contentLines, lineBranchIds, structuralParentIndices(lines)).toMutableList()
 

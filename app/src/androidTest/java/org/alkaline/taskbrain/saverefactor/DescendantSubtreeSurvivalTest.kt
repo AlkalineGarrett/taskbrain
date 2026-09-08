@@ -20,7 +20,7 @@ import java.util.UUID
 /**
  * IT-9b — when a second client adds a subtree (parent + grandchild)
  * under one of OUR descendants, our save must NOT soft-delete that
- * subtree. The Phase 9 generalization of `findConcurrentSubtree` (now
+ * subtree. The generalization of `findConcurrentSubtree` (now
  * BFS-expanding from each anchored parent) is what saves us.
  */
 class DescendantSubtreeSurvivalTest {

@@ -1,3 +1,4 @@
+// Generated IDs in these assertions are real branch IDs allocated locally; their identity is stable through save.
 import { describe, it, expect } from 'vitest'
 import { resolveBranchIds } from '../../editor/resolveBranchIds'
 import { isAllocatedBranchId } from '../support/branchId'

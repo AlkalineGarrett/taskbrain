@@ -1,5 +1,7 @@
 # Alarm/Reminder Feature Implementation Plan
 
+> **Historical context.** Historical implementation plan for the original threshold-field alarm design. Current Android alarms use `dueTime` and `stages`; see [schema](../schema.md), [alarm requirements](../alarm-requirements.md), and the partially implemented [unified schedule roadmap](../unified-schedule-roadmap.md).
+
 ## Overview
 
 Add an alarm/reminder system that allows users to set multiple time-based triggers for any line in their notes. Alarms appear in a dedicated screen and can trigger notifications, lock screen alerts, and audible alarms.

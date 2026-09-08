@@ -1,5 +1,7 @@
 # Audit: Line ↔ Text Transformation Code Paths
 
+> **Historical context.** Historical audit snapshot. File offsets, sentinel allocation, and named helper APIs below predate real IDs at line creation. Preserve this as investigation evidence; use [note types](../note-types.md) and the current contract in [line identity](../line-id-stability-catalog.md) for implementation.
+
 **Date**: 2026-04-22 (original) · 2026-04-24 (revised)
 **Scope**: TaskBrain Android (Kotlin, `app/src/`) and Web (TypeScript, `web/src/`)
 **Focus**: All conversions between structured `NoteLine[]` / `LineState[]` and plain text strings

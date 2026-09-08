@@ -16,7 +16,7 @@ import {
  * `{view(find(name="..."))}` directives. The user drags a line out of A's
  * embedded editor and drops it into B's. The test verifies:
  *   1. The moved line appears in B's editor with its original Firestore noteId
- *      (without preservation it would get a paste sentinel and end up as a
+ *      (without preservation it would get a new branch ID and end up as a
  *      fresh doc on save).
  *   2. After save + reload, the line is in B with the same noteId.
  *   3. A single press of cmd+z reverts both halves of the move at once
@@ -92,8 +92,8 @@ test.describe('CrossEditorDragDropFlow', () => {
     ).toContain(aLineToMove)
 
     // The id-cell shows the noteIds of each line. The moved line in B should
-    // display the original Firestore id, not a paste sentinel (which starts
-    // with '@'). After the flat-tree refactor, the wrapper's structure is:
+    // display the original Firestore ID rather than a newly allocated copy ID.
+    // After the flat-tree refactor, the wrapper's structure is:
     //   <div data-view-note-id> → <div class="line" subgrid>
     //                              ↳ <div class="noteIdCell"> ← what we want
     //                              ↳ <div class="selectionGutter">
@@ -151,14 +151,14 @@ async function dragLineAcrossEditors(
   sourceRow: Locator,
   targetRow: Locator,
 ): Promise<void> {
-  // Step 1: click the source row's gutter to select the whole line.
+  // click the source row's gutter to select the whole line.
   // CSS module class is hashed at build time; match by class*= prefix.
   const gutter = sourceRow.locator('[class*="selectionGutter"]').first()
   const gBox = await gutter.boundingBox()
   if (!gBox) throw new Error('source gutter not visible')
   await page.mouse.click(gBox.x + gBox.width / 2, gBox.y + gBox.height / 2)
 
-  // Step 2: mouseDown inside the now-selected line, drag to target row's
+  // mouseDown inside the now-selected line, drag to target row's
   // text area, mouseUp to trigger the move.
   const sourceText = sourceRow.locator('textarea').first()
   const sBox = await sourceText.boundingBox()

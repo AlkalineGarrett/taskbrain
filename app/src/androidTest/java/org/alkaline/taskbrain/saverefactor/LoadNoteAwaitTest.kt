@@ -20,7 +20,6 @@ import org.junit.Test
  * lines (real ids only) regardless of whether the listener has delivered
  * the note yet.
  *
- * Maps to IT-Aa and IT-Ab in `docs/archive/save-refactor-emulator-test-plan.md`.
  */
 class LoadNoteAwaitTest {
 

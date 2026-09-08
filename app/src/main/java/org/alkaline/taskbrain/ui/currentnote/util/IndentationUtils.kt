@@ -20,9 +20,7 @@ object IndentationUtils {
     }
 
     /**
-     * Outline indent level of an editor line, from its structural `parentBranchId`
-     * chain (post-flip — tabs no longer live in `text`). Root and top-level are 0.
-     * Returns 0 if the line index is out of bounds.
+     * Root and top-level are 0. Returns 0 if the line index is out of bounds.
      */
     fun getIndentLevel(lines: List<LineState>, lineIndex: Int): Int {
         if (lineIndex < 0 || lineIndex >= lines.size) return 0

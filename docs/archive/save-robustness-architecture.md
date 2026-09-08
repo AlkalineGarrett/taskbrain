@@ -1,6 +1,6 @@
 # Save System Robustness: Architectural Research
 
-> **HISTORICAL — superseded by the line-identity redesign.** This doc is the research that motivated that redesign; it does **not** describe the current model. As of 2026-05-13:
+> **HISTORICAL — superseded by the line-identity redesign.** This doc is the research that motivated that redesign; it does **not** describe the current model. The bullets immediately below describe the 2026-05-13 transition, not the final implementation. Today both main and inline sessions use structural `resolveBranchIds`, real IDs exist from creation, and content matching is reserved for non-session text callers. See [current identity contract](../line-id-stability-catalog.md#current-identity-contract). At that historical transition:
 >
 > - `NoteLine.noteId` is **non-nullable** — see CLAUDE.md "Line identity invariant (strict structural)". The "noteId loss (all become null)" failure mode this doc was written to address no longer exists at the `NoteLine` boundary.
 > - `NoteLineTracker` was removed from production. `matchLinesToIds` survives as a private/exported helper used only by `prepareInlineEditTrackedLines` on the **inline-edit save path** — the main editor save path uses sentinel-based structural identity, not content matching.

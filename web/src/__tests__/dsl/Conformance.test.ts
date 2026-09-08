@@ -8,7 +8,7 @@ import { Executor } from '../../dsl/runtime/Executor'
 import { Environment } from '../../dsl/runtime/Environment'
 import { serializeValue } from '../../dsl/runtime/DslValue'
 
-// Step 6 of docs/archive/dsl-parity.md.
+// Executes dsl-conformance/corpus.json.
 // Shared corpus also exercised by app/src/test/java/org/alkaline/taskbrain/dsl/ConformanceTest.kt.
 // Format documented in dsl-conformance/README.md.
 

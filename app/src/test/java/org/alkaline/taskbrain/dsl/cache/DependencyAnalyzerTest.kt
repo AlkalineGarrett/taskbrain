@@ -10,7 +10,7 @@ import org.junit.Test
 
 /**
  * Tests for DependencyAnalyzer.
- * Phase 2: AST analysis for dependency detection.
+ * AST analysis for dependency detection.
  */
 class DependencyAnalyzerTest {
 

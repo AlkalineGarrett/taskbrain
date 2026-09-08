@@ -328,9 +328,6 @@ object ScheduleManager {
     }
 
     /**
-     * One-time migration: corrects each schedule's [Schedule.branchId] from the legacy
-     * whole-note root id to the branchId of the line bearing its `schedule()` directive.
-     *
      * Each schedule is matched to its directive by [Schedule.directiveHash]. Idempotent —
      * already-correct schedules are left untouched, so re-running is a no-op. When a schedule's
      * line moved such that another schedule already occupies the correct (branch, hash), the

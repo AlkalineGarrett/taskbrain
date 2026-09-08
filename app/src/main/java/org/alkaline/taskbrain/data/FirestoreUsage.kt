@@ -12,10 +12,7 @@ import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 /**
- * Bucketed counters for Firestore reads and writes, segmented by operation
- * name and event type. Used to find hotspots — call [recordRead] /
- * [recordWrite] at every Firestore call site, then tap the Usage button on
- * the note list to view the report.
+ * Bucketed counters for Firestore reads and writes, segmented by operation name and event type.
  *
  * Data model:
  * - Hourly buckets: last 24 hours, one bucket per local-clock hour.

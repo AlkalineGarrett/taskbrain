@@ -29,11 +29,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
     // Reset when new edits are made.
     private var isAtBaseline: Boolean = false
 
-    // Pending state captured when editing starts on a line. The grouping key
-    // is the line's stable id (effectiveId), not its index — so continued
-    // editing of the *same* line stays one undo group even if a reorder shifts
-    // its position, and edits to a *different* line that lands at the old index
-    // don't get wrongly folded in.
+    // Pending state captured when editing starts on a line.
     private var pendingSnapshot: UndoSnapshot? = null
     private var editingLineId: String? = null
 
@@ -113,7 +109,7 @@ class UndoManager(private val maxHistorySize: Int = 50) {
     }
 
     /**
-     * Whether two snapshots represent a meaningful difference. Phase 6: indent /
+     * Whether two snapshots represent a meaningful difference. indent /
      * unindent change ONLY [UndoSnapshot.lineParentBranchIds] (depth left the
      * text), so comparing [UndoSnapshot.lineContents] alone would treat a reparent
      * as a no-op and silently drop it from undo history. Compare both content and

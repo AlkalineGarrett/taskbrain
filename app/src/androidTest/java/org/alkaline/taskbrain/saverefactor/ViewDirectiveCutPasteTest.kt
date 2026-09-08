@@ -20,12 +20,12 @@ import org.junit.Test
  * of one embedded note and paste at the top of another, then saveAll.
  *
  * Exercises the intersection of:
- *  - Phase 5 cross-note cut/paste identity (cut-delete reclaim).
- *  - Phase 2 atomic multi-note save (saveNotes packs the source,
- *    destination, and host all in one batch).
- *  - Async-only fix's `ensureSessionsForNotes` populating sessions for
- *    each viewed note (we simulate the post-population state directly
- *    rather than driving the Composable).
+ * - cross-note cut/paste identity (cut-delete reclaim).
+ * - atomic multi-note save (saveNotes packs the source,
+ * destination, and host all in one batch).
+ * - Async-only fix's `ensureSessionsForNotes` populating sessions for
+ * each viewed note (we simulate the post-population state directly
+ * rather than driving the Composable).
  *
  * The test bypasses the InlineEditState / Composable layer and drives
  * `saveNotes` directly with the SaveItems the editor would
@@ -64,7 +64,7 @@ class ViewDirectiveCutPasteTest {
 
         // User pastes a2 at the top of C's session, above c1. The cut
         // buffer's tryReclaim returns a2Id, so C's tracked lines get a2
-        // as the first child (its real id, NOT a sentinel).
+        // as the first child (its real id, NOT a allocated branch ID).
         val cLinesAfterPaste = listOf(
             NoteLine("C", cId),
             NoteLine("\ta2", a2Id),

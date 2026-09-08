@@ -1,5 +1,7 @@
 # Mindl Implementation Order
 
+> **Implementation history.** This file preserves the original language build plan/decisions and milestone evidence. Its unchecked tasks, helper names, and platform assumptions are not a current implementation inventory. Use [Mindl conventions](../mindl-conventions.md), [platform gaps](../cross-platform-non-parity.md), and the [conformance corpus](../../dsl-conformance/README.md) when extending current code.
+
 Vertical slice approach: each milestone delivers end-to-end functionality (parse → execute → display).
 
 **Sprint targets:**

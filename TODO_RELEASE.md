@@ -11,6 +11,7 @@
     ```
 
 ## Build
+- [ ] Switch `release` in `app/build.gradle.kts` from `signingConfigs.getByName("debug")` to `signingConfigs.getByName("release")`; defining keystore properties alone does not enable release signing. Enable the intended minification/resource-shrinking settings and verify that build.
 - [ ] Run `./gradlew assembleRelease` to build the signed APK.
 
 ## Testing

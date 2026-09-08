@@ -29,10 +29,8 @@ class EditorControllerUndoTest {
     }
 
     /**
-     * Like [loaded], but seeds explicit outline structure from tab depth (post-flip:
-     * depth lives in `parentBranchId`, not text). The undo baseline is armed exactly
-     * as [loaded] does, so `canUndo` starts false. Use where indent/unindent must
-     * actually change structure (a valid content-bearing sibling at the same depth).
+     * The undo baseline is armed exactly as [loaded] does, so `canUndo` starts false. Use where
+     * indent/unindent must actually change structure (a valid content-bearing sibling at the same depth).
      */
     private fun loadedWithTabs(vararg tabbedLines: String): Pair<EditorState, EditorController> {
         val state = EditorState()
@@ -73,8 +71,6 @@ class EditorControllerUndoTest {
     @Test
     fun `indent lights up canUndo immediately`() {
         // root, A, B — B (index 2) can indent under its preceding sibling A.
-        // Post-flip: indent changes structure (parentBranchId), not text — no tab is
-        // ever inserted into the line's text.
         val (state, controller) = loaded("root", "A", "B")
         assertNull("B starts top-level", state.lines[2].parentBranchId)
         state.selectLineRange(2..2)
@@ -87,7 +83,6 @@ class EditorControllerUndoTest {
     @Test
     fun `unindent lights up canUndo immediately`() {
         // root, A, \tB — B is a child of A; unindent promotes it back to top-level.
-        // Structure is seeded via tab depth (post-flip: depth lives in parentBranchId).
         val (state, controller) = loadedWithTabs("root", "A", "\tB")
         assertEquals("B starts under A", "seed1", state.lines[2].parentBranchId)
         state.selectLineRange(2..2)

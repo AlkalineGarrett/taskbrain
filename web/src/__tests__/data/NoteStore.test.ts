@@ -274,14 +274,11 @@ describe('NoteStore', () => {
 
   // ── Content-shape asymmetry: NoteBranch.selfLine vs Note.text ─────────
   //
-  // The root cause of the 581c5a1 regression was conflating two different
-  // projections of the same note:
+  // getBranch(id)?.selfLine → FIRST LINE ONLY (Firestore-stored field)
+  // getNote(id)?.text → FULL multi-line reconstructed content
+  // getNote(id)?.lines → list of all reconstructed lines (or null on heal)
   //
-  //   getBranch(id)?.selfLine  → FIRST LINE ONLY (Firestore-stored field)
-  //   getNote(id)?.text        → FULL multi-line reconstructed content
-  //   getNote(id)?.lines       → list of all reconstructed lines (or null on heal)
-  //
-  // Landing 1b made these distinct types: `NoteBranch` (raw) and `Note`
+  // made these distinct types: `NoteBranch` (raw) and `Note`
   // (reconstructed). Code that compares "the note's content" against the
   // editor's full text uses `Note.text`, not `NoteBranch.selfLine`. These
   // tests pin that contract so a future change can't silently re-introduce

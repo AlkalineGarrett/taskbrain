@@ -5,15 +5,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Robustness net for the tab / structural-depth boundary. Post-flip, editor text is
- * tab-free and hierarchy lives in `parentBranchId`; the recurring bug class is an op
- * handling depth in the wrong representation (reading tabs off a tab-free line,
- * comparing tab-convention depth where a pointer was needed, emitting stray tabs).
+ * Robustness net for the tab / structural-depth boundary.
  *
  * Two invariants are swept after each op:
- *  - TAB-FREE: no `LineState.text` ever contains a '\t' (tabs live only at the
- *    clipboard / render boundary, never in editor text).
- *  - CONSISTENT: `findStructuralPointerAnomalies` is empty (no dangling / forward parent).
+ * - TAB-FREE: no `LineState.text` ever contains a '\t' (tabs live only at the
+ * clipboard / render boundary, never in editor text).
+ * - CONSISTENT: `findStructuralPointerAnomalies` is empty (no dangling / forward parent).
  *
  * Plus depth-PRESERVATION matrices: split and paste land content at the intended
  * depth across depths 0..2 — the property the paste-unindent and split-inherit bugs
@@ -110,10 +107,8 @@ class TabDepthRobustnessTest {
 
     @Test
     fun `a structural op preserves an unrelated line's existing nesting`() {
-        // Indent 'b'. The already-nested 'a1' must KEEP depth 1. A wholesale flatten
-        // (the historical bug) still leaves a valid, tab-free, anomaly-free tree — so
-        // the tab-free + consistency sweeps PASS on it. Only depth-preservation of the
-        // UNTOUCHED subtree catches it; that is the gap this test closes.
+        // The already-nested 'a1' must KEEP depth 1. Only depth-preservation of the UNTOUCHED subtree catches it;
+// that is the gap this test closes.
         val c = controllerWithTabs(
             "Root" to listOf("root"),
             "• a" to listOf("a"),

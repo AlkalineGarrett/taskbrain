@@ -217,7 +217,7 @@ class RecurrenceTimelineTest {
         val recurring = dailyRecurring(currentAlarmId = "d1")
         val d1 = alarm("d1", dueTimeMs = day1_9am)
 
-        // Stage 1: notification fires → creates d2
+        // notification fires → creates d2
         coEvery { mockRecurringRepo.get("rec1") } returns Result.success(recurring)
         trackAlarmCreation("d2")
         coEvery { mockAlarmRepo.getAlarm("d2") } returns Result.success(alarm("d2", dueTimeMs = day2_9am))

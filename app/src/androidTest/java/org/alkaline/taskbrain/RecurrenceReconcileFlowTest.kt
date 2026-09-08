@@ -20,7 +20,7 @@ import org.junit.BeforeClass
 import org.junit.Test
 
 /**
- * Emulator end-to-end for the Phase-6 recurring-task cycle (`docs/unified-schedule.md`):
+ * Emulator end-to-end for the recurring-task cycle (`docs/unified-schedule.md`):
  * a completed (`☑`) recurring line whose next occurrence has passed is advanced by the
  * note-open reconcile — the reset line persists AND the finished occurrence lands in the
  * out-of-tree line-history store. This is the payoff milestone, and it exercises the real
@@ -45,7 +45,7 @@ class RecurrenceReconcileFlowTest {
     private fun lineHistoryRepo() =
         LineHistoryRepository(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance())
 
-    /** A completed after:3d task whose next occurrence (resolved_at + 3d = 2020-01-04 10:00) is long past now. */
+
     private val seed =
         "☑ Water {recur(after: \"3d\")} {.due: parse_datetime(\"2020-01-01 09:00\")} {.resolved_at: parse_datetime(\"2020-01-01 10:00\")}"
 

@@ -7,7 +7,7 @@ const parentId = 'parent_123'
 
 /** Test-fixture shape: `null` is a wildcard for "fresh allocation expected"
  *  used in [toEqual] checks. NoteLine itself disallows null at runtime;
- *  [unsentinelize] folds sentinel-shaped ids back to null for these
+ *  [unsentinelize] folds newly allocated real IDs back to null for these
  *  structural assertions. */
 type FixtureLine = { content: string; branchId: string | null }
 

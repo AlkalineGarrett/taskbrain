@@ -2,7 +2,7 @@ package org.alkaline.taskbrain.data
 
 /**
  * Rule-layer primitives for the unified schedule model (`docs/unified-schedule.md`)
- * plus the pure `levelAt` evaluator. Phase 0 — pure, wired to nothing.
+ * plus the pure `levelAt` evaluator. Pure core used by recurring-task reconciliation.
  *
  * A [Stage] is one step of the escalation curve: at `anchor + offsetMs`, attention
  * rises to [Stage.level]. `offsetMs` is relative to the occurrence's anchor (its
@@ -12,7 +12,7 @@ package org.alkaline.taskbrain.data
  * [AttentionLevel.NORMAL] — a task with a schedule but no stages is a plain,
  * visible task. Stages only *raise* the level (rising-only; a stage whose level is
  * at or below NORMAL is a no-op). Below-normal states (`HIDDEN`, `DIMMED`) come
- * from the [startAfterMs] gate, a manual prominence override (Phase 7), or
+ * from the [startAfterMs] gate, a manual prominence override, or
  * completion — never from a stage. This is why "due with no reminder = normal"
  * falls out for free.
  *
@@ -20,7 +20,9 @@ package org.alkaline.taskbrain.data
  */
 data class Stage(val level: AttentionLevel, val offsetMs: Long)
 
-/** How an occurrence's anchor repeats. Phase 0 carries the type; the next-occurrence engine is later. */
+/**
+ * How an occurrence's anchor repeats. carries the type; the next-occurrence engine is later.
+ */
 sealed interface Recurrence {
     data object None : Recurrence
     /** Calendar-anchored, via an RRULE string (`FREQ=DAILY`, ...). */
@@ -48,13 +50,13 @@ fun escalatedLevel(nowMs: Long, anchorMs: Long, stages: List<Stage>): AttentionL
  * The effective [AttentionLevel] at [nowMs] for an occurrence anchored at
  * [anchorMs], composing three clamps:
  *
- *  1. **gate** — before [startAfterMs] (if set), the occurrence is [AttentionLevel.HIDDEN].
- *  2. **escalate** — otherwise [escalatedLevel] over [stages].
- *  3. **resolution** — a [resolved] occurrence is clamped below the device band
- *     (capped at NORMAL): a closed glyph stops escalation everywhere.
+ * 1. **gate** — before [startAfterMs] (if set), the occurrence is [AttentionLevel.HIDDEN].
+ * 2. **escalate** — otherwise [escalatedLevel] over [stages].
+ * 3. **resolution** — a [resolved] occurrence is clamped below the device band
+ * (capped at NORMAL): a closed glyph stops escalation everywhere.
  *
  * The manual prominence override (occurrence-state) is intentionally not applied
- * here — it lands in Phase 7. Pure and total.
+ * here — it lands in. Pure and total.
  */
 fun levelAt(
     nowMs: Long,

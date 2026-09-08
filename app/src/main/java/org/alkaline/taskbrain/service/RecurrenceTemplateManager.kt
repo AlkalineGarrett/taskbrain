@@ -46,10 +46,7 @@ class RecurrenceTemplateManager(
         return result
     }
 
-    /**
-     * Updates the recurrence template's times and pattern, optionally propagating
-     * time changes to all pending instances that still match the old template times.
-     */
+
     suspend fun updateRecurrenceTemplate(
         recurringAlarmId: String,
         dueTime: Timestamp?,
@@ -77,10 +74,7 @@ class RecurrenceTemplateManager(
         return updateResult
     }
 
-    /**
-     * Updates all pending instances whose times match the old template anchor/stages
-     * to use the new due time-of-day and stages.
-     */
+
     suspend fun propagateTimesToMatchingInstances(
         recurringAlarmId: String,
         oldAnchor: TimeOfDay?,

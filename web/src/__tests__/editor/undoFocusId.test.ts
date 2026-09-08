@@ -5,11 +5,7 @@ import { UndoManager } from '../../editor/UndoManager'
 import { controllerWith } from './idStabilityHelpers'
 
 /**
- * Stage 6 (undo id-ification): undo snapshots and the editing-line grouping key
- * reference lines by effectiveId instead of array index. The snapshot restores
- * its whole array verbatim, so the id path agrees with the old index for lines
- * that carry an id; the positional field remains only as the fallback for a
- * tempId-only line whose id doesn't survive the rebuild.
+ * (undo id-ification): undo snapshots and the editing-line grouping key reference lines by effectiveId instead of array index.
  *
  * Cross-platform mirror: app/.../ui/currentnote/undo/UndoFocusIdTest.kt.
  */

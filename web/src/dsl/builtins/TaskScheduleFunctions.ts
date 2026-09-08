@@ -5,7 +5,7 @@ import { ExecutionException } from '../runtime/ExecutionException'
 import type { ArgType } from '../runtime/ArgSchema'
 
 /**
- * The task-scheduling rule directives — `recur` and `escalate` (Phase 1 of
+ * The task-scheduling rule directives — `recur` and `escalate` (of
  * docs/unified-schedule.md). Both are pure here: they return a rule value
  * (RecurVal / EscalateVal) and fire nothing. Offset arguments are terse strings
  * interpreted in-builtin (the schedule/daily_at precedent) or an explicit

@@ -13,13 +13,13 @@ import java.util.Date
 
 /**
  * Tests for MetadataHasher.
- * Phase 1: Data structures and hashing infrastructure.
+ * Data structures and hashing infrastructure.
  */
 class MetadataHasherTest {
 
     @Before
     fun setUp() {
-        // Phase 3: Clear cached metadata hashes before each test
+        // Clear cached metadata hashes before each test
         MetadataHasher.invalidateCache()
     }
 

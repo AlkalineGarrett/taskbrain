@@ -5,17 +5,11 @@ import { isAllocatedBranchId } from '../support/branchId'
 import { getIndentLevel } from '../../editor/IndentationUtils'
 
 /**
- * Phase 6 characterization (editor layer). Post-flip (Phase 6 complete 2026-08-06)
- * regression pins for the editor operations the hierarchical-storage refactor
- * rewrote: depth now lives in `parentBranchId`, and `LineState.text` is tab-free.
- * They assert on the save-boundary projection (`resolveBranchIds` → NoteLine[]:
- * content + branchId), the structural indent level (`getIndentLevel`), branch-id
- * identity, and soft-delete tracking.
+ * characterization (editor layer). They assert on the save-boundary projection (`resolveBranchIds` → NoteLine[]: content + branchId), the structural indent level (`getIndentLevel`), branch-id identity, and soft-delete tracking.
  *
- * Note the backspace-merge case feeds a line whose literal text is `\tA1` and
- * checks it survives an untouched-line merge verbatim — that's opaque content,
- * not depth encoding (depth would be in `parentBranchId`). The paste case asserts
- * tab-free content + structural indent levels, the post-flip representation.
+ * Note the backspace-merge case feeds a line whose literal text is `\tA1` and checks it survives an
+ * untouched-line merge verbatim — that's opaque content, not depth encoding (depth would be in
+ * `parentBranchId`).
  *
  * Cross-platform mirror: app/src/test/.../Phase6CharacterizationTest.kt.
  */
@@ -70,15 +64,13 @@ describe('Phase 6 characterization (editor layer)', () => {
       // External clipboard: a 3-level outline (tabs encode depth).
       c.paste('Item A\n\tItem B\n\t\tItem C')
 
-      // Root is untouched; the three pasted lines land at depths 0/1/2. Post-flip,
-      // text is tab-free — the imported indentation lives in parentBranchId, so
-      // assert the structural indent levels rather than tabs in text.
+      // Root is untouched; the three pasted lines land at depths 0/1/2.
       const texts = c.state.lines.map((l) => l.text)
       expect(texts).toEqual(['Root', 'Item A', 'Item B', 'Item C'])
       const levels = c.state.lines.map((_, i) => getIndentLevel(c.state.lines, i))
       expect(levels).toEqual([0, 0, 1, 2])
 
-      // Root keeps its real id; pasted lines get fresh sentinels (no id reuse).
+      // Root keeps its real id; pasted lines get fresh branch IDs (no id reuse).
       expect(c.state.lines[0]!.branchIds[0]).toBeTruthy()
       expect(c.state.lines[0]!.branchIds[0]).toBe('root')
       for (let i = 1; i < c.state.lines.length; i++) {

@@ -48,10 +48,10 @@ object NotePropertyHandler {
     }
 
     /**
-     * The Phase-1 task-scheduling occurrence attributes (`docs/unified-schedule.md`).
+     * The task-scheduling occurrence attributes (`docs/unified-schedule.md`).
      * Recognized so `{.due: …}` / `{.start: …}` / `{.prominence: …}` / `{.resolved_at: …}`
      * parse and render without error, but **inert** — executing the assignment does
-     * nothing (wiring is Phase 6/7). `extractTaskConfig` reads them structurally from
+     * nothing (wiring is ). `extractTaskConfig` reads them structurally from
      * the text, so the value is never lost by the no-op. Kept in lockstep with the web
      * `NotePropertyHandler`.
      */

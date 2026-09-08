@@ -7,11 +7,9 @@ import { getSelectedLineRange } from '../../editor/SelectionCoordinates'
 import { SELECTION_NONE } from '../../editor/EditorSelection'
 import { tabDepth, deriveParentsFromDepths } from '../../editor/deriveParentBranchIds'
 
-// Post-flip, runtime text is tab-free and outline depth lives in
-// `parentBranchId`. Fixtures here are still written with tab prefixes for
-// readability; seedStructure translates those tabs into structural pointers
-// (seeding a head branchId per line, deriving each line's positional parent
-// from its tab depth) and then strips the tabs from the runtime text.
+// Fixtures here are still written with tab prefixes for readability; seedStructure translates those tabs into
+// structural pointers (seeding a head branchId per line, deriving each line's positional parent from its tab
+// depth) and then strips the tabs from the runtime text.
 function seedStructure(lines: LineState[]): LineState[] {
   lines.forEach((l, i) => { if (l.branchIds.length === 0) l.branchIds = [`seed${i}`] })
   const parents = deriveParentsFromDepths(lines, lines.map((l) => tabDepth(l.text)))
@@ -36,9 +34,7 @@ describe('getIndentLevel', () => {
   })
 
   it('tabs give indent level', () => {
-    // Post-flip a single line is always depth 0; outline depth comes from the
-    // parentBranchId chain, and line 0 is the note root. Use a contiguous
-    // fixture: root(0) \u2192 one is top-level(0) \u2192 hello is one level deeper(1).
+    // Use a contiguous fixture: root(0) \u2192 one is top-level(0) \u2192 hello is one level deeper(1).
     const lines = makeLines('root', '\tone', '\t\thello')
     expect(getIndentLevel(lines, 2)).toBe(1)
   })
@@ -57,10 +53,9 @@ describe('getIndentLevel', () => {
 })
 
 describe('getLogicalBlock', () => {
-  // Post-flip, line 0 is the note root and its tab-1 lines are top-level
-  // (depth 0). To express a "parent whose block includes deeper children" the
-  // parent itself must be top-level (a tab-1 child of the root) and the children
-  // one tab deeper. Each fixture below therefore carries an explicit 'Root'.
+  // To express a "parent whose block includes deeper children" the parent itself must be top-level (a tab-1
+// child of the root) and the children one tab deeper. Each fixture below therefore carries an explicit
+// 'Root'.
   it('single line block', () => {
     const lines = makeLines('Root', '\ta', '\tb', '\tc')
     expect(getLogicalBlock(lines, 2)).toEqual([2, 2])
@@ -162,8 +157,7 @@ describe('getMoveTarget', () => {
 })
 
 describe('wouldOrphanChildren', () => {
-  // Post-flip, text is tab-free and line 0 is the root. Selection offsets below
-  // are computed over the tab-free runtime text.
+  // Selection offsets below are computed over the tab-free runtime text.
   it('returns false without selection', () => {
     const lines = makeLines('Root', 'a', '\tb', 'c')
     expect(wouldOrphanChildren(lines, false, SELECTION_NONE, 1)).toBe(false)
@@ -211,8 +205,7 @@ describe('calculateMove (moveLinesInternal)', () => {
   })
 
   it('block move up', () => {
-    // calculateMove is a pure text/order permutation; post-flip runtime text is
-    // tab-free (depth lives in parentBranchId, which calculateMove doesn't touch).
+
     const lines = makeLines('a', 'b', '\tc')
     const result = calculateMove(lines, 1, 2, 0, 1, null)
     expect(result).not.toBeNull()
@@ -339,8 +332,7 @@ describe('findMoveUpTarget skips hidden block above visible target', () => {
 })
 
 describe('findMoveDownTarget does not expand shallower target block', () => {
-  // Post-flip the mover must be a genuine indent-1 line, so it needs a
-  // top-level parent (A) above it; line 0 is the note root.
+
   it('slots in right after shallower target', () => {
     // Root, A (top-level), \tL1 (indent 1, moving), B (top-level target), \tL3
     // (B's child). Moving L1 down past B should land right after B (index 4),

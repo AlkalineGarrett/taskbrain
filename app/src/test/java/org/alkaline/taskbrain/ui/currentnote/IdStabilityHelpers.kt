@@ -1,14 +1,14 @@
 package org.alkaline.taskbrain.ui.currentnote
 
 /**
- * Phase 3 line-id stability torture-test helpers. Companion to the web
+ * line-id stability torture-test helpers. Companion to the web
  * `web/src/__tests__/editor/idStabilityHelpers.ts`. The goal: given any
  * line-mutation op, take a snapshot of every line's branchIds before, run the
  * op, take a snapshot after, and assert which ids must be preserved, which
  * may be deleted, and which newly-allocated ids are acceptable.
  *
  * Every id is a real Firestore doc id from creation (see `BranchId`); there is
- * no sentinel/real distinction. A "newly allocated" id is simply one present in
+ * no allocated branch ID/real distinction. A "newly allocated" id is simply one present in
  * the after-snapshot but not the before-snapshot.
  *
  * See docs/line-id-stability-catalog.md for the categorization of ops and
@@ -131,11 +131,9 @@ fun controllerWith(vararg entries: Pair<String, List<String>>): EditorController
 }
 
 /**
- * Like [controllerWith], but the fixture expresses outline depth as leading tabs
- * (the pre-flip authoring convention). Derives each line's `parentBranchId` from
- * those tabs and strips them, so the resulting state matches runtime: tab-free
- * text + structural pointers. Use for structural-parent tests where the fixture
- * shape (tabs) is the concise way to express the tree.
+ * Derives each line's `parentBranchId` from those tabs and strips them, so the resulting state matches
+ * runtime: tab-free text + structural pointers. Use for structural-parent tests where the fixture shape
+ * (tabs) is the concise way to express the tree.
  *
  * Cross-platform mirror: web `controllerWithTabs` in idStabilityHelpers.ts.
  */
@@ -153,5 +151,7 @@ fun controllerWithTabs(vararg entries: Pair<String, List<String>>): EditorContro
     return EditorController(state)
 }
 
-/** Phase 6: each line's structural parent head, in line order. */
+/**
+ * each line's structural parent head, in line order.
+ */
 fun parents(c: EditorController): List<String?> = c.state.lines.map { it.parentBranchId }

@@ -111,13 +111,9 @@ class DirectiveResultTest {
 
     // region shouldShowGenericEditRow
 
-    // Regression: a BROKEN view directive (invalid note id → execution error, no
-    // ViewVal) used to be indistinguishable from a healthy view to the main
-    // editor's edit-row gate, which detected "view" off the source text and
-    // suppressed the generic edit row. The rich ViewDirectiveInlineContent only
-    // renders for a healthy ViewVal, so the broken view showed the red error
-    // overlay with NO edit row — tapping it expanded to a blank, uneditable gap
-    // and you couldn't fix the bad id. It must show the generic edit row.
+    // The rich ViewDirectiveInlineContent only renders for a healthy ViewVal, so the broken view showed the red
+// error overlay with NO edit row — tapping it expanded to a blank, uneditable gap and you couldn't fix the
+// bad id. It must show the generic edit row.
     @Test
     fun `broken view directive when expanded shows the generic edit row`() {
         val broken = DirectiveResult.failure("Invalid note: xaohhpvcpJWuWIWOcDdu", collapsed = false)

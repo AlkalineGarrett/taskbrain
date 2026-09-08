@@ -41,7 +41,7 @@ export function useDirectiveMutations(
           }
           case MutationType.CONTENT_APPENDED: {
             if (mutation.appendedText) {
-              // Phase 6: the appended text is an external tab-bearing payload —
+              // the appended text is an external tab-bearing payload —
               // parse each line's depth from its leading tabs, strip them, and
               // attach the pushed (tab-free) lines positionally. Existing lines
               // keep their structural depth.

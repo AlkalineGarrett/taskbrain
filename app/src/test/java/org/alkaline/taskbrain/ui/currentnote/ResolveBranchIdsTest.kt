@@ -1,3 +1,4 @@
+// Generated IDs in these assertions are real branch IDs allocated locally; their identity is stable through save.
 package org.alkaline.taskbrain.ui.currentnote
 
 import org.alkaline.taskbrain.isAllocatedBranchId

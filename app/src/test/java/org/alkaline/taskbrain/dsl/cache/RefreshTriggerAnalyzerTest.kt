@@ -14,7 +14,7 @@ import java.time.LocalTime
 
 /**
  * Tests for RefreshTriggerAnalyzer.
- * Phase 3: Time-based refresh analysis.
+ * Time-based refresh analysis.
  */
 class RefreshTriggerAnalyzerTest {
 

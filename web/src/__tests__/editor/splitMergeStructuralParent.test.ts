@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { controllerWithTabs, parents } from './idStabilityHelpers'
 
 /**
- * Phase 6: split (Enter) and merge (backspace/delete) change line count. Each
+ * split (Enter) and merge (backspace/delete) change line count. Each
  * must maintain `parentBranchId` positionally — split reattaches a child to the
  * after-half, merge promotes a removed line's children to the nearest surviving
  * shallower line.

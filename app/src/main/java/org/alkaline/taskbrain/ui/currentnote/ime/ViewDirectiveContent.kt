@@ -170,13 +170,14 @@ private fun EditableViewNoteSection(
     onSave: (newContent: String) -> Unit,
     onCancel: () -> Unit,
     onOpenNote: (() -> Unit)? = null,
-    /** Right-edge padding on the open-in-new icon's TopEnd alignment.
-     *  Used to slide the first section's icon off the gear above. */
+    /**
+     * Right-edge padding on the open-in-new icon's TopEnd alignment.
+     */
     linkOutEndPadding: Dp = 0.dp,
     modifier: Modifier = Modifier
 ) {
     // Synthesized (hopper) notes get an editable session over the FULL backing
-    // note, filtered to the visible lines (Phase 7 Step 3) — so they render
+    // note, filtered to the visible lines — so they render
     // through the normal editable path like any embedded note.
     val inlineEditState = LocalInlineEditState.current
     val selectionCoordinator = LocalSelectionCoordinator.current
@@ -214,34 +215,17 @@ private fun EditableViewNoteSection(
     // `noteText`; the equality check below short-circuits and the editor
     // state is preserved.
     //
-    // DO NOT switch the comparison or the sync write to
-    // [NoteStore.getBranch]`.selfLine`. Per the foundational invariant
-    // in CLAUDE.md, a raw branch's `selfLine` field is the FIRST LINE ONLY (the
-    // Firestore-stored parent doc's content; additional lines are separate
-    // child docs joined by reconstruction). And raw branches do NOT reflect
-    // optimistic content updates — those only touch the reconstructed list.
-    // Either mismatch (shape OR staleness) makes the session permanently
-    // dirty and triggers a reload that drops in-progress edits the next
-    // time isDirty momentarily flips false. This was the regression
-    // introduced in commit 581c5a1; the post-mortem for that commit
-    // documents the failure mode and the unit tests that pin this
-    // contract (see InlineEditSessionTest and NoteStoreTest content-shape
-    // asymmetry tests).
-    //
-    // The delta-pull race that 581c5a1 was trying to fix (noteText
-    // cached from a previous run disagreeing with branches mid-pull) is
-    // covered by [NoteStore.getNoteLinesById] returning null on partial
-    // reconstruction — we skip the reload in that case below.
-    //
-    // Must run from a LaunchedEffect, not in composition: initFromNoteLines bumps
-    // stateVersion, which used to feed back into the InlineNoteEditor's
-    // stateVersion-keyed focus LaunchedEffect, pumping the IME show ~100x/sec
-    // until the activity gave up and ON_STOP'd.
+    // DO NOT switch the comparison or the sync write to [NoteStore.getBranch]`.selfLine`. Per the
+    // foundational invariant in CLAUDE.md, a raw branch's `selfLine` field is the FIRST LINE ONLY (the
+    // Firestore-stored parent doc's content; additional lines are separate child docs joined by
+    // reconstruction). And raw branches do NOT reflect optimistic content updates — those only touch the
+    // reconstructed list. Either mismatch (shape OR staleness) makes the session permanently dirty and
+    // triggers a reload that drops in-progress edits the next time isDirty momentarily flips false.
     val isSaveInFlight = LocalSaveInFlight.current
     LaunchedEffect(noteText, session.savedBaseline, session.isDirty, isSaveInFlight) {
         if (session.isDirty || isSaveInFlight) return@LaunchedEffect
 
-        // Hopper (Phase 7 Step 3b — the "next rises" loop): the session holds the
+        // Hopper : the session holds the
         // FULL backing note; `noteText` is the synthesized SUBSET. On a backing
         // change the directive re-evaluates → a fresh synthesized note whose
         // visible set changed (a just-checked item drops out). Reload the full
@@ -254,7 +238,7 @@ private fun EditableViewNoteSection(
             // (hopper(branch(...))); getNote alone is root-only.
             val storeLines = NoteStore.getSubtreeNote(note.id)?.lines ?: return@LaunchedEffect
             // Tab-bearing string compare (not structuralSignature): keep this sync in
-            // the lag-safe family — see the non-hopper branch's D6 caveat below.
+            // the same text-only equality form as below; same-depth reparenting is invisible.
             val fullTabBearing = storeLines.joinToString("\n") { it.content }
             val sessionTabBearing = CompletedLineUtils.toTabIndentedTexts(session.editorState.lines).joinToString("\n")
             if (fullTabBearing == sessionTabBearing && newVisibleIds == currentVisible) return@LaunchedEffect
@@ -264,17 +248,10 @@ private fun EditableViewNoteSection(
             return@LaunchedEffect
         }
 
-        // Skip only when the editor already matches the incoming content. Compare
-        // the editor's TAB-BEARING form against `noteText` (reconstructed Note.text,
-        // also tab-bearing) — intentionally NOT structuralSignature(storeLines).
-        // note-types.md Anti-pattern 5 D6 caveat: this effect fires in the optimistic
-        // post-save window (before the Firestore echo), and `Note.text` reflects the
-        // optimistic `updateNoteText` write while `NoteStore.getNote().lines` LAGS it.
-        // A just-pasted line saves text-only (its sentinel blocks the lines push), so
-        // comparing the lagging `.lines` here would reload a stale, line-missing state
-        // over the session right after save — the line vanishes until the echo. The
-        // residual gap (a same-depth reparent, invisible to a tab-bearing compare) is
-        // the accepted trade-off, same as the web sync sites.
+        // Skip only when the editor already matches the incoming content. Compare the editor's TAB-BEARING form
+// against `noteText` (reconstructed Note.text, also tab-bearing) — intentionally NOT
+// structuralSignature(storeLines). This text-only equality gate compares tab-bearing text, not parent
+// identity. A same-depth reparent can still be invisible to this text-only comparison.
         val sessionTabBearing = CompletedLineUtils.toTabIndentedTexts(session.editorState.lines)
             .joinToString("\n")
         if (noteText == sessionTabBearing) return@LaunchedEffect
@@ -291,7 +268,7 @@ private fun EditableViewNoteSection(
             return@LaunchedEffect
         }
         session.editorState.initFromNoteLines(storeLines, preserveCursor = true)
-        // Phase 6 (the flip): baseline from the editor's own tab-free joined text
+        // (the flip): baseline from the editor's own tab-free joined text
         // (not the tab-bearing reconstructed `noteText`) so the resynced session
         // isn't spuriously dirty. See buildViewSession.
         session.resetBaseline(session.editorState.text)

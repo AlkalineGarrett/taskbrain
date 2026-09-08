@@ -274,10 +274,6 @@ class NoteDirectiveManager(
             MetadataHasher.invalidateCache()
 
             // Only bump generation if we're still on the same note.
-            // If the user already switched tabs, the new note's directives
-            // were computed fresh — a stale generation bump would cause them
-            // to re-run with this coroutine's cached results (which are for
-            // the OLD note and may have stale content).
             if (savedNoteId == getCurrentNoteId()) {
                 bumpDirectiveCacheGeneration()
             }
@@ -815,7 +811,7 @@ class NoteDirectiveManager(
         launchInlineSave(
             noteId = session.noteId,
             newContent = newContent,
-            // Phase 3 D1 fix: structural save via session.getTrackedLines() —
+            // D1 fix: structural save via session.getTrackedLines() —
             // no content-matching reconciliation.
             saveAction = {
                 NoteStore.enqueueSave {
@@ -824,10 +820,6 @@ class NoteDirectiveManager(
                         childrenBases = session.getChildrenBases(), deletionSources = deletionSources,
                         bypassFlattenGuard = bypassFlattenGuard,
                     ).onSuccess { saveResult ->
-                        // Reset the dirty baseline HERE — the single completion for this
-                        // persist path — so every caller gets it (2 of the 4 previously
-                        // omitted markSaved in their onSuccess: the note-switch flush and
-                        // the evicted-stale save, leaving the session stuck dirty).
                         // Mirrors saveInlineEditSessionWithExtras / saveAll.
                         session.markSaved(newContent)
                         // Refresh the merge base to the post-write children so a
@@ -946,10 +938,7 @@ class NoteDirectiveManager(
             NoteStore.updateNote(session.noteId, existing.copy(text = newContent), persist = false)
         }
 
-        // Phase 3 D1 fix: structural save via session.getTrackedLines() —
-        // previously this called saveNoteFromText which content-matched
-        // editor content against the existing tree, losing identity on
-        // substantially-edited lines.
+
         NoteStore.enqueueSave {
             repository.saveNote(
                 session.noteId, trackedLines, extraOpsBuilder = null,

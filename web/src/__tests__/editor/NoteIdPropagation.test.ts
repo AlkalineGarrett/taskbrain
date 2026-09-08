@@ -10,7 +10,7 @@ import { matchLinesToIds } from '../../data/NoteRepository'
 import { isAllocatedBranchId } from '../support/branchId'
 import type { NoteLine } from '../../data/Note'
 
-/** True iff the line has no real Firestore id — either empty or only sentinels. */
+/** Fixture helper: true for no IDs or only generated auto-ID-shaped values; does not test persistence. */
 function hasNoRealNoteId(branchIds: string[]): boolean {
   return branchIds.length === 0 || branchIds.every((id) => isAllocatedBranchId(id))
 }
@@ -156,7 +156,7 @@ describe('splitLine preserves branchIds', () => {
     expect(controller.state.lines[0]!.text).toBe('Hello')
     expect(controller.state.lines[1]!.text).toBe(' World')
     // " World" (6 chars) > "Hello" (5 chars), so after half gets the real id;
-    // shorter "Hello" side gets a SPLIT sentinel.
+    // shorter "Hello" side gets a new branch ID.
     expect(hasNoRealNoteId(controller.state.lines[0]!.branchIds)).toBe(true)
     expect(controller.state.lines[1]!.branchIds).toEqual(['note1'])
   })
@@ -173,7 +173,7 @@ describe('splitLine preserves branchIds', () => {
 
     expect(controller.state.lines[0]!.text).toBe('Hello')
     expect(controller.state.lines[0]!.branchIds).toEqual(['note1'])
-    // Enter at edge creates a fresh empty line — TYPED sentinel, not SPLIT.
+    // Enter at edge creates a fresh empty line — new branch ID, not SPLIT.
     expect(hasNoRealNoteId(controller.state.lines[1]!.branchIds)).toBe(true)
     expect(controller.state.lines[1]!.branchIds).toHaveLength(1)
   })
@@ -188,7 +188,7 @@ describe('splitLine preserves branchIds', () => {
 
     controller.splitLine(controller.state.lines[0]!.effectiveId)
 
-    // Enter at edge leaves the original line fresh-empty — TYPED sentinel.
+    // Enter at edge leaves the original line fresh-empty — new branch ID.
     expect(controller.state.lines[0]!.text).toBe('')
     expect(hasNoRealNoteId(controller.state.lines[0]!.branchIds)).toBe(true)
     expect(controller.state.lines[0]!.branchIds).toHaveLength(1)
@@ -222,7 +222,7 @@ describe('splitLine preserves branchIds', () => {
 
     controller.splitLine(controller.state.lines[0]!.effectiveId)
 
-    // Original line has just prefix (no content) — gets a SPLIT sentinel.
+    // Original line has just prefix (no content) — gets a new branch ID.
     expect(hasNoRealNoteId(controller.state.lines[0]!.branchIds)).toBe(true)
     expect(controller.state.lines[0]!.branchIds).toHaveLength(1)
     // New line has the content, should keep branchIds
@@ -245,7 +245,7 @@ describe('updateLineContent newline assigns branchIds correctly', () => {
 
     expect(controller.state.lines[0]!.content).toBe('Hello')
     expect(controller.state.lines[0]!.branchIds).toEqual(['note1'])
-    // Empty halves get a SPLIT sentinel under the new empty-line-as-doc model.
+    // Empty halves get a new branch ID under the new empty-line-as-doc model.
     expect(hasNoRealNoteId(controller.state.lines[1]!.branchIds)).toBe(true)
     expect(controller.state.lines[1]!.branchIds).toHaveLength(1)
   })
@@ -261,7 +261,7 @@ describe('updateLineContent newline assigns branchIds correctly', () => {
     controller.updateLineContent(controller.state.lines[0]!.effectiveId, '\nHello', 0)
 
     expect(controller.state.lines[0]!.content).toBe('')
-    // Empty halves get a SPLIT sentinel under the new empty-line-as-doc model.
+    // Empty halves get a new branch ID under the new empty-line-as-doc model.
     expect(hasNoRealNoteId(controller.state.lines[0]!.branchIds)).toBe(true)
     expect(controller.state.lines[0]!.branchIds).toHaveLength(1)
     expect(controller.state.lines[1]!.content).toBe('Hello')
@@ -278,7 +278,7 @@ describe('updateLineContent newline assigns branchIds correctly', () => {
     controller.updateLineContent(controller.state.lines[0]!.effectiveId, 'Hello\nWorld', 5)
 
     // "Hello" (5 chars) = "World" (5 chars), so before half gets the real id;
-    // the other side gets a SPLIT sentinel.
+    // the other side gets a new branch ID.
     expect(controller.state.lines[0]!.branchIds).toEqual(['note1'])
     expect(hasNoRealNoteId(controller.state.lines[1]!.branchIds)).toBe(true)
   })
@@ -543,9 +543,7 @@ describe('deleteSelection preserves branchIds', () => {
   })
 
   it('preserves branchIds on lines untouched by a multi-line replacement', () => {
-    // Historical regression: replaceSelection roundtripped through updateFromText,
-    // which reconciled by content match. Duplicate-content siblings (e.g. "• ")
-    // would silently lose branchIds on lines the user didn't even touch.
+    // Duplicate-content siblings (e.g. "• ") would silently lose branchIds on lines the user didn't even touch.
     const controller = controllerWithNoteLines(
       { text: '• alpha', branchIds: ['a'] },
       { text: '• beta', branchIds: ['b'] },
@@ -704,7 +702,7 @@ describe('full-line paste preserves branchIds', () => {
     const parsed = parseInternalLines('New 1\nNew 2')
     const result = executePaste(lines, 0, selection, parsed)
 
-    // First pasted line gets noteA (positional), second is new (sentinel).
+    // First pasted line gets noteA (positional), second is new (allocated branch ID).
     expect(result.lines[0]!.branchIds).toEqual(['noteA'])
     expect(hasNoRealNoteId(result.lines[1]!.branchIds)).toBe(true)
     expect(result.lines[2]!.branchIds).toEqual(['noteB'])
@@ -730,7 +728,7 @@ describe('full-line paste preserves branchIds', () => {
     // Line B gets noteD via positional fallback (it replaced Line D's position)
     expect(result.lines[1]!.text).toBe('Line B')
     expect(result.lines[1]!.branchIds).toEqual(['noteD'])
-    // Line C is extra — no deleted line to match; paste stamps a sentinel.
+    // Line C is extra — no deleted line to match; paste stamps a allocated branch ID.
     expect(result.lines[2]!.text).toBe('Line C')
     expect(hasNoRealNoteId(result.lines[2]!.branchIds)).toBe(true)
   })
@@ -793,7 +791,7 @@ describe('full lifecycle: branchIds through load → edit → save', () => {
     state.lines[0]!.updateFull('Hello World', 5)
     controller.splitLine(controller.state.lines[0]!.effectiveId)
 
-    // Longer fragment (" World") keeps the noteId; shorter side gets a sentinel.
+    // Longer fragment (" World") keeps the noteId; shorter side gets a allocated branch ID.
     expect(hasNoRealNoteId(state.lines[0]!.branchIds)).toBe(true)
     expect(state.lines[1]!.branchIds).toEqual(['note1'])
 

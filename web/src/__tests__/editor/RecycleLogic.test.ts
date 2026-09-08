@@ -17,11 +17,9 @@ const X = (s: string) => `${CHECKBOX_CANCELLED}${s}`
 const I = (s: string) => `${CHECKBOX_IMPLIED}${s}`
 const B = (s: string) => `${BULLET}${s}`
 
-// Post-flip, runtime text is tab-free and outline depth lives in
-// `parentBranchId`. Fixtures below are still written with tab prefixes for
-// readability; seedStructure seeds a head branchId per line, derives each
-// line's positional parent from its tab depth, then strips the tabs from the
-// runtime text (leaving any checkbox/bullet prefix intact).
+// Fixtures below are still written with tab prefixes for readability; seedStructure seeds a head branchId per
+// line, derives each line's positional parent from its tab depth, then strips the tabs from the runtime text
+// (leaving any checkbox/bullet prefix intact).
 function seedStructure(lines: LineState[]): LineState[] {
   lines.forEach((l, i) => { if (l.branchIds.length === 0) l.branchIds = [`seed${i}`] })
   const parents = deriveParentsFromDepths(lines, lines.map((l) => tabDepth(l.text)))
@@ -106,10 +104,8 @@ describe('findRecycleTarget', () => {
   })
 
   it('returns null when next line is at different indent', () => {
-    // Post-flip, line 0 is the note root; 'a' is a genuine top-level line and
-    // '\tchild' its indent-1 child. Source is line 1 ('a'), rangeLast=1 (child
-    // NOT included). The next line (index 2) is the child at deeper indent —
-    // different indent, so no leapfrog.
+    // Source is line 1 ('a'), rangeLast=1 (child NOT included). The next line (index 2) is the child at deeper
+// indent — different indent, so no leapfrog.
     const lines = makeLines('Root', U('a'), `\t${U('child')}`, U('b'))
     expect(findRecycleTarget(lines, 1, 1)).toBeNull()
   })
@@ -282,8 +278,7 @@ describe('EditorController.recycle', () => {
       U('b'),
       U('c'),
     )
-    // Focus 'a' (line 1); its block (a + child) leapfrogs b, c. Runtime text is
-    // tab-free post-flip — the child follows via parentBranchId, not a tab.
+    // Focus 'a' (line 1); its block (a + child) leapfrogs b, c.
     ctrl.state.focusedLineIndex = 1
     expect(ctrl.recycle()).toBe(true)
     expect(ctrl.state.lines.map((l) => l.text)).toEqual([

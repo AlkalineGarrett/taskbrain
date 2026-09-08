@@ -23,9 +23,7 @@ Object.defineProperty(navigator, 'clipboard', {
 function loaded(...texts: string[]): { controller: EditorController; state: EditorState } {
   const state = new EditorState()
   state.lines = texts.map((t) => new LineState(t))
-  // Post-flip, outline depth is structural (parentBranchId), which needs head ids
-  // to point at. Seed branchIds and derive parents from the fixture's leading
-  // tabs so canIndent/canUnindent see a real tree.
+
   state.lines.forEach((l, i) => { if (l.branchIds.length === 0) l.branchIds = [`seed${i}`] })
   state.reassignParentsFromDepths(state.lines.map((l) => tabDepth(l.text)))
   state.lines.forEach((l) => l.updateFull(l.text.replace(/^\t+/, ''), 0))
@@ -69,8 +67,7 @@ describe('EditorController undo — from a loaded editor', () => {
   })
 
   it('indent lights up canUndo immediately', () => {
-    // 'B' indents under its previous sibling 'A'. Post-flip, indent moves depth
-    // into parentBranchId — no tab in text — so assert the structural level rose.
+    // 'B' indents under its previous sibling 'A'.
     const { controller, state } = loaded('root', 'A', 'B')
     selectLine(state, 2)
     controller.indent()

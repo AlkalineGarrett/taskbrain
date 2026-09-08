@@ -14,24 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import androidx.test.ext.junit.runners.AndroidJUnit4
 
-/**
- * Ground-truth probe for the "delete-doesn't-slurp-children" question. It's the
- * evidence behind `docs/archive/hopper-roadmap.md`'s "out of scope" statement: deleting a
- * parent line *promotes* its children (they reparent up to root on save) rather
- * than *orphaning* them in Firestore — a semantic gap, not data corruption.
- * (Background: `docs/archive/hierarchical-storage-audit.md`.)
- *
- * Scenario: a note R with descendant P (depth 1) and grandchild C (depth 2).
- * Simulate the editor state AFTER the user selection-deletes ONLY the parent
- * line P: the surviving tracked lines are [R, C] and C keeps its original
- * two-tab prefix (the editor does not auto-dedent it). Save and inspect what
- * happened to C on the wire.
- *
- * The three competing hypotheses and how this test distinguishes them:
- *   - CASCADE  : C.state == "deleted"            (children deleted with parent)
- *   - ORPHAN   : C.state == null, C.parent == P  (children left pointing at a deleted parent)
- *   - PROMOTION: C.state == null, C.parent == R  (children reparented up; survive)
- */
+/** Verifies deletion and reconstruction of non-leaf branches. */
 @RunWith(AndroidJUnit4::class)
 class NonLeafDeleteBehaviorTest {
 

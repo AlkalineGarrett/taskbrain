@@ -24,10 +24,7 @@ import org.alkaline.taskbrain.data.toNote
 class NoteRepositoryOperations(
     private val db: FirebaseFirestore,
     private val userId: String,
-    // Branch-aware save authority. Content mutations (append / setContent / new)
-    // MUST route through this — a note's lines are separate NoteBranch docs, so a
-    // raw single-doc `content` write would collapse the whole note into the root
-    // branch's first-line-only `selfLine` field (the 2026-05-26 schema split).
+    // Branch-aware save authority.
     private val noteRepository: NoteRepository,
 ) : NoteOperations {
 
@@ -156,12 +153,9 @@ class NoteRepositoryOperations(
     }
 
     override suspend fun appendToNote(noteId: String, text: String): Note {
-        // Structural append, NOT content-matching: keep every existing line's real
-        // branchId untouched and give each appended line a fresh sentinel. Routing a
-        // full re-derive through content matching (saveNoteFromText) can resolve two
-        // lines onto the same effective id — planSave then throws a [collision] —
-        // especially on a note the old corrupting append left multi-line. Each
-        // editor line is its own NoteBranch doc; appended lines land as new docs.
+        // Structural append, NOT content-matching: keep every existing line's real branchId untouched and give each
+// appended line a fresh real branch ID. Each editor line is its own NoteBranch doc; appended lines land as
+// new docs.
         val existing = NoteStore.getNote(noteId)?.lines
             ?: noteRepository.loadNoteAwait(noteId).getOrThrow().lines
             ?: throw NoteOperationException(

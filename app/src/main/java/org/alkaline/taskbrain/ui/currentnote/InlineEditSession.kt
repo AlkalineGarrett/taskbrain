@@ -55,13 +55,13 @@ class InlineEditSession(
     }
 
     /**
-     * Hopper mode (Phase 7 Step 3). When set, this session's [editorState] holds
+     * Hopper mode. When set, this session's [editorState] holds
      * the FULL backing note, but only the lines whose head branchId is in this
      * set — the label + first-N-unchecked subtrees — are VISIBLE (the rest are
      * hidden at render, see [InlineNoteEditor]). Editing/saving hits the whole
      * note (a normal full-note save), so the filtered-out siblings can never be
      * clobbered. Null for a normal (non-hopper) session. State-backed so a
-     * re-derive (Step 3b) recomposes the filter.
+     * re-derive recomposes the filter.
      */
     var hopperVisibleIds: Set<String>? by mutableStateOf(null)
 
@@ -110,9 +110,7 @@ class InlineEditSession(
     }
 
     /**
-     * Directive results for the viewed note's content.
-     * Keyed by "lineId:startOffset".
-     * These are used to render directives within the inline editor.
+     * Directive results for the viewed note's content. Keyed by "lineId:startOffset".
      */
     var directiveResults: Map<String, DirectiveResult> by mutableStateOf(emptyMap())
         internal set
@@ -289,7 +287,7 @@ class InlineEditState {
         for ((note, lines) in resolved) {
             if (viewSessions.containsKey(note.id)) continue
             if (note.synthesized) {
-                // Hopper (Phase 7 Step 3): editable session over the FULL backing
+                // Hopper : editable session over the FULL backing
                 // note, filtered to the visible line ids. The backing may be a
                 // CHILD subtree (hopper(branch(...))) — getSubtreeNote handles both
                 // root and child; fall back to the loaded lines only if the store
@@ -341,7 +339,7 @@ class InlineEditState {
         for (note in notes) {
             if (viewSessions.containsKey(note.id)) continue
             if (note.synthesized) {
-                // Hopper (Phase 7 Step 3): build over the FULL backing note,
+                // Hopper : build over the FULL backing note,
                 // filtered to the visible line ids. getSubtreeNote resolves both a
                 // root backing (hopper(note(...))) and a CHILD backing
                 // (hopper(branch(...))). Skip if the full tree isn't in the store
@@ -375,11 +373,9 @@ class InlineEditState {
      * Build a display-mode session from pre-resolved, structurally-valid
      * [lines].
      *
-     * CRITICAL: savedBaseline MUST match the joined-lines form so
-     * [InlineEditSession.isDirty] returns false on a freshly-loaded session.
-     * Using the parent doc's first-line-only `NoteBranch.selfLine` here would
-     * make every multi-line session permanently dirty and save 30+ no-op items
-     * on every save. See the post-mortem for commit 581c5a1.
+     * CRITICAL: savedBaseline MUST match the joined-lines form so [InlineEditSession.isDirty] returns false
+     * on a freshly-loaded session. Using the parent doc's first-line-only `NoteBranch.selfLine` here would
+     * make every multi-line session permanently dirty and save 30+ no-op items on every save.
      */
     private fun buildViewSession(
         noteId: String,
@@ -388,11 +384,7 @@ class InlineEditState {
     ): InlineEditSession {
         val editorState = EditorState()
         editorState.initFromNoteLines(lines, preserveCursor = false)
-        // Phase 6 (the flip): the editor's text is tab-free (depth lives in
-        // parentBranchId), but the raw NoteLine content re-prefixes tabs. The
-        // EditSession base captures the baseline from the editor's own (tab-free)
-        // joined text, so a freshly-loaded multi-level session isn't spuriously
-        // dirty (which would save 30+ no-op items — the 581c5a1 failure mode).
+        // (the flip): the editor's text is tab-free (depth lives in parentBranchId), but the raw NoteLine content re-prefixes tabs.
         val controller = EditorController(editorState)
         // Hopper: line 0 (the label) is a fixed boundary — see EditorController.protectTopLine.
         if (hopperVisibleIds != null) controller.protectTopLine = true
@@ -405,7 +397,6 @@ class InlineEditState {
 
     /**
      * Remove sessions for notes no longer displayed in view directives.
-     * Returns any dirty sessions that were removed (caller may want to save them).
      */
     fun removeStaleSessionsExcept(activeNoteIds: Set<String>): List<InlineEditSession> {
         val removed = mutableListOf<InlineEditSession>()
@@ -541,7 +532,7 @@ class InlineEditState {
         // If text changed, update the editor content
         if (oldSourceText != newSourceText) {
             activeSession?.controller?.let { controller ->
-                // Replace the old directive text with the new one
+
                 val editorState = activeSession?.editorState ?: return@let
                 val line = editorState.lines.getOrNull(lineIndex) ?: return@let
                 val content = line.content

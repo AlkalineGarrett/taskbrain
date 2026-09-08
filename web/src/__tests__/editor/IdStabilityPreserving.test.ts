@@ -8,15 +8,15 @@ import {
 import { getIndentLevel } from '../../editor/IndentationUtils'
 
 /**
- * Phase 3 torture tests for **identity-PRESERVING** ops. Each test:
- *   1. Snapshots branchIds before.
- *   2. Runs the op.
- *   3. Asserts every real id is preserved exactly (no removed, no added,
- *      no new sentinels).
+ * torture tests for **identity-PRESERVING** ops. Each test:
+ * 1. Snapshots branchIds before.
+ * 2. Runs the op.
+ * 3. Asserts every real id is preserved exactly (no removed, no added,
+ * no new branch IDs).
  *
  * Identity-preserving ops are listed in `docs/line-id-stability-catalog.md`
- * Category A. If any op here ever allocates a sentinel or drops a real id,
- * this suite fails loud — which is exactly what Phase 4 (id-as-reference)
+ * Category A. If any op here ever allocates a allocated branch ID or drops a real id,
+ * this suite fails loud — which is exactly what (id-as-reference)
  * needs to rely on.
  */
 
@@ -63,7 +63,7 @@ describe('id stability — identity-preserving ops', () => {
       c.indent()
       const after = snapshotIds(c.state)
       expectStrictlyPreserved(before, after, 'indent')
-      // Post-flip: indent moves depth into parentBranchId, not tabs in text.
+
       expect(c.state.lines[2]!.text).toBe('child')
       expect(getIndentLevel(c.state.lines, 2)).toBe(1)
       expect(c.state.lines[2]!.branchIds).toEqual(['child_id'])

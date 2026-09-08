@@ -156,7 +156,7 @@ One PR, both platforms, all steps. Intermediate states (e.g., centralized writes
 ## After landing
 
 Update:
-- `docs/note-store-architecture.md` — replace the listener-based architecture description with the pull-based one.
+- `docs/archive/note-store-architecture.md` — replace the listener-based architecture description with the pull-based one.
 - `app/src/main/java/org/alkaline/taskbrain/data/CLAUDE.md` and `web/src/data/CLAUDE.md` — reference this doc and the new flow.
 - `feedback_live_sync_architecture` memory entry, if its description needs to reflect "pull, not listener."
 - `firestore-efficiency.md` if it cites the listener as the dominant read source.

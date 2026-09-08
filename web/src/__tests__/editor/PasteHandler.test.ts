@@ -188,9 +188,7 @@ describe('Checkbox duplication (glyph in plain-text paste)', () => {
 
 describe('Rule 4: relative indent shifting', () => {
   it('shifts indentation to match destination', () => {
-    // Post-flip the editor text is tab-free; the destination's depth is structural.
-    // "• hello" sits at structural depth 1 (child of a top-level line), so the
-    // relative indent shift must anchor on depth 1, not the (zero) tab count.
+
     const root = new LineState('Root', undefined, ['root'])
     const top = new LineState('• top', undefined, ['top'])
     top.parentBranchId = 'root'

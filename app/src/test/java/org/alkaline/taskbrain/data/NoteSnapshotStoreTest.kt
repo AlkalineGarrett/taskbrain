@@ -50,7 +50,7 @@ class NoteSnapshotStoreTest {
 
     @Test
     fun `round-trips main note lines with branchIds and structural parents`() {
-        // Phase 6: parentBranchId must round-trip so the cold-start bootstrap paints
+        // parentBranchId must round-trip so the cold-start bootstrap paints
         // correct indentation before the hydrate (NoteLine equality includes it).
         val lines = listOf(
             NoteLine("Parent", "note_1", parentBranchId = null),
@@ -116,7 +116,7 @@ class NoteSnapshotStoreTest {
         val embedded = NoteBranch(
             id = "embed_1", userId = user, path = "inbox/task",
             selfLine = "Embedded note first line",
-        ).toNote() // .lines == null, no copy — mirrors the pre-fix serialized shape
+        ).toNote()
         val view = ViewVal(listOf(embedded), listOf("Embedded rendered content"))
         val results = mapOf(
             DirectiveResult.hashDirective("{view(find())}") to DirectiveResult.success(view, collapsed = false),

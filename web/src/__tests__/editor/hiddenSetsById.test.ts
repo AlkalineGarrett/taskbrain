@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { controllerWith } from './idStabilityHelpers'
 
 /**
- * Stage 4 of the index→line-ID refactor: the controller's hidden /
+ * of the index→line-ID refactor: the controller's hidden /
  * recently-checked sets are stored by line identity, so they track a line
  * across a reorder. `hiddenIndices` / `recentlyCheckedIndices` remain positional
  * shims for render consumers, derived from the current line order.

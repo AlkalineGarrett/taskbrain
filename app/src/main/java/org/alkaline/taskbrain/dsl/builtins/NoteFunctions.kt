@@ -52,7 +52,7 @@ object NoteFunctions {
      * branchId (a filtered subset of the note's own lines, not a copy), so labels,
      * depth, and deep-links come for free and edits could route back to real docs.
      *
-     * Phase 7 Step 1: the builtin only. `{view(hopper(...))}` rendering +
+     * the builtin only. `{view(hopper(...))}` rendering +
      * boundary-enforced editing are separate follow-ups — see `docs/hopper.md`.
      */
     private val hopperFunction = BuiltinFunction(

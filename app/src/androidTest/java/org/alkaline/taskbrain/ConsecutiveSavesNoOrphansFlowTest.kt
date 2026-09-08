@@ -60,7 +60,7 @@ class ConsecutiveSavesNoOrphansFlowTest {
         composeTestRule.waitAndClickText(title)
         composeTestRule.waitUntilAtLeastOneExists(hasText(saveLabel), 10_000)
 
-        // Type Enter + child content. The Enter creates a sentinel
+        // Type Enter + child content. The Enter creates a allocated branch ID
         // child line; the IME chars land on that child.
         val ime = InstrumentationRegistry.getInstrumentation()
         val childMarker = "child-$ts"

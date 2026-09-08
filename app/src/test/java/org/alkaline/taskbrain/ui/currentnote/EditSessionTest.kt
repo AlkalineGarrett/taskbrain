@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The shared session core the MAIN editor now uses directly (task #30). The
+ * The shared session core the MAIN editor uses directly. The
  * inline-session tests exercise the same base via `InlineEditSession`; these pin
  * the base contract plus the shared `reloadFrom` external-reload body. Mirrors
  * web's `EditSession.test.ts` (minus the tab-switch-cache snapshot/adopt cases,

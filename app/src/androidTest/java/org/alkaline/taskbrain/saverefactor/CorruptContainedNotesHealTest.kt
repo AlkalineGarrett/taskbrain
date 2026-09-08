@@ -21,11 +21,8 @@ import org.junit.Test
 /**
  * IT-CH — heal Firestore-corrupt `children` via the Fix-button save.
  *
- * Real-world surfaced bug: a note's `children` list contained an
- * orphan ref (a doc id whose actual `parentId` pointed elsewhere)
- * — leftover from pre-fix cross-paste corruption. Reconstruction
- * filtered the orphan out and flagged the note as needing fix; clicking
- * Fix should write a healed `children` back to Firestore.
+ * Reconstruction filtered the orphan out and flagged the note as needing fix; clicking Fix should write a
+ * healed `children` back to Firestore.
  *
  * The existing tests verify successful save flows produce correct
  * output, but none start from a deliberately-corrupt remote state.
@@ -63,10 +60,7 @@ class CorruptContainedNotesHealTest {
         val c1 = NoteStore.getBranch(rootId)!!.children[0]
         val c2 = NoteStore.getBranch(rootId)!!.children[1]
 
-        // Poison: insert foreignId into rootId.children via a raw
-        // Firestore write — simulating a pre-fix corruption where some
-        // earlier broken save wrote an orphan ref. foreignId itself stays
-        // parented to its own root, never touched.
+
         firestore().collection("notes").document(rootId).update(
             mapOf(
                 "containedNotes" to listOf(c1, c2, foreignId),
@@ -86,8 +80,7 @@ class CorruptContainedNotesHealTest {
             editorBranchIds = listOf(rootId, c1, c2),
         )
         // The trackedLines must NOT include the foreign orphan id —
-        // matchLinesToIds shouldn't try to "rescue" it via Phase 0
-        // (foreignId isn't in editorNoteIds) or any other phase.
+        // matchLinesToIds shouldn't try to "rescue" it via (foreignId isn't in editorNoteIds) or any other phase.
         assertFalse(
             "trackedLines must not include the foreign orphan ($foreignId): got ${tracked.map { it.branchId }}",
             tracked.any { it.branchId == foreignId },

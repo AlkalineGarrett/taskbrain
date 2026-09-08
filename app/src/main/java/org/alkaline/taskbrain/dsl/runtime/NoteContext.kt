@@ -5,7 +5,6 @@ import java.time.LocalDateTime
 
 /**
  * Interface for cached directive execution.
- * Used to break the circular dependency between dsl.runtime and dsl.cache packages.
  *
  * Added to enable view() to execute nested directives through cache.
  */

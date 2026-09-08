@@ -12,7 +12,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Tests for Phase 0e: later keyword for deferred evaluation.
+ * Tests for later keyword for deferred evaluation.
  *
  * Tests:
  * - `later expr` parsing and evaluation

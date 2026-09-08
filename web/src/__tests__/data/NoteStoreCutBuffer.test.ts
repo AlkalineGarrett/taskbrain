@@ -15,7 +15,7 @@ describe('NoteStore cut buffer (Phase 5)', () => {
 
   it('reclaim is one-shot — second match falls through', () => {
     // Same-content cuts must not double-claim a single buffered id; the second
-    // paste falls through to sentinel allocation (fresh doc).
+    // paste falls through to branch-ID allocation (fresh doc).
     store.recordCut('line-1', 'Buy milk')
     expect(store.tryReclaim('Buy milk')).toBe('line-1')
     expect(store.tryReclaim('Buy milk')).toBeNull()

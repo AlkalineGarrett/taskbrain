@@ -27,9 +27,7 @@ class MoveLineLogicTest {
 
     @Test
     fun `getIndentLevel returns count of leading tabs`() {
-        // Post-flip a single line is always depth 0; outline depth comes from the
-        // parentBranchId chain, and line 0 is the note root. Use a contiguous
-        // fixture: root(0) -> one is top-level(0) -> hello is one level deeper(1).
+        // Use a contiguous fixture: root(0) -> one is top-level(0) -> hello is one level deeper(1).
         val state = EditorState()
         state.initFromTabbedText("root\n\tone\n\t\thello")
         assertEquals(1, state.getIndentLevel(2))
@@ -71,10 +69,8 @@ class MoveLineLogicTest {
         assertEquals(2..2, state.getLogicalBlock(2))
     }
 
-    // Post-flip, line 0 is the note root and its tab-1 lines are top-level
-    // (depth 0). To express a "parent whose block includes deeper children" the
-    // parent itself must be top-level (a tab-1 child of the root) and the children
-    // one tab deeper. Each fixture below therefore carries an explicit Root.
+    // To express a "parent whose block includes deeper children" the parent itself must be top-level (a tab-1
+// child of the root) and the children one tab deeper. Each fixture below therefore carries an explicit Root.
 
     @Test
     fun `getLogicalBlock includes deeper indented children`() {
@@ -409,11 +405,9 @@ class MoveLineLogicTest {
 
     // ==================== Hidden indices (showCompleted=false) ====================
 
-    // Post-flip, runtime text is tab-free and outline depth lives in
-    // parentBranchId. Fixtures here are still written with tab prefixes for
-    // readability; seedStructure translates those tabs into structural pointers
-    // (seeding a head branchId per line, deriving each line's positional parent
-    // from its tab depth) and then strips the leading tabs from the runtime text.
+    // Fixtures here are still written with tab prefixes for readability; seedStructure translates those tabs into
+// structural pointers (seeding a head branchId per line, deriving each line's positional parent from its tab
+// depth) and then strips the leading tabs from the runtime text.
     private fun lines(vararg texts: String): List<LineState> {
         val seeded = texts.mapIndexed { i, t -> LineState(t, t.length, listOf("seed$i")) }
         val parents = deriveParentsFromDepths(seeded, seeded.map { tabDepth(it.text) })
@@ -511,11 +505,8 @@ class MoveLineLogicTest {
 
     @Test
     fun `findMoveDownTarget does not expand shallower target block`() {
-        // Post-flip the mover must be a genuine indent-1 line, so it needs a
-        // top-level parent (A) above it; line 0 is the note root.
-        // Root, A (top-level), \tL1 (indent 1, moving), B (top-level target),
-        // \tL3 (B's child). Moving L1 down past B should land right after B
-        // (index 4), not jump past L3.
+        // Root, A (top-level), \tL1 (indent 1, moving), B (top-level target), \tL3 (B's child). Moving L1 down past B
+// should land right after B (index 4), not jump past L3.
         val l = lines("Root", "A", "\tL1", "B", "\tL3")
         assertEquals(4, MoveTargetFinder.findMoveDownTarget(l, 2..2))
     }

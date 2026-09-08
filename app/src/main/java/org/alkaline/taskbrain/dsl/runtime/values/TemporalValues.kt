@@ -104,7 +104,7 @@ data class DayTimeOffsetVal(val days: Int, val timeMs: Long) : DslValue() {
     /**
      * Collapse both parts to milliseconds, treating the day-part as 24h days.
      * Lossy across DST — use only where the target carries a flat ms offset (the
-     * Phase-0 `Stage.offsetMs` / `AfterCompletion.intervalMs`), never for calendar math.
+     * `Stage.offsetMs` / `AfterCompletion.intervalMs`), never for calendar math.
      */
     fun toTotalMs(): Long = days.toLong() * 86_400_000L + timeMs
 

@@ -2,18 +2,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 
 /**
- * Regression for the wake-from-idle bug: on web the Firestore SDK is fully
- * terminated on idle, so the lifecycle is `stopped` until the visibility
- * observer's asynchronous start() settles. A note load fired at mount/effect
- * time (cold boot, discarded-tab restore, or a remount racing wake) that
- * reached for the synchronous `getDb()` threw "Firestore is not started",
- * useEditor caught it into `error`, and NoteEditorScreen rendered its
- * full-screen error branch instead of the note — the reported "last note
- * isn't shown" + the error string.
- *
- * These tests model a stopped lifecycle by making the synchronous `getDb`
- * throw the real error while `getDbAsync` resolves (as it does after kicking
- * a start). The load must go through `getDbAsync` and succeed.
+ * Mount-time note loading must await asynchronous Firestore startup, including wake-from-idle and
+ * discarded-tab restoration.
  */
 
 const NOT_STARTED = 'Firestore is not started; lifecycle.start() must precede this call'
@@ -87,7 +77,7 @@ describe('useEditor load path (wake-from-idle lifecycle race)', () => {
 
     expect(result.current.error).toBeNull()
     expect(result.current.loadedNoteId).toBe('note-1')
-    // Phase 6: the editor is tab-free; depth (Body under Title) lives in parentBranchId.
+    // the editor is tab-free; depth (Body under Title) lives in parentBranchId.
     expect(result.current.editorState.lines.map((l) => l.text)).toEqual(['Title', 'Body'])
     expect(loadNoteSpy).toHaveBeenCalledWith('note-1')
     // The whole point: the load path must NOT touch the synchronous, throwing

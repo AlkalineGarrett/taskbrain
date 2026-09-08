@@ -50,7 +50,7 @@ class NoteReconstructionTest {
         assertTrue(result.notesNeedingFix.isEmpty())
     }
 
-    // Defensive strip-on-read guard (Phase 6 risk #7 / Open Decision H1):
+    // Defensive strip-on-read guard :
     // depth comes from the tree; a legacy/buggy tab-prefixed selfLine must not
     // render double-tabbed. Saves already strip tabs, so this only matters for
     // corrupt/legacy data — but it's a cheap permanent guard.
@@ -321,9 +321,7 @@ class NoteReconstructionTest {
 
     @Test
     fun `reconstructContent - legacy empty-string entry in children is dropped as an orphan`() {
-        // Pre-migration, "" was a spacer sentinel. Post-migration, all empty
-        // lines are real docs — an "" entry is data corruption that the
-        // orphan-drop path catches and flags via fixed = true.
+
         val root = note("r", "Root", children = listOf("c1", "", "c2"))
         val c1 = note("c1", "A", parentId = "r")
         val c2 = note("c2", "B", parentId = "r")
@@ -624,10 +622,8 @@ class NoteReconstructionTest {
 
     @Test
     fun `legacy deleted parent without batchId drops all deleted children`() {
-        // Pre-batchId deletes have null deletionBatchId. Conservative
-        // fallback: render only live descendants (the old behavior). The
-        // recovery screen still surfaces the orphans via time-clustering,
-        // so nothing is lost — just not auto-rendered in the deleted view.
+        // Pre-batchId deletes have null deletionBatchId. The recovery screen still surfaces the orphans via
+// time-clustering, so nothing is lost — just not auto-rendered in the deleted view.
         val root = note(
             "r", "Root", children = listOf("c1"),
             state = "deleted", deletionBatchId = null,

@@ -24,12 +24,9 @@ internal val EMPTY_LINE_LAYOUT = LineLayoutInfo(0f, 0f, null)
 /**
  * Per-line layout store keyed by `LineState.effectiveId` (not array position).
  *
- * Why identity: a line's measured layout must follow the line across a reorder.
- * With the old position-indexed `List`, after a move `lineLayouts[newIndex]` held
- * the *previous* occupant's data until it happened to re-measure — the selection-
- * handle jump. Keyed by id, each line's entry stays with it; [ordered] rebuilds a
- * positional view in the *current* line order, so `ordered[i]` is always the line
- * now at position `i`, read by its own id.
+ * Why identity: a line's measured layout must follow the line across a reorder. Keyed by id, each line's
+ * entry stays with it; [ordered] rebuilds a positional view in the *current* line order, so `ordered[i]` is
+ * always the line now at position `i`, read by its own id.
  */
 internal class LineLayoutCache {
     private val byId = mutableStateMapOf<String, LineLayoutInfo>()
@@ -43,8 +40,8 @@ internal class LineLayoutCache {
 
     /**
      * Drop entries whose line no longer exists. Mirrors the `focusRequestersById`
-     * prune in `HangingIndentEditor`; also self-heals a sentinel→real id remap
-     * (the orphaned sentinel key is pruned; the line re-measures under its real id).
+     * prune in `HangingIndentEditor`; removed or replaced row identities release
+     * their stale measurements.
      */
     fun retainOnly(ids: Collection<String>) {
         if (byId.isEmpty()) return
@@ -64,9 +61,8 @@ internal class LineLayoutCache {
 /**
  * Remembers a [LineLayoutCache] and prunes entries for lines that no longer
  * exist each composition (mirrors the `focusRequestersById` prune) so the map
- * doesn't grow across a long edit session and a sentinel→real id remap
- * self-heals (the stale sentinel key is dropped; the line re-measures under its
- * real id). Shared by the main editor (`HangingIndentEditor`) and the inline
+ * doesn't grow across a long edit session. Replaced row identities are
+ * measured again under their current keys. Shared by the main editor (`HangingIndentEditor`) and the inline
  * editor (`InlineNoteEditor`).
  */
 @Composable

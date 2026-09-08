@@ -13,8 +13,8 @@ import { EditSession } from './EditSession'
  * isolated from the parent note's editor.
  *
  * The session bookkeeping (saved baseline, `childrenBases`, dirty detection,
- * save payload, created-id remap, external reload) lives on the shared
- * [EditSession] base — the same core the main editor now uses, so the two
+ * save payload, post-save baseline refresh, external reload) lives on the shared
+ * [EditSession] base — the same core the main editor uses, so the two
  * surfaces can't drift. This subclass adds the embedded-only ergonomics:
  * hidden-line computation (the parent's `showCompleted` overrides the embedded
  * note's own setting).
@@ -26,7 +26,7 @@ import { EditSession } from './EditSession'
 export class InlineEditSession extends EditSession {
   readonly undoManager: UndoManager
   /**
-   * Hopper mode (Phase 7 Step 3). When set, this session's [editorState] holds
+   * Hopper mode. When set, this session's [editorState] holds
    * the FULL backing note, but only the lines whose head branchId is in this set
    * — the label + the first-N-unchecked children and their subtrees — are
    * VISIBLE; every other line is hidden. Editing/saving therefore operates on the
@@ -154,8 +154,8 @@ export class InlineEditSession extends EditSession {
       this.editorState.lines.forEach((l, i) => {
         const id = l.branchIds[0] ?? ''
         // Visible if in the hopper set OR a freshly-inserted (not-yet-saved) line,
-        // so a line typed in the hopper stays visible until save (Step 3d
-        // insert-after); the post-save re-derive then folds it into the backing
+        // so a line typed in the hopper stays visible until save (insert-after); the post-save re-derive then
+        // folds it into the backing
         // note and the normal filter applies.
         if (!vis.has(id) && this.editorState.isSavedBranchId(id)) hidden.add(i)
       })

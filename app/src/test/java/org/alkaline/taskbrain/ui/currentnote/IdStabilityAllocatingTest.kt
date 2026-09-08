@@ -1,3 +1,4 @@
+// Generated IDs in these assertions are real branch IDs allocated locally; their identity is stable through save.
 package org.alkaline.taskbrain.ui.currentnote
 
 import org.alkaline.taskbrain.isAllocatedBranchId
@@ -10,17 +11,17 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Phase 3 torture tests for **identity-ALLOCATING** ops (Category B in
+ * torture tests for **identity-ALLOCATING** ops (Category B in
  * docs/line-id-stability-catalog.md). Each test asserts:
  *
- *   1. No pre-existing real id is removed (lines are added, not replaced).
- *   2. No pre-existing real id is duplicated to a new line (no aliasing).
- *   3. New lines carry sentinels (real-id-aliasing-on-allocation is a bug).
- *   4. Split: the longer half retains the original id, shorter gets a
- *      sentinel of the documented origin.
+ * 1. No pre-existing real id is removed (lines are added, not replaced).
+ * 2. No pre-existing real id is duplicated to a new line (no aliasing).
+ * 3. New lines carry real branch IDs (aliasing an existing ID on allocation is a bug).
+ * 4. Split: the longer half retains the original id, shorter gets a
+ * fresh real branch ID.
  *
- * The "sentinels never alias existing siblings" invariant is enforced by
- * verifying that each new sentinel does NOT equal any pre-existing real id.
+ * The "allocated branch IDs never alias existing siblings" invariant is enforced by
+ * verifying that each new branch ID does NOT equal any pre-existing real id.
  *
  * Mirrors `web/src/__tests__/editor/IdStabilityAllocating.test.ts`.
  */
@@ -33,7 +34,7 @@ class IdStabilityAllocatingTest {
         NoteStore.clearPendingCutsForTest()
     }
 
-    // ==================== Enter at end (TYPED sentinel) ====================
+    // ==================== Enter at end (new branch ID) ====================
 
     @Test
     fun `Enter at end splits at end of content - original id stays, new line gets TYPED sentinel`() {
@@ -51,14 +52,14 @@ class IdStabilityAllocatingTest {
         expectIdSetMatches(before, after, "Enter at end", allowNewIds = true)
         // Original line keeps its real id.
         assertEquals(listOf("hello_id"), c.state.lines[1].branchIds)
-        // New empty line at index 2 carries a TYPED sentinel.
+        // New empty line at index 2 carries a new branch ID.
         val newHead = c.state.lines[2].branchIds[0]
         assertTrue("expected sentinel, got $newHead", isAllocatedBranchId(newHead))
-        // The new sentinel must not alias an existing real id.
+        // The new branch ID must not alias an existing real id.
         assertFalse(before.realIds.contains(newHead))
     }
 
-    // ==================== Enter mid-line (SPLIT sentinel) ====================
+    // ==================== Enter mid-line (new branch ID) ====================
 
     @Test
     fun `Enter mid-line - longer half keeps original id, shorter gets SPLIT sentinel`() {
@@ -77,7 +78,7 @@ class IdStabilityAllocatingTest {
         assertEquals("Hello", c.state.lines[1].text)
         assertEquals(" World", c.state.lines[2].text)
         assertEquals(listOf("line_id"), c.state.lines[2].branchIds)
-        // "Hello" side gets a SPLIT sentinel.
+        // "Hello" side gets a new branch ID.
         val shortHead = c.state.lines[1].branchIds[0]
         assertTrue(isAllocatedBranchId(shortHead))
         assertFalse(before.realIds.contains(shortHead))
@@ -101,7 +102,7 @@ class IdStabilityAllocatingTest {
         assertTrue(isAllocatedBranchId(newHead))
     }
 
-    // ==================== Paste (PASTE sentinel; no alias to existing siblings) ====================
+    // ==================== Paste (new branch ID; no alias to existing siblings) ====================
 
     @Test
     fun `paste of new content allocates PASTE sentinels for each new line`() {
@@ -117,7 +118,7 @@ class IdStabilityAllocatingTest {
         val after = snapshotIds(c.state)
 
         expectIdSetMatches(before, after, "paste new content", allowNewIds = true)
-        // Every newly-allocated sentinel must not collide with the pre-existing real ids.
+        // Every newly-allocated allocated branch ID must not collide with the pre-existing real ids.
         for (newSentinel in idsAdded(before, after)) {
             assertFalse(
                 "new sentinel $newSentinel aliases existing real id",
@@ -130,7 +131,7 @@ class IdStabilityAllocatingTest {
 
     @Test
     fun `paste does not alias a fresh sentinel to a sibling with identical content`() {
-        // Pasted-with-same-content lines must get fresh sentinels, not be
+        // Pasted-with-same-content lines must get fresh branch IDs, not be
         // content-matched to the existing sibling.
         val c = controllerWith(
             "parent" to listOf("parent_id"),
@@ -147,7 +148,7 @@ class IdStabilityAllocatingTest {
         assertTrue("expected a freshly-allocated id, got $pastedHead", isAllocatedBranchId(pastedHead))
     }
 
-    // ==================== sentinel uniqueness across repeated allocations ====================
+    // ==================== allocated branch ID uniqueness across repeated allocations ====================
 
     @Test
     fun `multiple splits in a session produce distinct sentinels (no collision)`() {
@@ -166,8 +167,8 @@ class IdStabilityAllocatingTest {
                 if (head != null && isAllocatedBranchId(head)) collected.add(head)
             }
         }
-        // All collected sentinels must be unique strings — Set semantics make
-        // this trivially true; the real check is that the sentinel generator
+        // All collected allocated branch IDs must be unique strings — Set semantics make
+        // this trivially true; the real check is that the allocated branch ID generator
         // didn't throw or return falsy.
         assertTrue("expected at least one sentinel collected", collected.size > 0)
         for (id in collected) {
@@ -180,7 +181,7 @@ class IdStabilityAllocatingTest {
     @Test
     fun `toNoteLines forces line 0 to parentId even if line 0 head was different`() {
         // The documented (and slightly surprising) behavior of the main editor's
-        // save path: the first line is the note's own id. A sentinel or
+        // save path: the first line is the note's own id. A allocated branch ID or
         // unrelated id on line 0 is silently replaced. Android's analog of
         // web's `updateFromText` first-line override is `EditorState.toNoteLines`
         // (see EditorState.kt:834).

@@ -48,7 +48,7 @@ export interface DeltaPullSink<T> {
   /** Surface a sync warning to the user (count mismatch, pull failure). */
   raiseSyncWarning(message: string): void
 
-  /** Clear a previously-raised sync warning after self-healing. */
+
   clearSyncWarning(): void
 }
 

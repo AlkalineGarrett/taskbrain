@@ -44,7 +44,7 @@ fun matchLinesByContent(
 
     val oldConsumed = BooleanArray(oldContents.size)
 
-    // Phase 1: exact content match (consume duplicates left-to-right)
+    // exact content match (consume duplicates left-to-right)
     val contentToOldIndices = mutableMapOf<String, ArrayDeque<Int>>()
     oldContents.forEachIndexed { i, content ->
         contentToOldIndices.getOrPut(content) { ArrayDeque() }.addLast(i)
@@ -58,7 +58,7 @@ fun matchLinesByContent(
         }
     }
 
-    // Phase 2: similarity match for remaining lines
+    // similarity match for remaining lines
     performSimilarityMatching(
         unmatchedNewIndices = newContents.indices.filter { matches[it] == LINE_MATCH_NONE }.toSet(),
         unconsumedOldIndices = oldContents.indices.filter { !oldConsumed[it] },

@@ -25,7 +25,7 @@ fun editorOwnsOrphan(
 ): Boolean {
     for (id in lineBranchIds) {
         if (id.isEmpty()) continue
-        val branch = getBranch(id) ?: continue // root line / unsaved sentinel
+        val branch = getBranch(id) ?: continue // root line / branch not yet persisted
         val parentId = branch.parentId ?: continue
         val parent = getBranch(parentId) ?: continue
         if (id !in parent.children) return true

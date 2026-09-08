@@ -8,7 +8,7 @@ import java.time.LocalTime
 
 /**
  * Integration tests for the caching system.
- * Phase 10: Integration and testing.
+ * Integration and testing.
  *
  * Tests cover:
  * - CachedDirectiveExecutor with cache hits and misses
@@ -39,7 +39,7 @@ class CachingIntegrationTest {
             cacheManager = cacheManager,
             editSessionManager = editSessionManager
         )
-        // Phase 3: Clear cached metadata hashes before each test
+        // Clear cached metadata hashes before each test
         MetadataHasher.invalidateCache()
     }
 
@@ -345,7 +345,7 @@ class CachingIntegrationTest {
 
     // endregion
 
-    // region Phase 1 - View Transitive Dependency Tests
+    // region View Transitive Dependency Tests
 
     @Test
     fun `view directive tracks viewed note IDs as dependencies`() {
@@ -495,7 +495,7 @@ class CachingIntegrationTest {
 
     // endregion
 
-    // region Phase 5 - Integration Tests
+    // region Integration Tests
 
     /**
      * Test 5.1: Inline editing -> save -> view refresh flow
@@ -517,7 +517,7 @@ class CachingIntegrationTest {
         val noteA = testNote(id = "A", text = "Dashboard", path = "A")
         val originalNotes = listOf(noteA, noteB)
 
-        // Step 1: Execute view directive on A - caches result
+        // Execute view directive on A - caches result
         val result1 = executor.execute(
             sourceText = "{view find(path: \"B\")}",
             notes = originalNotes,
@@ -529,14 +529,14 @@ class CachingIntegrationTest {
             result1.result.toValue()?.toDisplayString()?.contains("Original") == true
         )
 
-        // Step 2: Start edit session (editing B from A's view)
+        // Start edit session (editing B from A's view)
         editSessionManager.startEditSession(editedNoteId = "B", originatingNoteId = "A")
 
-        // Step 3: Request invalidation for A (would normally happen during edit)
+        // Request invalidation for A (would normally happen during edit)
         // This should be suppressed because A is the originating note
         executor.invalidateForChangedNotes(setOf("A"))
 
-        // Step 4: Verify cache is still valid (suppressed)
+        // Verify cache is still valid (suppressed)
         val resultDuringEdit = executor.execute(
             sourceText = "{view find(path: \"B\")}",
             notes = originalNotes,
@@ -544,16 +544,16 @@ class CachingIntegrationTest {
         )
         assertTrue("Cache should still be valid during edit session", resultDuringEdit.cacheHit)
 
-        // Step 5: End edit session (simulates save completion)
+        // End edit session (simulates save completion)
         editSessionManager.endEditSession()
 
-        // Step 6: Simulate the "save" by creating modified notes
+        // Simulate the "save" by creating modified notes
         val modifiedNotes = listOf(
             noteA,
             noteB.copy(text = "Modified")
         )
 
-        // Step 7: Execute again with modified content
+        // Execute again with modified content
         // Cache should be stale because:
         // 1. Pending invalidation was applied when session ended
         // 2. Content hash changed
@@ -620,7 +620,7 @@ class CachingIntegrationTest {
      * Test 5.3: Cache refresh uses current data after invalidation
      *
      * Verifies that after cache invalidation, the next execution uses fresh data.
-     * This tests the atomic refresh pattern (Phase 2).
+     * This tests the atomic refresh pattern.
      */
     @Test
     fun `refresh uses fresh data after cache invalidation`() {
@@ -650,7 +650,7 @@ class CachingIntegrationTest {
 
         // Simulate save completing: invalidate cache, then provide new data
         executor.clearAll()  // This simulates directiveCacheManager.clearAll()
-        MetadataHasher.invalidateCache()  // Phase 3: Also clear metadata cache
+        MetadataHasher.invalidateCache()  // Also clear metadata cache
 
         // Create new version of notes (simulating post-save data)
         val v2Notes = listOf(

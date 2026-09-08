@@ -19,7 +19,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Tests for Phase 0f: button() and schedule() functions.
+ * Tests for button() and schedule() functions.
  *
  * Tests:
  * - button(label, action) creates ButtonVal

@@ -89,11 +89,11 @@ class CurrentNoteViewModel @JvmOverloads constructor(
 
     private val _loadStatus = MutableLiveData<LoadStatus>()
     val loadStatus: LiveData<LoadStatus> = _loadStatus
-    
+
     // Add a LiveData specifically to signal that content has been modified externally (e.g., by AI)
     private val _contentModified = MutableLiveData<Boolean>()
     val contentModified: LiveData<Boolean> = _contentModified
-    
+
     private val _isAgentProcessing = MutableLiveData<Boolean>(false)
     val isAgentProcessing: LiveData<Boolean> = _isAgentProcessing
 
@@ -130,15 +130,13 @@ class CurrentNoteViewModel @JvmOverloads constructor(
      * The main editor's [EditSession], created in Compose ([EditorContentState],
      * over the same editorState/controller) and bridged here so the save
      * orchestration and the external-change reload guard read ONE source of
-     * truth (task #30): the session owns the main note's 3-way-merge base, save
-     * payload, created-id remap, and the reload body + edit dirtiness — no longer
+     * truth : the session owns the main note's 3-way-merge base, save
+     * payload, post-save baseline refresh, and the reload body + edit dirtiness — no longer
      * reimplemented de-normalized in this ViewModel. Volatile because the
      * changedNoteIds collector reads `isDirty` off its coroutine.
      *
-     * (The Save-button UI still uses the eager `EditorContentState.isSaved` /
-     * `_saveStatus` LiveData — see `docs/main-vs-inline-editor.md`. This field is
-     * the reload-guard + save-orchestration dirtiness, which the old `@Volatile
-     * dirty` duplicated.)
+     * (The Save-button UI still uses the eager `EditorContentState.isSaved` / `_saveStatus` LiveData — see
+     * `docs/main-vs-inline-editor.md`.
      */
     @Volatile
     var mainSession: EditSession? = null
@@ -267,9 +265,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
 
                 // Reload editor if the current note itself changed
                 if (noteId !in changedIds) return@collect
-                // Skip while the user is mid-edit — session.isDirty is the precise
-                // baseline comparison (also catches structural-only edits), and
-                // replaces the old duplicate @Volatile dirty flag.
+
                 if (mainSession?.isDirty == true) return@collect
                 if (saving) return@collect
 
@@ -304,16 +300,10 @@ class CurrentNoteViewModel @JvmOverloads constructor(
      * notifying the UI, and syncing alarm line content.
      */
     /**
-     * Optimistic post-save NoteStore update: push the editor's AUTHORITATIVE
-     * tab-bearing lines (via [NoteStore.pushSavedLines]) so readers see the final
-     * `.lines` immediately — no dependency on the Firestore echo's reconstruction
-     * (the D6 gap that made the hopper flicker). Every line carries a real doc id
-     * from creation, so [EditorState.toSavedLines] returns a full list here; the
-     * text-only fallback is a bug safety-net for a line that lost its id.
-     * [NoteStore.pushSavedLines] handles
-     * a root backing (replace) as well as a `branch()` child backing (splice into
-     * root), so this one path covers main editor, embedded notes, and hoppers.
-     * Mirror: web useSaveCoordinator.pushOptimistic.
+     * Every line carries a real doc id from creation, so [EditorState.toSavedLines] returns a full list here;
+     * the text-only fallback is a bug safety-net for a line that lost its id. [NoteStore.pushSavedLines]
+     * handles a root backing (replace) as well as a `branch()` child backing (splice into root), so this one
+     * path covers main editor, embedded notes, and hoppers. Mirror: web useSaveCoordinator.pushOptimistic.
      */
     private fun pushOptimisticLines(noteId: String, editorState: EditorState?, fallbackText: String) {
         val saved = editorState?.toSavedLines(noteId)
@@ -384,7 +374,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     fun getTrackedLines(): List<NoteLine> = currentNoteLines
 
     /**
-     * Append each rolled-over occurrence (Phase 6c reconcile, `docs/unified-schedule.md`)
+     * Append each rolled-over occurrence
      * to the out-of-tree line-history store. Fire-and-forget in [viewModelScope]; a failed
      * append is logged (the reset line already persisted via the save — history is a side
      * record) rather than blocking the note open. Idempotent at the store: the deterministic
@@ -598,8 +588,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         _currentNoteIdLiveData.value = currentNoteId
         _noteNeedsFix.value = resolvedId in NoteStore.notesNeedingFix.value
 
-        // A leftover Saved status from the old note blocks the external
-        // change detector (NoteStore collector) for the new note.
+
         _saveStatus.value = UnifiedSaveStatus.Idle
 
         // Capture noteId for all coroutines in this method. currentNoteId is a mutable
@@ -908,7 +897,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
 
                 // Update the UI with the new content
                 _loadStatus.value = LoadStatus.Success(capturedNoteId, currentNoteLines)
-                
+
                 // Signal that the content has been modified and is unsaved
                 _contentModified.value = true
             } catch (e: org.alkaline.taskbrain.data.OfflineException) {
@@ -1214,10 +1203,6 @@ class CurrentNoteViewModel @JvmOverloads constructor(
      */
     /**
      * Saves the main note and all dirty inline edit sessions.
-     *
-     * Callers must build [trackedLines] via [EditorState.toNoteLines]; the parallel-array
-     * `(text, lineNoteIds)` shape was removed because it was fragile when text and branchIds
-     * drift apart (e.g., the editor's branchIds list got mostly emptied via a lossy reload).
      */
     fun saveAll(
         trackedLines: List<NoteLine>,
@@ -1228,7 +1213,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         // Trigger trace. Saves come from several call sites: the Save
         // button, tab switches, lifecycle ON_STOP, DisposableEffect
         // onDispose, etc. When a panic save fires with a degenerate
-        // editor state (1 empty sentinel-id line over a multi-child
+        // editor state (1 newly allocated empty line over a multi-child
         // note — see content-drop guard logs), the stack trace pinpoints
         // which path triggered it. Always log so a later content-drop
         // event can be correlated with its trigger.
@@ -1253,11 +1238,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         val content = trackedLines.joinToString("\n") { it.content }
         currentNoteLines = trackedLines
 
-        // Optimistic NoteStore updates so directives see edits before Firestore
-        // confirms — pushing the editor's AUTHORITATIVE tab-bearing lines (not just
-        // text) so readers (hopper views) get the final `.lines` immediately
-        // instead of depending on the Firestore echo's reconstruction (D6). Falls
-        // back to text-only when a line still has a sentinel id (a new line).
+        // Falls back to text-only if structured lines are unavailable; new lines already have real IDs.
         pushOptimisticLines(savedNoteId, mainSession?.editorState, content)
         for (session in dirtySessions) {
             // Every session-save path funnels through saveAll, so running the save
@@ -1290,11 +1271,8 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                     savedNoteId, trackedLines, mainSession?.getChildrenBases(), deletionSources,
                 ))
 
-                // Inline-session tracked lines come from session.getTrackedLines()
-                // — structural path via resolveNoteIds, mirroring the main editor.
-                // Phase 3 D1 fix: previously this used prepareInlineEditTrackedLines
-                // (content-matching), which lost identity on substantially-edited
-                // lines.
+                // Inline-session tracked lines come from session.getTrackedLines() — structural path via resolveNoteIds,
+// mirroring the main editor.
                 val inlinePairs = dirtySessions.map { session ->
                     session to session.getTrackedLines()
                 }
@@ -1443,15 +1421,8 @@ sealed class UnifiedSaveStatus {
 sealed class LoadStatus {
     object Loading : LoadStatus()
     /**
-     * A note has been loaded.
-     *
-     * Carries the full [NoteLine] list (text + noteId per line) so the editor can
-     * always be initialized via [EditorState.initFromNoteLines]. The earlier shape
-     * passed `content: String` and `lineNoteIds: List<List<String>>` as parallel
-     * arrays — that shape is fragile because the two could drift out of sync, and
-     * forced a lossy `updateFromText` fallback when `lineNoteIds` was missing.
-     *
-     * [content] is a convenience accessor that joins line texts with newlines.
+     * A loaded note carries structured NoteLine data so the editor can initialize through
+     * EditorState.initFromNoteLines.
      */
     data class Success(
         val noteId: String,

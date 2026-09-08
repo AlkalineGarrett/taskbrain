@@ -99,10 +99,8 @@ describe('useSaveCoordinator', () => {
     expect(result.current.saveStatus).toBe('saved')
   })
 
-  // Regression: clicking Fix on a not-dirty note used to be a no-op
-  // (saveAll early-returned). With needsFix=true it must save the main
-  // note so the editor's filtered view (which already drops the orphan
-  // ref) is written through to Firestore, and clear the needs-fix flag.
+  // With needsFix=true it must save the main note so the editor's filtered view (which already drops the orphan
+// ref) is written through to Firestore, and clear the needs-fix flag.
   it('saveAll runs the main-note save and clears needs-fix when needsFix=true even if not dirty', async () => {
     const { result } = setup({ dirty: false, needsFix: true })
     await act(async () => { await result.current.saveAll() })
@@ -226,7 +224,7 @@ describe('useSaveCoordinator', () => {
   // Regression: cross-session paste — a line cut from another inline
   // session and pasted in carries a real noteId from the source session.
   // The structural save path (post-D1) passes those ids through
-  // saveNotes' trackedLines verbatim — no Phase 0 detection needed
+  // saveNotes' trackedLines verbatim — no detection needed
   // because the structural path doesn't content-match in the first place.
   it('passes the editor per-line branchIds through saveNotes (cross-session paste)', async () => {
     const sessionManager = new InlineSessionManager()

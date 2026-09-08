@@ -3,9 +3,8 @@ import { controllerWithTabs, parents } from './idStabilityHelpers'
 import type { EditorController } from '@/editor/EditorController'
 
 /**
- * Enter on a line that HAS a first child creates the new line at the first child's
- * prefix and depth (a new sibling of the children), instead of continuing the
- * focused line's own prefix/depth. A line with no children keeps the old behavior.
+ * Enter on a line that HAS a first child creates the new line at the first child's prefix and depth (a new
+ * sibling of the children), instead of continuing the focused line's own prefix/depth.
  *
  * Applies uniformly (end-of-line and mid-line split); generalizes to a prefix-less
  * parent (a plain header over bulleted items yields a child bullet). The first line

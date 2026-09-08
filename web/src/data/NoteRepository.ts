@@ -216,10 +216,10 @@ function stringArraysEqual(a: string[], b: string[]): boolean {
 }
 
 /**
- * Phase 3 line-id stability chokepoint. Throws on:
- *   1. Two lines resolving to the same effective doc id (collision).
- *   2. A real id present in both linesToSave and toDelete (would
- *      simultaneously claim and soft-delete the same doc).
+ * line-id stability chokepoint. Throws on:
+ * 1. Two lines resolving to the same effective doc id (collision).
+ * 2. A real id present in both linesToSave and toDelete (would
+ * simultaneously claim and soft-delete the same doc).
  * See `docs/line-id-stability-catalog.md`. `feedback_surface_errors`:
  * surface invariant violations rather than logging and continuing.
  */
@@ -250,11 +250,9 @@ function assertPlanInvariants(
 }
 
 /**
- * IDs of every doc whose ancestor chain reaches a `children` entry
- * added by a concurrent client at any anchored parent in [bases] — i.e. an
- * item present in that parent's remote `children` but not in its
- * recorded base. Used to extend [survivingBranchIds] in [planSave] so the
- * soft-delete pass doesn't wipe subtrees a different client just created.
+ * IDs of every doc whose ancestor chain reaches a `children` entry added by a concurrent client at any
+ * anchored parent in [bases] — i.e. an item present in that parent's remote `children` but not in its
+ * recorded base.
  *
  * The BFS walks within [existingDescendantIds] so survivors are bounded to
  * the current subtree. Returns an empty set when [bases] is null/empty.
@@ -311,7 +309,7 @@ function findConcurrentSubtree(
 }
 
 /**
- * Phase 6 flip (F1): read the structural parent (positional index) threaded onto
+ * flip (F1): read the structural parent (positional index) threaded onto
  * each NoteLine. Returns null unless EVERY line carries one — a single missing
  * `parentIndex` means a non-editor caller (RecoverScreen / legacy) produced the
  * lines, so the pointer path is skipped entirely and the save writes from tabs.
@@ -367,10 +365,8 @@ export class NoteRepository {
   }
 
   /**
-   * Mints a fresh note doc id client-side, no Firestore write. Used by the
-   * copy-line-reference UI to resolve a sentinel head id to a real id at
-   * copy time, so the clipboard never holds a sentinel that would dangle
-   * if the user pastes before the originating line saves.
+   * Mints a real branch ID locally without writing a Firestore document.
+   * IDs are available before persistence, so references need no save-time remap.
    */
   allocateNewBranchId(): string {
     return doc(this.notesRef).id
@@ -386,7 +382,7 @@ export class NoteRepository {
 
   /**
    * The derived `attrs` bag for a line's `content`, written atomically with the
-   * `content` field (Phase 3, docs/unified-schedule.md). Returns a delete-field
+   * `content` field. Returns a delete-field
    * sentinel when the line has no task attributes, so removing a `{.due}` clears
    * the stale cache and non-task lines never carry an empty map.
    */
@@ -488,13 +484,8 @@ export class NoteRepository {
       if (rawNote) {
         const storeNote = noteStore.getNote(noteId)
         if (storeNote?.lines) return storeNote
-        // Reconstruction healed (lines null) or noteId isn't a top-level root,
-        // so getNote() can't hand us per-line data. Reconstruct the healed
-        // lines from the in-memory branch tree rather than re-reading Firestore:
-        // once isLoaded(), `branches` is the authoritative full-pull data, so
-        // this yields the same result the one-shot below would — without the
-        // network round-trip. This was the recurring per-load cost paid by
-        // every orphan-bearing note referenced by a view directive.
+        // If the store is loaded, reconstruct healed or child-rooted lines from its branch tree
+        // to avoid an unnecessary Firestore round-trip.
         const healedLines = noteStore.reconstructLinesFromCache(noteId)
         if (healedLines && healedLines.length > 0) {
           return branchToNote(rawNote, healedLines)
@@ -807,13 +798,8 @@ export class NoteRepository {
    * batch). Assertions throw inline so a bad item in a multi-note save aborts
    * the whole batch before any commit.
    *
-   * [item.childrenBases], when non-null, is the `children` snapshot the
-   * editor observed at edit-session start (root + every live descendant);
-   * used to 3-way merge against the current remote at every depth so
-   * concurrent edits from other clients aren't silently overwritten.
-   * [ctx.pendingCuts] is the editor's cut buffer; planSave excludes its
-   * keys from soft-delete so cross-note moves aren't lost when this note's
-   * save runs ahead of the destination's.
+   * [ctx.pendingCuts] is the editor's cut buffer; planSave excludes its keys from soft-delete so cross-note
+   * moves aren't lost when this note's save runs ahead of the destination's.
    */
   private planSave(
     item: SaveItem,
@@ -854,7 +840,7 @@ export class NoteRepository {
       }
     }
 
-    // Phase 6 (the flip). The editor threads each line's structural parent as a
+    // (the flip). The editor threads each line's structural parent as a
     // positional index (`NoteLine.parentIndex`) from its `parentBranchId` chain,
     // which is now authoritative — `parentOfLine` is written from the pointer
     // whenever every line carries one. Non-editor callers (RecoverScreen, the
@@ -1079,14 +1065,7 @@ export class NoteRepository {
       postSaveChildren.set(effectiveId(i), mergedContained[i]!)
     }
 
-    // Flatten guard: refuse a save that collapses a previously-nested note to the
-    // top level (all indentation lost) — the recurring, non-deterministic corruption.
-    // Compare the edit session's pre-edit children snapshot (childrenBases, the
-    // reliable baseline) against the FINAL merged structure (postSaveChildren) — post-
-    // merge so a legit partial save whose concurrent descendants are re-linked isn't a
-    // false positive. Records + aborts (never reaches Firestore); the save
-    // orchestration surfaces the dialog and can retry with bypassFlattenGuard=true.
-    // childrenBases null = non-editor caller (recovery / DSL import) → no baseline, skip.
+    // Compare the edit session's pre-edit children snapshot (childrenBases, the reliable baseline) against the FINAL merged structure (postSaveChildren) — post- merge so a legit partial save whose concurrent descendants are re-linked isn't a false positive. Records + aborts (never reaches Firestore); the save orchestration surfaces the dialog and can retry with bypassFlattenGuard=true. childrenBases null = non-editor caller (recovery / DSL import) → no baseline, skip.
     if (
       !bypassFlattenGuard &&
       childrenBases != null &&
@@ -1570,7 +1549,7 @@ export function matchLinesToIds(
   const newIds: (string | null)[] = new Array(newLinesContent.length).fill(null) as (string | null)[]
   const oldConsumed = new Array(existingLines.length).fill(false) as boolean[]
 
-  // Phase 0: Use editor-provided branchIds for lines that aren't already in this
+  // Use editor-provided branchIds for lines that aren't already in this
   // tree's existing lines — a reparented note (foreign id) or a brand-new line
   // (fresh id) both save under their own id. Existing notes are in the set and
   // are matched more reliably by content in phases 1-3.
@@ -1583,7 +1562,7 @@ export function matchLinesToIds(
     }
   }
 
-  // Phase 1: Exact matches (skip lines already assigned by editor branchIds)
+  // Exact matches (skip lines already assigned by editor branchIds)
   newLinesContent.forEach((content, index) => {
     if (newIds[index] != null) return
     const indices = contentToOldIndices.get(content)
@@ -1594,7 +1573,7 @@ export function matchLinesToIds(
     }
   })
 
-  // Phase 2: Similarity-based matching for modifications and splits.
+  // Similarity-based matching for modifications and splits.
   performSimilarityMatching(
     new Set(newLinesContent.map((_, i) => i).filter((i) => newIds[i] == null)),
     existingLines.map((_, i) => i).filter((i) => !oldConsumed[i]),
@@ -1606,7 +1585,7 @@ export function matchLinesToIds(
     },
   )
 
-  // Phase 3: Positional fallback for lines that changed too much for similarity matching.
+  // Positional fallback for lines that changed too much for similarity matching.
   // Reaching this phase means similarity matching failed, which is a signal that
   // the caller passed a content string that diverges heavily from existingLines.
   const positionalIdx: number[] = []

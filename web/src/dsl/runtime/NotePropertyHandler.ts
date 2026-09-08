@@ -29,10 +29,10 @@ export function getProperty(nv: NoteVal, property: string, env: Environment): Ds
 }
 
 /**
- * The Phase-1 task-scheduling occurrence attributes (docs/unified-schedule.md).
+ * The task-scheduling occurrence attributes (docs/unified-schedule.md).
  * Recognized so `{.due: …}` / `{.start: …}` / `{.prominence: …}` / `{.resolved_at: …}`
  * parse and render without error, but inert — executing the assignment does nothing
- * (wiring is Phase 6/7). `extractTaskConfig` reads them structurally from the text,
+ * (wiring is ). `extractTaskConfig` reads them structurally from the text,
  * so the no-op never loses the value. Kept in lockstep with Android NotePropertyHandler.
  */
 const TASK_SCHEDULE_ATTRS = new Set(['due', 'start', 'prominence', 'resolved_at'])

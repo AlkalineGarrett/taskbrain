@@ -286,10 +286,7 @@ class AlarmsViewModel(application: Application) : AndroidViewModel(application) 
         templateManager.updateInstanceTimes(alarm, dueTime, stages, alsoUpdateRecurrence)
     }
 
-    /**
-     * Updates the recurrence template's times and pattern, optionally propagating
-     * time changes to all pending instances that still match the old template times.
-     */
+
     fun updateRecurrenceTemplate(
         recurringAlarmId: String,
         dueTime: Timestamp?,

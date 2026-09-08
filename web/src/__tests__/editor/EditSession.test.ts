@@ -8,7 +8,7 @@ import { noteStore } from '../../data/NoteStore'
 import { branch } from '../factories'
 
 /**
- * The shared session core the MAIN editor now uses directly (task #30). The
+ * The shared session core the MAIN editor uses directly. The
  * inline-session tests exercise the same base via `InlineEditSession`; these pin
  * the base contract and the two members only the main editor uses — the instant
  * tab-switch cache's `snapshotBaseline` / `adoptBaseline` round-trip.

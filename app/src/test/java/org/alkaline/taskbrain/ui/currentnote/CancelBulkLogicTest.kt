@@ -174,7 +174,7 @@ class CancelBulkLogicTest {
         assertEquals("plain", state.lines[1].text)
     }
 
-    // ==================== parent-clear cascade (Phase 6 ▣) ====================
+    // ==================== parent-clear cascade ====================
     // Checking a parent implies-completes its still-☐ descendants (▣); already-closed
     // (☑/⊘) and non-task descendants are untouched. Fires only on check (☐→☑), and
     // only for parents that have descendants. See docs/unified-schedule.md.

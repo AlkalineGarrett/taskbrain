@@ -14,7 +14,7 @@ import org.junit.BeforeClass
 import org.junit.Test
 
 /**
- * Phase 2 atomic batched multi-note save.
+ * atomic batched multi-note save.
  *
  * IT-2a — saveNotes commits all docs in one batch.
  */
@@ -30,11 +30,7 @@ class AtomicBatchSaveTest {
     fun resetStore() = runBlocking { SaveRefactorTestSupport.resetNoteStoreAndAwaitLoaded() }
 
     /**
-     * IT-2a — two notes saved together commit through one batch and all
-     * docs reach the wire. Atomicity is a property of Firestore's
-     * `WriteBatch.commit()`; observing it from doc contents is no longer
-     * possible since we don't stamp a per-batch opId, so the test instead
-     * verifies every planned write landed.
+     * IT-2a — two notes saved together commit through one batch and all docs reach the wire.
      */
     @Test
     fun saveNotes_commitsAllDocsInOneBatch() = runBlocking {

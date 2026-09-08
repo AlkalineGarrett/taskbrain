@@ -77,7 +77,7 @@ class CachedDirectiveExecutor(
         noteOperations: NoteOperations? = null,
         viewStack: List<String> = emptyList()
     ): CachedExecutionResult {
-        // Step 1: Parse and analyze for cache key and dependencies. A parse failure
+        // Parse and analyze for cache key and dependencies. A parse failure
         // yields an EMPTY analysis (see analyzeDirective), so an unparseable directive
         // flows through the SAME cache-check + cache-on-execute path as any other and
         // isn't re-parsed on every recompute.
@@ -86,7 +86,7 @@ class CachedDirectiveExecutor(
         val isMutating = analysis.isMutating
         val noteId = currentNote?.id ?: GLOBAL_CACHE_PLACEHOLDER
 
-        // Step 2: Check if we should suppress staleness (during inline editing)
+        // Check if we should suppress staleness (during inline editing)
         val shouldSuppressStaleness = currentNote?.id != null &&
             editSessionManager?.shouldSuppressInvalidation(currentNote.id) == true
 
@@ -105,7 +105,7 @@ class CachedDirectiveExecutor(
             }
         }
 
-        // Step 3: Check cache (with staleness for non-mutating directives)
+        // Check cache (with staleness for non-mutating directives)
         val cachedResult = if (shouldSuppressStaleness) {
             cacheManager.get(cacheKey, noteId)
         } else {
@@ -121,7 +121,7 @@ class CachedDirectiveExecutor(
             )
         }
 
-        // Step 4: Cache miss - execute fresh
+        // Cache miss - execute fresh
         return executeFreshWithCaching(
             sourceText = sourceText,
             notes = notes,

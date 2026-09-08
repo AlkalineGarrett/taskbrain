@@ -9,17 +9,11 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Phase 6 characterization (editor layer). Post-flip (Phase 6 complete 2026-08-06)
- * regression pins for the editor operations the hierarchical-storage refactor
- * rewrote: depth now lives in `parentBranchId`, and `LineState.text` is tab-free.
- * Asserts on the editor's resulting `LineState`s (text + branchIds), the
- * structural indent level (`IndentationUtils.getIndentLevel`), and soft-delete
- * tracking.
+ * characterization (editor layer). Asserts on the editor's resulting `LineState`s (text + branchIds), the
+ * structural indent level (`IndentationUtils.getIndentLevel`), and soft-delete tracking.
  *
- * Note the backspace-merge case feeds a line whose literal text is `\tA1` and
- * checks it survives an untouched-line merge verbatim — that's opaque content,
- * not depth encoding. The paste case asserts tab-free content + structural indent
- * levels, the post-flip representation.
+ * Note the backspace-merge case feeds a line whose literal text is `\tA1` and checks it survives an
+ * untouched-line merge verbatim — that's opaque content, not depth encoding.
  *
  * Cross-platform mirror: web/src/__tests__/editor/Phase6Characterization.test.ts.
  * The save-layer reparent invariant (delete-promotion, move-across-parent) is
@@ -84,9 +78,7 @@ class Phase6CharacterizationTest {
         // External clipboard: a 3-level outline (tabs encode depth).
         c.paste("Item A\n\tItem B\n\t\tItem C")
 
-        // Root is untouched; the three pasted lines land at depths 0/1/2. Post-flip,
-        // text is tab-free — the imported indentation lives in parentBranchId, so
-        // assert the structural indent levels rather than tabs in text.
+        // Root is untouched; the three pasted lines land at depths 0/1/2.
         assertEquals(
             listOf("Root", "Item A", "Item B", "Item C"),
             c.state.lines.map { it.text },
@@ -96,7 +88,7 @@ class Phase6CharacterizationTest {
             c.state.lines.indices.map { IndentationUtils.getIndentLevel(c.state.lines, it) },
         )
 
-        // Root keeps its real id; pasted lines get fresh sentinels (no id reuse).
+        // Root keeps its real id; pasted lines get fresh branch IDs (no id reuse).
         assertEquals("root", c.state.lines[0].branchIds[0])
         assertTrue(c.state.lines[0].branchIds.isNotEmpty())
         for (i in 1 until c.state.lines.size) {

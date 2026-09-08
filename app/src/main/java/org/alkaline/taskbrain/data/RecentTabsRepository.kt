@@ -24,11 +24,9 @@ import org.alkaline.taskbrain.data.RecentTabsRepository.Companion.MAX_STORED
  * Repository for managing recent tabs in Firestore.
  * Tabs are stored under `/users/{userId}/openTabs/{noteId}`.
  *
- * Reads are served from a listener-backed StateFlow: the first call lazily
- * attaches a snapshot listener to the user's `openTabs` subcollection, and
- * subsequent calls return cached data without a Firestore round-trip.
- * Per-note-open reads (formerly `enforceTabLimit`'s `.get()`) now consult
- * the cached state instead of hitting the server.
+ * Reads are served from a listener-backed StateFlow: the first call lazily attaches a snapshot listener to
+ * the user's `openTabs` subcollection, and subsequent calls return cached data without a Firestore
+ * round-trip.
  *
  * Writes go directly to Firestore — the listener echoes the change back
  * into the cache so optimistic UI and persisted state stay in sync.

@@ -33,8 +33,7 @@ export function useEditorInteractions(
 ) {
   const isDraggingRef = useRef(false)
   const isMoveDraggingRef = useRef(false)
-  // Where the move-drag mousedown landed, and whether the pointer has since moved
-  // past MOVE_DRAG_THRESHOLD_PX. Together they distinguish a drag from a click.
+  // Together they distinguish a drag from a click.
   const moveStartPointRef = useRef<[number, number]>([0, 0])
   const moveDidDragRef = useRef(false)
   const gutterAnchorRef = useRef<[number, number]>([-1, -1])

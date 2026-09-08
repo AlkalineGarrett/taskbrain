@@ -23,7 +23,7 @@ data class UndoSnapshot(
     val lineBranchIds: List<List<String>> = emptyList(),
     /**
      * Per-line structural parent ([LineState.parentBranchId]) at capture time.
-     * Restored directly — depth no longer lives in [lineContents] tabs (Phase 6).
+     * Restored directly — depth no longer lives in [lineContents] tabs.
      */
     val lineParentBranchIds: List<String?> = emptyList()
 )

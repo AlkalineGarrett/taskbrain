@@ -8,11 +8,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Stage 6 (undo id-ification): undo snapshots and the editing-line grouping key
- * reference lines by [LineState.effectiveId] instead of array index. The snapshot
- * restores its whole array verbatim, so the id path agrees with the old index for
- * lines that carry an id; the positional field remains only as the fallback for a
- * tempId-only line whose id doesn't survive the rebuild.
+ * (undo id-ification): undo snapshots and the editing-line grouping key reference lines by
+ * [LineState.effectiveId] instead of array index.
  */
 class UndoFocusIdTest {
 

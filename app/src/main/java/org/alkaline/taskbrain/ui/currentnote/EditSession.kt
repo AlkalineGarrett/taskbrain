@@ -8,13 +8,7 @@ import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteStore
 
 /**
- * The shared editing-session core for BOTH the main editor and the embedded
- * (inline view-directive) editor. Owns the session bookkeeping that used to be
- * reimplemented de-normalized on each surface — and drifted (see
- * `docs/main-vs-inline-editor.md` "Flip-era save/flush parity"): the saved
- * baseline (text + structural `parentBranchId` chain), the 3-way-merge
- * `childrenBases`, dirty detection, the save payload, the created-id remap, and
- * the external-reload body.
+ * The shared editing-session core for BOTH the main editor and the embedded (inline view-directive) editor.
  *
  * Wraps an already-initialized [editorState] + [controller]; the baseline is
  * captured from whatever's currently in [editorState] at construction. Callers
@@ -23,7 +17,7 @@ import org.alkaline.taskbrain.data.NoteStore
  *
  * [InlineEditSession] extends this, adding directive-expansion ergonomics. The
  * main editor holds a plain `EditSession` (created in `EditorContentState`,
- * bridged to `CurrentNoteViewModel` for save/reload orchestration — task #30).
+ * bridged to `CurrentNoteViewModel` for save/reload orchestration).
  *
  * (The web `EditSession` additionally carries `snapshotBaseline`/`adoptBaseline`
  * for its instant tab-switch cache, which stores/restores the clean baseline so
@@ -39,23 +33,12 @@ open class EditSession(
     /**
      * The full joined-lines content this session was initialized from / last
      * synced to. Compared against [editorState]'s `text` to compute [isDirty].
-     *
-     * **Shape contract**: this MUST be the TAB-FREE editor form (post-flip the
-     * editor encodes depth in `parentBranchId`, not tabs) — the same shape as
-     * `editorState.text`. NEVER set this to `NoteStore.getBranch(id).selfLine`,
-     * the first-line-only Firestore field — that asymmetry was the 581c5a1
-     * regression. See `InlineEditSessionTest`.
      */
     var savedBaseline by mutableStateOf(editorState.text)
         private set
 
     /**
-     * The `parentBranchId` chain at the saved/synced baseline, parallel to
-     * [savedBaseline]'s lines. Post-flip, structural edits (indent / unindent /
-     * move) change depth via `parentBranchId` and leave the text untouched, so
-     * [savedBaseline] (text) alone can't detect them — comparing this too is
-     * what makes a reparent register as an unsaved edit instead of an
-     * undoable-but-lost one.
+     * The `parentBranchId` chain at the saved/synced baseline, parallel to [savedBaseline]'s lines.
      */
     private var savedBaselineParents: List<String?> = editorState.lines.map { it.parentBranchId }
 
@@ -116,7 +99,7 @@ open class EditSession(
 
     /**
      * Per-line head branchIds, parallel to `editorState.text`'s lines. The head
-     * id is what `matchLinesToIds` Phase 0 uses to detect foreign-tree paste
+     * id is what `matchLinesToIds` uses to detect foreign-tree paste
      * lines (carrying the source session's real id) and preserve them through
      * save instead of re-allocating a fresh doc.
      */
@@ -128,11 +111,7 @@ open class EditSession(
      * external-reload body shared by the main editor's reload effect and the
      * inline resync — so the two can't drift on the reload sequence.
      *
-     * Drops the pending-soft-delete tracker (an external reload supersedes any
-     * locally-recorded removals) and refreshes `childrenBases` to the just-loaded
-     * remote state (mirrors the old `captureLocalBase` — without it a later local
-     * delete could resurrect a remotely-added child via the stale 3-way merge
-     * base). Does NOT touch undo state — callers own that.
+     * Does NOT touch undo state — callers own that.
      */
     fun reloadFrom(lines: List<NoteLine>, preserveCursor: Boolean = true) {
         controller.resetPendingSoftDeletes()

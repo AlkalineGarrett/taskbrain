@@ -405,7 +405,7 @@ class AlarmsViewModelTest {
 
     @Test
     fun `endOfDay returns 23_59_59_999 of the same day`() {
-        // 2026-03-14 10:30:00
+
         val cal = Calendar.getInstance().apply {
             set(2026, Calendar.MARCH, 14, 10, 30, 0)
             set(Calendar.MILLISECOND, 0)

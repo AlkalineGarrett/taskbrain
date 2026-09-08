@@ -11,12 +11,6 @@ import org.junit.Test
 /**
  * Pins the IME auto-inserted-trailing-space trimming (autocomplete junk space).
  *
- * On-device trace (GBoard, 2026-08-13) established the delivery shapes this relies on:
- *  - autocorrect-on-space:  `commitText("The ")`  — multi-char chunk, ends in space, no selection
- *  - suggestion-strip tap:  setSelection(typo) → `commitText("ic ")` — chunk, with selection
- *  - a user-typed space:    `commitText(" ")`     — bare single space
- *  - Enter (this keyboard): `commitText("\n")`
- *
  * Rule: an auto-space is a `commitText` whose text is >=2 chars and ends in a
  * single space; it is trimmed on Enter, on ANY save (`prepareForSave`), OR on
  * clicking away from the line (`finalizeAutoTrailingSpaceForLine`, via blur), and
@@ -111,9 +105,8 @@ class AutoTrailingSpaceTest {
 
     @Test
     fun `clicking away (blur) trims the pending auto-space on that line`() {
-        // finalizeAutoTrailingSpaceForLine is the blur/click-away commit point, called
-        // from the shared EditorLineItem when a line loses focus. New behavior (the old
-        // rule left the space on navigate-away): tapping to another line commits it.
+        // finalizeAutoTrailingSpaceForLine is the blur/click-away commit point, called from the shared EditorLineItem
+// when a line loses focus.
         val (state, controller, ime) = setup("")
         ime.commitText("The ", 1)
         assertTrue(state.flagOf(0))

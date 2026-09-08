@@ -117,7 +117,6 @@ data class StatementList(
 
 /**
  * A variable reference.
- * Example: {x} where x was previously defined as {x: 5}
  */
 data class VariableRef(
     val name: String,

@@ -11,18 +11,12 @@ import {
 } from './idStabilityHelpers'
 
 /**
- * Phase 3 torture tests for **identity-MUTATING** ops (Category C in
- * docs/line-id-stability-catalog.md). These are the high-risk paths: backspace-
- * merge, save round-trip planning, and the inline-edit content-matching path.
- *
- * Some tests document **current behavior of a known buggy path** (the inline-
- * edit `matchLinesToIds` positional fallback). Those tests are tagged with
- * `KNOWN BUG` so Step 4 has a clear list of behaviors to flip when the path
- * is replaced by structural sentinels.
+ * Identity mutation tests cover merges and save planning. Text-only matchLinesToIds callers also
+ * have positional-fallback characterization tests; editor sessions use structural IDs.
  */
 
 // Silence the matchLinesToIds positional-fallback console.warn during the
-// known-bug tests — they intentionally trigger Phase 3.
+// known-bug tests — they intentionally trigger.
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
@@ -115,14 +109,14 @@ describe('id stability — matchLinesToIds first-line forced override', () => {
       [null, 'pasted_real_id_from_other_tree'],
     )
     expect(result[0]!.branchId).toBe('root_id')
-    // Foreign real id NOT in target tree → Phase 0 preserves it.
+    // Foreign real id NOT in target tree → preserves it.
     expect(result[1]!.branchId).toBe('pasted_real_id_from_other_tree')
   })
 
   it('Phase 0 SKIPS a foreign id if it already exists in the target tree (silent fallback to content match)', () => {
     // KNOWN COLLISION SCENARIO from the audit: an "orphan" with the same id
-    // exists in the target tree. Phase 0 condition `!existingNoteIdSet.has`
-    // fails, and the line falls through to Phase 1/2/3.
+    // exists in the target tree. condition `!existingNoteIdSet.has`
+    // fails, and the line falls through to /3.
     const existing: NoteLine[] = [
       { content: 'Root', branchId: 'root_id' },
       { content: '\tOrphan with same id', branchId: 'shared_id' },
@@ -134,8 +128,8 @@ describe('id stability — matchLinesToIds first-line forced override', () => {
       [null, 'shared_id'], // editor passed the SAME id that's already in the tree
     )
     expect(result[0]!.branchId).toBe('root_id')
-    // Phase 0 condition fails; Phase 1 (exact content) doesn't match;
-    // Phase 2 may or may not match; Phase 3 positional fallback assigns
+    // condition fails; (exact content) doesn't match;
+    // may or may not match; positional fallback assigns
     // existing[1].noteId = 'shared_id' to result[1]. NET: the same id ends
     // up on a different-content line. This is the kind of swap the audit
     // is concerned about, but for *this specific case* the editor's intent
@@ -146,7 +140,7 @@ describe('id stability — matchLinesToIds first-line forced override', () => {
 })
 
 describe('id stability — matchLinesToIds content-matching divergence (KNOWN BUG for non-session callers)', () => {
-  // D1 partial fix (Phase 3 Step 4): inline-edit sessions (the main caller
+  // D1 partial fix : inline-edit sessions (the main caller
   // of this lossy reconciliation) now route through resolveBranchIds via
   // session.getTrackedLines() — structural, no content matching. These
   // tests still document the current behavior of `matchLinesToIds` itself
@@ -158,21 +152,21 @@ describe('id stability — matchLinesToIds content-matching divergence (KNOWN BU
 
   it('KNOWN BUG: positional fallback assigns existing[i].noteId to a different-content line at position i', () => {
     // This is the headline bug from the audit. When content has diverged
-    // enough that Phase 1 (exact) and Phase 2 (similarity) fail to match a
-    // line, Phase 3 falls back to positional assignment — handing the
+    // enough that (exact) and (similarity) fail to match a
+    // line, falls back to positional assignment — handing the
     // existing line's id to whatever is at position i now, even if that's
     // semantically a different line.
     //
-    // Step 4 will replace this path with structural sentinels; when that
+    // will replace this path with structural allocated branch IDs; when that
     // lands, flip this test from "documents current buggy behavior" to
-    // "verifies the fix" (i.e. the new content gets a fresh sentinel).
+    // "verifies the fix" (i.e. the new content gets a fresh branch ID).
     const existing: NoteLine[] = [
       { content: 'Root', branchId: 'root_id' },
       { content: '\tBuy milk', branchId: 'milk_id' },
       { content: '\tBuy bread', branchId: 'bread_id' },
     ]
     // User edited so substantially that neither line 1 nor line 2 matches
-    // either old line by exact content or by similarity. Phase 3 positional
+    // either old line by exact content or by similarity. positional
     // fallback kicks in.
     const result = matchLinesToIds(
       'root_id',
@@ -180,19 +174,19 @@ describe('id stability — matchLinesToIds content-matching divergence (KNOWN BU
       ['Root', '\tBuy milk', '\tCompletely different — call the dentist'],
     )
     expect(result[0]!.branchId).toBe('root_id')
-    // Phase 1 exact match: result[1] = 'milk_id'.
+    // exact match: result[1] = 'milk_id'.
     expect(result[1]!.branchId).toBe('milk_id')
-    // Phase 3 positional fallback: result[2] inherits existing[2].noteId
+    // positional fallback: result[2] inherits existing[2].noteId
     // ('bread_id'), even though semantically it's "call the dentist" — NOT
-    // a bread-related task. This is the swap. After Step 4, this should be
-    // a fresh sentinel instead.
+    // a bread-related task. This is the swap. After, this should be
+    // a fresh branch ID instead.
     expect(result[2]!.branchId).toBe('bread_id')
-    // KNOWN BUG ASSERT: change `bread_id` to a sentinel match once Step 4 lands.
+    // KNOWN BUG ASSERT: change `bread_id` to a allocated branch ID match when structural matching replaces this text-only path.
   })
 
   it('KNOWN BUG: heavy content edit on the only-substantially-changed line still inherits existing id via positional', () => {
     // Minimal repro of the bug: one line edited to be unrecognizable, no
-    // exact match, similarity may or may not catch it. Phase 3 positional
+    // exact match, similarity may or may not catch it. positional
     // assigns the original id by position.
     const existing: NoteLine[] = [
       { content: 'Root', branchId: 'root_id' },
@@ -204,7 +198,7 @@ describe('id stability — matchLinesToIds content-matching divergence (KNOWN BU
       ['Root', '\tCompletely unrelated content with no overlap'],
     )
     expect(result[0]!.branchId).toBe('root_id')
-    // Phase 2 (similarity) may match; if not, Phase 3 positional assigns.
+    // (similarity) may match; if not, positional assigns.
     // Either way, the result keeps 'orig_id' rather than allocating fresh.
     expect(result[1]!.branchId === 'orig_id' || isAllocatedBranchId(result[1]!.branchId)).toBe(true)
     // Document the current outcome — the test will need adjusting if
@@ -221,8 +215,8 @@ describe('id stability — matchLinesToIds correct behavior (no bug)', () => {
     const result = matchLinesToIds('root_id', existing, ['Root', '\tExisting', '\tNew'])
     expect(result[0]!.branchId).toBe('root_id')
     expect(result[1]!.branchId).toBe('existing_id')
-    // result[2] is at an index past existingLines, so Phase 3 positional
-    // doesn't apply. It gets a fresh sentinel.
+    // result[2] is at an index past existingLines, so positional
+    // doesn't apply. It gets a fresh branch ID.
     expect(isAllocatedBranchId(result[2]!.branchId)).toBe(true)
   })
 
@@ -255,7 +249,7 @@ describe('id stability — matchLinesToIds correct behavior (no bug)', () => {
 
 describe('id stability — D1 fix regression: inline-edit session preserves identity through heavy edits', () => {
   // Before D1: substantially editing a line in an inline-edit session
-  // routed through matchLinesToIds Phase 3 positional fallback, which
+  // routed through matchLinesToIds positional fallback, which
   // re-assigned the original line's id to whatever happened to be at the
   // same index — silent identity swap. After D1: session.getTrackedLines()
   // produces NoteLine[] directly from LineState.branchIds via resolveBranchIds.

@@ -26,7 +26,7 @@ class LineState(
         internal set
 
     /**
-     * Structural parent pointer (Phase 6): the branchId of this line's immediate
+     * Structural parent pointer : the branchId of this line's immediate
      * hierarchical parent, or null for a top-level line (direct child of the note
      * root). Source of truth for outline depth — replaces leading tabs in [text].
      * Render computes depth by walking this chain; save reads it directly.

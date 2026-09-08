@@ -19,7 +19,6 @@ import org.alkaline.taskbrain.R
 
 /**
  * Transparent activity that shows an error dialog.
- * Used to display errors from BroadcastReceivers where dialogs can't be shown directly.
  */
 class AlarmErrorActivity : ComponentActivity() {
 

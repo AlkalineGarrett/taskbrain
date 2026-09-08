@@ -12,13 +12,6 @@ import java.security.SecureRandom
  * it doesn't exist yet — see `NoteRepository.saveNote`, the userId/createdAt
  * stamp when the doc is absent).
  *
- * This replaces the old sentinel scheme (`@typed_…` placeholders resolved to
- * real ids at save time). Pre-allocation removes the temp-id lifecycle entirely:
- * no null-vs-new ambiguity (the type is a non-null String), no post-save remap,
- * and — critically — `.text` and `.lines` in NoteStore stay in lockstep on the
- * optimistic push (a new line no longer forces the text-only fallback that made
- * `.lines` lag; see docs/note-types.md "D6").
- *
  * "Is this line new / not yet persisted?" is answered by the editor's
  * `savedBranchIds` set (ids it loaded or saved), NOT by an in-band id marker.
  *

@@ -24,10 +24,10 @@ import org.alkaline.taskbrain.dsl.runtime.values.StringVal
 import org.alkaline.taskbrain.dsl.runtime.values.TimeVal
 
 /**
- * The four occurrence-state attributes read off a task line's text — the parsed
- * DSL values, not yet interpreted (Phase 1 is inert). `start` may be a `DateVal`,
+ * The occurrence-state attributes read off a task line's text — the parsed
+ * DSL values consumed by save-time stamping and recurrence reconciliation. `start` may be a `DateVal`,
  * `DateTimeVal`, or `DayTimeOffsetVal`; `prominence` a `StringVal`; `due` /
- * `resolvedAt` a `DateTimeVal`. Kept as [DslValue] so no meaning is baked in early.
+ * `resolvedAt` a `DateTimeVal`. Kept as [DslValue] so each consumer can interpret the typed value.
  */
 data class TaskAttrs(
     val due: DslValue? = null,
@@ -38,7 +38,7 @@ data class TaskAttrs(
 )
 
 /**
- * A task line's scheduling configuration, projected onto the Phase-0 types
+ * A task line's scheduling configuration, projected onto the types
  * ([Recurrence] / [Stage]) plus the raw occurrence attributes and the leading glyph.
  */
 data class TaskConfig(
@@ -49,7 +49,7 @@ data class TaskConfig(
 )
 
 /**
- * Parse a task line's text into a [TaskConfig] (Phase 1 of `docs/unified-schedule.md`).
+ * Parse a task line's text into a [TaskConfig].
  *
  * Pure and side-effect-free: it reuses the normal `findDirectives` → `parseDirective`
  * pipeline and executes only the **pure** rule directives (`recur`/`escalate`) and the
@@ -59,7 +59,7 @@ data class TaskConfig(
  *
  * Mirrors the web `extractTaskConfig` (`web/src/dsl/taskConfig.ts`); the day/time
  * offset is collapsed to flat milliseconds ([DayTimeOffsetVal.toTotalMs]) to fit the
- * Phase-0 flat `offsetMs` model — lossy across DST, revisited when the runner lands.
+ * flat `offsetMs` model — lossy across DST, revisited when the runner lands.
  */
 object TaskConfigExtractor {
 
@@ -110,7 +110,7 @@ object TaskConfigExtractor {
 
     /**
      * The task-scheduling attribute values projected to a flat, Firestore-storable
-     * map — the derived `NoteBranch.attrs` bag (Phase 3, `docs/unified-schedule.md`).
+     * map — the derived `NoteBranch.attrs` bag.
      * Temporal values become their ISO string (so `attrs.due` sorts / indexes); an
      * offset becomes its terse display form. Empty when the line has no attributes,
      * so the save layer can omit the field entirely. Only the occurrence *directive*

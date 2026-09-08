@@ -406,7 +406,6 @@ A dismiss followed by no further stage triggers leaves the alarm PENDING with no
 
 ### 16. Recreate (redo)
 
-**Trigger**: undo system recreates a previously deleted alarm.
 **Precondition**: alarm was deleted, redo is invoked.
 **State change**: ∅ → `PENDING`.
 **Side effects**:

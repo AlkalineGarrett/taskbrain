@@ -70,10 +70,7 @@ class EditorPipelineSaveTest {
      * `resolveNoteIds` path that carries each line's `parentBranchId` — then
      * `saveNote` with the captured `childrenBases`.
      *
-     * NOT `prepareInlineEditTrackedLines`: that legacy content-matching path
-     * derives depth from tabs in the joined text, but post-flip the editor's
-     * text is tab-free, so it can't recover the outline structure. The ViewModel
-     * abandoned it in the Phase 3 D1 fix; this test must mirror the real path.
+     * The ViewModel abandoned it in the D1 fix; this test must mirror the real path.
      */
     private suspend fun savePipeline(session: InlineEditSession): NoteRepository.SaveResult {
         return repo().saveNote(
@@ -98,12 +95,9 @@ class EditorPipelineSaveTest {
         val c2 = NoteStore.getBranch(rootId)!!.children[1]
 
         val session = openSession(rootId)
-        // After `loadNoteAwait` the editor lines are ["R", "c1", "c2"], all
-        // tab-free — post-flip the editor never encodes outline depth as tabs.
-        // Indent on line 2 does NOT touch the text; it reparents c2 under the
-        // previous sibling c1 by pointing lines[2].parentBranchId at c1's head.
-        // planSave reads that structural pointer (not tabs) to compute the new
-        // parent at the wire level.
+        // Indent on line 2 does NOT touch the text; it reparents c2 under the previous sibling c1 by pointing
+// lines[2].parentBranchId at c1's head. planSave reads that structural pointer (not tabs) to compute the new
+// parent at the wire level.
         session.editorState.focusedLineIndex = 2
         session.controller.indent()
 

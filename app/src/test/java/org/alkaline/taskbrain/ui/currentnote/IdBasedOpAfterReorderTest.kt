@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Stage 5 (editor id-addressing refactor): the public op APIs take a line's
+ * (editor id-addressing refactor): the public op APIs take a line's
  * stable [LineState.effectiveId], not an array index. The headline property is
  * that an op issued against an id lands on THAT line even after a reorder has
  * shifted its index — the exact class of bug (op hits whatever is now at the

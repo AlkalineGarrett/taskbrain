@@ -3,7 +3,7 @@ import { structuralParentIndices } from '../../editor/deriveParentBranchIds'
 import { resolveBranchIds } from '../../editor/resolveBranchIds'
 
 /**
- * Phase 6 flip (F1) plumbing: `structuralParentIndices` maps each line's
+ * flip (F1) plumbing: `structuralParentIndices` maps each line's
  * `parentBranchId` (head-id) chain to a positional parent index using planSave's
  * `parentOfLine` convention (0 = note root), and `resolveBranchIds` carries that
  * index through unchanged (it preserves array order/length).
@@ -54,7 +54,7 @@ describe('structuralParentIndices', () => {
   })
 
   it('keeps parentIndex aligned even when a collision reassigns an id', () => {
-    // Two lines claim id "dup"; the shorter loses its id to a fresh sentinel, but
+    // Two lines claim id "dup"; the shorter loses its id to a fresh branch ID, but
     // the positional parentIndex stays put (it is indexed by array position).
     const out = resolveBranchIds(
       ['Root', 'dup-long-content', 'dup'],
@@ -62,7 +62,7 @@ describe('structuralParentIndices', () => {
       [0, 0, 1],
     )
     expect(out[2]!.parentIndex).toBe(1)
-    // The loser (shorter content, index 2) got a fresh split sentinel...
+    // The loser (shorter content, index 2) got a fresh new branch ID...
     expect(out[2]!.branchId).not.toBe('dup')
     // ...but the winner kept it.
     expect(out[1]!.branchId).toBe('dup')

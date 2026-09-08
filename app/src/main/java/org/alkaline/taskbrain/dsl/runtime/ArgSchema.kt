@@ -12,13 +12,10 @@ import org.alkaline.taskbrain.dsl.runtime.values.TimeVal
  * Declarative type specifier for a schema argument.
  *
  * Scalar variants map to a single DslValue kind. Two structured variants:
- *  - [ListOf]  — accepts a [ListVal] whose items are T. A bare T is
- *    auto-promoted to a one-item list (the scalar→list coercion rule).
- *  - [OneOf]   — accepts any of the listed types. No coercion is applied;
- *    the value passes through unchanged.
- *
- * [ANY] accepts every DslValue and is the typed equivalent of the old
- * `args.require(i, name)` callsite.
+ * - [ListOf] — accepts a [ListVal] whose items are T. A bare T is
+ * auto-promoted to a one-item list (the scalar→list coercion rule).
+ * - [OneOf] — accepts any of the listed types. No coercion is applied;
+ * the value passes through unchanged.
  */
 sealed interface ArgType {
     enum class Kind {

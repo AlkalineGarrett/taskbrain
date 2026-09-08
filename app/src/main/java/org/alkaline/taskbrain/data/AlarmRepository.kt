@@ -433,8 +433,6 @@ class AlarmRepository(
     /**
      * Updates the branchId binding for a specific alarm.
      * Used when a line's branchId changes (e.g., after split/merge resolution).
-     *
-     * On-disk Firestore field name is kept as "noteId" — see Alarm.kt note on the historical name.
      */
     suspend fun updateAlarmBranchId(alarmId: String, newBranchId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {

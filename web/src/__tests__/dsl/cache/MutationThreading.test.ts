@@ -164,7 +164,7 @@ describe('CachedDirectiveExecutor mutation threading', () => {
 
       executor.execute(MUTATING_DIRECTIVE, notes, currentNote)
 
-      // Even with changed notes, mutating directive uses cache (Step 3 in execute())
+      // Even with changed notes, mutating directive uses cache (in execute())
       const changedNotes = [...notes, makeNote('note2')]
       const second = executor.execute(MUTATING_DIRECTIVE, changedNotes, currentNote)
 

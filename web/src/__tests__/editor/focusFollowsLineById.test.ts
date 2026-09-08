@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { controllerWith } from './idStabilityHelpers'
 
 /**
- * Stage 1 of the index→line-ID refactor: focus is stored as `focusedLineId`
+ * of the index→line-ID refactor: focus is stored as `focusedLineId`
  * (a stable `effectiveId`), so it follows its line across a reorder instead of
  * staying pinned to an array position.
  */

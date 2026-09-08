@@ -6,11 +6,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Pins the embedded-view gutter metric to **top-align** (matching how
- * ViewDirectiveContent renders and how the main-note gutter stacks lines),
- * NOT the old vertical-centering that shifted every box down when the summed
- * content height under-measured (e.g. wrapped lines).
- *
  * An empty [InlineEditState] drives `computeNoteViewHeight`'s fallback
  * (logicalLineCount × defaultLineHeight), which is enough to exercise the
  * layout math without a live Compose measurement.

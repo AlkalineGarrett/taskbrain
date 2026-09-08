@@ -111,7 +111,7 @@ fun rememberDirectiveResultsAndSessions(
     // controller.hiddenIndices is read by the move system (a non-Composable surface).
     // SideEffect runs after each successful composition and is the right hook for
     // pushing memoized Compose state out to plain mutable fields.
-    // Phase 6: hidden blocks are computed from the tab-indented (depth-aware) view.
+    // hidden blocks are computed from the tab-indented (depth-aware) view.
     // Key on that view, not `userContent` — indent/unindent changes depth without
     // changing the joined text, so keying on `userContent` would leave a completed
     // subtree's hidden set stale after a pure reparent.
@@ -196,7 +196,7 @@ fun rememberDirectiveResultsAndSessions(
             directiveManager.executeDirectivesForContent(session.text, session.noteId, session.getEditorBranchIds()) { results ->
                 session.updateDirectiveResults(results)
             }
-            // Flatten guard, live-op detection (Stage 3) for the EMBEDDED editor: catch
+            // Flatten guard, live-op detection for the EMBEDDED editor: catch
             // an indent/unindent/paste in this session that flattens it, before save.
             session.editorState.wireFlattenGuardEditOp({ session.noteId }) { detection ->
                 directiveManager.onFlattenDetected?.invoke(detection)

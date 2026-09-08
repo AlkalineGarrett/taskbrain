@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * Stage 2 of the index→line-ID refactor: `lineLayouts` is stored by line identity,
+ * of the index→line-ID refactor: `lineLayouts` is stored by line identity,
  * so a line's measured layout follows it across a reorder — the fix for the
  * selection-handle jump. `ordered(lines)` materializes the positional view in the
  * CURRENT line order.

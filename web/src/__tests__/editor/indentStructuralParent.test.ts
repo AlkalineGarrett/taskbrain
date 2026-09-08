@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { controllerWithTabs, parents } from './idStabilityHelpers'
 
 /**
- * Phase 6: indent/unindent maintain `parentBranchId` structurally, reproducing
+ * indent/unindent maintain `parentBranchId` structurally, reproducing
  * today's POSITIONAL behavior (a parent's direct children detach on indent),
  * with the first-child indent now a no-op (decision #1).
  *

@@ -71,10 +71,8 @@ class NoteAlarmManager(
     private val _recurringAlarm = MutableLiveData<RecurringAlarm?>()
     val recurringAlarm: LiveData<RecurringAlarm?> = _recurringAlarm
 
-    // Alarm data keyed by alarm document ID, for rendering symbol overlays.
-    // The LiveData values are scoped to the current note's referenced alarms.
-    // The backing stores persist across note navigations so previously-fetched
-    // alarm data is available immediately on revisit.
+    // Alarm data keyed by alarm document ID, for rendering symbol overlays. The LiveData values are scoped to the
+// current note's referenced alarms.
     private val _alarmCache = MutableLiveData<Map<String, Alarm>>(emptyMap())
     val alarmCache: LiveData<Map<String, Alarm>> = _alarmCache
     private val alarmCacheStore = mutableMapOf<String, Alarm>()
@@ -92,9 +90,6 @@ class NoteAlarmManager(
      * Loads all alarms referenced by alarm directives in the current note's lines.
      * Handles both {alarm("id")} and {recurringAlarm("id")} directives.
      * For recurring directives, fetches the RecurringAlarm → currentAlarmId → alarm instance.
-     *
-     * Uses a persistent cache so previously-fetched alarm data renders immediately
-     * on the first frame, then refreshes from Firestore in the background.
      */
     fun loadAlarmStates() {
         val combined = extractAlarmIds(getCurrentNoteLines()) +
@@ -260,11 +255,7 @@ class NoteAlarmManager(
 
     // region Creation
 
-    /**
-     * Schedules system-level triggers for an alarm whose doc already landed
-     * via a batched save, surfaces any scheduling warning, refreshes the alarm
-     * cache, and emits [alarmCreated] so the editor can record undo state.
-     */
+
     internal suspend fun completeAlarmCreation(alarm: Alarm, lineContent: String) {
         checkPermissions()
 

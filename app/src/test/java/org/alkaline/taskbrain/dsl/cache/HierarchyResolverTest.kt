@@ -8,7 +8,7 @@ import org.junit.Test
 
 /**
  * Tests for HierarchyResolver.
- * Phase 1: Data structures and hashing infrastructure.
+ * Data structures and hashing infrastructure.
  */
 class HierarchyResolverTest {
 

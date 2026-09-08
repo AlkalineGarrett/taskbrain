@@ -2,11 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { controllerWith } from './idStabilityHelpers'
 
 /**
- * Stage 5 (editor id-addressing refactor): the public op APIs take a line's
- * stable effectiveId, not an array index. The headline property is that an op
- * issued against an id lands on THAT line even after a reorder has shifted its
- * index — the exact class of bug (op hits whatever is now at the old index)
- * the index→id conversion exists to kill.
+ * (editor id-addressing refactor): the public op APIs take a line's stable effectiveId, not an array index.
  *
  * Cross-platform mirror: app/.../ui/currentnote/IdBasedOpAfterReorderTest.kt.
  */

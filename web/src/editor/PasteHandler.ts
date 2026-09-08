@@ -181,11 +181,8 @@ function buildMergedPastedLines(
   parsed: ParsedLine[],
 ): LineState[] {
   const destPrefix = extractPrefix(destLine.text)
-  // Post-flip the editor text is tab-free — depth lives in `parentBranchId`, so the
-  // destination's indentation must come from its STRUCTURAL depth, not the
-  // (always-zero) leading-tab count of its text. Anchoring on the tab count
-  // collapsed every paste to depth 0 (e.g. a level-1 line pasted onto a level-1 line
-  // unindented to level 0).
+  // Anchoring on the tab count collapsed every paste to depth 0 (e.g. a level-1 line pasted onto a level-1 line
+// unindented to level 0).
   const destBullet = destPrefix.replace(/^\t*/, '')
   const indentDelta = destDepth - parsed[0]!.indent
 
@@ -269,7 +266,7 @@ function applyStructuredPaste(
   const pastedLines = buildMergedPastedLines(destDepth, destLine, parsed)
 
   // Identity flow mirrors insertTextAt: leading keeps destLine's branchIds;
-  // trailing gets a SPLIT sentinel when leading also exists, else inherits its
+  // trailing gets a new real branch ID when leading also exists, else inherits its
   // source line's branchIds.
   const result: LineState[] = [...beforeLines]
 
@@ -351,7 +348,7 @@ function rebuildWithBranchIds(newTexts: string[], oldLines: LineState[]): LineSt
   const matchedBranchIds: (string[] | null)[] = new Array(newTexts.length).fill(null) as (string[] | null)[]
   const oldConsumed = new Array(oldLines.length).fill(false) as boolean[]
 
-  // Phase 1: Exact content match
+  // Exact content match
   newTexts.forEach((text, index) => {
     const indices = contentToOldIndices.get(text)
     if (indices && indices.length > 0) {
@@ -361,7 +358,7 @@ function rebuildWithBranchIds(newTexts: string[], oldLines: LineState[]): LineSt
     }
   })
 
-  // Phase 2: Similarity-based matching for modifications and splits.
+  // Similarity-based matching for modifications and splits.
   performSimilarityMatching(
     new Set(newTexts.map((_, i) => i).filter((i) => matchedBranchIds[i] == null)),
     oldLines.map((_, i) => i).filter((i) => !oldConsumed[i]),

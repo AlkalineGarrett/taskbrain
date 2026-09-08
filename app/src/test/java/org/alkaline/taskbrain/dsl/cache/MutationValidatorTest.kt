@@ -9,10 +9,10 @@ import org.junit.Test
 
 /**
  * Tests for MutationValidator.
- * Phase 9: Mutation handling for caching.
+ * Mutation handling for caching.
  *
  * Tests verify:
- * - Bare mutations (new, maybe_new, .append) are rejected at top level
+ * - Bare mutations (new, maybe_new,.append) are rejected at top level
  * - Mutations inside button/schedule are allowed
  * - Bare time values (date, time, datetime) are rejected at top level
  * - Time values inside once/refresh are allowed

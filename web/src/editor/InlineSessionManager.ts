@@ -66,7 +66,7 @@ export class InlineSessionManager {
         const loaded = await load
         if (this.sessions.has(note.id)) return
         if (note.synthesized) {
-          // Hopper (Phase 7 Step 3): an EDITABLE session over the FULL backing
+          // Hopper : an EDITABLE session over the FULL backing
           // note, filtered to the synthesized note's visible line ids. Editing/
           // saving hits the whole note, so the filtered-out siblings can't be
           // clobbered. The backing may be a root (hopper(note(...))) or a CHILD
@@ -130,24 +130,12 @@ export class InlineSessionManager {
    * the equality check below short-circuits and the editor state is
    * preserved.
    *
-   * DO NOT switch the comparison or the sync write to
-   * `noteStore.getBranch(id).selfLine`. Per the foundational invariant
-   * in CLAUDE.md, a raw branch's `selfLine` field is the FIRST LINE ONLY (the
-   * Firestore-stored parent doc's content; additional lines are separate
-   * child docs joined by reconstruction). And raw branches do NOT reflect
-   * optimistic content updates — those only touch the reconstructed list.
-   * Either mismatch (shape OR staleness) makes the session permanently
-   * dirty and triggers a reload that drops in-progress edits the next
-   * time isDirty momentarily flips false. This was the regression
-   * introduced in commit 581c5a1; see this file's regression tests in
-   * `web/src/__tests__/editor/InlineSessionManager.test.ts` and the
-   * content-shape asymmetry tests in `NoteStore.test.ts` for the
-   * invariants that pin this contract.
-   *
-   * The delta-pull race the 581c5a1 commit was trying to fix
-   * (caller-supplied `newContent` disagreeing with rawNotes mid-pull) is
-   * covered by `noteStore.getNote(id)?.lines` being null on partial
-   * reconstruction — we skip the reload in that case below.
+   * DO NOT switch the comparison or the sync write to `noteStore.getBranch(id).selfLine`. Per the
+   * foundational invariant in CLAUDE.md, a raw branch's `selfLine` field is the FIRST LINE ONLY (the
+   * Firestore-stored parent doc's content; additional lines are separate child docs joined by
+   * reconstruction). And raw branches do NOT reflect optimistic content updates — those only touch the
+   * reconstructed list. Either mismatch (shape OR staleness) makes the session permanently dirty and triggers
+   * a reload that drops in-progress edits the next time isDirty momentarily flips false.
    *
    * Skips while [isSaveInFlight] is true, mirroring the main editor's
    * `useEditor.ts` `savingRef.current` guard so a listener echo mid-batch
@@ -160,22 +148,13 @@ export class InlineSessionManager {
     // Hopper sessions hold the FULL backing note but are anchored to the
     // synthesized SUBSET content, so the normal text-diff reload would fight the
     // filter. Their re-derive (updating the visible set after a backing change)
-    // is handled separately — see [syncHopperFilter]. TODO(3b): wire that.
+    // is handled separately by syncHopperFilter, called by ViewDirectiveRenderer.
     if (session.hopperVisibleIds) return
 
-    // Skip only when the editor already matches the incoming reconstructed
-    // content in BOTH text AND structure. Compare the editor's TAB-BEARING form
-    // (depth re-encoded from parentBranchId) against `newContent` (= Note.text,
-    // also tab-bearing and reflecting optimistic updates). The old
-    // `stripDepthTabs(newContent) === savedBaseline` compared TAB-FREE text, so
-    // a REMOTE indent/unindent — which changes the tabs but not the tab-free
-    // text — was wrongly skipped, leaving the embedded editor stale and lighting
-    // up the Save button as if the edit were local.
-    // NOTE (note-types.md Anti-pattern 5): intentionally a tab-bearing string
-    // compare, NOT structuralSignature. `newContent` is Note.text (reflects
-    // optimistic writes) while the reload below uses getNote().lines (which LAGS
-    // text, D6) — comparing the lagging lines could reload stale structure.
-    // Catches indents; residual miss is a same-depth reparent (rare).
+    // Skip only when the editor already matches the incoming reconstructed content in BOTH text AND structure.
+// Compare the editor's TAB-BEARING form (depth re-encoded from parentBranchId) against `newContent` (=
+// Note.text, also tab-bearing and reflecting optimistic updates). Legacy tab-bearing equality gate: detects
+// indentation changes but can miss same-depth reparenting.
     if (newContent === session.editorState.toTabBearingText()) return
 
     const storeLines = noteStore.getNote(noteId)?.lines
@@ -202,7 +181,7 @@ export class InlineSessionManager {
   }
 
   /**
-   * Re-derive a HOPPER session after a backing-note change (Phase 7 Step 3b — the
+   * Re-derive a HOPPER session after a backing-note change (the
    * "next rises" loop). The directive re-evaluation yields a fresh synthesized
    * note whose visible set changed (e.g. a just-checked item drops out); this
    * reloads the FULL backing note into the session and swaps in the new visible
@@ -220,10 +199,8 @@ export class InlineSessionManager {
     const storeLines = noteStore.getSubtreeNote(noteId)?.lines
     if (!storeLines) return
 
-    // Nothing to do when the full note content AND the visible set both already
-    // match — avoids a reload on every directive re-eval echo. Structural compare
-    // (note-types.md Anti-pattern 5): (tab-free text, parentBranchId) per line;
-    // both compare and reload use the same storeLines, so no D6 divergence.
+    // Nothing to do when the full note content AND the visible set both already match — avoids a reload on every
+// directive re-eval echo.
     const sameContent = signaturesEqual(structuralSignature(storeLines), session.editorState.structuralSignature())
     const sameVisible = newVisibleIds.size === session.hopperVisibleIds.size &&
       [...newVisibleIds].every((id) => session.hopperVisibleIds!.has(id))

@@ -51,7 +51,7 @@ export interface Note {
 
 /**
  * A line within a note tree at save time. [branchId] is always present —
- * either a real Firestore doc id or a sentinel ("new line, allocate fresh").
+ * a real Firestore document ID allocated when the line is created.
  * The save planner enforces this at runtime; the type system captures it
  * here so upstream paths can't silently produce nulls.
  */
@@ -59,14 +59,14 @@ export interface NoteLine {
   content: string
   branchId: string
   /**
-   * Phase 6: the line's structural parent branchId (immediate parent's head), or
+   * the line's structural parent branchId (immediate parent's head), or
    * null/undefined for the root line. Populated by reconstruction from the stored
    * `parentId` tree; seeds `LineState.parentBranchId` at editor init so depth
    * comes from structure, not tabs.
    */
   parentBranchId?: string | null
   /**
-   * Phase 6 flip plumbing: the line's structural parent as an index into the
+   * flip plumbing: the line's structural parent as an index into the
    * same line array (planSave's `parentOfLine` convention — 0 = note root).
    * Populated by `resolveBranchIds` from the editor's `parentBranchId` chain
    * when the caller supplies it; `undefined` for non-editor callers (RecoverScreen,

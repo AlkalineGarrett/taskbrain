@@ -278,7 +278,7 @@ export function alarmVal(alarmId: string): AlarmVal {
   return { kind: 'AlarmVal', alarmId }
 }
 
-// ---- Task-scheduling rule values (Phase 1, docs/unified-schedule.md) ----
+// ---- Task-scheduling rule values ----
 // Inert here: recur/escalate return these and fire nothing; a future runner
 // consumes them. Mirror Android RecurVal/EscalateVal; serialized shapes match.
 
@@ -326,7 +326,7 @@ export function toDisplayString(val: DslValue): string {
     case 'TimeVal':
       return val.value
     case 'DateTimeVal': {
-      // Display as "2026-01-25, 14:30:00" instead of "2026-01-25T14:30:00"
+
       const [date, time] = val.value.split('T')
       return `${date}, ${time}`
     }

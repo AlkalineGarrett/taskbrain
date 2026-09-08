@@ -54,7 +54,6 @@ data class DailyTimeTrigger(
 
 /**
  * A one-time trigger on a specific date.
- * Used for date comparisons like `date.gt("2026-01-15")`.
  */
 data class DateTrigger(
     val triggerDate: LocalDate

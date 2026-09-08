@@ -166,7 +166,7 @@ internal fun List<NoteLine>.normalizedParents(): List<String?> =
 
 /**
  * Thrown by the save planner when a save would flatten a note. Carries the detection
- * so the save orchestration can surface the user dialog (Stage 2). Mirrors the
+ * so the save orchestration can surface the user dialog. Mirrors the
  * deleted ContentDropAbortException.
  */
 class FlattenGuardAbortException(val detection: FlattenDetection) :

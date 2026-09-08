@@ -125,15 +125,7 @@ export class EditorState {
   }
 
   /**
-   * Selects [anchor]..[caret] (global offsets, in any order). The CARET is the
-   * moving end — where the visible cursor sits and where a subsequent shift+arrow
-   * extends from — and [anchor] is the fixed end it pivots around. Callers pass the
-   * ends in (fixed, moving) order: a left→right / top→bottom selection is
-   * `setSelection(lo, hi)` so the caret lands on the right/bottom; swap the args for
-   * the reverse direction. [coverageEnd] widens the stored range's end (e.g. +1 to
-   * keep an otherwise-degenerate empty-line selection visible) WITHOUT moving the
-   * caret. Focuses the caret's line (preventScroll) so the next shift+arrow keydown
-   * is handled there rather than by whatever line was previously focused.
+   * Selects [anchor]..[caret] (global offsets, in any order). The CARET is the moving end — where the visible cursor sits and where a subsequent shift+arrow extends from — and [anchor] is the fixed end it pivots around. Callers pass the ends in (fixed, moving) order: a left→right / top→bottom selection is `setSelection(lo, hi)` so the caret lands on the right/bottom; swap the args for the reverse direction. [coverageEnd] widens the stored range's end (e.g. +1 to keep an otherwise-degenerate empty-line selection visible) WITHOUT moving the caret.
    */
   setSelection(anchor: number, caret: number, coverageEnd?: number): void {
     this.selection = { start: Math.min(anchor, caret), end: coverageEnd ?? Math.max(anchor, caret) }
@@ -226,8 +218,8 @@ export class EditorState {
     const b = this.lines[lineB]
     if (!a || !b) return
 
-    // Phase 6: every line UNTOUCHED by this op keeps its structural depth
-    // (identity-keyed, flip-safe). The boundary line `a` keeps its depth; any
+    // every line UNTOUCHED by this op keeps its structural depth
+    // (identity-keyed). The boundary line `a` keeps its depth; any
     // newly inserted line (typed/pasted replacement) continues at `a`'s depth.
     // Re-deriving positionally at the end reparents any line below the edited
     // range onto its new nearest-shallower neighbour.
@@ -404,7 +396,7 @@ export class EditorState {
   }
 
   /**
-   * Phase 6: after a structural edit has mutated `this.lines`, reassign every
+   * after a structural edit has mutated `this.lines`, reassign every
    * line's `parentBranchId` positionally from `newDepths` — the post-edit
    * tab-convention depth of each line, aligned index-for-index to the new
    * `this.lines`. The caller computes `newDepths` from the pre-edit structural
@@ -434,13 +426,10 @@ export class EditorState {
     const linesToIndent = this.getSelectedLineIndices(hiddenIndices)
     if (linesToIndent.length === 0) return
 
-    // Decision #1 (Phase 6): a line indents only under an existing content-bearing
-    // previous sibling with the SAME structural parent. If the block's first line
-    // has none, the whole op is a no-op (no reparent). The sibling test is by
-    // parent (not depth), so the note root — which shares tab-convention depth 0
-    // with top-level lines — is never mistaken for a sibling. `canIndentLines`
-    // reads the `parentBranchId` chain directly (post-flip, depth lives there, not
-    // in tabs).
+    // Decision #1 : a line indents only under an existing content-bearing previous sibling with the SAME
+// structural parent. If the block's first line has none, the whole op is a no-op (no reparent). The sibling
+// test is by parent (not depth), so the note root — which shares tab-convention depth 0 with top-level lines
+// — is never mistaken for a sibling.
     if (!this.canIndentLines(linesToIndent)) return
 
     // Structural reparent: bump each selected line's depth and re-derive parents
@@ -487,10 +476,7 @@ export class EditorState {
   private canIndentLines(linesToIndent: number[]): boolean {
     if (linesToIndent.length === 0) return false
     const top = linesToIndent[0]!
-    // A line can indent only under an existing content-bearing previous sibling
-    // (same structural parent). Read the parent from the pointer chain; a line's
-    // content is content-bearing when it has any non-empty text (no tabs to
-    // discount post-flip).
+    // A line can indent only under an existing content-bearing previous sibling (same structural parent).
     const parents = this.lines.map((l) => l.parentBranchId)
     const topParent = parents[top]
     return this.lines
@@ -537,9 +523,7 @@ export class EditorState {
     const hadSelection = this.hasSelection
     const oldSelStart = this.selection.start
     const oldSelEnd = this.selection.end
-    // Map the boundary offsets to (line, local) BEFORE the toggle mutates the
-    // text — mapping the old offsets against the mutated text lands them on the
-    // wrong line (a shifted trailing newline), corrupting the end adjustment.
+
     const [startLine, startLocal] = this.getLineAndLocalOffset(oldSelStart)
     const [endLine] = this.getLineAndLocalOffset(oldSelEnd)
 
@@ -624,10 +608,10 @@ export class EditorState {
     )
     if (!result) return null
 
-    // Reorder branchIds in parallel with text. Phase 3 D2: per the audit a
+    // Reorder branchIds in parallel with text. D2: per the audit a
     // missing oldBranchIds[oldIdx] entry is a permutation bug in calculateMove,
     // not a legitimate state we should paper over by stamping a fresh
-    // sentinel — that would silently re-allocate a Firestore doc for a line
+    // branch ID — that would silently re-allocate a Firestore doc for a line
     // that already has one. Fail loud (per `feedback_surface_errors`) so the
     // upstream bug is surfaced.
     const reorderedBranchIds = result.newLineOrder.map((oldIdx) => {
@@ -668,11 +652,8 @@ export class EditorState {
   }
 
   /**
-   * Replaces all editor content from a plain-text blob (the agent-rewrite / import
-   * boundary). The text is an EXTERNAL representation: leading tabs encode depth.
-   * Parses each line's tab depth, strips the tabs (text is tab-free in the editor),
-   * content-matches branchIds from the old lines, and re-derives `parentBranchId`
-   * positionally from the parsed depths.
+   * Replaces all editor content from a plain-text blob (the agent-rewrite / import boundary). The text is an
+   * EXTERNAL representation: leading tabs encode depth.
    *
    * @deprecated Lossy — reconciles branchIds by content match and silently drops
    * any line whose stripped content doesn't match an old line. Do NOT use for
@@ -694,7 +675,7 @@ export class EditorState {
     const matchedBranchIds: (string[] | null)[] = new Array(newLineTexts.length).fill(null) as (string[] | null)[]
     const oldConsumed = new Array(oldLines.length).fill(false) as boolean[]
 
-    // Phase 1: exact content match (tab-free both sides)
+    // exact content match (tab-free both sides)
     newLineTexts.forEach((text, index) => {
       const indices = contentToOldIndices.get(text)
       if (indices && indices.length > 0) {
@@ -704,7 +685,7 @@ export class EditorState {
       }
     })
 
-    // Phase 2: similarity-based matching for modifications and splits.
+    // similarity-based matching for modifications and splits.
     performSimilarityMatching(
       new Set(newLineTexts.map((_, i) => i).filter((i) => matchedBranchIds[i] == null)),
       oldLines.map((_, i) => i).filter((i) => !oldConsumed[i]),
@@ -741,9 +722,9 @@ export class EditorState {
    * decide whether a reload is needed:
    *  - it captures BOTH text and structure (a remote indent/unindent changes the
    *    tabs, so a text-only check that missed it is fixed), and
-   *  - comparing against `Note.text` (which reflects optimistic `updateNoteText`
-   *    writes) avoids reloading from `Note.lines`, which LAGS those writes (D6)
-   *    and would revert a just-saved edit (the 581c5a1 class).
+   *  - it matches the tab-bearing shape of `Note.text`.
+   * This remains a lossy structural projection: same-depth reparenting may leave
+   * it unchanged. Use structuralSignature when parent identity matters.
    */
   toTabBearingText(): string {
     const levels = structuralIndentLevels(this.lines)
@@ -810,7 +791,7 @@ export class EditorState {
     const prevBranchId = this.lines[prevLineIndex]?.branchIds[0]
     const prevCursorPos = this.lines[prevLineIndex]?.cursorPosition ?? 0
 
-    // Phase 6 (the flip): text is tab-free; depth comes from `parentBranchId`,
+    // (the flip): text is tab-free; depth comes from `parentBranchId`,
     // seeded directly from the reconstructed tree (the stored `parentId`) rather
     // than round-tripping through tabs.
     this.lines = noteLines.map((nl) => {
@@ -836,7 +817,7 @@ export class EditorState {
     }
   }
 
-  /** True iff [id] is known to have a Firestore doc (loaded or previously saved). */
+
   isSavedBranchId(id: string | null | undefined): boolean {
     return id != null && this.savedBranchIds.has(id)
   }

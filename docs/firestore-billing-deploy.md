@@ -21,7 +21,6 @@ production rules live in `firestore.rules` and are deployed manually:
 
 ### What changed in the rules
 
-The `notes/{noteId}/directiveResults/{directiveHash}` block used to do a
 `get(/databases/.../notes/$(noteId))` to verify ownership. That `get()` is a
 billed read on every directive results read **and** every write — every
 read/write of a directive result paid for an extra parent-note fetch.
@@ -41,7 +40,7 @@ allow get, update, delete: if isAuthenticated() &&
 ```
 
 That `!('userId' in resource.data)` lets legacy docs (written before the
-userId stamp landed) stay readable. They get re-written with userId next
+userId stamp existed) stay readable. They get re-written with userId next
 time the directive runs, so the legacy population shrinks naturally.
 
 If you'd rather not wait, run a one-time backfill (cloud function, gcloud

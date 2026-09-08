@@ -18,13 +18,7 @@ export interface BaselineSnapshot {
 }
 
 /**
- * The shared editing-session core for BOTH the main editor and the embedded
- * (inline view-directive) editor. Owns the session bookkeeping that used to be
- * reimplemented de-normalized on each surface — and drifted (see
- * `docs/main-vs-inline-editor.md` "Flip-era save/flush parity"): the saved
- * baseline (text + structural `parentBranchId` chain), the 3-way-merge
- * `childrenBases`, dirty detection, the save payload, the created-id remap, and
- * the external-reload body.
+ * The shared editing-session core for BOTH the main editor and the embedded (inline view-directive) editor.
  *
  * A session wraps an already-initialized [editorState] + [controller]; the
  * baseline is captured from whatever's currently in [editorState] at
@@ -44,23 +38,12 @@ export class EditSession {
    * The full joined-lines content this session was initialized from /
    * last synced to. Compared against `editorState.text` to compute `isDirty`.
    *
-   * **Shape contract**: this MUST be the exact same shape as `editorState.text`
-   * — i.e. the TAB-FREE editor form (post-flip the editor encodes depth in
-   * `parentBranchId`, not tabs). When syncing against the reconstructed
-   * `noteStore.getNote(id).text` (which re-prefixes depth tabs), strip those
-   * tabs first (`reloadFrom` routes through `toEditorLines`, which strips them).
-   * NEVER set this to `noteStore.getBranch(id).selfLine`, the first-line-only
-   * Firestore field — that asymmetry was the 581c5a1 regression. See
-   * `InlineSessionManager.test.ts`.
+   * When syncing against the reconstructed `noteStore.getNote(id).text` (which re-prefixes depth tabs), strip
+   * those tabs first (`reloadFrom` routes through `toEditorLines`, which strips them).
    */
   protected savedBaseline: string
   /**
-   * The `parentBranchId` chain at the saved/synced baseline, parallel to
-   * `savedBaseline`'s lines. Post-flip, structural edits (indent / unindent /
-   * move) change depth via `parentBranchId` and leave the text untouched, so
-   * `savedBaseline` (text) alone can't detect them — comparing this too is what
-   * makes a reparent register as an unsaved edit instead of an undoable-but-lost
-   * one.
+   * The `parentBranchId` chain at the saved/synced baseline, parallel to `savedBaseline`'s lines.
    */
   protected savedBaselineParents: (string | null)[]
   /**
@@ -155,7 +138,7 @@ export class EditSession {
 
   /**
    * Per-line head branchIds, parallel to `getText()`'s lines. The head id
-   * is what `matchLinesToIds` Phase 0 uses to detect foreign-tree paste
+   * is what `matchLinesToIds` uses to detect foreign-tree paste
    * lines (carrying the source session's real id) and preserve them
    * through save instead of re-allocating a fresh doc.
    */
@@ -178,13 +161,6 @@ export class EditSession {
    * external-reload body shared by the main editor's `subscribeChangedNoteIds`
    * handler and the inline `InlineSessionManager.syncExternalChanges` — so the
    * two can't drift on the reload sequence.
-   *
-   * Drops the pending-soft-delete tracker (an external reload supersedes any
-   * locally-recorded removals; their branchIds are about to be replaced by
-   * whatever Firestore says lives on this note) and refreshes `childrenBases`
-   * to the just-loaded remote state (mirrors the old `captureLocalBase` /
-   * inline base-refresh — without it a later local delete could resurrect a
-   * remotely-added child via the stale 3-way merge base).
    */
   reloadFrom(lines: NoteLine[]): void {
     this.controller.resetPendingSoftDeletes()

@@ -10,10 +10,10 @@ import type { DayTimeOffsetVal, DslValue, EscalateVal, RecurVal } from './runtim
 import { toDisplayString } from './runtime/DslValue'
 
 /**
- * The four occurrence-state attributes read off a task line's text — the parsed
- * DSL values, not yet interpreted (Phase 1 is inert). `start` may be a DateVal,
+ * The occurrence-state attributes read off a task line's text — the parsed
+ * DSL values consumed by save-time stamping and recurrence reconciliation. `start` may be a DateVal,
  * DateTimeVal, or DayTimeOffsetVal; `prominence` a StringVal; `due`/`resolvedAt`
- * a DateTimeVal. Kept as DslValue so no meaning is baked in early.
+ * a DateTimeVal. Kept as DslValue so each consumer can interpret the typed value.
  */
 export interface TaskAttrs {
   due: DslValue | null
@@ -24,7 +24,7 @@ export interface TaskAttrs {
 }
 
 /**
- * A task line's scheduling configuration, projected onto the Phase-0 types
+ * A task line's scheduling configuration, projected onto the types
  * (Recurrence / Stage) plus the raw occurrence attributes and the leading glyph.
  */
 export interface TaskConfig {
@@ -38,7 +38,7 @@ const TASK_GLYPHS = new Set(['☐', '☑', '▣', '⊘'])
 const ATTR_KEYS = new Set(['due', 'start', 'prominence', 'resolved_at', 'canceled_at'])
 
 /**
- * Parse a task line's text into a TaskConfig (Phase 1 of docs/unified-schedule.md).
+ * Parse a task line's text into a TaskConfig.
  *
  * Pure and side-effect-free: it reuses the normal findDirectives → parseDirective
  * pipeline and executes only the pure rule directives (recur/escalate) and the
@@ -47,7 +47,7 @@ const ATTR_KEYS = new Set(['due', 'start', 'prominence', 'resolved_at', 'cancele
  * fires. Unrelated or malformed directives are ignored, not errored on.
  *
  * Mirrors Android `TaskConfigExtractor.extractTaskConfig`; the day/time offset is
- * collapsed to flat milliseconds (`toTotalMs`) to fit the Phase-0 flat `offsetMs`
+ * collapsed to flat milliseconds (`toTotalMs`) to fit the flat `offsetMs`
  * model — lossy across DST, revisited when the runner lands.
  */
 export function extractTaskConfig(lineText: string): TaskConfig {
@@ -101,7 +101,7 @@ export function extractTaskConfig(lineText: string): TaskConfig {
 
 /**
  * The task-scheduling attribute values projected to a flat, Firestore-storable
- * map — the derived `NoteBranch.attrs` bag (Phase 3, docs/unified-schedule.md).
+ * map — the derived `NoteBranch.attrs` bag.
  * Temporal values become their ISO string (so `attrs.due` sorts / indexes); an
  * offset becomes its terse display form. Empty when the line has no attributes,
  * so the save layer can omit the field entirely. Only the four occurrence

@@ -17,7 +17,7 @@ import org.alkaline.taskbrain.ui.currentnote.structuralIndentLevels
 object CompletedLineUtils {
 
     /**
-     * Phase 6: these algorithms consume tab-indented text (depth = leading tabs), but
+     * these algorithms consume tab-indented text (depth = leading tabs), but
      * the editor's `LineState.text` is tab-free (depth lives in `parentBranchId`).
      * Rebuild the tab-indented view from the structural chain at the call boundary,
      * so this shared/mirrored module stays unchanged. The functions return indices
@@ -66,11 +66,9 @@ object CompletedLineUtils {
     }
 
     /**
-     * Exclusive end line-index of the collapsed block that `displayItems[itemIdx]`
-     * (a [DisplayItem.CompletedPlaceholder]) represents: the start of the next
-     * display item, or [totalLines] when it's the last item. This is the same
-     * `[start, endExclusive)` range `computeGutterRows` derives for a gutter row,
-     * used to test whether the block is inside a gutter selection.
+     * Exclusive end line-index of the collapsed block that `displayItems[itemIdx]` (a
+     * [DisplayItem.CompletedPlaceholder]) represents: the start of the next display item, or [totalLines]
+     * when it's the last item.
      */
     fun blockEndExclusive(displayItems: List<DisplayItem>, itemIdx: Int, totalLines: Int): Int =
         when (val next = displayItems.getOrNull(itemIdx + 1)) {

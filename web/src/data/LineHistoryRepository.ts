@@ -16,7 +16,7 @@ import { firestoreUsage } from './FirestoreUsage'
 
 /**
  * One occurrence's history record — the minimal, out-of-tree snapshot a task
- * line writes when it rolls to its next occurrence (Phase 4 of
+ * line writes when it rolls to its next occurrence (of
  * `docs/unified-schedule.md`). Only the queryable essentials are stored.
  */
 export interface LineHistoryEntry {
@@ -55,7 +55,7 @@ export function occurrenceId(anchorMs: number): string {
  * ownership against the doc (no billed `get()` of the parent note) — see the
  * `lineHistory` rule in `firestore.rules`.
  *
- * No writer is wired yet — Phase 6 (recurring-task roll) is the sole appender.
+ * Recurring-task roll appends history through the reconciliation flow.
  * Mirrors Android `LineHistoryRepository`.
  */
 export class LineHistoryRepository {
@@ -122,5 +122,7 @@ export class LineHistoryRepository {
   }
 }
 
-/** Singleton; `attach(db, auth)` on Firestore-lifecycle bootstrap (wired in Phase 6, alongside the writer). */
+/**
+ * Singleton; `attach(db, auth)` on Firestore-lifecycle bootstrap (wired in, alongside the writer).
+ */
 export const lineHistoryRepo = new LineHistoryRepository()

@@ -64,7 +64,7 @@ export function resolveBranchIds(
       primaryId != null && branchIdWinner.get(primaryId) === index
         ? primaryId
         : allocateBranchId()
-    // Phase 6: carry the positional structural parent through unchanged — this
+    // carry the positional structural parent through unchanged — this
     // map preserves array order/length, so the index stays aligned.
     const parentIndex = parentIndices?.[index]
     return parentIndex === undefined

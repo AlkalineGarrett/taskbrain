@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Phase 6: reorder ops (move up/down, recycle, sort-completed) move content+ids
+ * reorder ops (move up/down, recycle, sort-completed) move content+ids
  * between positions without changing any surviving line's own depth. Each must
  * re-derive `parentBranchId` positionally on the new order (decision F: recompute
  * parent from destination).

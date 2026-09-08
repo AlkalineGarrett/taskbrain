@@ -21,14 +21,14 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 
 /**
- * Tests for Phase 0a: Method-style syntax support.
+ * Tests for Method-style syntax support.
  *
  * Tests:
  * - Comparison functions (eq, ne, gt, lt, gte, lte)
  * - Comparison methods (a.eq(b), a.gt(b), etc.)
  * - Logical functions and methods (and, or, not)
  * - String methods (startsWith, endsWith, contains)
- * - Temporal .plus() methods (date, time, datetime)
+ * - Temporal.plus() methods (date, time, datetime)
  */
 class MethodSyntaxTest {
 
@@ -514,7 +514,7 @@ class MethodSyntaxTest {
 
     @Test
     fun `complex date comparison with method syntax`() {
-        // d.gte("2026-01-01").and(d.lt("2026-02-01"))
+
         val env = Environment()
         env.define("d", DateVal.of(LocalDate.of(2026, 1, 15)))
 
@@ -524,13 +524,13 @@ class MethodSyntaxTest {
 
     @Test
     fun `date arithmetic with comparison`() {
-        // d.plus(days: 7).gt("2026-01-20")
+
         val env = Environment()
         env.define("d", DateVal.of(LocalDate.of(2026, 1, 15)))
 
         val result = execute("{d.plus(days: 7).gt(\"2026-01-20\")}", env)
         assertTrue(result is BooleanVal)
-        // 2026-01-15 + 7 = 2026-01-22, which is > 2026-01-20
+
         assertTrue((result as BooleanVal).value)
     }
 

@@ -47,7 +47,7 @@ Web stores numbers as JS `number` (no int/float distinction). Android stores as 
 
 ## `knownDivergent` cases
 
-Listed but not asserted. Used to keep the corpus an accurate inventory of where parity is and isn't, and to make the gap visible when the runner reports skips. Track the underlying gap in [`docs/cross-platform-non-parity.md`](../docs/cross-platform-non-parity.md).
+Listed but not asserted. Track the underlying gap in [`docs/cross-platform-non-parity.md`](../docs/cross-platform-non-parity.md).
 
 When a divergence is closed, move the case from `knownDivergent` to `cases`.
 
@@ -56,7 +56,7 @@ When a divergence is closed, move the case from `knownDivergent` to `cases`.
 1. Add a new entry under `cases`. Keep `name` short and unique; the runners use it as the test-case identifier.
 2. Run both test suites:
    - `npm --prefix web run test -- Conformance`
-   - `./gradlew test --tests "*ConformanceTest"`
+   - `./gradlew :app:testDebugUnitTest --tests "*ConformanceTest"`
 3. If only one platform fails, you've found an actual parity bug — fix it before merging.
 4. If a case is truly platform-divergent and can't be reconciled in the same change, move it to `knownDivergent` and document the gap in `docs/cross-platform-non-parity.md`.
 

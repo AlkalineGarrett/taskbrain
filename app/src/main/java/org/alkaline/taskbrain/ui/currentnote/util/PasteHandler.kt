@@ -163,11 +163,8 @@ object PasteHandler {
         parsed: List<ParsedLine>,
     ): List<LineState> {
         val destPrefix = LineState.extractPrefix(destLine.text)
-        // Post-flip the editor text is tab-free — depth lives in `parentBranchId`, so
-        // the destination's indentation must come from its STRUCTURAL depth, not the
-        // (always-zero) leading-tab count of its text. Anchoring on the tab count
-        // collapsed every paste to depth 0 (e.g. a level-1 line pasted onto a level-1
-        // line unindented to level 0).
+        // Anchoring on the tab count collapsed every paste to depth 0 (e.g. a level-1 line pasted onto a level-1 line
+// unindented to level 0).
         val destBullet = destPrefix.dropWhile { it == '\t' }
         val indentDelta = destDepth - parsed[0].indent
 
@@ -249,7 +246,7 @@ object PasteHandler {
         val pastedLines = buildMergedPastedLines(destDepth, destLine, parsed)
 
         // Identity flow mirrors EditorState.insertTextAt: leading keeps
-        // destLine's branchIds; trailing gets a SPLIT sentinel when leading also
+        // destLine's branchIds; trailing gets a new real branch ID when leading also
         // exists, else inherits its source line's branchIds.
         val result = mutableListOf<LineState>()
         result.addAll(beforeLines)
@@ -332,7 +329,7 @@ object PasteHandler {
                 branchIds = oldBranchIds[index]
                 oldConsumed[index] = true
             }
-            // If content-match didn't find a prior id, stamp a PASTE sentinel
+            // If content-match didn't find a prior id, stamp a new real branch ID
             // so save-time attribution can trace this back to the paste path.
             val finalIds = branchIds.ifEmpty { listOf(BranchId.allocate()) }
             LineState(lineText, lineText.length, finalIds)

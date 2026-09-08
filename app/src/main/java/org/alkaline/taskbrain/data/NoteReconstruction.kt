@@ -48,10 +48,8 @@ fun rebuildAllNotes(branches: Map<String, NoteBranch>): RebuildResult {
 }
 
 /**
- * Rebuild only the top-level notes whose trees were affected by changes.
- * Returns a new list with affected notes updated; unaffected notes preserved
- * by reference. [RebuildResult.notesNeedingFix] reflects only the affected
- * roots — callers merge with previously-known needsFix state themselves.
+ * Rebuild only the top-level notes whose trees were affected by changes. Returns a new list with affected
+ * notes updated; unaffected notes preserved by reference.
  */
 fun rebuildAffectedNotes(
     currentReconstructed: List<Note>,

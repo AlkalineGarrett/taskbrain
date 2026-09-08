@@ -100,12 +100,8 @@ data class ViewVal(
                 val updatedAtMillis = noteMap["updatedAt"] as? Long
                 val content = noteMap["content"] as? String ?: ""
 
-                // Restore per-line identity when present (new payloads). Recover
-                // each line's content by splitting `content` — the inverse of the
-                // serializer's `text == join("\n", lines[].content)`. Absent on
-                // legacy payloads, or a count mismatch (defensive), → lines stays
-                // null and the cold-start reader falls through to loadNoteAwait,
-                // i.e. the pre-fix behavior.
+                // Restore per-line identity when present (new payloads). Recover each line's content by splitting `content` —
+// the inverse of the serializer's `text == join("\n", lines[].content)`.
                 val lineBranchIds = (noteMap["lineBranchIds"] as? List<*>)?.map { it as? String ?: "" }
                 val lineContents = content.split("\n")
                 val lines = lineBranchIds

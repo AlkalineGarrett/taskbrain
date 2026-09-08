@@ -20,17 +20,17 @@ Severities reflect what we'd notice today on a realistic workspace:
 ## Memory
 
 ### NoteStore in-memory mirror — O(M) (architectural)
-- **Path:** `NoteStore.rawNotes` holds every note + descendant for the user,
-  populated by the live Firestore listener. All save-side reads (descendant
+- **Path:** `NoteStore.branches` holds every note + descendant for the user,
+  populated by persistent-cache hydration and signal-triggered delta pulls. All save-side reads (descendant
   set, parent indexes, three-way merge) read from this
   in-memory map.
-- **Cost:** O(M) memory; first-snapshot latency grows with M.
+- **Cost:** O(M) memory; full-hydration latency grows with M.
 - **Severity:** **Medium.** A user with 5–10k notes loads all of them on
   every cold start. Firestore client + reconstruction memory dominate; the
   app keeps reading them so eviction isn't an option without redesign.
 - **Fix sketch:** Out of scope for incremental work. Ranges from "load only
   the active note's tree on demand" (breaks offline-edit + save planner
-  reads) to "page rawNotes by recency" (complex). The per-line-doc model
+  reads) to "page branches by recency" (complex). The per-line-doc model
   amplifies M by ~5–10×.
 
 ### Cut-delete buffer — bounded but session-lifetime
@@ -53,10 +53,10 @@ Severities reflect what we'd notice today on a realistic workspace:
 
 ## Hot-path CPU
 
-### `NoteStore.snapshotLocalBases(rootId)` — O(M) per call
+### `NoteStore.snapshotChildrenBases(rootId)` — O(M) per call
 - **Path:** Captures `containedNotes` for root + every live descendant of
-  `rootId`. Implementation calls `getDescendantIds(rootId)`, which scans
-  `rawNotes` (the entire user's notes), then iterates the descendant set.
+  `rootId`. Implementation calls `getDescendantBranchIds(rootId)`, which scans
+  `branches` (the entire user's notes), then iterates the descendant set.
 - **Called from:** every edit-session start AND after every successful save
   via `captureLocalBase` / `refreshChildrenBase` (`useEditor.ts`,
   `CurrentNoteViewModel`, both `InlineEditSession`s).
@@ -79,63 +79,16 @@ Severities reflect what we'd notice today on a realistic workspace:
 - **Fix sketch:** share a single parent→children index across the three
   consumers in `planSave`.
 
-### Per-descendant `getRawNoteById` in `planSave` — N+1 lookups
+### Per-descendant `getBranch` in `planSave` — N+1 lookups
 - **Path:** Three independent passes over descendants in `planSave`:
-  - merge precomputation calls `getRawNoteById(id)` per descendant.
+  - merge precomputation calls `getBranch(id)` per descendant.
   - skip-detection pass calls it again.
   - write loop calls it again for the stamp.
 - **Cost:** 3N hash-map lookups per save.
 - **Severity:** **Low.** Hash-map lookups are cheap; the inefficiency is
   structural rather than CPU-bound.
-- **Fix sketch:** snapshot `Map<id, Note>` of relevant descendants once at
+- **Fix sketch:** snapshot `Map<id, NoteBranch>` of relevant descendants once at
   planSave entry; pass it through.
-
-### Listener `Date.now()` in `isOurEcho` — N timestamps per snapshot
-- **Path:** `NoteStore` echo-suppression check. For an N-doc snapshot, runs
-  N timestamp reads + N Map gets.
-- **Cost:** O(N) per snapshot.
-- **Severity:** **Low** at typical snapshot sizes; potentially **Medium**
-  on a 1000-doc snapshot during cold start.
-- **Fix sketch:** hoist `Date.now()` once per snapshot into the calling loop.
-
----
-
-## Listener / coordination
-
-### `awaitNoteLoaded` — per-call listener fan-out — O(K) listeners
-- **Path:** Web: `subscribeChangedNoteIds(...)` per call. Android:
-  `changedNoteIds.first { ... }` per call (each creates its own
-  `SharedFlow` collector).
-- **Cost:** With K parallel `awaitNoteLoaded` calls (e.g. on a view
-  directive returning K notes), every Firestore snapshot dispatches K
-  callbacks/collectors. Net: O(K × snapshots).
-- **Severity:** **Medium** for K ≤ 100; degrades non-linearly thereafter.
-  Android `changedNoteIds` has `extraBufferCapacity=1, DROP_OLDEST` —
-  bursty snapshots can drop emissions before just-registered collectors
-  dispatch, leading to spurious 1500ms timeouts → Firestore one-shot
-  fallback.
-- **Fix sketch:** central waiter index on NoteStore, e.g.
-  `Map<noteId, List<resolver>>`. Listener loop drains the relevant entry
-  on every emission. One pass over the changed set, per snapshot.
-
-### `awaitPendingSave` per `loadNoteAwait` call
-- **Path:** Each `awaitNoteLoaded` first awaits any pending save for the
-  same id. With K parallel awaits during view-directive load, K serialized
-  awaits on the cut-paste mutex.
-- **Cost:** Bounded by save throughput; mostly a no-op if no save is in
-  flight.
-- **Severity:** **Low.** Saves are infrequent enough that this is
-  unobservable in practice.
-
-### `viewSessions` snapshot writes — coalesced (was O(N))
-- **Path:** Android `InlineEditState.viewSessions` — `mutableStateMapOf`.
-  Each `viewSessions[id] = session` triggers a Compose snapshot write.
-- **Status:** **Mitigated.** `ensureSessionsForNotes` now wraps all writes
-  in `Snapshot.withMutableSnapshot { ... }` so K notes publish as one
-  recomposition. Web's plain `Map` doesn't have this issue (re-render is
-  driven by an explicit `setReadyTick`).
-
----
 
 ## Firestore reads / writes
 
@@ -167,7 +120,7 @@ Severities reflect what we'd notice today on a realistic workspace:
 
 ### Save planner reads — all from in-memory NoteStore
 - **Path:** `planSave` doesn't issue Firestore reads. All descendant lookup,
-  parent walks, and remote-base reads come from `rawNotes`.
+  parent walks, and remote-base reads come from `branches`.
 - **Status:** **Architectural win.** A pre-Phase-2 save issued a separate
   query to fetch descendants per save; that's gone.
 
@@ -177,7 +130,7 @@ Severities reflect what we'd notice today on a realistic workspace:
 
 ### `useEditor.ts` clean-load duplicates the `loadNoteAwait` pattern
 - **Path:** Lines 226–260 hand-roll the same three-step sequence
-  (`awaitPendingSave` → `getRawNoteById` + `getNoteLinesById` →
+  (`awaitPendingSave` → `getBranch` + `getNoteLinesById` →
   `loadNote`) that `loadNoteAwait` now centralizes.
 - **Cost:** Code duplication, not a runtime cost.
 - **Severity:** **Low.** Filed as a future cleanup; both paths await the
@@ -200,7 +153,7 @@ Severities reflect what we'd notice today on a realistic workspace:
 - Correctness invariants (line identity, soft-delete, 3-way merge) — see
   CLAUDE.md.
 - Bug-fix tech debt — see `save-refactor-followups.md`.
-- Network errors / offline behavior — see `save-robustness-architecture.md`.
+- Network errors / offline behavior — see `live-cross-platform-sync.md` and `error-handling.md`.
 - Listener-cache patterns, instrumentation rules — see
   `firestore-efficiency.md`.
 

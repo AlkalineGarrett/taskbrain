@@ -15,7 +15,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Tests for Phase 0d: refresh{...} execution block.
+ * Tests for refresh{...} execution block.
  *
  * Tests:
  * - refresh{...} parsing
@@ -23,7 +23,7 @@ import org.junit.Test
  * - refresh{...} allows temporal values (no bare time error)
  * - Static analysis for RefreshExpr
  *
- * Note: Time trigger analysis will be tested in Phase 3.
+ * Note: Time trigger analysis will be tested in.
  */
 class RefreshExprTest {
 
@@ -241,7 +241,7 @@ class RefreshExprTest {
     fun `refresh re-evaluates while once caches`() {
         // This test demonstrates the conceptual difference
         // For now, without trigger analysis, both just evaluate the body
-        // The difference will be more apparent in Phase 3
+        // The difference will be more apparent in
 
         val onceResult = execute("{once{5}}")
         val refreshResult = execute("{refresh{5}}")

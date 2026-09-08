@@ -35,14 +35,10 @@ import java.util.concurrent.atomic.AtomicReference
  * field was declared *after* the init block it was still null at that point, so
  * the coroutine threw an NPE.
  *
- * That NPE is thrown inside a `launch{}`, so it is NOT rethrown into the
- * constructor — it goes to the thread's uncaught-exception handler. In the real
- * app that handler is Android's, which kills the process (observed as an
- * `E/AndroidRuntime` FATAL that aborted the instrumentation suite). This test
- * reproduces that by installing a capturing uncaught-exception handler and using
- * the real [Dispatchers.Unconfined] as Main so the collector runs inline during
- * construction. Pre-fix the handler captures the NPE; post-fix it captures
- * nothing and the refreshed tabs land in [RecentTabsViewModel.tabs].
+ * In the real app that handler is Android's, which kills the process (observed as an `E/AndroidRuntime` FATAL
+ * that aborted the instrumentation suite). This test reproduces that by installing a capturing
+ * uncaught-exception handler and using the real [Dispatchers.Unconfined] as Main so the collector runs inline
+ * during construction.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecentTabsViewModelInitOrderTest {

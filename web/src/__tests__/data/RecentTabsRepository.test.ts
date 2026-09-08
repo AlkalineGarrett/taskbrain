@@ -89,10 +89,7 @@ describe('RecentTabsRepository', () => {
     })
 
     it('processes local-echo snapshots so subscribers see this device’s own writes immediately', async () => {
-      // Bug fix: the listener used to skip snapshots whose hasPendingWrites was
-      // true after the first delivery, which delayed the cache by a server
-      // roundtrip and let RecentTabsBar drop optimistically-added tabs on its
-      // mount-time merge. Process them.
+
       void repo.getOpenTabs()
       await Promise.resolve()
       registeredListener!(fakeSnapshot({ tabIds: ['a'] }))

@@ -1,25 +1,9 @@
 package org.alkaline.taskbrain.data
 
 /**
- * Phase 5 (reroot-first validation, `docs/unified-schedule.md`): a **pure mapping**
- * from the existing alarm data shapes onto the unified-schedule model. Data-shape
- * only — nothing is rerouted onto this yet (that is Phase 8). Its purpose is the
- * conformance oracle (`AlarmConformanceOracleTest`): proving `levelAt` / the
- * `RecurrenceEngine` over the mapped representation reproduce the alarm stack's own
- * stage-firing offsets and recurrence advancement, before Phase 6+ build on the model.
- *
- * **Model-expressibility findings** (the "cheap to change the model now" gate — the
- * abstraction holds):
- *  - `AlarmStage.absoluteTimeOfDay` (a stage that fires at a fixed wall-clock time, e.g.
- *    "notify at 08:00", rather than a due-relative offset) IS expressible by the flat
- *    `Stage.offsetMs` model — it is resolved **per occurrence** to a concrete
- *    anchor-relative offset via the alarm's own DST-aware [AlarmStage.resolveTime]
- *    (which sets `HOUR:MINUTE` in local time on the occurrence's due date, so "08:00"
- *    stays 08:00 wall-clock across a DST transition). The offset a recurring absolute-time
- *    stage produces therefore differs per occurrence — correct, because each date's DST
- *    differs. [toStages] resolves every stage this way; no wall-clock field on `Stage`.
- *  - Snooze / `notifiedStageType` are **delivery-level** (Phase 7 / Phase 9), not
- *    escalation — deliberately outside the escalation oracle's scope.
+ * Pure mapping from Android alarm data to the unified attention/recurrence model.
+ * The conformance oracle checks equivalent stage times and recurrence advancement.
+ * The active alarm driver still uses the separate alarm stack.
  */
 object AlarmScheduleMapping {
 

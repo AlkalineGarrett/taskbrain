@@ -10,13 +10,13 @@ import org.junit.Test
 
 /**
  * Tests for error caching behavior.
- * Phase 4: Error classification for caching.
+ * Error classification for caching.
  */
 class ErrorCachingTest {
 
     @Before
     fun setUp() {
-        // Phase 3: Clear cached metadata hashes before each test
+        // Clear cached metadata hashes before each test
         MetadataHasher.invalidateCache()
     }
 

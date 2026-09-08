@@ -188,7 +188,6 @@ class ScheduleRepository(
 
     /**
      * Gets every schedule for the current user, regardless of status.
-     * Used by the one-time branchId migration ([ScheduleManager.migrateSchedulesToBranchIds]).
      */
     suspend fun getAllSchedules(): Result<List<Schedule>> = runCatching {
         withContext(Dispatchers.IO) {
@@ -375,7 +374,6 @@ class ScheduleRepository(
 
     /**
      * Updates a schedule's branch id (persisted on disk under the legacy key "noteId").
-     * Used by the one-time branchId migration ([ScheduleManager.migrateSchedulesToBranchIds]).
      */
     suspend fun updateScheduleBranchId(scheduleId: String, branchId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { controllerWithTabs, parents } from './idStabilityHelpers'
 
 /**
- * Phase 6: the multi-line boundary ops (surgical replace/delete-selection,
+ * the multi-line boundary ops (surgical replace/delete-selection,
  * paste, agent-rewrite, undo-restore) change line count in bulk. Each must leave
  * `parentBranchId` positionally consistent. Surgical replace/delete keep
  * untouched lines' structural depth and take boundary/new lines' depth from the

@@ -18,10 +18,7 @@ import org.junit.Test
  */
 class IndentSelectionBoundaryTest {
 
-    // Post-flip, indent/unindent change no text — they only reparent
-    // (parentBranchId). Depth is read structurally, so assertions that used to
-    // check leading tabs in text now check getIndentLevel per line. Text is always
-    // tab-free.
+    // Text is always tab-free.
     private fun texts(c: EditorController) = c.state.lines.map { it.text }
     private fun depths(c: EditorController) = c.state.lines.indices.map { c.state.getIndentLevel(it) }
 

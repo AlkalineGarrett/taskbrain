@@ -1,22 +1,18 @@
 /**
- * Structural parent/depth helpers. Post-flip, each line's structural
- * `parentBranchId` is authoritative; this module derives the per-line depth,
- * indent level, and parent index the editor and save boundary read from those
- * pointers, plus the shared positional core (`deriveParentsFromDepths`) that
- * assigns each line its positional parent from a depth array.
+ * Structural parent/depth helpers.
  *
  * Survivors and their consumers:
  * - `tabDepth` — leading-tab count / content-bearing test (paste import,
- *   external tab-bearing text, `deriveParentsFromDepths`).
+ * external tab-bearing text, `deriveParentsFromDepths`).
  * - `deriveParentsFromDepths` — positional parent assignment from a depth array.
  * - `structuralDepths` / `structuralIndentLevels` — depth + tab-convention
- *   indent level from the `parentBranchId` chain (render, `IndentationUtils`,
- *   `EditorState`).
+ * indent level from the `parentBranchId` chain (render, `IndentationUtils`,
+ * `EditorState`).
  * - `structuralParentIndices` — each line's structural parent as an index into
- *   the line array (the value `planSave` reads from `NoteLine.parentIndex`).
+ * the line array (the value `planSave` reads from `NoteLine.parentIndex`).
  * - `findStructuralPointerAnomalies` (+ `ParentBranchIdViolation`) — tab-
- *   independent check that every non-null `parentBranchId` resolves to a
- *   strictly preceding line.
+ * independent check that every non-null `parentBranchId` resolves to a
+ * strictly preceding line.
  */
 /**
  * Number of leading tabs in `text`. Scans char codes rather than allocating a
@@ -51,7 +47,7 @@ export function deriveParentsFromDepths(
   for (let i = 1; i < lines.length; i++) {
     const depth = depths[i] ?? 0
     // Empty lines (nothing after the leading tabs) never become parents —
-    // flip-safe because post-tab text has nothing to strip.
+    // Editor text is tab-free; empty lines provide no parent content.
     const text = lines[i]!.text
     const hasContent = tabDepth(text) < text.length
 

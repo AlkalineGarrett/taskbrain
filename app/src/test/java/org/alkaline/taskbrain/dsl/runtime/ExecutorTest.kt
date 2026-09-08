@@ -225,7 +225,7 @@ class ExecutorTest {
 
     @Test
     fun `date returns today's date`() {
-        // Phase 0c: bare temporal values require once{...} wrapper
+        // bare temporal values require once{...} wrapper
         val result = execute("{once{date}}")
 
         assertTrue(result is DateVal)
@@ -235,7 +235,7 @@ class ExecutorTest {
     @Test
     fun `datetime returns current datetime`() {
         val before = LocalDateTime.now().withNano(0)
-        // Phase 0c: bare temporal values require once{...} wrapper
+        // bare temporal values require once{...} wrapper
         val result = execute("{once{datetime}}")
         val after = LocalDateTime.now().withNano(0)
 
@@ -247,7 +247,7 @@ class ExecutorTest {
     @Test
     fun `time returns current time`() {
         val before = LocalTime.now()
-        // Phase 0c: bare temporal values require once{...} wrapper
+        // bare temporal values require once{...} wrapper
         val result = execute("{once{time}}")
         val after = LocalTime.now()
 
@@ -390,7 +390,7 @@ class ExecutorTest {
     fun `end-to-end datetime`() {
         // Parse and execute
         val before = LocalDateTime.now().withNano(0)
-        // Phase 0c: bare temporal values require once{...} wrapper
+        // bare temporal values require once{...} wrapper
         val result = execute("{once{datetime}}")
         val after = LocalDateTime.now().withNano(0)
 
@@ -659,7 +659,7 @@ class ExecutorTest {
         assertFalse(BuiltinRegistry.isDynamic("mod"))
     }
 
-    // region Scalar to list coercion (Phase 2 / DSL parity)
+    // region Scalar to list coercion
 
     @Test
     fun `first wraps scalar in single-item list`() {
@@ -685,7 +685,7 @@ class ExecutorTest {
 
     @Test
     fun `empty parentheses work for zero-arg functions`() {
-        // Phase 0c: bare temporal values require once{...} wrapper
+        // bare temporal values require once{...} wrapper
         val result = execute("{once{date()}}")
 
         assertTrue(result is DateVal)

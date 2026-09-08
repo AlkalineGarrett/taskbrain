@@ -13,10 +13,9 @@ function stateWithText(text: string, focusedLine = 0): EditorState {
 }
 
 /**
- * Post-flip, `LineState.text` is tab-free and outline depth lives in
- * `parentBranchId`. Fixtures built directly from tab-prefixed strings read as
- * depth-0 unless seeded, so seed their structure from the leading tabs and then
- * strip the tabs out of `text` (mirroring the runtime tab-free representation).
+ * Fixtures built directly from tab-prefixed strings read as depth-0 unless seeded, so seed their structure
+ * from the leading tabs and then strip the tabs out of `text` (mirroring the runtime tab-free
+ * representation).
  */
 function seedStructure(lines: LineState[]): LineState[] {
   lines.forEach((l, i) => { if (l.branchIds.length === 0) l.branchIds = [`seed${i}`] })
@@ -83,7 +82,7 @@ describe('EditorState updateFromText', () => {
 describe('EditorState deleteSelection', () => {
   it('removes selected text', () => {
     const state = stateWithText('hello world')
-    state.setSelection(5, 11) // " world"
+    state.setSelection(5, 11) // "world"
     const pos = state.deleteSelectionInternal()
     expect(pos).toBe(5)
     expect(state.text).toBe('hello')
@@ -213,9 +212,8 @@ describe('EditorState selectAll/clearSelection', () => {
 
 describe('EditorState indent/unindent/toggle on current line', () => {
   it('indentInternal indents focused line', () => {
-    // 'hello' indents under its previous sibling 'sibling' (decision #1: a first
-    // child has nothing to nest under, so indent is a no-op there). Post-flip
-    // indent changes no text — depth moves into parentBranchId.
+    // 'hello' indents under its previous sibling 'sibling' (decision #1: a first child has nothing to nest under,
+// so indent is a no-op there).
     const state = stateWithLines('root', 'sibling', 'hello')
     state.focusedLineIndex = 2
     const before = getIndentLevel(state.lines, 2)

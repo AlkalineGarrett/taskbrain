@@ -547,8 +547,3 @@ We extracted our IME implementation by studying BasicTextField's internals. Thes
 - [PlatformTextInputModifierNode - Composables](https://composables.com/docs/androidx.compose.ui/ui/interfaces/PlatformTextInputModifierNode)
 - [Effective state management for TextField - Android Developers Medium](https://medium.com/androiddevelopers/effective-state-management-for-textfield-in-compose-d6e5b070fbe5)
 - [BasicTextField2: A TextField of Dreams - ProAndroidDev](https://proandroiddev.com/basictextfield2-a-textfield-of-dreams-1-2-0103fd7cc0ec)
-
-### Bug Reports (Context for Why This Is Hard)
-
-- [Google Issue #36983666 - LatinIME fails to delete pre-existing characters](https://issuetracker.google.com/issues/36983666)
-- [Google Issue #165956313 - TextField doesn't allow backspace removal](https://issuetracker.google.com/issues/165956313)

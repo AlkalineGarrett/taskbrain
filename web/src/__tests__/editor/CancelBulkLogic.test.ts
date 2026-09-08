@@ -4,10 +4,7 @@ import { EditorController } from '../../editor/EditorController'
 import { LineState } from '../../editor/LineState'
 import { deriveParentsFromDepths, tabDepth } from '../../editor/deriveParentBranchIds'
 
-/**
- * Post-flip, depth lives in `parentBranchId`, not tabs in text. Seed structure
- * from the leading tabs, then strip them (mirroring the runtime tab-free text).
- */
+
 function seedStructure(lines: LineState[]): LineState[] {
   lines.forEach((l, i) => { if (l.branchIds.length === 0) l.branchIds = [`seed${i}`] })
   const parents = deriveParentsFromDepths(lines, lines.map((l) => tabDepth(l.text)))

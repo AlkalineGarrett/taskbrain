@@ -81,7 +81,7 @@ export function EditorLine({
   )
   const prefix = line.prefix
   const content = line.content
-  // Phase 6: depth comes from the structural `parentBranchId` chain, not tabs.
+  // depth comes from the structural `parentBranchId` chain, not tabs.
   const indentLevel = structuralIndentLevels(editorState.lines)[lineIndex] ?? 0
   const displayPrefix = prefix
 

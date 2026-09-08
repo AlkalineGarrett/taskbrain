@@ -22,17 +22,8 @@ import org.alkaline.taskbrain.ui.currentnote.util.SymbolOverlay
  * It owns the move-sensitive machinery that MUST stay identical between the two surfaces,
  * because divergence here has already shipped a focus bug:
  *
- *  - iterating [displayItems] (placeholders + visible lines),
- *  - keying each row by a STABLE per-line identity (`tempId`) so a reorder makes Compose
- *    MOVE the row subtree (its TextField/FocusRequester/cached layout follow the line)
- *    rather than reuse the slot by position, and
- *  - **calling `key()` UNCONDITIONALLY.** A conditional `key()` call site (the embedded
- *    editor used to `continue` *before* `key()`) defeats Compose's movable-group matching:
- *    an adjacent move-swap is then applied as dispose+reinsert of the two rows instead of a
- *    MOVE, which tears down the focused line's TextField and drops the IME on every move
- *    (device-traced — the row's DisposableEffect fired even though the `tempId`s were
- *    stable). The stale-line guard therefore lives INSIDE the `key {}` block (rendering
- *    nothing), never as a `continue`/`return` around the `key()` call.
+ * The stale-line guard therefore lives INSIDE the `key {}` block (rendering nothing), never as a
+ * `continue`/`return` around the `key()` call.
  *
  * Genuinely per-surface concerns are injected: focus/tap notifications, symbol overlays,
  * the focused-line [rowModifierFor] (the embedded editor attaches a scroll requester +
@@ -67,7 +58,7 @@ internal fun EditorLineList(
 ) {
     for ((itemIdx, item) in displayItems.withIndex()) {
         // Key by `tempId` (NOT effectiveId): the LineState instance survives a move AND the
-        // post-save sentinel→real remap (same instance), changing only on a full reconcile;
+        // save (same instance), changing only on a full reconcile;
         // effectiveId changes at that remap, which would recreate the row and drop focus/IME.
         val itemKey: Any = when (item) {
             is CompletedLineUtils.DisplayItem.CompletedPlaceholder ->

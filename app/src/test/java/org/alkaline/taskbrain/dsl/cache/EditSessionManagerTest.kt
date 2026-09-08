@@ -8,7 +8,7 @@ import org.junit.Test
 
 /**
  * Tests for EditSessionManager and inline editing support.
- * Phase 8: Inline editing support.
+ * Inline editing support.
  */
 class EditSessionManagerTest {
 
@@ -112,7 +112,7 @@ class EditSessionManagerTest {
 
     @Test
     fun `startEditSession flushes pending invalidations from old session`() {
-        // Phase 4: Verify pending invalidations are flushed when switching sessions
+        // Verify pending invalidations are flushed when switching sessions
 
         // Put something in cache for note A
         val result = CachedDirectiveResult.success(
@@ -183,7 +183,7 @@ class EditSessionManagerTest {
             editStartTime = oldTime
         )
 
-        // Use reflection to set the old context
+
         val field = EditSessionManager::class.java.getDeclaredField("activeEditContext")
         field.isAccessible = true
         field.set(editManager, oldContext)

@@ -23,12 +23,7 @@ import org.junit.runner.RunWith
 import java.util.UUID
 
 /**
- * Embedded-editor analogue of [ShowCompletedToggleTest]. The completed-collapse
- * render path (visible lines via `EditorLineItem`, the "(N completed)" placeholder
- * via `CompletedPlaceholderRow`) was single-sourced with the main editor in the
- * 2026-08-17 shell unification; this pins that the EMBEDDED (view-directive) editor
- * still collapses a checked line into the placeholder and returns it — the structural
- * half of the change that unit tests can't reach (it lives in Compose composition).
+ * Embedded-editor analogue of [ShowCompletedToggleTest].
  *
  * Note: the recently-checked *fade opacity* the embedded editor also gained is not
  * asserted here — Compose's test API can't query `Modifier.alpha`; that remains a

@@ -2,7 +2,7 @@ package org.alkaline.taskbrain.data
 
 /**
  * A line within a note tree at save time. [branchId] is always present —
- * either a real Firestore doc id or a sentinel ("new line, allocate fresh").
+ * a real Firestore document ID allocated when the line is created.
  * The save planner enforces this at runtime; the type system captures it
  * here so upstream paths can't silently produce nulls.
  */
@@ -10,7 +10,7 @@ data class NoteLine(
     val content: String,
     val branchId: String,
     /**
-     * Phase 6: the line's structural parent branchId (immediate parent's head), or
+     * the line's structural parent branchId (immediate parent's head), or
      * null for the root line. Populated by reconstruction from the stored
      * `parentId` tree; seeds `LineState.parentBranchId` at editor init so depth
      * comes from structure, not tabs.
@@ -19,7 +19,7 @@ data class NoteLine(
      */
     val parentBranchId: String? = null,
     /**
-     * Phase 6 flip plumbing: the line's structural parent as an index into the
+     * flip plumbing: the line's structural parent as an index into the
      * same line array (planSave's `parentOfLine` convention -- 0 = note root).
      * Populated by `resolveBranchIds` from the editor's `parentBranchId` chain
      * when the caller supplies it; null for non-editor callers so `planSave`
@@ -40,12 +40,12 @@ data class NoteLine(
  * echo doesn't trigger a spurious reload (rebuild → dropped editor focus). Pairs
  * with `EditorState.structuralSignature()` (identical shape) for store-vs-editor
  * compares. Two subtleties it handles that a joined-string compare does NOT:
- *  - **Tabs:** reconstruction re-prefixes outline depth as leading tabs into
- *    `content`, but the editor (and its save payload) is tab-free (Phase 6, the
- *    flip). `trimStart('\t')` normalizes both to the tab-free form.
- *  - **Structure:** depth is derived from `parentBranchId` (one valid depth per
- *    direct parent), so comparing the parent directly catches an external indent
- *    OR a same-depth reparent — which a tab-stripped text compare would miss.
+ * - **Tabs:** reconstruction re-prefixes outline depth as leading tabs into
+ * `content`, but the editor (and its save payload) is tab-free (, the
+ * flip). `trimStart('\t')` normalizes both to the tab-free form.
+ * - **Structure:** depth is derived from `parentBranchId` (one valid depth per
+ * direct parent), so comparing the parent directly catches an external indent
+ * OR a same-depth reparent — which a tab-stripped text compare would miss.
  * Cross-platform mirror: `web/src/data/Note.ts` `structuralSignature`.
  */
 internal fun List<NoteLine>.structuralSignature(): List<Pair<String, String?>> =

@@ -5,15 +5,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Phase 3 torture tests for **identity-PRESERVING** ops. Each test:
- *   1. Snapshots branchIds before.
- *   2. Runs the op.
- *   3. Asserts every real id is preserved exactly (no removed, no added,
- *      no new sentinels).
+ * torture tests for **identity-PRESERVING** ops. Each test:
+ * 1. Snapshots branchIds before.
+ * 2. Runs the op.
+ * 3. Asserts every real id is preserved exactly (no removed, no added,
+ * no new branch IDs).
  *
  * Identity-preserving ops are listed in `docs/line-id-stability-catalog.md`
- * Category A. If any op here ever allocates a sentinel or drops a real id,
- * this suite fails loud — which is exactly what Phase 4 (id-as-reference)
+ * Category A. If any op here ever allocates a allocated branch ID or drops a real id,
+ * this suite fails loud — which is exactly what (id-as-reference)
  * needs to rely on.
  *
  * Mirrors `web/src/__tests__/editor/IdStabilityPreserving.test.ts`.
@@ -53,9 +53,8 @@ class IdStabilityPreservingTest {
 
     @Test
     fun `indent preserves head id`() {
-        // 'child' indents under its previous sibling 'sib' (decision #1: a first
-        // child has no sibling to nest under, so indent would be a no-op).
-        // Post-flip: indent moves depth into parentBranchId, not tabs in text.
+        // 'child' indents under its previous sibling 'sib' (decision #1: a first child has no sibling to nest under,
+// so indent would be a no-op).
         val c = controllerWith(
             "parent" to listOf("parent_id"),
             "sib" to listOf("sib_id"),
@@ -203,7 +202,7 @@ class IdStabilityPreservingTest {
         assertEquals(listOf("task_id"), c.state.lines[1].branchIds)
     }
 
-    // ==================== recycle (Phase 1 op) ====================
+    // ==================== recycle ====================
 
     @Test
     fun `recycle preserves the head id of the moved line and its target`() {

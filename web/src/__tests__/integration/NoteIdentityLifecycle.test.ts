@@ -9,13 +9,11 @@ import { isAllocatedBranchId } from '../support/branchId'
 /**
  * Fake in-memory note repository that mimics Firestore's save/load contract.
  *
- * Post-migration model: every line is a real Firestore document, including
- * empty lines. There is no auto-appended trailing-empty UI affordance and no
- * trailing-empty stripping on save.
+ * There is no auto-appended trailing-empty UI affordance and no trailing-empty stripping on save.
  *
  * - loadNote: returns stored lines verbatim
  * - saveNote: stores lines, assigns IDs to every null-noteId
- *   descendant (empty or not), returns map of newly assigned IDs
+ * descendant (empty or not), returns map of newly assigned IDs
  */
 class FakeNoteRepository {
   private notes = new Map<string, NoteLine[]>()
@@ -46,7 +44,7 @@ class FakeNoteRepository {
     }
 
     // Allocate IDs for every descendant line that lacks a real one — null
-    // (legacy) or sentinel (`@origin_token`, e.g. typed/split). Real ids
+    // (legacy) or allocated branch ID (`@origin_token`, e.g. typed/split). Real ids
     // pass through.
     const createdBranchIds = new Map<number, string>()
     const finalLines = linesToSave.map((line, index) => {
@@ -230,7 +228,7 @@ describe('edit operations preserve identity through save cycle', () => {
     controller.splitLine(controller.state.lines[1]!.effectiveId)
 
     // Longer fragment (" World" = 6 chars content > "Hello" = 5 chars) keeps noteId;
-    // shorter fragment gets a SPLIT sentinel.
+    // shorter fragment gets a new branch ID.
     expect(state.lines[1]!.text).toBe('Hello')
     expect(state.lines[2]!.text).toBe(' World')
     expect(state.lines[1]!.branchIds.length).toBe(1)

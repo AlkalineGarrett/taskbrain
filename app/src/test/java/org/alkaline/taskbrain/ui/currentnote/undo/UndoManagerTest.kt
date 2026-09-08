@@ -68,8 +68,7 @@ class UndoManagerTest {
         // A split: capture the pre-change pending state, then continue on the new line.
         undoManager.prepareForStructuralChange(editorState)
         undoManager.continueAfterStructuralChange(editorState.lines[0].effectiveId)
-        // Previously canUndo stayed false until the next keystroke; the split itself
-        // is undoable, so it must light up immediately.
+
         assertTrue(undoManager.canUndo)
     }
 
@@ -241,11 +240,8 @@ class UndoManagerTest {
 
     @Test
     fun `consecutive indent commands are grouped`() {
-        // Post-flip: indent changes structure (parentBranchId), not text. 'item'
-        // indents under its previous sibling 'sib' (decision #1: a first child has
-        // no sibling to nest under, so indent would be a no-op). Structure is seeded
-        // from tab depth (all flat here), giving each line a real head branchId
-        // (seed0/seed1/seed2) so the reparent is a recordable structural change.
+        // Structure is seeded from tab depth (all flat here), giving each line a real head branchId
+// (seed0/seed1/seed2) so the reparent is a recordable structural change.
         editorState.initFromTabbedText("root\nsib\nitem")
         editorState.focusedLineIndex = 2
 
@@ -278,8 +274,7 @@ class UndoManagerTest {
 
     @Test
     fun `consecutive unindent commands are grouped`() {
-        // Post-flip: unindent changes structure (parentBranchId), not text. Seed a
-        // real nested tree so 'item' (depth 2) has two levels to promote through.
+
         editorState.initFromTabbedText("root\n\tchild\n\t\titem")
         editorState.focusedLineIndex = 2
         assertEquals("item nests under child", "seed1", editorState.lines[2].parentBranchId)
@@ -305,8 +300,7 @@ class UndoManagerTest {
 
     @Test
     fun `indent and unindent sequence is grouped`() {
-        // Post-flip: a mixed indent/unindent run still coalesces into ONE undo step.
-        // Seed flat structure; 'item' can nest under its previous sibling 'sib'.
+
         editorState.initFromTabbedText("root\nsib\nitem")
         editorState.focusedLineIndex = 2
 
@@ -336,10 +330,7 @@ class UndoManagerTest {
 
     @Test
     fun `bullet breaks indent sequence`() {
-        // Post-flip: indent changes structure (parentBranchId), not text, so the
-        // two undo steps differ structurally, not by a tab in the text. 'item'
-        // indents under its previous sibling 'sib' (decision #1: a first child has
-        // no sibling to nest under, so indent would be a no-op).
+
         editorState.initFromTabbedText("root\nsib\nitem")
         editorState.focusedLineIndex = 2
 
@@ -1098,14 +1089,12 @@ class UndoManagerTest {
         // 3. User undoes
         // Expected: should restore to loaded content, not empty
 
-        // Step 1: NoteBranch loads with content, baseline set
+        // NoteBranch loads with content, baseline set
         editorState.initFromText("Original note content")
         undoManager.setBaseline(editorState)
         undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
-        // Step 2: User pastes immediately (simulating the bug scenario)
-        // With the old bug, commitUndoState wouldn't create an undo point
-        // because no content had changed yet. With baseline, we're protected.
+        // With baseline, we're protected.
 
         // captureStateBeforeChange is now used for paste
         undoManager.captureStateBeforeChange(editorState)
@@ -1114,7 +1103,7 @@ class UndoManagerTest {
         editorState.initFromText("PASTED CONTENT")
         undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
-        // Step 3: User undoes
+        // User undoes
         val snapshot = undoManager.undo(editorState)
 
         // Should restore to original content, not empty
@@ -1446,7 +1435,7 @@ class UndoManagerTest {
         // 3. User presses Enter
         // After this, undo should be available.
 
-        // Step 1: Simulate note loading (from CurrentNoteScreen)
+        // Simulate note loading (from CurrentNoteScreen)
         editorState.initFromText("baseline content")
         undoManager.setBaseline(editorState)
         undoManager.beginEditingLine(editorState, editorState.focusedLineId)
@@ -1455,15 +1444,15 @@ class UndoManagerTest {
         // Verify initial state - canUndo should be false
         assertFalse("canUndo should be false right after load", undoManager.canUndo)
 
-        // Step 2: Focus is received on line 0 (HangingIndentEditor calls controller.focusLine)
+        // Focus is received on line 0 (HangingIndentEditor calls controller.focusLine)
         // When focusLine is called with same line index, it doesn't change anything
         // (simulated by not calling anything here since lineIndex == focusedLineIndex)
 
-        // Step 3: User types "hello" - content becomes "baseline contenthello"
+        // User types "hello" - content becomes "baseline contenthello"
         // This happens through LineImeState -> EditorController.updateLineContent -> LineState.updateContent
         editorState.lines[0].updateContent("baseline contenthello", "baseline contenthello".length)
 
-        // Step 4: User presses Enter - this calls prepareForStructuralChange
+        // User presses Enter - this calls prepareForStructuralChange
         undoManager.prepareForStructuralChange(editorState)
 
         // After this, undo should be available
@@ -1474,17 +1463,17 @@ class UndoManagerTest {
     fun `app flow - focus change after typing activates undo`() {
         // Similar test but with focus change instead of Enter
 
-        // Step 1: Load
+        // Load
         editorState.initFromText("line1\nline2")
         undoManager.setBaseline(editorState)
         undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
         assertFalse("canUndo should be false right after load", undoManager.canUndo)
 
-        // Step 2: User types on line 0
+        // User types on line 0
         editorState.lines[0].updateContent("line1hello", "line1hello".length)
 
-        // Step 3: User taps on line 1 - this triggers focus change
+        // User taps on line 1 - this triggers focus change
         // EditorController.focusLine commits pending state and begins editing new line
         undoManager.commitPendingUndoState(editorState)
         editorState.focusedLineIndex = 1
@@ -1499,7 +1488,7 @@ class UndoManagerTest {
         // This test uses EditorController to verify the actual code path
         // when user presses Enter via IME (which goes through updateLineContent)
 
-        // Step 1: Load
+        // Load
         editorState.initFromText("baseline content")
         val controller = EditorController(editorState)
         controller.undoManager.setBaseline(editorState)
@@ -1507,15 +1496,15 @@ class UndoManagerTest {
 
         assertFalse("canUndo should be false right after load", controller.undoManager.canUndo)
 
-        // Step 2: User types "hello" - this is a separate IME call that modifies content
-        // In real app: commitText("hello") -> updateLineContent("baseline contenthello", ...)
+        // User types "hello" - this is a separate IME call that modifies content
+        // In real app: commitText("hello") -> updateLineContent("baseline contenthello",...)
         controller.updateLineContent(controller.state.lines[0].effectiveId, "baseline contenthello", "baseline contenthello".length)
 
         // canUndo should now be true because there are uncommitted changes
         // (the undo button activates as soon as the user starts typing, even before focus changes)
         assertTrue("canUndo should be true after typing (uncommitted changes)", controller.undoManager.canUndo)
 
-        // Step 3: User presses Enter - this is another IME call with newline
+        // User presses Enter - this is another IME call with newline
         // In real app: commitText("\n") -> updateLineContent adds newline to current content
         controller.updateLineContent(controller.state.lines[0].effectiveId, "baseline contenthello\n", "baseline contenthello\n".length)
 
@@ -1586,7 +1575,7 @@ class UndoManagerTest {
         // 3. User hits Enter
         // 4. Undo should restore cursor to position where it was when Enter was pressed
 
-        // Step 1: NoteBranch loads with cursor at position 0 (default)
+        // NoteBranch loads with cursor at position 0 (default)
         editorState.initFromText("hello")
         editorState.focusedLineIndex = 0
         editorState.lines[0].updateFull("hello", 0) // Cursor at 0 (default after load)
@@ -1594,11 +1583,11 @@ class UndoManagerTest {
         // beginEditingLine is called at load time - captures cursor=0
         undoManager.beginEditingLine(editorState, editorState.lines[0].effectiveId)
 
-        // Step 2: User taps to reposition cursor to end (position 5)
+        // User taps to reposition cursor to end (position 5)
         // NOTE: In real app, this does NOT call beginEditingLine again (same line)
         editorState.lines[0].updateFull("hello", 5) // Cursor moved to 5
 
-        // Step 3: User hits Enter
+        // User hits Enter
         undoManager.prepareForStructuralChange(editorState)
 
         // Perform split
@@ -1609,7 +1598,7 @@ class UndoManagerTest {
 
         undoManager.continueAfterStructuralChange(editorState.focusedLineId)
 
-        // Step 4: User hits Undo
+        // User hits Undo
         val snapshot = undoManager.undo(editorState)
 
         // CRITICAL: Cursor should be at position 5 (where it was when Enter pressed),
@@ -1672,11 +1661,8 @@ class UndoManagerTest {
 
     @Test
     fun `undo after indent restores cursor position`() {
-        // User has "item" (under a previous sibling 'sib') with cursor at position 3.
-        // Post-flip: indent changes structure (parentBranchId), not text, so it
-        // inserts no tab and does NOT move the cursor — the cursor is unchanged by
-        // the indent. Undo returns to the pre-indent snapshot (flat structure) with
-        // the cursor intact at position 3.
+        // User has "item" (under a previous sibling 'sib') with cursor at position 3. Undo returns to the pre-indent
+// snapshot (flat structure) with the cursor intact at position 3.
 
         editorState.initFromTabbedText("root\nsib\nitem")
         editorState.focusedLineIndex = 2

@@ -94,7 +94,7 @@ data class DirectiveResult(
      * Error text cleaned for display: an unresolvable note/branch reference
      * collapses to the friendly [INVALID_NOTE_DISPLAY]; every other error passes
      * through unchanged. Null when there is no error. Route the error overlay /
-     * edit row through this so a broken view/hopper shows `[invalid note]` rather
+     * edit row through this so a broken view/hopper shows `(invalid note)` rather
      * than the raw `Execution error: Invalid note: <id>`.
      */
     val displayError: String?
@@ -104,15 +104,11 @@ data class DirectiveResult(
      * Whether the generic [DirectiveEditRow] should be shown for this directive
      * when it is expanded (tapped open) in the main editor.
      *
-     * A HEALTHY view directive hosts its OWN edit row inside
-     * `ViewDirectiveInlineContent`, so the generic row is suppressed for it to
-     * avoid a duplicate. Every other expanded directive needs the generic row —
-     * INCLUDING a BROKEN view (e.g. `{view(hopper(note(id: "bad")))}` whose id
-     * doesn't resolve): it has `error` set and no `ViewVal`, so it renders as the
-     * red error overlay, which has NO edit row. The old gate detected "view" off
-     * the source text alone and wrongly suppressed the generic row for broken
-     * views too, leaving a tapped-open broken view expanded but blank and
-     * uneditable (you couldn't fix the bad id). Suppress ONLY for a healthy view.
+     * A HEALTHY view directive hosts its OWN edit row inside `ViewDirectiveInlineContent`, so the generic row
+     * is suppressed for it to avoid a duplicate. Every other expanded directive needs the generic row —
+     * INCLUDING a BROKEN view (e.g. `{view(hopper(note(id: "bad")))}` whose id doesn't resolve): it has
+     * `error` set and no `ViewVal`, so it renders as the red error overlay, which has NO edit row. Suppress
+     * ONLY for a healthy view.
      */
     fun shouldShowGenericEditRow(): Boolean {
         if (collapsed) return false

@@ -12,7 +12,7 @@ export interface UndoSnapshot {
   lineBranchIds: string[][]
   /**
    * Per-line structural parent (`LineState.parentBranchId`) at capture time.
-   * Restored directly — depth no longer lives in `lineContents` tabs (Phase 6).
+   * Restored directly — depth no longer lives in `lineContents` tabs.
    */
   lineParentBranchIds: (string | null)[]
   /**
@@ -38,9 +38,7 @@ export class UndoManager {
   private isAtBaseline = false
 
   private pendingSnapshot: UndoSnapshot | null = null
-  // Grouping key is the line's stable id (effectiveId), not its index — so
-  // continued editing of the same line stays one undo group across a reorder,
-  // and edits to a different line that lands at the old index aren't folded in.
+
   private editingLineId: string | null = null
   private lastCommandType: CommandType | null = null
   private lastMoveLineRange: [number, number] | null = null
@@ -394,7 +392,7 @@ function arraysEqual<T>(a: T[], b: T[]): boolean {
 }
 
 /**
- * Whether two snapshots represent a meaningful difference. Phase 6: indent /
+ * Whether two snapshots represent a meaningful difference. indent /
  * unindent change ONLY `lineParentBranchIds` (depth left the text), so comparing
  * `lineContents` alone would treat a reparent as a no-op and silently drop it
  * from undo history. Compare both content and structure.

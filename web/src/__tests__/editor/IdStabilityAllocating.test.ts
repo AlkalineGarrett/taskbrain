@@ -1,3 +1,4 @@
+// Generated IDs in these assertions are real branch IDs allocated locally; their identity is stable through save.
 import { describe, it, expect } from 'vitest'
 import { LineState } from '../../editor/LineState'
 import {
@@ -11,17 +12,17 @@ import {
 import { isAllocatedBranchId } from '../support/branchId'
 
 /**
- * Phase 3 torture tests for **identity-ALLOCATING** ops (Category B in
+ * torture tests for **identity-ALLOCATING** ops (Category B in
  * docs/line-id-stability-catalog.md). Each test asserts:
  *
- *   1. No pre-existing real id is removed (lines are added, not replaced).
- *   2. No pre-existing real id is duplicated to a new line (no aliasing).
- *   3. New lines carry sentinels (real-id-aliasing-on-allocation is a bug).
- *   4. Split: the longer half retains the original id, shorter gets a
- *      sentinel of the documented origin.
+ * 1. No pre-existing real id is removed (lines are added, not replaced).
+ * 2. No pre-existing real id is duplicated to a new line (no aliasing).
+ * 3. New lines carry real branch IDs (aliasing an existing ID on allocation is a bug).
+ * 4. Split: the longer half retains the original id, shorter gets a
+ * fresh real branch ID.
  *
- * The "sentinels never alias existing siblings" invariant is enforced by
- * verifying that each new sentinel does NOT equal any pre-existing real id.
+ * The "allocated branch IDs never alias existing siblings" invariant is enforced by
+ * verifying that each new branch ID does NOT equal any pre-existing real id.
  */
 
 describe('id stability — identity-allocating ops', () => {
@@ -41,10 +42,10 @@ describe('id stability — identity-allocating ops', () => {
       expectIdSetMatches(before, after, { opName: 'Enter at end', allowNewIds: true })
       // Original line keeps its real id.
       expect(c.state.lines[1]!.branchIds).toEqual(['hello_id'])
-      // New empty line at index 2 carries a TYPED sentinel.
+      // New empty line at index 2 carries a new branch ID.
       const newHead = c.state.lines[2]!.branchIds[0]!
       expect(isAllocatedBranchId(newHead)).toBe(true)
-      // The new sentinel must not alias an existing real id.
+      // The new branch ID must not alias an existing real id.
       expect(before.realIds.has(newHead)).toBe(false)
     })
   })
@@ -66,7 +67,7 @@ describe('id stability — identity-allocating ops', () => {
       expect(c.state.lines[1]!.text).toBe('Hello')
       expect(c.state.lines[2]!.text).toBe(' World')
       expect(c.state.lines[2]!.branchIds).toEqual(['line_id'])
-      // "Hello" side gets a SPLIT sentinel.
+      // "Hello" side gets a new branch ID.
       const shortHead = c.state.lines[1]!.branchIds[0]!
       expect(isAllocatedBranchId(shortHead)).toBe(true)
       expect(before.realIds.has(shortHead)).toBe(false)
@@ -104,7 +105,7 @@ describe('id stability — identity-allocating ops', () => {
       const after = snapshotIds(c.state)
 
       expectIdSetMatches(before, after, { opName: 'paste new content', allowNewIds: true })
-      // Every newly-allocated sentinel must not collide with the pre-existing real ids.
+      // Every newly-allocated allocated branch ID must not collide with the pre-existing real ids.
       for (const newSentinel of idsAdded(before, after)) {
         expect(before.realIds.has(newSentinel)).toBe(false)
       }
@@ -113,7 +114,7 @@ describe('id stability — identity-allocating ops', () => {
     })
 
     it('paste does not alias a fresh sentinel to a sibling with identical content', () => {
-      // Important: pasted-with-same-content lines must get fresh sentinels,
+      // Important: pasted-with-same-content lines must get fresh branch IDs,
       // not be content-matched to the existing sibling.
       const c = controllerWith(
         { text: 'parent', branchIds: ['parent_id'] },
@@ -123,7 +124,7 @@ describe('id stability — identity-allocating ops', () => {
       c.state.lines[1]!.updateFull('duplicate', 'duplicate'.length)
       c.paste('\nduplicate')
 
-      // The pasted "duplicate" line gets a sentinel — NOT a reference to
+      // The pasted "duplicate" line gets a allocated branch ID — NOT a reference to
       // 'original_id'. Two distinct lines, two distinct ids.
       const pastedHead = c.state.lines[2]!.branchIds[0]!
       expect(pastedHead).not.toBe('original_id')
@@ -148,10 +149,10 @@ describe('id stability — identity-allocating ops', () => {
           if (head && isAllocatedBranchId(head)) collected.add(head)
         }
       }
-      // All collected sentinels must be unique strings (no two splits
-      // produced the same sentinel token).
+      // All collected allocated branch IDs must be unique strings (no two splits
+      // produced the same allocated branch ID token).
       // Trivially true since we used a Set; the real check is that the
-      // sentinel generator didn't throw or return falsy.
+      // allocated branch ID generator didn't throw or return falsy.
       expect(collected.size).toBeGreaterThan(0)
       for (const id of collected) {
         expect(typeof id).toBe('string')
@@ -164,7 +165,7 @@ describe('id stability — identity-allocating ops', () => {
     it('updateFromText forces line 0 to the parent noteId even if its raw branchIds had something else', () => {
       // This is the documented (and slightly surprising) behavior of the
       // main editor's load path: the first line is the note's own id.
-      // A sentinel or unrelated id on line 0 is silently replaced.
+      // A allocated branch ID or unrelated id on line 0 is silently replaced.
       const c = controllerWith(
         { text: 'original parent text', branchIds: ['parent_id'] },
         { text: 'child', branchIds: ['child_id'] },

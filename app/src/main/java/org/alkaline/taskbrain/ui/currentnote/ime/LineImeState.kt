@@ -17,33 +17,10 @@ interface ImeNotificationCallback {
 }
 
 /**
- * Per-line IME state, bound to a stable [lineId] (the line's
- * [LineState.tempId]) rather than a `lineIndex`. Structural mutations
- * — split, merge, reorder, paste, indent — shift line indices, but
- * the underlying [LineState] (and its tempId) survive them, so the
- * IME state stays correctly anchored.
- *
- * **No parallel buffer.** Earlier this class held an [EditingBuffer]
- * mirroring the controller's line content. Each IME operation
- * mutated the buffer first, then synced down to the controller. The
- * sync code (and the buffer's potential to drift from the controller
- * between calls) was a recurring bug surface — most notably the
- * 2026-05-07 sentinel-storm crash, where a buffer kept a stale `\n`
- * after a controller split and re-sent it on every keystroke.
- *
- * Now the controller is the single source of truth for line content,
- * cursor, and composing range. This class is a thin translator: it
- * receives `InputConnection` calls from Android, expresses them as
- * controller operations ([EditorController.replaceRange],
- * [EditorController.deleteAroundCursor], etc.), and pushes IME
- * notifications back out. Composition state is stored on
- * [LineState.composingRange]; cursor + content are read on demand.
- *
- * If [lineId] is removed (e.g., merged into a sibling), every
- * operation is a no-op — the controller's lookup-by-id returns null
- * and the call falls through. The OS-level `InputConnection` is torn
- * down separately by Compose's focus tracking when the line
- * disappears from the rendered tree.
+ * Per-line IME state bound to the stable LineState.tempId. The controller owns content, cursor,
+ * and composing range; this class translates IME calls into controller operations and emits
+ * notifications. Operations are no-ops if the line no longer exists. Compose focus tracking tears
+ * down the InputConnection when its row disappears.
  */
 class LineImeState(
     private val lineId: String,

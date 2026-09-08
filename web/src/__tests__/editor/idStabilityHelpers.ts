@@ -3,13 +3,13 @@ import { EditorController } from '../../editor/EditorController'
 import { deriveParentsFromDepths, tabDepth } from '../../editor/deriveParentBranchIds'
 
 /**
- * Phase 3 line-id stability torture-test helpers. The goal: given any
+ * line-id stability torture-test helpers. The goal: given any
  * line-mutation op, take a snapshot of every line's branchIds before, run the
  * op, take a snapshot after, and assert which ids must be preserved, which
  * may be deleted, and which newly-allocated ids are acceptable.
  *
  * Every id is a real Firestore doc id from creation (see `allocateBranchId`);
- * there is no sentinel/real distinction. A "newly allocated" id is simply one
+ * there is no allocated branch ID/real distinction. A "newly allocated" id is simply one
  * present in the after-snapshot but not the before-snapshot.
  *
  * See docs/line-id-stability-catalog.md for the categorization of ops and
@@ -141,11 +141,9 @@ export function controllerWith(
 }
 
 /**
- * Like `controllerWith`, but the fixture expresses outline depth as leading tabs
- * (the pre-flip authoring convention). Derives each line's `parentBranchId` from
- * those tabs and strips them, so the resulting state matches runtime: tab-free
- * text + structural pointers. Use for structural-parent tests where the fixture
- * shape (tabs) is the concise way to express the tree.
+ * Derives each line's `parentBranchId` from those tabs and strips them, so the resulting state matches
+ * runtime: tab-free text + structural pointers. Use for structural-parent tests where the fixture shape
+ * (tabs) is the concise way to express the tree.
  */
 export function controllerWithTabs(
   ...entries: Array<{ text: string; branchIds: string[] }>
@@ -165,7 +163,9 @@ export function controllerWithTabs(
   return new EditorController(state)
 }
 
-/** Phase 6: each line's structural parent head, in line order. */
+/**
+ * each line's structural parent head, in line order.
+ */
 export function parents(c: EditorController): (string | null)[] {
   return c.state.lines.map((l) => l.parentBranchId)
 }

@@ -5,7 +5,7 @@ package org.alkaline.taskbrain.ui.currentnote
  * resulting lines, all with empty branchIds and a flat (all-root) structure.
  *
  * Replaces the deprecated `EditorState.updateFromText`. Use this only when the
- * test doesn't care about structure or noteId reconciliation. Phase 6: for tests
+ * test doesn't care about structure or noteId reconciliation. for tests
  * that need outline depth, seed structure explicitly — the text stored here is
  * verbatim (depth no longer comes from tabs in the text).
  */
@@ -17,7 +17,7 @@ internal fun EditorState.initFromText(text: String) {
 }
 
 /**
- * Phase 6 structure-seeding variant of [initFromText]: the fixture text carries
+ * structure-seeding variant of [initFromText]: the fixture text carries
  * leading tabs for readability; this seeds a head branchId per line, derives each
  * line's positional parent from its tab depth, and stores tab-free text — the
  * translation the real load path performs. Use in move / indent / block tests

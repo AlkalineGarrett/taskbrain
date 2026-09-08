@@ -16,7 +16,7 @@ import org.alkaline.taskbrain.dsl.runtime.values.StringVal
 import org.alkaline.taskbrain.dsl.runtime.values.UndefinedVal
 
 /**
- * The task-scheduling rule directives — `recur` and `escalate` (Phase 1 of
+ * The task-scheduling rule directives — `recur` and `escalate` (of
  * `docs/unified-schedule.md`). Both are **pure** here: they return a rule value
  * ([RecurVal] / [EscalateVal]) and fire nothing. Offset arguments are terse
  * strings interpreted in-builtin (the `schedule`/`daily_at` precedent) or an

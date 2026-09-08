@@ -6,15 +6,11 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * Tests for the operation-based controller API added in Stage 3 of the
+ * Tests for the operation-based controller API added in of the
  * IME architectural refactor. These ops give callers (LineImeState
  * being the primary one) a way to express intent — "replace this
  * range," "delete N chars," "move cursor here" — instead of sending
  * a full new content string and forcing the controller to diff it.
- *
- * The diff-based path was the sentinel-storm bug surface (a stale
- * buffer reused a `\n` the controller had already consumed; the
- * controller had no way to know the `\n` was already-handled).
  */
 class EditorControllerOpsTest {
 

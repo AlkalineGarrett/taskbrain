@@ -11,7 +11,7 @@ import java.net.UnknownHostException
 
 /**
  * Tests for DirectiveError classification.
- * Phase 4: Error classification for caching.
+ * Error classification for caching.
  */
 class DirectiveErrorTest {
 

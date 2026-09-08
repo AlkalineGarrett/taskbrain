@@ -14,8 +14,7 @@ export function getIndentLevelFromText(text: string): number {
 }
 
 /**
- * Outline indent level of an editor line, from its structural `parentBranchId`
- * chain (post-flip — tabs no longer live in `text`). Root and top-level are 0.
+ * Root and top-level are 0.
  */
 export function getIndentLevel(lines: LineState[], lineIndex: number): number {
   if (lineIndex < 0 || lineIndex >= lines.length) return 0

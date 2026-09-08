@@ -26,7 +26,7 @@ export enum DirectiveErrorKind {
  * Execution-error markers for an unresolvable note/branch reference. Produced by
  * the `note()` / `branch()` builtins (`dsl/builtins/NoteFunctions.ts`) and
  * recognized here so a broken view/hopper (e.g. `{view(hopper(note(id: "gone")))}`)
- * shows a clean `[invalid note]` instead of the raw `Invalid note: <id>` (or, on
+ * shows a clean `(invalid note)` instead of the raw `Invalid note: <id>` (or, on
  * Android, the doubly-prefixed `Execution error: Invalid note: <id>`).
  */
 export const INVALID_NOTE_ERROR = 'Invalid note:'
@@ -46,7 +46,7 @@ export function isInvalidReferenceError(error: string): boolean {
 
 /**
  * The error string cleaned for display: an unresolvable reference collapses to the
- * friendly `[invalid note]`; every other error passes through unchanged. Null when
+ * friendly `(invalid note)`; every other error passes through unchanged. Null when
  * the result has no error.
  */
 export function directiveResultDisplayError(dr: DirectiveResult | null | undefined): string | null {

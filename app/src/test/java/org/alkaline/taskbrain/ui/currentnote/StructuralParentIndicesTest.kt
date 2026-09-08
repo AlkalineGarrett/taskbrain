@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Phase 6 flip (F1) plumbing: `structuralParentIndices` maps each line's
+ * flip (F1) plumbing: `structuralParentIndices` maps each line's
  * `parentBranchId` (head-id) chain to a positional parent index using planSave's
  * `parentOfLine` convention (0 = note root), and `resolveBranchIds` carries that
  * index through unchanged (it preserves array order/length).
@@ -64,7 +64,7 @@ class StructuralParentIndicesTest {
             listOf(0, 0, 1),
         )
         assertEquals(1, out[2].parentIndex)
-        // The loser (shorter content, index 2) got a fresh split sentinel...
+        // The loser (shorter content, index 2) got a fresh new branch ID...
         assertTrue(out[2].branchId != "dup")
         // ...but the winner kept it.
         assertEquals("dup", out[1].branchId)

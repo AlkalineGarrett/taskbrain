@@ -271,10 +271,10 @@ private fun calculateCursorAdjustment(
     relatedPrefixes: List<String>
 ): Int {
     return if (wasRemoved) {
-        // Prefix was removed
+
         -(existingPrefix?.length ?: 0)
     } else {
-        // Prefix was added or replaced
+
         when (existingPrefix) {
             targetPrefix -> 0
             in relatedPrefixes -> 0
@@ -316,10 +316,8 @@ fun toggleCheckboxOnCurrentLine(value: TextFieldValue): TextFieldValue {
 }
 
 /**
- * Removes an empty line after a deletion operation.
- * If the cursor is at the start of a line and that line is empty,
- * removes the empty line and keeps the cursor at the same position.
- * Returns the new TextFieldValue if an empty line was removed, null otherwise.
+ * Removes an empty line after a deletion operation. If the cursor is at the start of a line and that line is
+ * empty, removes the empty line and keeps the cursor at the same position.
  */
 fun removeEmptyLineAfterDeletion(value: TextFieldValue): TextFieldValue? {
     val text = value.text
@@ -344,4 +342,3 @@ fun removeEmptyLineAfterDeletion(value: TextFieldValue): TextFieldValue? {
 
     return TextFieldValue(newText, TextRange(newCursor))
 }
-

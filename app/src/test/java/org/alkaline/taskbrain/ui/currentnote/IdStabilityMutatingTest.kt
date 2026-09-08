@@ -17,26 +17,18 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Phase 3 torture tests for **identity-MUTATING** ops (Category C in
+ * torture tests for **identity-MUTATING** ops (Category C in
  * docs/line-id-stability-catalog.md). These are the high-risk paths: backspace-
  * merge, save round-trip planning, and the inline-edit content-matching path.
  *
- * Also folds in the "historical incidents" regression suite — Kotlin doesn't
- * benefit from splitting them across files.
- *
  * Mirrors web's:
- *   - `web/src/__tests__/editor/IdStabilityMutating.test.ts`
- *   - `web/src/__tests__/editor/IdStabilityHistoricalIncidents.test.ts`
+ * - `web/src/__tests__/editor/IdStabilityMutating.test.ts`
+ * - `web/src/__tests__/editor/IdStabilityHistoricalIncidents.test.ts`
  *
- * NOTE on platform divergence: Android's [NoteRepository.matchLinesToIds]
- * delegates to [reconcileLineBranchIds], which lacks the explicit Phase 3
- * **positional** fallback that web has (see `LineReconciliation.kt:33`).
- * The bug still reproduces in practice via Phase 2 similarity matching:
- * once Phase 1 (exact) consumes its matches, similarity adds a candidate
- * for any (old, new) pair sharing at least one character — so a single
- * unmatched-but-substantially-rewritten line still inherits the old line's
- * id. The KNOWN BUG tests below document this current observable behavior;
- * Step 4 will replace both paths with structural sentinels.
+ * NOTE on platform divergence: Android's [NoteRepository.matchLinesToIds] delegates to
+ * [reconcileLineBranchIds], which lacks the explicit **positional** fallback that web has (see
+ * `LineReconciliation.kt:33`). The KNOWN BUG tests below document this current observable behavior; will
+ * replace both paths with structural allocated branch IDs.
  */
 class IdStabilityMutatingTest {
 
@@ -120,12 +112,12 @@ class IdStabilityMutatingTest {
 
     @Test
     fun `matchLinesToIds always assigns parentId to line 0, even if editorNoteIds provides a different real id`() {
-        // Step 4 D7 fix: Android now matches web — the first-line forced
-        // override is applied AFTER Phase 0, so a foreign id on line 0 is
+        // D7 fix: Android now matches web — the first-line forced
+        // override is applied AFTER, so a foreign id on line 0 is
         // silently dropped and parentId wins. A foreign id on line 0
         // would otherwise swap the inline-edited note's own root content
         // to a different doc on the next save. See catalog Section C
-        // "first-line forced override" and Step 4 D7.
+        // "first-line forced override" and D7.
         val existing = listOf(NoteLine("Old root", "parent_real"))
         val result = repo().matchLinesToIds(
             "parent_real",
@@ -163,20 +155,20 @@ class IdStabilityMutatingTest {
             listOf(null, "pasted_real_id_from_other_tree"),
         )
         assertEquals("root_id", result[0].branchId)
-        // Foreign real id NOT in target tree → Phase 0 preserves it.
+        // Foreign real id NOT in target tree → preserves it.
         assertEquals("pasted_real_id_from_other_tree", result[1].branchId)
     }
 
     @Test
     fun `Phase 0 SKIPS foreign id when it already exists in target tree (similarity fallback inherits old id)`() {
         // KNOWN COLLISION SCENARIO from the audit: an "orphan" with the same
-        // id exists in the target tree. Phase 0 condition fails. Android
-        // falls through to reconcile, where Phase 2 similarity matching
+        // id exists in the target tree. condition fails. Android
+        // falls through to reconcile, where similarity matching
         // (LCS-based, threshold > 0.0) finds the only unmatched old line as
         // the only candidate and binds it — recreating the same swap web's
-        // Phase 3 positional fallback produces. The OBSERVABLE outcome
-        // matches web's. Step 4's fix replaces both paths with structural
-        // sentinels.
+        // positional fallback produces. The OBSERVABLE outcome
+        // matches web's. 's fix replaces both paths with structural
+        // allocated branch IDs.
         val existing = listOf(
             NoteLine("Root", "root_id"),
             NoteLine("\tOrphan with same id", "shared_id"),
@@ -189,22 +181,22 @@ class IdStabilityMutatingTest {
         )
         assertEquals("root_id", result[0].branchId)
         // Documented current behavior: similarity binds the only candidate.
-        // After Step 4, flip this to assert a fresh sentinel.
+        // After, flip this to assert a fresh branch ID.
         assertEquals("shared_id", result[1].branchId)
     }
 
-    // ==================== matchLinesToIds KNOWN BUG (Phase 2 similarity matches when it shouldn't) ====================
+    // ==================== matchLinesToIds KNOWN BUG ====================
     //
-    // Web has Phase 3 positional fallback; Android achieves the same wrong
-    // outcome via Phase 2 similarity matching when only one candidate
+    // Web has positional fallback; Android achieves the same wrong
+    // outcome via similarity matching when only one candidate
     // remains. The catalog notes "BOTH PLATFORMS HAVE THE KNOWN BUG" — these
-    // tests document the current behavior so Step 4 has a clear list of
-    // assertions to flip when structural sentinels replace content matching.
+    // tests document the current behavior so the suite has a clear list of
+    // assertions to flip when structural allocated branch IDs replace content matching.
 
     @Test
     fun `KNOWN BUG - heavy edit on a unique remaining old line inherits its id via similarity`() {
         // Mirror of the web "KNOWN BUG positional fallback" headline case.
-        // After Phase 1 binds 'Buy milk', the only unconsumed old line is
+        // After binds 'Buy milk', the only unconsumed old line is
         // 'Buy bread'. The only unmatched new line is "call the dentist".
         // Similarity matching adds a candidate as long as the strings share
         // any character (they do — letters, spaces) and proportion > 0.0,
@@ -221,11 +213,11 @@ class IdStabilityMutatingTest {
             null,
         )
         assertEquals("root_id", result[0].branchId)
-        // Phase 1 exact match: result[1] = 'milk_id'.
+        // exact match: result[1] = 'milk_id'.
         assertEquals("milk_id", result[1].branchId)
-        // Phase 2 similarity binds 'bread_id' as the unique remaining
+        // similarity binds 'bread_id' as the unique remaining
         // candidate, even though semantically it's "call the dentist".
-        // KNOWN BUG ASSERT: flip to a sentinel match once Step 4 lands.
+        // KNOWN BUG ASSERT: flip to a allocated branch ID match when structural matching replaces this text-only path.
         assertEquals("bread_id", result[2].branchId)
     }
 
@@ -246,7 +238,7 @@ class IdStabilityMutatingTest {
         )
         assertEquals("root_id", result[0].branchId)
         // Similarity may bind orig_id or (if proportion = 0 because the two
-        // strings share no characters) fall through to a fresh sentinel.
+        // strings share no characters) fall through to a fresh branch ID.
         // Both outcomes are accepted — the assertion documents what is
         // observed.
         val resolved = result[1].branchId
@@ -272,7 +264,7 @@ class IdStabilityMutatingTest {
         )
         assertEquals("root_id", result[0].branchId)
         assertEquals("existing_id", result[1].branchId)
-        // result[2] is past existingLines → fresh sentinel.
+        // result[2] is past existingLines → fresh branch ID.
         assertTrue(isAllocatedBranchId(result[2].branchId))
     }
 
@@ -317,7 +309,7 @@ class IdStabilityMutatingTest {
     @Test
     fun `sentinel-tagged new line does not alias an existing sibling with matching content`() {
         // Cross-check against NoteRepositoryTest's :330 invariant: a new line
-        // with a sentinel must NOT inherit an existing sibling's real id just
+        // with a allocated branch ID must NOT inherit an existing sibling's real id just
         // because the content matches — that would silently merge two
         // distinct lines into one Firestore doc.
         val existing = listOf(
@@ -337,7 +329,7 @@ class IdStabilityMutatingTest {
         )
         assertEquals("root_id", result[0].branchId)
         assertEquals("dup_id", result[1].branchId)
-        // The KEY assertion: result[2] is a sentinel, NOT dup_id.
+        // The KEY assertion: result[2] is a allocated branch ID, NOT dup_id.
         assertNotEquals("dup_id", result[2].branchId)
         assertTrue(isAllocatedBranchId(result[2].branchId))
     }
@@ -391,37 +383,35 @@ class IdStabilityMutatingTest {
 
     @Test
     fun `resolveBranchIds matches duplicate ids by longest-content-wins, not by position`() {
-        // Two lines start with the same id (e.g., one was just split from the
-        // other; both transitorily claim the original noteId). resolveBranchIds
-        // must use id-based matching with longest-content-wins arbitration.
-        // Pre-fix would have used positional fallback.
+        // Two lines start with the same id (e.g., one was just split from the other; both transitorily claim the
+// original noteId). resolveBranchIds must use id-based matching with longest-content-wins arbitration.
         val contentLines = listOf("shortcut", "much longer content that wins")
         val lineBranchIds = listOf(listOf("shared_real_id"), listOf("shared_real_id"))
         val result = resolveBranchIds(contentLines, lineBranchIds)
         // Longer content wins the real id.
         assertEquals("shared_real_id", result[1].branchId)
-        // Loser gets a fresh `split` sentinel — not a positional reassignment.
+        // Loser gets a fresh new branch ID — not a positional reassignment.
         assertTrue(isAllocatedBranchId(result[0].branchId))
     }
 
     @Test
     fun `resolveBranchIds with one empty id list - loser gets fresh sentinel, not positional`() {
         // Even if lineBranchIds[i] is empty on one line, no positional fallback
-        // is used: that line just gets a fresh sentinel.
+        // is used: that line just gets a fresh branch ID.
         val result = resolveBranchIds(
             listOf("a", "b", "c"),
             listOf(listOf("real_a"), emptyList(), listOf("real_c")),
         )
         assertEquals("real_a", result[0].branchId)
         assertEquals("real_c", result[2].branchId)
-        // Middle line had no id; resolveBranchIds gives it a `split` sentinel.
+        // Middle line had no id; resolveBranchIds gives it a new branch ID.
         assertTrue(isAllocatedBranchId(result[1].branchId))
     }
 
     @Test
     fun `resolveBranchIds passes through a sentinel id verbatim, not by array index`() {
-        // Pre-save state: line at index 1 has a sentinel; line at index 0 has
-        // the real id. The post-save apply must use the sentinel id as the
+        // Pre-save state: line at index 1 has a allocated branch ID; line at index 0 has
+        // the real id. The post-save apply must use the allocated branch ID id as the
         // key, so even if more lines are inserted before applyResult runs,
         // the mapping still goes to the correct line.
         val sentinelId = BranchId.allocate()
@@ -485,8 +475,7 @@ class IdStabilityMutatingTest {
 
     @Test
     fun `inline-edit reload path preserves all real ids when content has not changed`() {
-        // The load roundtrip the inline-edit reload uses. Any id loss here
-        // would manifest as a "disappearing line" symptom from the incident.
+        // The load roundtrip the inline-edit reload uses.
         val c = controllerWith(
             "parent" to listOf("parent_id"),
             "child A" to listOf("a_id"),
@@ -511,10 +500,10 @@ class IdStabilityMutatingTest {
     @Test
     fun `Android-specific - paste sentinel-only line goes through NoteStore_tryReclaim path`() {
         // Android's EditorController.paste tries NoteStore.tryReclaim on
-        // every pasted line whose head is a sentinel (web does not have this
+        // every pasted line whose head is a allocated branch ID (web does not have this
         // code path). Without NoteStore being mocked, tryReclaim returns null
-        // and the sentinel survives — verifying that the path is invoked
-        // without crashing and that null reclaim leaves the sentinel in
+        // and the allocated branch ID survives — verifying that the path is invoked
+        // without crashing and that null reclaim leaves the allocated branch ID in
         // place is the unit-test surface. Cross-save reclaim is fully
         // exercised in the androidTest suite (CutPasteAcrossSaveTest etc.).
         val c = controllerWith(
@@ -524,7 +513,7 @@ class IdStabilityMutatingTest {
         c.state.focusedLineIndex = 1
         c.state.lines[1].updateFull("existing", "existing".length)
         c.paste("\nfresh content")
-        // Pasted line head must be a sentinel (no NoteStore reclaim available).
+        // Pasted line head must be a allocated branch ID (no NoteStore reclaim available).
         val pastedHead = c.state.lines[2].branchIds[0]
         assertTrue(
             "expected sentinel after paste with no reclaim, got $pastedHead",

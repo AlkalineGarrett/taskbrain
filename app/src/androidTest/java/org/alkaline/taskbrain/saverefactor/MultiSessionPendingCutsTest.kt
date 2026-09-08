@@ -23,9 +23,9 @@ import org.junit.Test
  * the cut buffer per-test or hand-build the post-paste tracked lines.
  * Neither exercises the real lifecycle that the editor produces:
  *
- *   recordCut → buffer holds id → tryReclaim consumes it → editorState
- *   carries the reclaimed id → prepareInlineEditTrackedLines preserves
- *   it via Phase 0 → saveNotes reparents.
+ * recordCut → buffer holds id → tryReclaim consumes it → editorState
+ * carries the reclaimed id → prepareInlineEditTrackedLines preserves
+ * it via → saveNotes reparents.
  *
  * Anything that breaks `tryReclaim` ordering, drains the buffer too
  * early, or fails to thread the reclaimed id through the editor would
@@ -56,7 +56,7 @@ class MultiSessionPendingCutsTest {
         val a2Id = NoteStore.getBranch(aId)!!.children[1]
         val b1Id = NoteStore.getBranch(bId)!!.children[0]
 
-        // Step 1 — cut a2 from session A. Buffer now holds a2.
+        // cut a2 from session A. Buffer now holds a2.
         NoteStore.recordCut(a2Id, "a2")
         assertEquals(
             "buffer must hold the cut id with its content",
@@ -64,7 +64,7 @@ class MultiSessionPendingCutsTest {
             NoteStore.getPendingCuts(),
         )
 
-        // Step 2 — paste in session B. The editor calls tryReclaim per
+        // paste in session B. The editor calls tryReclaim per
         // pasted line; on hit it stamps the reclaimed id on the LineState.
         // We simulate just that one step here.
         val reclaimed = NoteStore.tryReclaim("a2")
@@ -74,9 +74,9 @@ class MultiSessionPendingCutsTest {
             NoteStore.getPendingCuts().isEmpty(),
         )
 
-        // Step 3 — drive both sessions through prepareInlineEditTrackedLines
+        // drive both sessions through prepareInlineEditTrackedLines
         // with the editor's per-line branchIds. Session B's pasted line
-        // carries a2Id (reclaimed above); Phase 0 preserves it.
+        // carries a2Id (reclaimed above); preserves it.
         val aTracked = repo().prepareInlineEditTrackedLines(
             aId, "A\n\ta1", "test", listOf(aId, a1Id),
         )
@@ -88,7 +88,7 @@ class MultiSessionPendingCutsTest {
             a2Id, bTracked[2].branchId,
         )
 
-        // Step 4 — atomic batch save.
+        // atomic batch save.
         repo().saveNotes(listOf(
             NoteRepository.SaveItem(
                 noteId = aId,
@@ -143,15 +143,7 @@ class MultiSessionPendingCutsTest {
     }
 
     /**
-     * IT-5g — the REAL editor cut+paste flow consumes pendingCuts at
-     * paste time via `tryReclaim`. Pre-fix, by save time the buffer was
-     * empty, so the source's planSave's toDelete formula
-     * `existingDescendantIds - survivingBranchIds - pendingCuts.keys` had no
-     * way to know the moved line was being kept by another session in
-     * the same batch — it added it to toDelete, racing the destination's
-     * reparent write in the same Firestore batch and producing
-     * `state=DELETED` + `parentId=destination` (orphan ref from
-     * destination, doc reads as deleted).
+     * IT-5g — the REAL editor cut+paste flow consumes pendingCuts at paste time via `tryReclaim`.
      *
      * The fix: `saveNotes` pre-computes `globalSurvivingBranchIds` (the
      * union of every session's trackedLines real-id branchIds) and
@@ -168,9 +160,7 @@ class MultiSessionPendingCutsTest {
 
         // Editor cut flow: recordCut populates the buffer.
         NoteStore.recordCut(movable, "movable")
-        // Editor paste flow CONSUMES the buffer via tryReclaim — the
-        // pre-fix bug surfaced because this happened BEFORE save, leaving
-        // pendingCuts empty when the source's planSave ran.
+
         val reclaimed = NoteStore.tryReclaim("movable")
         assertEquals(movable, reclaimed)
         assertTrue(
@@ -187,10 +177,7 @@ class MultiSessionPendingCutsTest {
         val bTracked = repo().prepareInlineEditTrackedLines(
             bId, "B\n\tb1\n\tmovable", "test", listOf(bId, b1, movable),
         )
-        // Order: destination (B) FIRST, then source (A). The pre-fix bug
-        // manifests when source's `toDelete` op runs AFTER destination's
-        // reparent op in the batch — last writer wins on the doc's
-        // `state` field. Order matches the user's reported scenario.
+        // Order: destination (B) FIRST, then source (A). Order matches the user's reported scenario.
         repo().saveNotes(listOf(
             NoteRepository.SaveItem(bId, bTracked, mapOf(bId to listOf(b1))),
             NoteRepository.SaveItem(aId, aTracked, mapOf(aId to listOf(movable))),

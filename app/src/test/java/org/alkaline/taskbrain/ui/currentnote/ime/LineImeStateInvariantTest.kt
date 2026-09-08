@@ -13,13 +13,8 @@ import org.junit.Test
 /**
  * Pin: the IME-buffer-vs-controller divergence bug class.
  *
- * The phantom-lines bug investigated 2026-05-07 had this shape: after
- * [LineImeState.commitText] inserts `"\n"`, the controller splits the
- * line — but the IME's [EditingBuffer] still holds `"...prefix\n"`.
- * Each subsequent `commitText("X")` extends the buffer to
- * `"...prefix\nX"`, syncs it to the controller via
- * [EditorController.updateLineContent], and the `\n` triggers ANOTHER
- * split. One phantom line per character.
+ * Each subsequent `commitText("X")` extends the buffer to `"...prefix\nX"`, syncs it to the controller via
+ * [EditorController.updateLineContent], and the `\n` triggers ANOTHER split. One phantom line per character.
  *
  * These tests pin the invariant the architectural refactor must
  * uphold: **after any LineImeState IME operation finishes, the
@@ -27,9 +22,6 @@ import org.junit.Test
  * lineIndex**.
  *
  * Currently failing tests are marked with the stage that fixes them.
- *
- * Bug cited: 2026-05-07 production save silently dropped descendants
- * with `sentinel origins={typed=2, split=23}`.
  */
 class LineImeStateInvariantTest {
 
@@ -47,7 +39,7 @@ class LineImeStateInvariantTest {
     }
 
     /**
-     * Stage 2 contract: after a structural mutation, the LineImeState
+     * contract: after a structural mutation, the LineImeState
      * stays bound to the LineState it was created for. In the unit
      * test, "the LineImeState we created" is bound to line 0's
      * tempId. After commitText("\n"), the controller splits into
@@ -114,7 +106,7 @@ class LineImeStateInvariantTest {
     }
 
     /**
-     * Stage 1 invariant: after every IME call returns, the buffer's
+     * invariant: after every IME call returns, the buffer's
      * text must equal what the controller has for [lineIndex]. If the
      * controller split the line, the buffer should now hold only the
      * before-newline portion (which is still at [lineIndex]).
@@ -132,7 +124,7 @@ class LineImeStateInvariantTest {
     }
 
     /**
-     * Stage 1 invariant: same property for every IME call shape we use.
+     * invariant: same property for every IME call shape we use.
      */
     @Test
     fun `buffer text equals controller line content after each IME op`() {
@@ -152,17 +144,17 @@ class LineImeStateInvariantTest {
     }
 
     /**
-     * Production-bug surface (Stage 1 fix target). Sending a newline
+     * Production-bug surface. Sending a newline
      * then 23 characters via the SAME LineImeState (because in tests
      * sendStringSync bypasses Compose focus transitions, and in
      * production the IME may race the focus transition) must not
-     * cascade into 23 splits. Stage 1's buffer-resync after every
+     * cascade into 23 splits. 's buffer-resync after every
      * IME op closes this: subsequent chars don't carry the stale
      * `\n` forward, so updateLineContent just appends to the line
      * the LineImeState is connected to.
      *
      * Where the chars LAND (line 0 vs line 1) is a separate question
-     * answered by Stage 2's lineId binding + Stage 4's operation
+     * answered by 's lineId binding + 's operation
      * routing. Here we only assert "no phantom-line storm."
      */
     @Test
@@ -172,23 +164,20 @@ class LineImeStateInvariantTest {
         val text = "AfterEnter1778186338914"
         for (ch in text) ime.commitText(ch.toString(), 1)
 
-        // Exactly one split happened (the \n). Without Stage 1's
+        // Exactly one split happened (the \n). Without 's
         // resync, there'd be 24 lines.
         assertEquals("expected exactly seed + 1 new line", 2, state.lines.size)
     }
 
     /**
      * If the buffer drifts, future syncs must not trip the
-     * stamp-sentinel-on-empty guard either. Mirror the production
-     * report's count of sentinel ids: must be 0 (only the new line)
+     * stamp-allocated branch ID-on-empty guard either. Mirror the production
+     * report's count of allocated branch ID ids: must be 0 (only the new line)
      * instead of dozens.
      */
     /**
-     * The save-shape view of the same fix: at most 1 sentinel id
-     * (the new empty line from Enter) makes it into the tracked
-     * shape, regardless of how many characters were typed. Mirrors
-     * the production sentinel-storm metric (production save report
-     * had `split=23` ids when only one split should have happened).
+     * The save-shape view of the same fix: at most 1 allocated branch ID id (the new empty line from Enter) makes it
+     * into the tracked shape, regardless of how many characters were typed.
      */
     @Test
     fun `tracked save shape after newline-then-typing has at most 1 sentinel`() {
@@ -197,10 +186,7 @@ class LineImeStateInvariantTest {
         for (ch in "abcdef") ime.commitText(ch.toString(), 1)
 
         val tracked = state.toNoteLines()
-        // [0] is the parent (real id forced by toNoteLines).
-        // The remaining lines should hold at most one sentinel — the
-        // new line from the Enter. Pre-Stage-1, this could be 7+
-        // (one per character).
+        // The root keeps its ID; Enter creates one additional line identity.
         assertEquals("expected 2 tracked lines", 2, tracked.size)
         // Exactly one freshly-allocated id — the single new line from Enter —
         // regardless of how many characters were typed after it.
@@ -235,17 +221,15 @@ class LineImeStateInvariantTest {
 
     /**
      * GBoard's Android 14+ suggestion-tap path is:
-     *   beginBatchEdit
-     *   finishComposingText
-     *   setSelection(0, 8)         -- select the typo
-     *   commitText("childish ", 1) -- replace selection with suggestion
-     *   endBatchEdit
+     * beginBatchEdit
+     * finishComposingText
+     * setSelection(0, 8) -- select the typo
+     * commitText("childish ", 1) -- replace selection with suggestion
+     * endBatchEdit
      *
-     * Pre-fix, [setSelection] dropped range selections (only handled the
-     * cursor-positioning case where start == end). The subsequent
-     * commitText then saw composingRange=null and hasSelection=false, so
-     * it inserted the suggestion at the cursor instead of replacing the
-     * typo: "vhjaskdh" + "childish " => "vhjaskdhchildish ".
+     * The subsequent commitText then saw composingRange=null and hasSelection=false, so it inserted the
+     * suggestion at the cursor instead of replacing the typo: "vhjaskdh" + "childish " => "vhjaskdhchildish
+     * ".
      */
     @Test
     fun `GBoard suggestion-tap replaces selected typo with suggestion`() {
@@ -264,10 +248,8 @@ class LineImeStateInvariantTest {
     }
 
     /**
-     * Same scenario as the GBoard suggestion-tap, but extending the assertion to
-     * undo: the suggestion-tap is one user-visible action, so a single undo
-     * must take the line back to the typo state. Pre-fix this routed through
-     * a no-undo selection replacement, leaving nothing to undo.
+     * Same scenario as the GBoard suggestion-tap, but extending the assertion to undo: the suggestion-tap is
+     * one user-visible action, so a single undo must take the line back to the typo state.
      */
     @Test
     fun `undo after GBoard suggestion-tap restores the typo`() {

@@ -392,8 +392,6 @@ class InlineEditStateTest {
         assertEquals(gutterState, inlineState.viewGutterStates["note1"])
     }
 
-    // ── 581c5a1 regression: session-creation `savedBaseline` shape ──
-    //
     // Regression: ensureSessionsForNotes set `savedBaseline = note.text`
     // (the parent doc's first-line-only Firestore field) instead of the full
     // joined-lines content. Every multi-line view-rendered note became
@@ -431,7 +429,7 @@ class InlineEditStateTest {
     @Test
     fun `builds a hopper session over the FULL backing note, filtered to visible lines`() =
         kotlinx.coroutines.test.runTest {
-            // Phase 7 Step 3 (SAFETY-CRITICAL): a synthesized (hopper) note gets an
+            // (SAFETY-CRITICAL): a synthesized (hopper) note gets an
             // EDITABLE session, but over the whole backing note; only the visible
             // lines show. So a save writes the FULL note and can NEVER soft-delete
             // the filtered-out siblings.
@@ -586,13 +584,9 @@ class InlineEditStateTest {
     @Test
     fun `ensureSessionsFromStore falls back to the note's own snapshot lines on cold start`() {
         val inlineState = InlineEditState()
-        // Cold start: the store has no reconstruction yet, but the note carries
-        // its own lines restored from the on-disk snapshot (via ViewVal).
-        // Realistic reconstruction output: the child line's content is TAB-PREFIXED
-        // (reconstruction re-prefixes tabs for the joined external form). Post-flip the
-        // editor strips those tabs (depth lives in parentBranchId), so the session's
-        // baseline must be the TAB-FREE editor form — otherwise isDirty would be true
-        // for every multi-level note and trigger 30+ no-op saves (the 581c5a1 mode).
+        // Cold start: the store has no reconstruction yet, but the note carries its own lines restored from the
+// on-disk snapshot (via ViewVal). Realistic reconstruction output: the child line's content is TAB-PREFIXED
+// (reconstruction re-prefixes tabs for the joined external form).
         val coldNote = noteWithId("n1").copy(
             lines = listOf(
                 NoteLine("Parent", "n1", parentBranchId = null),

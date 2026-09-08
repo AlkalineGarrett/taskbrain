@@ -20,7 +20,7 @@ import org.junit.Test
 import java.util.Date
 
 /**
- * Tests for Phase 0b: Implicit lambda syntax `[...]`.
+ * Tests for Implicit lambda syntax `[...]`.
  *
  * Tests:
  * - `[...]` in argument position as implicit lambda with `i`

@@ -19,9 +19,6 @@ import org.junit.runner.RunWith
 import java.util.UUID
 
 /**
- * Regression pin for commit 581c5a1 — "Directive coloring consistency,
- * inline editor in flight fix".
- *
  * Surface this test exercises: a parent note's view directive renders a
  * multi-line child note inline; the child's [InlineEditSession] is
  * created by `ensureSessionsForNotes` from the directive evaluation.
@@ -34,17 +31,17 @@ import java.util.UUID
  * a spurious reload that can drop in-progress edits.
  *
  * What's pinned end-to-end here:
- *   - The directive evaluation pipeline (find → ViewVal → viewNotes)
- *     produces a NoteBranch whose `content` is the reconstructed multi-line
- *     content (not first-line-only).
- *   - Opening the host renders the multi-line child correctly inline
- *     (proves reconstruction + view directive eval work together).
- *   - The child's data in `NoteStore` is unchanged after navigating
- *     into and out of the host. The Bug A regression causes
- *     `dirtySessions=N` on every save with N being the count of
- *     view-rendered notes; this test wouldn't trigger save, but the
- *     simple structural check confirms the directive isn't producing
- *     a corrupt view of the child.
+ * - The directive evaluation pipeline (find → ViewVal → viewNotes)
+ * produces a NoteBranch whose `content` is the reconstructed multi-line
+ * content (not first-line-only).
+ * - Opening the host renders the multi-line child correctly inline
+ * (proves reconstruction + view directive eval work together).
+ * - The child's data in `NoteStore` is unchanged after navigating
+ * into and out of the host. The Bug A regression causes
+ * `dirtySessions=N` on every save with N being the count of
+ * view-rendered notes; this test wouldn't trigger save, but the
+ * simple structural check confirms the directive isn't producing
+ * a corrupt view of the child.
  *
  * The detailed unit-test mirror lives in `InlineEditSessionTest`
  * (`ensureSessionsForNotes creates non-dirty session for multi-line note`).

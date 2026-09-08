@@ -138,8 +138,6 @@ class AlarmStateManager(
     }
 
     /**
-     * Updates an alarm's due time and stages, reschedules triggers, and clears stale
-     * urgent state/notifications from the old schedule.
      *
      * @return Result containing the schedule result on success.
      */

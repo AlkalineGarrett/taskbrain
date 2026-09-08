@@ -812,7 +812,7 @@ class NoteRepositoryTest {
 
     // endregion
 
-    // region 3-way children merge (Phase 4)
+    // region 3-way children merge
 
     @Test
     fun `saveNote integrates concurrent root-level addition into children`() = runTest {
@@ -1080,7 +1080,7 @@ class NoteRepositoryTest {
 
     // endregion
 
-    // region Multi-note atomic batched save (Phase 2)
+    // region Multi-note atomic batched save
 
     @Test
     fun `saveNotes returns empty result for empty input without committing`() = runTest {
@@ -1158,12 +1158,12 @@ class NoteRepositoryTest {
 
     // endregion
 
-    // region Cross-note move via cut-delete (Phase 5)
+    // region Cross-note move via cut-delete
 
     @Test
     fun `saveNote skips soft-delete for a line in the cut buffer`() = runTest {
         // Editor cut c1 from note_1; pendingCuts has c1. note_1's save no
-        // longer references c1. Without Phase 5 c1 would be soft-deleted —
+        // longer references c1. Without c1 would be soft-deleted —
         // and the destination's revive would race the delete.
         val root = NoteBranch(id = "note_1", children = listOf("c1"))
         val c1 = NoteBranch(id = "c1", selfLine = "cut me", parentId = "note_1", rootId = "note_1")
@@ -1240,7 +1240,7 @@ class NoteRepositoryTest {
         assertEquals(null, revive!!["state"])
         assertEquals("moved", revive["content"])
 
-        // Phase 3 D4 verification: only one note should claim c1 in
+        // D4 verification: only one note should claim c1 in
         // children. Source (note_1) drops c1 via 3-way merge (base had
         // c1, local now doesn't, remote still does → result excludes c1).
         // Destination (note_2) adds c1. Anything else would be the
@@ -1268,7 +1268,7 @@ class NoteRepositoryTest {
 
     // endregion
 
-    // region restoreCutDeletedNotes (Phase 6)
+    // region restoreCutDeletedNotes
 
     @Test
     fun `restoreCutDeletedNotes flips state=null per id`() = runTest {
@@ -1682,17 +1682,9 @@ class NoteRepositoryTest {
 
     @Test
     fun `undeleteNote uses Firestore root state, not stale NoteStore — race resilience`() = runTest {
-        // Pre-fix bug: undeleteNote read rootBatchId from NoteStore. If the
-        // Firestore listener hadn't delivered the softDelete snapshot yet,
-        // NoteStore showed root as still LIVE with batchId=null. undelete
-        // then fell into the legacy "restore everything" fallback and
-        // resurrected older-deleted descendants. Reading the root from
-        // Firestore directly closes the race.
-        //
-        // Setup: NoteStore is STALE (root LIVE, same_batch LIVE).
-        // Firestore has the just-committed truth (root + same_batch
-        // DELETED with `whole-note_X`). `earlier` was deleted earlier with
-        // a different batch.
+        // Read the deleted root directly from Firestore so a delayed store update cannot select
+        // the wrong restore batch. This fixture keeps the store stale while Firestore contains
+        // the committed delete batch.
         val staleRoot = NoteBranch(id = "note_1", state = null, deletionBatchId = null)
         val firestoreRoot = NoteBranch(id = "note_1", state = "deleted", deletionBatchId = "whole-note_X")
         every { NoteStore.getBranch("note_1") } returns staleRoot
@@ -1784,13 +1776,13 @@ class NoteRepositoryTest {
 
     // endregion
 
-    // region Phase 6 (the flip) — save-boundary structural-parent write
+    // region (the flip) — save-boundary structural-parent write
     //
     // planSave writes each doc's parent from the pointer-derived parentIndex
     // (threaded onto NoteLine from the editor's parentBranchId chain) whenever
     // every line carries one; non-editor callers (recovery, DSL text import) have
     // no parentIndex, so those fall back to the tab derivation of the content.
-    // Mirror of web NoteRepository.test.ts "Phase 6 flip save-boundary".
+    // Mirror of web NoteRepository.test.ts "flip save-boundary".
 
     /** Root, A (top-level), B indented under A. tabs and pointers AGREE (B→A=1). */
     private fun consistentLines() = listOf(
@@ -1831,8 +1823,7 @@ class NoteRepositoryTest {
     fun `divergent pointer overrides the tab derivation`() = runTest {
         val captured = captureSaveData()
 
-        // Tabs put '\tB' under A (index 1); the pointer says root (index 0). The
-        // pointer is authoritative post-flip, so B is written under the root.
+        // Tabs put '\tB' under A (index 1); the pointer says root (index 0).
         repository.saveNote("note_1", divergentLines(), extraOpsBuilder = null, childrenBases = null).getOrThrow()
 
         assertEquals("note_1", parentIdWrittenFor(captured, "B")) // pointer, not 'a1'
@@ -1855,14 +1846,9 @@ class NoteRepositoryTest {
 
     // endregion
 
-    // region Concurrent stray survival + self-heal (was a data-loss bug — pre-existing, not F1)
-    //
-    // A stale-remote merge clobbered client A's line X out of its parent's
-    // `children` list, leaving X a stray (parentId still points into the tree).
-    // Reconstruction keeps X (parentId-authoritative) and flags "needs fix"; the
-    // next "Fix" save used to soft-delete X (children-list survival) AND leave the
-    // note still needing a fix. The fix makes survival parentId-authoritative and
-    // re-links the stray so the note self-heals. Mirror of web NoteRepository.test.
+    // Concurrent additions must survive children-list merging and remain reachable by
+    // reconstruction, including children present by parent pointer but absent from a stale
+    // children list.
 
     private fun wireBranch(b: NoteBranch): DocumentReference {
         val ref = mockk<DocumentReference>()

@@ -9,16 +9,11 @@ package org.alkaline.taskbrain.data
  * DEVICE_BLEED < DEVICE_ALARM`); compare with `<` / `>` (enums are `Comparable`
  * by declaration order). The boundary is **NORMAL**:
  *
- *  - **render tier** (`<= NORMAL`): a pure render state, computed cross-platform
- *    from `now` with no runner. See [isRenderTier].
- *  - **device tier** (`> NORMAL`): escapes the app onto device / OS surfaces and
- *    needs an OS wake-up to escalate (Android for the proactive part). See
- *    [isDeviceTier]. The three device levels replace the old alarm presentation
- *    stages (NOTIFICATION / LOCK_SCREEN / SOUND_ALARM).
+ * - **render tier** (`<= NORMAL`): a pure render state, computed cross-platform from `now` with no runner.
  *
  * [serialized] is the canonical text form (for `{.prominence: "..."}` attributes
- * and history records); it round-trips via [fromSerialized]. Phase 0 primitive —
- * pure, wired to nothing.
+ * and history records); it round-trips via [fromSerialized]. primitive —
+ * pure, shared by task parsing and schedule mapping.
  *
  * Cross-platform mirror: web/src/data/AttentionLevel.ts.
  */

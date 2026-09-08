@@ -5,8 +5,6 @@ import { isAllocatedBranchId } from '../support/branchId'
 import { branch, note } from "../factories"
 
 /**
- * Regression tests for the 581c5a1 content-drop bug.
- *
  * The bug: `InlineSessionManager.syncExternalChanges` removed its
  * caller-supplied `newContent` parameter and read
  * `noteStore.getBranch(id).content` (the Firestore-stored
@@ -14,16 +12,16 @@ import { branch, note } from "../factories"
  * `session.getSavedBaseline()` (full joined-lines content). Two
  * problems compounded:
  *
- *   1. SHAPE asymmetry — first-line-only on one side, full multi-line on
- *      the other. Always unequal for any multi-line note. Reload runs
- *      unconditionally every time the effect fires for a multi-line note.
+ * 1. SHAPE asymmetry — first-line-only on one side, full multi-line on
+ * the other. Always unequal for any multi-line note. Reload runs
+ * unconditionally every time the effect fires for a multi-line note.
  *
- *   2. STALENESS — raw notes do NOT reflect optimistic updates from
- *      `NoteStore.updateNoteText` (that only mutates the
- *      reconstructed list). So even with a same-shape branches-derived
- *      comparison, the post-save optimistic state isn't visible: the
- *      reload would fire after every save, overwriting the editor with
- *      pre-optimistic-update content.
+ * 2. STALENESS — raw notes do NOT reflect optimistic updates from
+ * `NoteStore.updateNoteText` (that only mutates the
+ * reconstructed list). So even with a same-shape branches-derived
+ * comparison, the post-save optimistic state isn't visible: the
+ * reload would fire after every save, overwriting the editor with
+ * pre-optimistic-update content.
  *
  * The fix re-introduces the `newContent: string` parameter, sourced by
  * the caller from `note.content` of the directive evaluation
@@ -60,7 +58,7 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
   })
 
   it('builds a hopper session over the FULL backing note, filtered to the visible lines', async () => {
-    // Phase 7 Step 3 (SAFETY-CRITICAL): a hopper (synthesized) note gets an
+    // (SAFETY-CRITICAL): a hopper (synthesized) note gets an
     // EDITABLE session, but over the whole backing note — only the visible lines
     // (the synthesized subset's branchIds) are shown; the rest are hidden. So a
     // save writes the FULL note and can NEVER soft-delete the filtered-out
@@ -97,7 +95,7 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
   })
 
   it('re-derives a hopper session after a backing change (check → next rises)', async () => {
-    // Phase 7 Step 3b: initial hopper shows A + C (B is checked). After A is
+    // initial hopper shows A + C (B is checked). After A is
     // checked (and saved), the re-derived synthesized note drops A; syncHopperFilter
     // reloads the full note + swaps the visible set so A hides and C stays.
     noteStore.applyDeltaForTest([
@@ -191,14 +189,14 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     await manager.ensureSessions([synthesized], async (id) => noteStore.getNote(id)!)
     const session = manager.getSession('n1')!
 
-    // Press Enter at the end of task A → a new (sentinel) line after it.
+    // Press Enter at the end of task A → a new (allocated branch ID) line after it.
     const aId = session.editorState.lines[1]!.effectiveId
     session.editorState.focusedLineIndex = 1
     session.editorState.lines[1]!.cursorPosition = session.editorState.lines[1]!.text.length
     session.controller.splitLine(aId)
     session.updateHiddenIndices()
 
-    // The new line is a sentinel and is NOT hidden — without the insert-after fix
+    // The new line is a allocated branch ID and is NOT hidden — without the insert-after fix
     // the filter (visible-ids-only) would hide it and it would vanish as you type.
     const newLine = session.editorState.lines[2]!
     expect(isAllocatedBranchId(newLine.branchIds[0]!)).toBe(true)
@@ -207,7 +205,7 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
 
   it('hopper defer/advance-to-next works via recycle on the top item (3d)', async () => {
     // The plan's "hopper-aware move-down" (defer the top, show the next unchecked)
-    // is delivered by the general recycle primitive (Phase 1) — it operates on the
+    // is delivered by the general recycle primitive — it operates on the
     // FULL note (ignoring the filter) and leapfrogs the top item past the next
     // unchecked sibling, so no hopper-specific move code is needed.
     noteStore.applyDeltaForTest([
@@ -293,10 +291,7 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
   })
 
   it('publishes each session as it resolves — a slow note does not block fast ones', async () => {
-    // Regression: ensureSessions used to await Promise.all and publish all
-    // sessions in one batch, so a single slow load (e.g. an orphan-bearing
-    // note paying the Firestore fallback) gated every other note's session —
-    // and thus the whole view — from rendering.
+
     noteStore.applyDeltaForTest([
       branch({ id: 'fast', selfLine: 'Fast' }),
       branch({ id: 'slow', selfLine: 'Slow' }),
@@ -411,12 +406,9 @@ describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
     expect(session.isDirty).toBe(true)
   })
 
-  // Key regression test: simulate the exact sequence from the bug report.
-  // Optimistic update writes to the reconstructed list (the directive's
-  // source). markSaved sets savedBaseline = editorState.text. Then the
-  // directive re-evaluation fires syncExternalChanges with note.content
-  // sourced from the reconstructed list. Both ends of the equality match;
-  // no reload; user's edit preserved.
+  // Optimistic update writes to the reconstructed list (the directive's source). markSaved sets savedBaseline =
+// editorState.text. Then the directive re-evaluation fires syncExternalChanges with note.content sourced from
+// the reconstructed list. Both ends of the equality match; no reload; user's edit preserved.
   it('post-save: optimistic update + markSaved + directive re-eval is a no-op (regression: 581c5a1)', async () => {
     seedMultiLineNote('n1')
     const manager = new InlineSessionManager()

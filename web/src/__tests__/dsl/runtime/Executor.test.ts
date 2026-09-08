@@ -159,7 +159,7 @@ describe('Executor', () => {
 
     it('should restore null lines for a legacy ViewVal payload without lineBranchIds', () => {
       const serialized = serializeValue(viewVal([embeddedNote('embed_1', 'Parent', null)], null))
-      // Simulate a pre-fix payload: no lineBranchIds key on the embedded note.
+
       const embedded = (serialized.value as { notes: Record<string, unknown>[] }).notes[0]!
       delete embedded.lineBranchIds
       const restored = deserializeValue(serialized) as ViewVal

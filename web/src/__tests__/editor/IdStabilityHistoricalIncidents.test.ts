@@ -1,3 +1,4 @@
+// Generated IDs in these assertions are real branch IDs allocated locally; their identity is stable through save.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { EditorState } from '../../editor/EditorState'
 import { resolveBranchIds } from '../../editor/resolveBranchIds'
@@ -8,56 +9,52 @@ import type { NoteLine } from '../../data/Note'
 import { controllerWith, snapshotIds, expectStrictlyPreserved } from './idStabilityHelpers'
 
 /**
- * Regression tests for past line-identity incidents recorded in memories.
- * Each test re-creates the original failure mode and asserts the fix is
- * still in place. If any of these break, the incident has regressed.
+ * Regression tests for past line-identity incidents recorded in memories. Each test re-creates the original
+ * failure mode and asserts the fix is still in place.
  *
  * - `feedback_save_after_switch_gate` (14 days at audit time):
- *   Save round-trip replaced ids by **position** rather than **sentinel match**,
- *   so a mid-save line insert/delete/reorder shifted ids to the wrong lines.
- *   Fix: id replacement matches by sentinel id, not position.
+ * Save round-trip replaced ids by **position** rather than **allocated branch ID match**,
+ * so a mid-save line insert/delete/reorder shifted ids to the wrong lines.
+ * Fix: id replacement matches by allocated branch ID id, not position.
  *
  * - `project_inline_edit_stale_content` (36 days at audit time):
- *   When an inline edit session was rebuilt to apply external content
- *   changes, the focused line's IME InputConnection remained bound to the
- *   stale EditorState, rendering its stale buffer. Fix: update content in
- *   place via `initFromNoteLines(preserveCursor=true)` rather than session
- *   recreation. Also: `launchInlineSave` must call `endInlineEditSession()`
- *   on success, not just failure.
+ * When an inline edit session was rebuilt to apply external content
+ * changes, the focused line's IME InputConnection remained bound to the
+ * stale EditorState, rendering its stale buffer. Fix: update content in
+ * place via `initFromNoteLines(preserveCursor=true)` rather than session
+ * recreation. Also: `launchInlineSave` must call `endInlineEditSession()`
+ * on success, not just failure.
  */
 
 describe('regression: feedback_save_after_switch_gate (id-match-by-sentinel-not-position)', () => {
   it('resolveBranchIds matches duplicate ids by id (longest-content-wins), not by position', () => {
-    // Two lines start with the same id (e.g., one was just split from the
-    // other; both transitorily claim the original noteId). resolveBranchIds
-    // must use id-based matching with longest-content-wins arbitration. The
-    // pre-fix bug would have used positional fallback, which would either
-    // alias them or assign by position alone.
+    // Two lines start with the same id (e.g., one was just split from the other; both transitorily claim the
+// original noteId). resolveBranchIds must use id-based matching with longest-content-wins arbitration.
     const contentLines = ['shortcut', 'much longer content that wins']
     const lineBranchIds = [['shared_real_id'], ['shared_real_id']]
     const result = resolveBranchIds(contentLines, lineBranchIds)
     // Longer content wins the real id.
     expect(result[1]!.branchId).toBe('shared_real_id')
-    // Loser gets a fresh `split` sentinel — not a positional reassignment.
+    // Loser gets a fresh new branch ID — not a positional reassignment.
     expect(isAllocatedBranchId(result[0]!.branchId)).toBe(true)
   })
 
   it('resolveBranchIds leaves position-based assignment alone; loser is a fresh sentinel', () => {
     // Even if lineBranchIds[i] is empty/null on one line, no positional
-    // fallback is used: that line just gets a fresh sentinel.
+    // fallback is used: that line just gets a fresh branch ID.
     const result = resolveBranchIds(
       ['a', 'b', 'c'],
       [['real_a'], [], ['real_c']],
     )
     expect(result[0]!.branchId).toBe('real_a')
     expect(result[2]!.branchId).toBe('real_c')
-    // Middle line had no id; resolveBranchIds gives it a `split` sentinel.
+    // Middle line had no id; resolveBranchIds gives it a new branch ID.
     expect(isAllocatedBranchId(result[1]!.branchId)).toBe(true)
   })
 
   it('sentinel replacement uses sentinel id, not array index', () => {
-    // Simulate the pre-save state: line at index 1 has a sentinel; line at
-    // index 0 has the real id. The post-save apply must use the sentinel id
+    // Simulate the pre-save state: line at index 1 has a allocated branch ID; line at
+    // index 0 has the real id. The post-save apply must use the allocated branch ID id
     // as the key, so even if more lines are inserted before applyResult
     // runs, the mapping still goes to the correct line.
     const sentinelId = allocateBranchId()
@@ -65,8 +62,7 @@ describe('regression: feedback_save_after_switch_gate (id-match-by-sentinel-not-
     const lineBranchIds = [['parent_real'], [sentinelId]]
     const result = resolveBranchIds(contentLines, lineBranchIds)
     expect(result[1]!.branchId).toBe(sentinelId)
-    // Pre-fix: this would have been clobbered to a positional default.
-    // Post-fix: the sentinel passes through verbatim.
+
   })
 })
 
@@ -116,9 +112,7 @@ describe('regression: project_inline_edit_stale_content (in-place content update
   })
 
   it('the inline-edit reload path preserves all real ids when content has not changed', () => {
-    // This is the load roundtrip the inline-edit reload uses. Any id loss
-    // here would manifest as a "disappearing line" symptom from the
-    // original incident.
+    // This is the load roundtrip the inline-edit reload uses.
     const c = controllerWith(
       { text: 'parent', branchIds: ['parent_id'] },
       { text: 'child A', branchIds: ['a_id'] },
@@ -145,7 +139,7 @@ describe('regression: matchLinesToIds does not alias a sentinel to an existing l
   })
 
   // Cross-check against NoteRepositoryTest's :330 invariant. matchLinesToIds
-  // must not let a new line with a sentinel inherit an existing sibling's
+  // must not let a new line with a allocated branch ID inherit an existing sibling's
   // real id just because the content matches — that would silently merge
   // two distinct lines into one Firestore doc.
   it('sentinel-tagged new line does not alias an existing sibling with matching content', () => {
@@ -155,11 +149,11 @@ describe('regression: matchLinesToIds does not alias a sentinel to an existing l
       { content: 'Root', branchId: 'root_id' },
       { content: '\tDuplicate', branchId: 'dup_id' },
     ]
-    // Editor passes a sentinel for the new line at index 2; same content as
-    // existing[1]. matchLinesToIds Phase 0 skips sentinels. Phase 1 sees
+    // Editor passes a allocated branch ID for the new line at index 2; same content as
+    // existing[1]. matchLinesToIds skips allocated branch IDs. sees
     // 'dup_id' already consumed by existing[1] for index 1, so it doesn't
-    // alias to index 2. Phase 3 positional doesn't apply because index 2 >
-    // existing.length. Result: new line gets a fresh sentinel.
+    // alias to index 2. positional doesn't apply because index 2 >
+    // existing.length. Result: new line gets a fresh branch ID.
     const editorNoteIds = [null, null, allocateBranchId()]
     const result = matchLinesToIds(
       'root_id',
@@ -169,7 +163,7 @@ describe('regression: matchLinesToIds does not alias a sentinel to an existing l
     )
     expect(result[0]!.branchId).toBe('root_id')
     expect(result[1]!.branchId).toBe('dup_id')
-    // The KEY assertion: result[2] is a sentinel, NOT dup_id.
+    // The KEY assertion: result[2] is a allocated branch ID, NOT dup_id.
     expect(result[2]!.branchId).not.toBe('dup_id')
     expect(isAllocatedBranchId(result[2]!.branchId)).toBe(true)
   })

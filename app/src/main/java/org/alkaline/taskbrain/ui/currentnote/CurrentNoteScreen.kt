@@ -218,7 +218,7 @@ fun CurrentNoteScreen(
 
     // Bridge the main editor's session (created in Compose over editorState) into
     // the VM so its save orchestration and external-change reload guard read one
-    // source of truth (task #30). Re-fires on note switch (new session per note).
+    // source of truth. Re-fires on note switch (new session per note).
     LaunchedEffect(editorContent.session) {
         currentNoteViewModel.attachMainSession(editorContent.session)
     }
@@ -393,7 +393,7 @@ fun CurrentNoteScreen(
             currentNoteViewModel.showFlattenGuardPrompt(detection, onSaveAnyway = null)
         }
     }
-    // Flatten guard, live-op detection (Stage 3): catch an indent/unindent/paste that
+    // Flatten guard, live-op detection : catch an indent/unindent/paste that
     // collapses the MAIN note to the top level, before any save. EDIT_OP context → the
     // dialog offers "Keep editing" / "Close without save" (no save-anyway).
     LaunchedEffect(editorState, displayedNoteId) {
@@ -821,7 +821,7 @@ fun CurrentNoteScreen(
             coordinator.withFocusGuard { action() }
         }
 
-        // Copy-reference for the focused line. Resolves a sentinel head id to a
+        // Copy-reference for the focused line.
         // Every line already carries a real doc id from creation, so the reference
         // is stable even before the line saves (the save writes the doc under
         // that id).
@@ -846,12 +846,9 @@ fun CurrentNoteScreen(
         CommandBar(
             onToggleBullet = { guarded { activeController.toggleBullet() } },
             onToggleCheckbox = { guarded { activeController.toggleCheckbox() } },
-            // Indent/unindent are structural: post-flip they change parentBranchId,
-            // NOT text, so the text-gated updateTextFieldValue can't flip the Save
-            // button. Mark unsaved here like move/recycle do. The button is enabled
-            // only when the op will actually change something (getIndentState uses
-            // the same canIndent predicate indentInternal guards on), so this can't
-            // spuriously dirty. Skip for inline sessions — their own isDirty bridges.
+            // Mark unsaved here like move/recycle do. The button is enabled only when the op will actually change
+// something (getIndentState uses the same canIndent predicate indentInternal guards on), so this can't
+// spuriously dirty. Skip for inline sessions — their own isDirty bridges.
             onIndent = {
                 guarded {
                     activeController.indent()
@@ -1129,7 +1126,7 @@ private fun DataLoadingEffects(
                 // The user may have edited the note directly (on another tab) after the
                 // inline session was created — NoteStore would have the newer content.
                 // Saving the stale session content would overwrite the direct edit.
-                // Phase 6 (the flip): `session.text`/`savedBaseline` are the editor's
+                // (the flip): `session.text`/`savedBaseline` are the editor's
                 // TAB-FREE joined form, but `NoteStore.getNote().text` re-prefixes tabs.
                 // Compare like-for-like on the editor form (tabs stripped per line) so a
                 // multi-level note isn't misread as a concurrent direct edit — which
@@ -1252,7 +1249,7 @@ private fun DataLoadingEffects(
                 editorState.requestFocusUpdate()
             }
 
-            // Phase 6c reconcile-on-open: advance any completed (☑) recurring line whose
+            // reconcile-on-open: advance any completed (☑) recurring line whose
             // next occurrence has arrived, then append the finished occurrence to line-history
             // and persist the reset. Runs after the editor is populated (above). Idempotent —
             // an advanced (☐) line reconciles to nothing, so this save's own echo is a no-op
@@ -1270,9 +1267,7 @@ private fun DataLoadingEffects(
             }
         }
     }
-    // Created-id remap after save is now applied directly on the session's editor
-    // via EditSession.applyCreatedIds in the VM (task #30) — no _newlyAssignedBranchIds
-    // event/collector needed.
+
 
     // Auto-retry on transient load failures
     var loadRetryCount by remember(displayedNoteId) { mutableIntStateOf(0) }
@@ -1541,9 +1536,7 @@ private fun NoteStatusBar(
                         alarmSnapshot = alarm,
                         onAlarmCreated = { newId ->
                             controller.updateLastUndoAlarmId(newId)
-                            // Update alarm directive in text with new ID. Surgical:
-                            // only the line(s) containing the old directive are modified;
-                            // every other line keeps its branchIds untouched.
+                            // Update alarm directive in text with new ID.
                             val oldDirective = AlarmSymbolUtils.alarmDirective(alarm.id)
                             val newDirective = AlarmSymbolUtils.alarmDirective(newId)
                             val before = editorState.text

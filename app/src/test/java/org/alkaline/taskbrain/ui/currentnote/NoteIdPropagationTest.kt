@@ -8,14 +8,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** True iff the line has no real Firestore id — either empty or only sentinels. */
+/** True iff the line has no real Firestore id — either empty or only allocated branch IDs. */
 private fun LineState.hasNoRealNoteId(): Boolean =
     branchIds.isEmpty() || branchIds.all { isAllocatedBranchId(it) }
 
-/**
- * Tests for noteId propagation through editor operations.
- * Phase 2 of the line identity redesign.
- */
+
 class NoteIdPropagationTest {
 
     // ==================== LineState branchIds ====================
@@ -86,7 +83,7 @@ class NoteIdPropagationTest {
         assertEquals("Hello", state.lines[0].text)
         assertEquals(" World", state.lines[1].text)
         // " World" (6 chars) > "Hello" (5 chars), so after half gets the real id;
-        // the shorter "Hello" side gets a SPLIT sentinel (save allocates a fresh doc).
+        // the shorter "Hello" side gets a new branch ID (save allocates a fresh doc).
         assertTrue(state.lines[0].hasNoRealNoteId())
         assertEquals(listOf("note1"), state.lines[1].branchIds)
     }
@@ -107,7 +104,7 @@ class NoteIdPropagationTest {
         assertEquals("Hello", state.lines[0].text)
         assertEquals(listOf("note1"), state.lines[0].branchIds)
         // Empty lines are first-class docs now: the new empty half gets a
-        // TYPED sentinel (Enter at edge is fresh-typing, not a true split) so
+        // new branch ID (Enter at edge is fresh-typing, not a true split) so
         // save allocates a fresh doc for it.
         assertTrue(state.lines[1].hasNoRealNoteId())
         assertEquals(1, state.lines[1].branchIds.size)
@@ -126,7 +123,7 @@ class NoteIdPropagationTest {
 
         controller.splitLine(controller.state.lines[0].effectiveId)
 
-        // Original line is now empty — gets a TYPED sentinel (Enter at edge is
+        // Original line is now empty — gets a new branch ID (Enter at edge is
         // fresh-typing, not a true split) so save allocates a fresh doc for it.
         assertEquals("", state.lines[0].text)
         assertTrue(state.lines[0].hasNoRealNoteId())
@@ -167,7 +164,7 @@ class NoteIdPropagationTest {
 
         controller.splitLine(controller.state.lines[0].effectiveId)
 
-        // Original line has just prefix (no content) — gets a SPLIT sentinel
+        // Original line has just prefix (no content) — gets a new branch ID
         // so save allocates a fresh doc for the empty content half.
         assertTrue(state.lines[0].hasNoRealNoteId())
         assertEquals(1, state.lines[0].branchIds.size)
@@ -191,7 +188,7 @@ class NoteIdPropagationTest {
 
         assertEquals("Hello", state.lines[0].content)
         assertEquals(listOf("note1"), state.lines[0].branchIds)
-        // Empty halves get a SPLIT sentinel under the new empty-line-as-doc model.
+        // Empty halves get a new branch ID under the new empty-line-as-doc model.
         assertTrue(state.lines[1].hasNoRealNoteId())
         assertEquals(1, state.lines[1].branchIds.size)
     }
@@ -209,7 +206,7 @@ class NoteIdPropagationTest {
         controller.updateLineContent(controller.state.lines[0].effectiveId, "\nHello", 0)
 
         assertEquals("", state.lines[0].content)
-        // Empty halves get a SPLIT sentinel under the new empty-line-as-doc model.
+        // Empty halves get a new branch ID under the new empty-line-as-doc model.
         assertTrue(state.lines[0].hasNoRealNoteId())
         assertEquals(1, state.lines[0].branchIds.size)
         assertEquals("Hello", state.lines[1].content)
@@ -229,12 +226,12 @@ class NoteIdPropagationTest {
         controller.updateLineContent(controller.state.lines[0].effectiveId, "Hello\nWorld", 5)
 
         // "Hello" (5 chars) = "World" (5 chars), so before half gets the real
-        // id; the other side gets a SPLIT sentinel.
+        // id; the other side gets a new branch ID.
         assertEquals(listOf("note1"), state.lines[0].branchIds)
         assertTrue(state.lines[1].hasNoRealNoteId())
     }
 
-    // ==================== updateLineContent typed-sentinel stamping ====================
+    // ==================== updateLineContent typed-allocated branch ID stamping ====================
 
     @Test
     fun `updateLineContent stamps TYPED sentinel when id-less line gains content`() {
@@ -679,7 +676,7 @@ class NoteIdPropagationTest {
         // Line B gets noteD via positional fallback
         assertEquals("Line B", result.lines[1].text)
         assertEquals(listOf("noteD"), result.lines[1].branchIds)
-        // Line C is extra — no deleted line to match; paste stamps a sentinel.
+        // Line C is extra — no deleted line to match; paste stamps a allocated branch ID.
         assertEquals("Line C", result.lines[2].text)
         assertTrue(result.lines[2].hasNoRealNoteId())
     }
@@ -701,7 +698,7 @@ class NoteIdPropagationTest {
         state.lines[0].updateFull("Hello World", 5)
         controller.splitLine(controller.state.lines[0].effectiveId)
 
-        // Longer fragment (" World") keeps the noteId; shorter side gets a sentinel.
+        // Longer fragment (" World") keeps the noteId; shorter side gets a allocated branch ID.
         assertTrue(state.lines[0].hasNoRealNoteId())
         assertEquals(listOf("note1"), state.lines[1].branchIds)
 

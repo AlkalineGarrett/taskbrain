@@ -16,7 +16,7 @@ import java.io.File
 import java.time.LocalDateTime
 
 /**
- * Step 6 of docs/archive/dsl-parity.md. Reads the same corpus as the web Vitest runner
+ * Executes dsl-conformance/corpus.json. Reads the same corpus as the web Vitest runner
  * (`web/src/__tests__/dsl/Conformance.test.ts`). Format: `dsl-conformance/README.md`.
  */
 class ConformanceTest {

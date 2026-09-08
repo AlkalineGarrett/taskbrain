@@ -45,10 +45,8 @@ export function rebuildAllNotes(branches: Map<string, NoteBranch>): RebuildResul
 }
 
 /**
- * Rebuild only the top-level notes whose trees were affected by changes.
- * Returns a new array with affected notes updated in place. `notesNeedingFix`
- * reflects only the affected roots — callers merge with previously-known
- * needsFix state themselves.
+ * Rebuild only the top-level notes whose trees were affected by changes. Returns a new array with affected
+ * notes updated in place.
  */
 export function rebuildAffectedNotes(
   currentReconstructed: Note[],

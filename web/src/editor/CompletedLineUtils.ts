@@ -16,7 +16,7 @@ import { structuralIndentLevels } from './deriveParentBranchIds'
 import { isClosedLine } from '@/data/checkbox'
 
 /**
- * Phase 6: these algorithms consume tab-indented text (depth = leading tabs), but
+ * these algorithms consume tab-indented text (depth = leading tabs), but
  * the editor's `LineState.text` is tab-free (depth lives in `parentBranchId`).
  * Rebuild the tab-indented view from the structural chain at the call boundary,
  * so this shared/mirrored module stays unchanged. The functions return indices

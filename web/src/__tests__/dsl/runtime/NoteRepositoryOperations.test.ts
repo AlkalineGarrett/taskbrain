@@ -28,11 +28,7 @@ import type { Note } from '@/data/Note'
 import { isAllocatedBranchId } from '@/__tests__/support/branchId'
 
 /**
- * Cross-platform mirror of NoteRepositoryOperationsTest.kt. Regression guard for
- * the 2026-05-26 schema split: DSL content mutations (append / setContent) must
- * persist through the branch-aware save path (`saveNoteFromText`), which
- * allocates a Firestore doc per line — NOT a raw single-doc `content` write that
- * collapses a multi-line note into the root branch's first-line-only selfLine.
+ * Cross-platform mirror of NoteRepositoryOperationsTest.kt.
  */
 describe('NoteRepositoryOperations content mutations', () => {
   // A reconstructed two-line note: line 0 is the root branch (id === noteId),
@@ -57,7 +53,7 @@ describe('NoteRepositoryOperations content mutations', () => {
 
   it('append preserves existing branchIds and adds a fresh sentinel line, via saveNote', async () => {
     await ops.appendToNote('note-1', 'Appended')
-    // Structural: existing identities untouched, appended line gets a sentinel.
+    // Structural: existing identities untouched, appended line gets a allocated branch ID.
     expect(repo.saveNote).toHaveBeenCalledTimes(1)
     const saved = (repo.saveNote as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![1] as Array<{ content: string; branchId: string }>
     expect(saved).toHaveLength(3)

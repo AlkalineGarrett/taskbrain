@@ -3,10 +3,7 @@ import { controllerWithTabs, parents } from './idStabilityHelpers'
 import type { EditorController } from '@/editor/EditorController'
 
 /**
- * Pasting a single line onto a destination line must land at the DESTINATION's
- * structural depth, not depth 0. Post-flip the editor text is tab-free (depth lives
- * in `parentBranchId`), so the paste's relative-indent shift must anchor on the
- * destination's structural depth — not the (always-zero) tab count of its text.
+ * Pasting a single line onto a destination line must land at the DESTINATION's structural depth, not depth 0.
  *
  * Regression: pasting a level-1 checkbox line onto a level-1 checkbox line
  * unindented it to level 0.

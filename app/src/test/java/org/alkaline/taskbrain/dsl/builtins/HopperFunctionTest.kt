@@ -15,7 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * `hopper(<note-ref>, n)` — Phase 7 Step 1 (builtin only). Returns a synthesized
+ * `hopper(<note-ref>, n)` — (builtin only). Returns a synthesized
  * note: the referenced note's label line (line 0) followed by the first N
  * UNCHECKED direct children, each with its full subtree, carrying the real
  * backing branchIds. Cross-platform mirror:

@@ -41,12 +41,8 @@ class SnapshotEmissionTest {
 
     @Before
     fun startListenerAndCollector() = runBlocking {
-        // Await the initial-load handshake before the test body runs — the
-        // other 17 saverefactor tests do this via resetNoteStoreAndAwaitLoaded.
-        // Starting the listener without awaiting ensureLoaded() let saveNote run
-        // before isLoaded() flipped true (waitForListener only waits for a delta
-        // snapshot, not the initial-load signal), tripping NoteStoreNotLoadedException
-        // when full-suite ordering shifted when the first pull landed.
+        // Await the initial-load handshake before the test body runs — the other 17 saverefactor tests do this via
+// resetNoteStoreAndAwaitLoaded.
         SaveRefactorTestSupport.resetNoteStoreAndAwaitLoaded()
         collected.clear()
         val scope = CoroutineScope(Dispatchers.Default)

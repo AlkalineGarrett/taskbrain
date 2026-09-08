@@ -295,7 +295,7 @@ class RecurrenceSchedulerTest {
     fun `full daily recurring lifecycle creates exactly one record per day`() = runTest {
         val recurring = createDailyRecurring()
 
-        // Step 1: Create first instance for tomorrow
+        // Create first instance for tomorrow
         coEvery { mockAlarmRepo.createAlarm(any()) } returns Result.success("alarm1")
         coEvery { mockAlarmRepo.getAlarm("alarm1") } returns
                 Result.success(createAlarmInstance("alarm1"))
@@ -303,7 +303,7 @@ class RecurrenceSchedulerTest {
         val firstId = scheduler.createFirstInstance(recurring, tomorrowDate)
         assertEquals("alarm1", firstId)
 
-        // Step 2: First instance triggers — creates exactly one next instance
+        // First instance triggers — creates exactly one next instance
         val recurringWithFirst = recurring.copy(currentAlarmId = "alarm1")
         coEvery { mockRecurringRepo.get("recurring1") } returns Result.success(recurringWithFirst)
         coEvery { mockAlarmRepo.createAlarm(any()) } returns Result.success("alarm2")
@@ -314,7 +314,7 @@ class RecurrenceSchedulerTest {
 
         scheduler.onFixedInstanceTriggered(createAlarmInstance("alarm1"))
 
-        // Step 3: Second stage trigger for same alarm — should not create another
+        // Second stage trigger for same alarm — should not create another
         val recurringWithSecond = recurring.copy(currentAlarmId = "alarm2")
         coEvery { mockRecurringRepo.get("recurring1") } returns Result.success(recurringWithSecond)
 
@@ -339,7 +339,7 @@ class RecurrenceSchedulerTest {
         val recurring = createDailyRecurring(currentAlarmId = "alarm1")
         val todayAlarm = createAlarmInstance("alarm1")
 
-        // --- Stage 1: Notification fires at 7 AM (2h before due) ---
+        // --- Notification fires at 7 AM (2h before due) ---
         coEvery { mockRecurringRepo.get("recurring1") } returns Result.success(recurring)
         coEvery { mockAlarmRepo.createAlarm(any()) } returns Result.success("alarm2")
         coEvery { mockAlarmRepo.getAlarm("alarm2") } returns
@@ -355,7 +355,7 @@ class RecurrenceSchedulerTest {
         // alarm2 must NOT be cancelled
         coVerify(exactly = 0) { mockAlarmRepo.markCancelled("alarm2") }
 
-        // --- Stage 2: Lock screen fires at 8:30 AM (30min before due) ---
+        // --- Lock screen fires at 8:30 AM (30min before due) ---
         // recurring template now points to alarm2 as currentAlarmId
         val updatedRecurring = recurring.copy(currentAlarmId = "alarm2")
         coEvery { mockRecurringRepo.get("recurring1") } returns Result.success(updatedRecurring)
@@ -368,7 +368,7 @@ class RecurrenceSchedulerTest {
         // alarm1 still not cancelled
         coVerify(exactly = 0) { mockAlarmRepo.markCancelled("alarm1") }
 
-        // --- Stage 3: Due time fires at 9 AM ---
+        // --- Due time fires at 9 AM ---
         scheduler.onFixedInstanceTriggered(todayAlarm)
 
         // Still no additional alarm created, alarm1 still not cancelled

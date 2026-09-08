@@ -16,14 +16,9 @@ import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 /**
  * A builtin function that can be called from Mindl.
  *
- * @property name The function name used to call it
- * @property isDynamic True if this function can return different results on each call
- *                     (e.g., `now`, `date`, `time`). Static functions always return the
- *                     same result for the same inputs (e.g., `iso8601`, `qt`).
- * @property schema Declarative shape of the function's arguments. The executor
- *                  uses this to validate, coerce (scalar→list), and default-fill
- *                  before calling [call].
- * @property call   The implementation that takes pre-validated arguments and an environment.
+ * Static functions always return the same result for the same inputs (e.g., `iso8601`, `qt`).
+ * @property schema Declarative shape of the function's arguments. The executor uses this to validate, coerce (scalar→list), and default-fill before calling [call].
+ * @property call The implementation that takes pre-validated arguments and an environment.
  */
 data class BuiltinFunction(
     val name: String,

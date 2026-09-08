@@ -54,7 +54,7 @@ describe('rebuildAllNotes', () => {
     expect([...result.notesNeedingFix]).toEqual(['r1'])
   })
 
-  // Defensive strip-on-read guard (Phase 6 risk #7 / Open Decision H1):
+  // Defensive strip-on-read guard :
   // depth comes from the tree; a legacy/buggy tab-prefixed selfLine must not
   // render double-tabbed. Saves already strip tabs, so this only matters for
   // corrupt/legacy data — but it's a cheap permanent guard.
@@ -227,9 +227,7 @@ describe('reconstructNote', () => {
   })
 
   it('legacy "" in children is dropped as an orphan (post-migration)', () => {
-    // Pre-migration, "" was a spacer sentinel. Post-migration, all empty
-    // lines are real docs — an "" entry is data corruption that the orphan-
-    // drop path catches and flags via `fixed = true`.
+
     const root = branch({ id: 'r', selfLine: 'Root', children: ['c1', '', 'c2'] })
     const c1 = branch({ id: 'c1', selfLine: 'A', parentId: 'r' })
     const c2 = branch({ id: 'c2', selfLine: 'B', parentId: 'r' })

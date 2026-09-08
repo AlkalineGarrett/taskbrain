@@ -44,7 +44,7 @@ export class CachedDirectiveExecutor {
     noteOperations?: NoteOperations,
     viewStack: string[] = [],
   ): CachedExecutionResult {
-    // Step 1: Parse and analyze. A parse failure yields an EMPTY analysis (see
+    // Parse and analyze. A parse failure yields an EMPTY analysis (see
     // analyzeDirective), so an unparseable directive flows through the SAME cache-check
     // + cache-on-execute path as any other and isn't re-parsed on every recompute.
     const { cacheKey, analysis } = this.analyzeDirective(sourceText)
@@ -52,12 +52,12 @@ export class CachedDirectiveExecutor {
     const isMutating = analysis.isMutating
     const noteId = currentNote?.id ?? GLOBAL_CACHE_PLACEHOLDER
 
-    // Step 2: Suppress staleness during inline editing
+    // Suppress staleness during inline editing
     const shouldSuppressStaleness =
       currentNote?.id != null &&
       this.editSessionManager?.shouldSuppressInvalidation(currentNote.id) === true
 
-    // Step 3: Mutating directives never re-execute from cache
+    // Mutating directives never re-execute from cache
     if (isMutating) {
       const cached = this.cacheManager.get(cacheKey, noteId)
       if (cached) {
@@ -70,7 +70,7 @@ export class CachedDirectiveExecutor {
       }
     }
 
-    // Step 4: Check cache
+    // Check cache
     const cached = shouldSuppressStaleness
       ? this.cacheManager.get(cacheKey, noteId)
       : this.cacheManager.getIfValid(cacheKey, noteId, notes, currentNote)
@@ -84,7 +84,7 @@ export class CachedDirectiveExecutor {
       }
     }
 
-    // Step 5: Cache miss - execute and cache
+    // Cache miss - execute and cache
     return this.executeFreshWithCaching(
       sourceText, notes, currentNote, noteOperations, viewStack,
       cacheKey, baseDependencies,

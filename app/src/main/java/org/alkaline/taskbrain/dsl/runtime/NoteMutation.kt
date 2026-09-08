@@ -4,7 +4,6 @@ import org.alkaline.taskbrain.data.Note
 
 /**
  * Represents a mutation that occurred during directive execution.
- * Used to propagate changes back to the ViewModel for cache and UI updates.
  */
 data class NoteMutation(
     val noteId: String,

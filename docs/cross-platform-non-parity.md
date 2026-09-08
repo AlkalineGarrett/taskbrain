@@ -7,8 +7,6 @@ Two stances are recorded here:
 - **By design** — the asymmetry is a product decision; do NOT propose parity work, do NOT flag the absence on the other platform as a known limitation in user-facing copy.
 - **Known gap** — parity is intended but not implemented yet. Open follow-up.
 
-When you add or remove an entry here, also update the link from any nested doc that previously asserted the divergence inline.
-
 ## By design
 
 ### Alarms — Android only
@@ -25,7 +23,7 @@ When you add or remove an entry here, also update the link from any nested doc t
 
 ### Fresh-load performance optimizations — some web-only
 
-A round of cold-start / view-directive load tuning landed on both platforms where it applied, and web-only where the mechanism has no Android analog. Ported to **both**: view directives / editor loads complete off the cache hydrate rather than the network pull (`DeltaPullEngine.hydrateFromCache` calls `markLoaded`); and healed notes (dangling child ref → `getNote().lines == null`) are served from the in-memory tree via `NoteStore.reconstructLinesFromCache` instead of a Firestore round-trip in `loadNoteFullyAwait`.
+View-directive and editor loads can complete at cache hydration on both platforms; save paths perform optimistic local updates and await the shared load path when structured data is missing. The platform-specific mechanisms below are intentional.
 
 **Web-only, by design:**
 - **`field-sizing: content` textarea auto-size** (`EditorLine.module.css` + `useTextareaAutoResize` feature-detect). Eliminates a per-`<textarea>` `scrollHeight` reflow storm when many embedded view editors mount at once. Android's editor doesn't render a DOM textarea per line, so there's no analog.
@@ -56,15 +54,15 @@ A round of cold-start / view-directive load tuning landed on both platforms wher
 ### Editor render row key — Android `tempId`, web `effectiveId`
 
 - **Where it lives:** Android `HangingIndentEditor.kt` / `InlineNoteEditor.kt` (`key("...tempId")`); web `NoteEditorScreen.tsx` (`key={effectiveId}`).
-- **Why:** Both platforms key each rendered row by a stable per-line identity so a reorder *moves* the row subtree (its TextField/FocusRequester/cached layout) instead of reusing the slot by position. The **right** identity differs because the two `moveLinesInternal` implementations differ: Android rearranges the existing `LineState` instances in place, so `tempId` is stable across a move but `effectiveId` changes at the sentinel→real save (keying by `effectiveId` would recreate the row on a new line's first save and drop focus/IME). Web's `moveLinesInternal` builds `new LineState(...)`, minting fresh `tempId`s on every move, so `tempId` is useless as a key there and `effectiveId` is the stable choice. Each side's comment warns that the other platform's key would break it.
-- **How to apply:** Don't "fix" the inconsistency by making the keys match — it's forced by the per-platform move semantics. If you change how either platform's move rebuilds/rearranges `LineState`, re-check the key.
+- **Why:** Both platforms key each rendered row by a stable per-line identity so a reorder *moves* the row subtree (its TextField/FocusRequester/cached layout) instead of reusing the slot by position. The **right** identity differs because the two `moveLinesInternal` implementations differ: Android rearranges the existing `LineState` instances in place, so `tempId` is stable across a move and stays stable through saves. Web's `moveLinesInternal` builds `new LineState(...)`, minting fresh `tempId`s on every move, so `tempId` is useless as a key there and `effectiveId` is the stable choice. Each side's comment warns that the other platform's key would break it.
+- **How to apply:** Preserve each platform's render/IME identity contract when changing keys; web cannot use a freshly minted `tempId` across moves. If you change how either platform's move rebuilds/rearranges `LineState`, re-check the key.
 
 ### Directive-cursor atomicity — touch-atomic on both; hardware-keyboard-atomic on web only ⚠️
 
 A directive's collapsed source (`{alarm(id)}` rendered as one `⏰` chip) is meant to be ATOMIC for the caret: the cursor can sit at its start or its end, never *inside* the source. That invariant holds for **touch/click on both platforms** (Android `mapDisplayToSourceOffset` and web `mapDisplayOffsetToSource` both snap a hit on a chip to `rangeEnd`) and for **web keyboard navigation** (`atomicCaretStep` / `moveHorizontalOnDirectiveLine` in `web/src/hooks/useEditorLineKeyboard.ts` skip the whole directive in one arrow/shift-arrow press). It does **NOT** hold for **Android hardware-keyboard** cursor movement.
 
 - **Where it lives:** Android `app/.../ime/ImeConnection.kt` — `handleKeyEvent` consumes only `KEYCODE_DEL` / `KEYCODE_FORWARD_DEL` and returns `false` for arrow keys, so `DPAD_LEFT`/`DPAD_RIGHT` fall through to the platform default → `setSelection` sets `cursorPosition` to the *raw* source offset. `DirectiveAwareLineInput.kt`'s `cursorInDirective` then only *hides* the caret while it's inside a directive — it does not skip the directive.
-- **⚠️ HAZARD (Android + physical keyboard):** arrowing "across" a chip steps through the raw directive source one character at a time with the **caret invisible** the whole way (many presses that appear to do nothing, then a jump — exactly the pre-fix web behavior). Worse, **Backspace/Delete at those hidden positions edit the raw directive source a character at a time**, silently corrupting it (`{alarm(id)}` → `{alarm(id}` → …) with no visible caret to warn the user. Touch users never reach these positions (taps snap out to `rangeEnd`); the app is touch-primary, so real-world impact is low — but a Bluetooth/USB keyboard makes it reachable.
+Worse, **Backspace/Delete at those hidden positions edit the raw directive source a character at a time**, silently corrupting it (`{alarm(id)}` → `{alarm(id}` → …) with no visible caret to warn the user. Touch users never reach these positions (taps snap out to `rangeEnd`); the app is touch-primary, so real-world impact is low — but a Bluetooth/USB keyboard makes it reachable.
 - **Why not fixed:** closing it means a direction-aware "snap the cursor out of the directive" at the cursor-set choke point, which is *inside the hand-rolled custom IME* (`ImeConnection` — see its `DO NOT USE BasicTextField` warnings and `IME_FAILED_APPROACHES.md`). That's real regression risk to core text input for a secondary interaction. Deferred by decision.
 - **How to apply:** Do NOT assume Android cursor movement over directives is atomic — only touch is. If you add hardware-keyboard parity, do the snap where the arrow event / `setSelection` lands, made direction-aware by comparing the new vs old `cursorPosition` (you can't reuse web's `atomicCaretStep` signature, which knows the direction directly), and **device-verify with a real physical keyboard** — headless/unit tests won't exercise the IME path.
 
@@ -89,7 +87,6 @@ A directive's collapsed source (`{alarm(id)}` rendered as one `⏰` chip) is mea
 
 ### Focus on note open/switch — web auto-focuses, Android stays unfocused
 
-- **Where it lives:** Android `ui/currentnote/CurrentNoteScreen.kt` (the `LaunchedEffect(loadStatus)` that used to grab focus on first load); web `hooks/useEditor.ts` (`populateEditor` calls `editorState.requestFocusUpdate()` right after `initFromNoteLines`).
 - **What differs:** On web, opening/switching a note focuses the editor (caret ready to type). On Android, opening/switching an **existing** note leaves the editor **unfocused** — no line grabs focus, so the soft keyboard stays down. A **brand-new** note (created via "+" or the first-note-for-new-user path) is the exception: Android focuses it on open so the user can type immediately (matching web for that case).
 - **Why:** Android's soft keyboard covers ~40% of the screen; popping it on every note open hides content the user wants to scan first. Web has no soft keyboard, so auto-focus costs nothing and saves a click. An empty new note has nothing to scan, so focusing it is pure win. Android also RE-grabs focus after a mid-edit save reload (`contentChanged && hadFocus`) so the keyboard doesn't retract while typing, and explicit link-to-line navigation still focuses its target (`focusLine`).
 - **How it's plumbed (Android):** `CurrentNoteViewModel.markCreatedForFocus(id)` sets a one-shot flag at the create sites (`MainScreen` "+" wiring via `NoteListScreen.onNoteCreated`; the first-note path inside `loadContent`); `CurrentNoteScreen`'s `LoadStatus.Success` effect consumes it via `consumeCreatedFocus(id)` and calls `requestFocusUpdate()`.
@@ -124,4 +121,3 @@ A directive's collapsed source (`{alarm(id)}` rendered as one `⏰` chip) is mea
 - **Web:** note-level only.
 - **User-visible consequence:** Web invalidates more directives than necessary under edit churn — a performance limitation, not a correctness gap.
 - **Status:** Open. Low priority; produces correct results either way.
-

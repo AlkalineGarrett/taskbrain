@@ -91,7 +91,7 @@ class EditorController(
         set(indices) { hiddenLineIds = indices.mapNotNull { state.lines.getOrNull(it)?.effectiveId }.toSet() }
 
     /**
-     * Hopper boundary (Phase 7 Step 3c). When true, line 0 (the note's label) is a
+     * Hopper boundary. When true, line 0 (the note's label) is a
      * FIXED boundary: it can't be moved, and no line can move above it. Required
      * because a hopper session edits the FULL backing note and `planSave` pins line
      * 0 to the note id — so moving a task to index 0 would make it the root and
@@ -209,7 +209,7 @@ class EditorController(
      * Restores editor state from a snapshot.
      */
     private fun restoreFromSnapshot(snapshot: UndoSnapshot) {
-        // Phase 3 D3: snapshot corruption (lineContents and lineBranchIds
+        // D3: snapshot corruption (lineContents and lineBranchIds
         // disagreeing on length) silently turned missing branchIds into empty
         // lists, dropping line identity on undo. Per `feedback_surface_errors`,
         // fail loud instead.
@@ -229,9 +229,8 @@ class EditorController(
                 it.parentBranchId = snapshot.lineParentBranchIds[index]
             })
         }
-        // Phase 6: restore structural parents directly from the snapshot. A restored
-        // pointer that no longer resolves to a preceding line (a sentinel remapped by
-        // a save between capture and undo) is repaired positionally — the current
+        // restore structural parents directly from the snapshot. A restored
+        // pointer that no longer resolves to a preceding line after structural edits is repaired positionally — the current
         // depths, re-derived through the shared arbiter, reattach it validly.
         if (findStructuralPointerAnomalies(state.lines).isNotEmpty()) {
             state.reassignParentsFromDepths(state.tabDepthsFromStructure(), "undo-restore")
@@ -433,8 +432,8 @@ class EditorController(
             val id = cl.branchIds.firstOrNull()
             if (id != null && NoteStore.getBranch(id) != null) NoteStore.clearPendingCut(id)
         }
-        // Cross-save reclaim: a pasted line whose head is a sentinel (new-line
-        // marker) didn't recover from this session's sharedCutLines. Try the
+        // Cross-save reclaim: a pasted line with an unsaved head ID
+        // did not recover from this session's sharedCutLines. Try the
         // NoteStore cut buffer — content match recovers cuts parked as
         // cut-delete by an intervening save.
         for (line in result.lines) {
@@ -474,7 +473,7 @@ class EditorController(
      * [moveSelectionTo] so both apply pastes identically.
      */
     private fun applyPasteResult(result: PasteResult) {
-        // Phase 6: paste is the one tab→structure boundary that survives the flip —
+        // paste is the one tab→structure boundary that survives the flip —
         // the clipboard payload carries indentation as leading tabs, so freshly-pasted
         // lines arrive tab-prefixed while lines retained from the editor are tab-free.
         // Capture each retained line's pre-paste depth by head id (its identity is
@@ -846,7 +845,7 @@ class EditorController(
      * Move the focused line's logical block (or eligible selection) past the
      * contiguous same-state same-indent siblings that follow. Returns false
      * when there's nothing to leapfrog. Each call is its own undo entry —
-     * consecutive recycles are deliberately not grouped (see docs/archive/recycle-primitive.md).
+     * consecutive recycles are deliberately not grouped (see docs/undo-redo-architecture.md).
      *
      * Focus stays at the original line *index* (the position the cursor was
      * in), not on the moved line. Recycle's UX is "defer this task and bring
@@ -890,7 +889,7 @@ class EditorController(
     }
 
     /**
-     * Save-time closure bookkeeping (Phase 6b, `docs/unified-schedule.md`): every task that just
+     * Save-time closure bookkeeping : every task that just
      * reached a terminal state gets its timestamp audit record — `{.resolved_at: now}` on a
      * completed (`☑`) task, `{.canceled_at: now}` on a cancelled (`⊘`) one — kept for recurring
      * AND plain tasks. A completed recurring line also gets a `{.due: now}` occurrence anchor when
@@ -917,7 +916,7 @@ class EditorController(
     }
 
     /**
-     * Note-open reconcile (Phase 6c, `docs/unified-schedule.md`): advance every completed
+     * Note-open reconcile : advance every completed
      * (`☑`) recurring line whose next occurrence has arrived — reset it to `☐`, move `{.due}`
      * forward, drop `{.resolved_at}` — mutating the [LineState] in place. Returns the head
      * branchId paired with each finished occurrence's [RecurrenceBookkeeping.OccurrenceRollover],
@@ -958,7 +957,7 @@ class EditorController(
         if (sorted == currentTexts) return false
         val oldBranchIds = state.lines.map { it.branchIds }
         val oldContentLengths = state.lines.map { it.branchIdContentLengths }
-        // Phase 6: the reorder moves content+ids between line objects; permute the
+        // the reorder moves content+ids between line objects; permute the
         // pre-sort structural depths onto the new order (depth travels with the line).
         val oldDepths = state.tabDepthsFromStructure()
         executeOperation(OperationType.SORT_COMPLETED) {
@@ -1017,8 +1016,8 @@ class EditorController(
             return text
         }
 
-        // Multi-line selection: re-add each line's structural-depth tabs (Phase 6 —
-        // depth left `LineState.text`) so the clipboard carries hierarchy for external
+        // Multi-line selection: re-add each line's structural-depth tabs (depth left `LineState.text`) so the
+// clipboard carries hierarchy for external
         // paste and internal re-paste. A line whose start is inside the selection gets
         // its depth tabs; a partially-selected first line does not. When normalizing,
         // subtract the block's shallowest depth (minDepth) from every line — minDepth
@@ -1414,8 +1413,8 @@ class EditorController(
      * Splits a line at a content boundary: writes [beforeContent] to the existing line
      * (preserving prefix), inserts a new line below with [afterContent] and a continued
      * prefix (per [preserveCheckedAfter]), and distributes branchIds across the split.
-     * splitBranchIds stamps a sentinel on any side without an id — SPLIT for
-     * content-bearing halves, TYPED for fresh empty halves (Enter at edge).
+     * splitBranchIds allocates a real branch ID for any half without an inherited ID,
+     * including empty halves created by Enter at an edge.
      *
      * Caller must wrap with prepareForStructuralChange / continueAfterStructuralChange
      * + clearSelection.
@@ -1470,7 +1469,7 @@ class EditorController(
     ) {
         undoManager.captureStateBeforeChange(state)
         state.clearSelection()
-        // Phase 6: capture depths before the removal; the survivor keeps its own
+        // capture depths before the removal; the survivor keeps its own
         // depth and any child of the removed line reattaches positionally to the
         // nearest surviving shallower line (decision: merge-with-children promotes).
         val depths = state.tabDepthsFromStructure()
@@ -1622,7 +1621,6 @@ class EditorController(
 
     /**
      * Update line content directly (used by IME for composing text).
-     * This replaces the content portion while preserving the prefix.
      *
      * IMPORTANT: This is a direct content update from IME. Any selection should be
      * cleared first by the caller if needed. We don't try to be clever about
@@ -1636,14 +1634,11 @@ class EditorController(
     // =========================================================================
     // IME auto-inserted trailing space (autocomplete/autocorrect junk space)
     //
-    // GBoard delivers an autocompleted word as a single multi-char `commitText`
-    // ending in a space ("The ", "screen "), whereas a user-typed space is a bare
-    // `commitText(" ")`. The IME layer flags the former on the line; these methods
-    // are the editor-side consume points. A pending flag is trimmed when the user
-    // commits or leaves the line — Enter, any save, OR clicking away (blur) — and is
-    // cleared by any further edit on the line. Scrolling keeps the focused line's
-    // focus, so it does NOT trim (only a real focus change does).
-    // =========================================================================
+    // GBoard delivers an autocompleted word as a single multi-char `commitText` ending in a space ("The ",
+    // "screen "), whereas a user-typed space is a bare `commitText(" ")`. A pending flag is trimmed when the
+    // user commits or leaves the line — Enter, any save, OR clicking away (blur) — and is cleared by any
+    // further edit on the line. Scrolling keeps the focused line's focus, so it does NOT trim (only a real
+    // focus change does). =========================================================================
 
     /** Flag [lineId] as carrying an IME-inserted trailing space — but only if its
      *  content actually ends in one (mid-line autocompletes don't leave a trailing
@@ -1713,7 +1708,7 @@ class EditorController(
         if (line.content == newContent) {
             // No-op IME sync (e.g. finishComposingText echoing same text): update cursor
             // only — skip selection clear (would wipe gutter selections), prefix conversion,
-            // sentinel stamp, and markContentChanged (would clobber redo after undo).
+            // and markContentChanged (would clobber redo after undo).
             line.updateContent(newContent, contentCursor)
             state.notifyChange()
             return
@@ -2168,7 +2163,7 @@ class EditorController(
      * the public op APIs address (parity with web's `EditorController.indexOf`).
      *
      * Distinct from [indexOfTempId], which the IME uses: the IME binds to a
-     * line's `tempId` (stable across sentinel→real save on the same instance),
+     * line's `tempId` (stable across saves on the same instance),
      * while op-API callers hold a [LineState] and pass its `effectiveId`
      * (= `branchIds[0]` once known, which is what survives a reorder).
      */
@@ -2177,29 +2172,10 @@ class EditorController(
         return if (idx >= 0) idx else null
     }
 
-    // =========================================================================
-    // Operation-based mutation API (Stage 3)
-    //
-    // Earlier IME wiring sent the controller a full new content string per
-    // keystroke; the controller had to *infer* the user's intent from a diff
-    // (e.g., "this string contains a \n, must be a split"). That inference
-    // was the sentinel-storm bug surface — a stale buffer reused a `\n` the
-    // controller had already consumed.
-    //
-    // The new API takes operations directly. Intent is explicit:
-    //   - replaceRange — replace a range within a content string. If the
-    //     replacement contains \n, split across the lines.
-    //   - deleteAroundCursor — delete N chars before / M chars after the
-    //     cursor on a line; may merge with neighbors when crossing edges.
-    //   - setCursorByLineId / setComposingRange — cursor / IME composition
-    //     on a stable line identity.
-    //
-    // All ops take a lineId (the line's tempId). They no-op when the line
-    // is gone (the LineImeState may outlive its line through a frame; this
-    // keeps the API safe to call without external guarding). Cursor return
-    // values use [CursorPos] — lineId + offset — so the caller can react
-    // to splits that move the cursor onto a freshly-allocated line.
-    // =========================================================================
+    // Operation-based mutation API. replaceRange can split on newlines; deleteAroundCursor can
+    // merge across line boundaries. Cursor and composition operations address stable line
+    // tempIds. Calls are no-ops when the line is gone; CursorPos returns line identity plus
+    // offset.
 
     /**
      * Cursor position pinned to a stable line identity. Returned by ops

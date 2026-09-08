@@ -61,9 +61,6 @@ class Executor {
      * Validate that dynamic temporal expressions are properly wrapped.
      * Expressions containing dynamic calls (date, time, datetime) should be wrapped
      * in once{...} to capture a snapshot or refresh{...} to specify update triggers.
-     *
-     * Only applies to expressions that contain dynamic calls - computed temporal values
-     * from static inputs (like parse_date("2026-01-15").plus(days: 1)) are allowed.
      */
     private fun validateTemporalResult(result: DslValue, expr: Expression, position: Int) {
         // Only validate if the expression contains dynamic calls
@@ -281,7 +278,7 @@ class Executor {
                 }
             }
             is CurrentNoteRef -> {
-                // {.: value} - not really meaningful, but could be used to replace note
+
                 throw ExecutionException(
                     "Cannot assign directly to current note. Use property assignment like {.path: value}",
                     expr.position
@@ -310,7 +307,6 @@ class Executor {
 
     /**
      * Evaluate a variable reference.
-     * Example: {x} where x was previously defined
      */
     private fun evaluateVariableRef(expr: VariableRef, env: Environment): DslValue {
         return env.get(expr.name)

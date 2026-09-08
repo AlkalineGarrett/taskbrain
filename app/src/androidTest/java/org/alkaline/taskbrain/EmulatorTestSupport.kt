@@ -139,9 +139,8 @@ object EmulatorTestSupport {
     }
 
     /**
-     * Returns (live, deleted) doc-id sets for descendants of [rootId] —
-     * read directly from Firestore so tests assert wire state, not local
-     * mirror state. Used to detect orphan accumulation across saves.
+     * Returns (live, deleted) doc-id sets for descendants of [rootId] — read directly from Firestore so tests
+     * assert wire state, not local mirror state.
      */
     suspend fun descendantsByState(rootId: String): Pair<Set<String>, Set<String>> {
         val snap = FirebaseFirestore.getInstance()

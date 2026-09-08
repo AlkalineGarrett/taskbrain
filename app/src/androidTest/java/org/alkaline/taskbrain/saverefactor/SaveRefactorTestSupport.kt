@@ -64,11 +64,8 @@ internal object SaveRefactorTestSupport {
      * available.
      */
     suspend fun waitFor(
-        // 10s matches the suite-wide ceiling (EmulatorTestSupport.DEFAULT_WAIT_MS).
-        // 5s was the outlier and timed out under full-suite emulator contention
-        // even when the awaited postcondition was correct. Still a poll — returns
-        // the instant the predicate holds — so the larger ceiling never slows the
-        // happy path, it only tolerates a loaded device.
+        // Use the suite-wide timeout ceiling. Polling returns immediately when the predicate
+        // holds, while tolerating emulator contention.
         timeoutMs: Long = 10_000,
         intervalMs: Long = 50,
         predicate: suspend () -> Boolean,

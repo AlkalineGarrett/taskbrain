@@ -48,9 +48,9 @@ const EMPTY_SAVE_RESULT: SaveResult = {
 /**
  * Optimistic post-save NoteStore update for an inline session: push the editor's
  * authoritative tab-bearing lines (via `pushSavedLines`) so readers see the
- * final `.lines` immediately, no Firestore-echo round-trip. Falls back to
- * text-only when a sentinel id is still pending (a new line not yet allocated a
- * real doc); the echo fills `.lines` in that narrower case.
+ * final `.lines` immediately, no Firestore-echo round-trip. The defensive
+ * text-only fallback applies only if a line lacks a head ID; ordinary new
+ * lines already have real IDs and use the structured push.
  */
 function pushOptimistic(noteId: string, session: InlineEditSession, content: string): void {
   const savedLines = session.editorState.toSavedLines(noteId)
@@ -86,7 +86,7 @@ export function useSaveCoordinator({
     pushOptimistic(session.noteId, session, content)
     // Unmount/beforeunload path. Uses the structural save (NoteLine[] from
     // the session's own LineStates) rather than the content-matching legacy
-    // `saveNoteFromText` — Phase 3 D1 fix.
+    // `saveNoteFromText` — D1 fix.
     // `null` childrenBases means no 3-way merge anchor; acceptable on this path
     // because the session's about to unmount and can't refresh the base.
     const trackedLines = session.getTrackedLines()
@@ -176,11 +176,8 @@ export function useSaveCoordinator({
         else noteStore.updateNoteText(noteId, main.text)
       }
 
-      // Inline session tracked lines come from session.getTrackedLines() —
-      // structural path via resolveBranchIds, mirroring the main editor's
-      // prepareMainSaveItem. Phase 3 D1 fix: previously this used
-      // prepareInlineEditTrackedLines (content-matching), which lost identity
-      // on substantially-edited lines.
+      // Inline session tracked lines come from session.getTrackedLines() — structural path via resolveBranchIds,
+// mirroring the main editor's prepareMainSaveItem.
       const noteRepo = new NoteRepository(getDb(), auth)
       const inlineSlots = dirtySessions.map((session): SaveSlot => {
         const content = session.getText()
@@ -265,8 +262,7 @@ export function useSaveCoordinator({
   const saveAllDirtyInlineSessions = useCallback(() => {
     for (const session of sessionManagerRef.current.getAllDirtySessions()) {
       void saveInlineSessionRef.current(session).catch((e) => {
-        // Surface the failure — previously this catch was a no-op which made
-        // unmount/beforeunload inline-save errors invisible to the user.
+
         console.error(`[useSaveCoordinator] inline session save failed for ${session.noteId}:`, e)
         if (handleFlattenSaveError(e, () => void saveInlineSessionRef.current(session, true))) return
         setSaveErrorRef.current(e instanceof Error ? e.message : 'Inline save failed')

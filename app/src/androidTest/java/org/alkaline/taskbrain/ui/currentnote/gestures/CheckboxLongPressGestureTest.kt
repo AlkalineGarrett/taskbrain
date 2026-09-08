@@ -34,15 +34,11 @@ import org.junit.runner.RunWith
  * assertions read [EditorController.hasSelection] / the seeded [EditorState] straight
  * off the state the gesture handler mutates.
  *
- * On the exact race: the shipped bug is a timing race between two ~500ms timers (the
- * checkbox's menu timer vs. the editor's re-arm select timer). It can't be forced
- * deterministically from a synthetic gesture — every attempt to reproduce the old
- * behavior (or the editor's re-arm-driven content selection) proved either vacuous or
- * flaky. So this locks the deterministic, non-racy part of the fix: a tap on the
- * checkbox is handled entirely by the checkbox's own gesture ([consumeUntilRelease]
- * swallows the release), toggling the glyph and never leaving a text selection. The
- * long-press-owns-the-gesture behavior and the reliable cursor-drag were verified
- * manually on-device.
+ * On the exact race: the shipped bug is a timing race between two ~500ms timers (the checkbox's menu timer
+ * vs. the editor's re-arm select timer). So this locks the deterministic, non-racy part of the fix: a tap on
+ * the checkbox is handled entirely by the checkbox's own gesture ([consumeUntilRelease] swallows the
+ * release), toggling the glyph and never leaving a text selection. The long-press-owns-the-gesture behavior
+ * and the reliable cursor-drag were verified manually on-device.
  */
 @RunWith(AndroidJUnit4::class)
 class CheckboxLongPressGestureTest {

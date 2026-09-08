@@ -23,16 +23,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Pin: a 2026-05-07 production save report silently dropped child
- * descendants after a real user did:
- *   1. Open a note with 6 bulleted child lines (mix of depth 0 and 1).
- *   2. Insert a new bulleted line near the top ("• Problem statement").
- *   3. Select the last 5 children and tap Indent.
- *   4. Press Enter at the end of the last line.
- *   5. Tap Unindent on the new line.
- *   6. Tap Save.
+ * Open a note with 6 bulleted child lines (mix of depth 0 and 1). 2. Insert a new bulleted line near the top
+ * ("• Problem statement"). 3. Select the last 5 children and tap Indent. 4. Press Enter at the end of the
+ * last line. 5. Tap Unindent on the new line. 6.
  *
- * Diagnostic showed every child trackedLine arriving at save as a sentinel
+ * Diagnostic showed every child trackedLine arriving at save as a allocated branch ID
  * — even the 6 lines whose content matched existing Firestore docs — so
  * `planSave` allocated fresh refs for all of them and put
  * the originals on `toDelete`, soft-deleting the user's content.
@@ -126,21 +121,15 @@ class IndentEnterUnindentSaveFlowTest {
         composeTestRule.waitUntilAtLeastOneExists(hasText(saveLabel), 10_000)
         composeTestRule.waitUntilAtLeastOneExists(hasText(f32Tag, substring = true), 10_000)
 
-        // The 2026-05-07 reproducing sequence:
-        //   1. Type "ProblemStatement<ts>" via IME commitText.
-        //   2. Press Enter via key event.
-        //   3. Type "AfterEnter<ts>" via IME commitText.
-        //   4. Tap Indent.
-        //   5. Press Enter via key event.
-        //   6. Tap Unindent.
-        //   7. Tap Save.
+        // Type "ProblemStatement<ts>" via IME commitText. 2. Press Enter via key event. 3. Type "AfterEnter<ts>" via
+// IME commitText. 4. Press Enter via key event. 6.
         //
         // The save fired during this sequence shows the bug pattern in
-        // logcat:  saveNote: sentinel origins={typed=1,
-        // split=15}   — the same pattern the production crash report
+        // logcat: saveNote: allocated branch ID origins={typed=1,
+        // split=15} — the same pattern the production crash report
         // had. The visual text-presence wait at step 3 may time out (as
         // it did in the reproducing run) — but the save fires anyway
-        // and the log shows the sentinels.
+        // and the log shows the allocated branch IDs.
         val instrumentation = InstrumentationRegistry.getInstrumentation()
 
         val problemStatementMarker = "ProblemStatement$ts"

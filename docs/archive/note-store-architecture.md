@@ -1,6 +1,8 @@
 # NoteStore Architecture & Lessons Learned
 
-> **Vocabulary note.** Code has migrated to target schema (Landings 1a + 1b, 2026-05-25 and 2026-05-26): `NoteStore.branches` (was `rawNotes`), `getBranch` (was `getRawNoteById`), `getNote` (was `getNoteById`) now returns the new user-facing `Note` type, `NoteBranch` (was `Note`) is the persistence record, `Note` is the reconstructed whole with `text` + `lines`, `NoteLine.branchId` (was `noteId`). This doc's prose may still use some legacy names. The architecture and rationale below stay valid under either set of labels; for the rename map and Landing 2's pending auxiliary renames (`InlineEditSession` fields, etc.), see [`note-types.md`](note-types.md).
+> **Historical context.** Historical March 2026 architecture and incident record. The hot/cool mechanism, collection-wide note listener, and legacy APIs below have been replaced. For current behavior use [live sync](../live-cross-platform-sync.md), [note types](../note-types.md), and [main/inline editors](../main-vs-inline-editor.md). Auxiliary type renames are complete; do not implement the old content-flow diagram.
+
+> **Vocabulary note.** Code has migrated to target schema (Landings 1a + 1b, 2026-05-25 and 2026-05-26): `NoteStore.branches` (was `rawNotes`), `getBranch` (was `getRawNoteById`), `getNote` (was `getNoteById`) now returns the new user-facing `Note` type, `NoteBranch` (was `Note`) is the persistence record, `Note` is the reconstructed whole with `text` + `lines`, `NoteLine.branchId` (was `noteId`). This doc's prose may still use some legacy names. The legacy flow below is historical; for the completed rename map, see [`note-types.md`](../note-types.md).
 
 This document captures the architecture, bugs, solutions, and hard-won lessons from the NoteStore rearchitecture (March 2026). It should be read by anyone modifying the note editing, tab switching, view directive, or inline editing systems.
 

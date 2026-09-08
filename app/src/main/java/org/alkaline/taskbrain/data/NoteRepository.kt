@@ -46,10 +46,8 @@ class NoteRepository(
     private fun newNoteRef(): DocumentReference = notesCollection.document()
 
     /**
-     * Mints a fresh note doc id client-side, no Firestore write. Used by the
-     * copy-line-reference UI to resolve a sentinel head id to a real id at
-     * copy time, so the clipboard never contains a sentinel that would
-     * dangle if the user pastes before the originating line saves.
+     * Mints a real branch ID locally without writing a Firestore document.
+     * IDs are available before persistence, so references need no save-time remap.
      */
     fun allocateNewBranchId(): String = newNoteRef().id
 
@@ -108,7 +106,7 @@ class NoteRepository(
 
     /**
      * The derived `attrs` bag for a line's [content], written atomically with the
-     * `content` field (Phase 3, `docs/unified-schedule.md`). Returns a delete-field
+     * `content` field. Returns a delete-field
      * sentinel when the line has no task attributes, so removing a `{.due}` clears
      * the stale cache and non-task lines never carry an empty map.
      */
@@ -171,14 +169,8 @@ class NoteRepository(
             if (rawNote != null) {
                 val storeNote = NoteStore.getNote(noteId)
                 if (storeNote?.lines != null) return storeNote
-                // Reconstruction healed (lines null) or noteId isn't a top-level
-                // root, so getNote() can't hand us per-line data. Reconstruct the
-                // healed lines from the in-memory branch tree rather than
-                // re-reading Firestore: once isLoaded(), branches is the
-                // authoritative full-pull data, so this yields the same result
-                // the one-shot below would — without the network round-trip. This
-                // was the recurring per-load cost paid by every orphan-bearing
-                // note referenced by a view directive.
+                // If the store is loaded, reconstruct healed or child-rooted lines from its
+                // branch tree to avoid an unnecessary Firestore round-trip.
                 val healed = NoteStore.reconstructLinesFromCache(noteId)
                 if (!healed.isNullOrEmpty()) {
                     return branchToNote(rawNote, healed)
@@ -369,10 +361,8 @@ class NoteRepository(
     // ── Save operations ─────────────────────────────────────────────────
 
     /**
-     * Extra batch op the caller can splice into the same WriteBatch as the note save.
-     * Used to atomically combine note writes with related cross-collection writes
-     * (e.g. an alarm doc) so a single commit lands both. The [data] map is written
-     * via `batch.set(ref, data)` (or merged when [merge] is true).
+     * Extra batch op the caller can splice into the same WriteBatch as the note save. The [data] map is
+     * written via `batch.set(ref, data)` (or merged when [merge] is true).
      *
      * [signalChannel] is the `UserDocSignal` channel that subscribes to the
      * collection this op writes to. Set when the extra writes to a collection
@@ -389,7 +379,7 @@ class NoteRepository(
     )
 
     /**
-     * Invoked after line IDs are resolved (sentinels swapped for real refs), so the
+     * Invoked after structural line IDs are resolved for the save plan, so the
      * builder can ask [resolveLineId] for the resolved noteId of any line — including
      * newly allocated ones — when constructing cross-collection writes that point at it.
      */
@@ -587,7 +577,7 @@ class NoteRepository(
     }
 
     /**
-     * Phase 6 flip (F1): read the structural parent (positional index) threaded
+     * flip (F1): read the structural parent (positional index) threaded
      * onto each NoteLine. Returns null unless EVERY line carries one -- a single
      * missing parentIndex means a non-editor caller (recovery / legacy) produced
      * the lines, so the pointer path is skipped and the save writes from tabs.
@@ -610,13 +600,8 @@ class NoteRepository(
      * content-drop guard as before — assertions throw inline so a bad item in
      * a multi-note save aborts the whole batch before any commit.
      *
-     * [childrenBases], when non-null, is the `children` snapshot the
-     * editor observed at edit-session start (root + every live descendant);
-     * used to 3-way merge against the current remote at every depth so
-     * concurrent edits from other clients aren't silently overwritten.
-     * [ctx.pendingCuts] is the editor's cut buffer; planSave excludes its
-     * keys from soft-delete so cross-note moves aren't lost when this
-     * note's save runs ahead of the destination's.
+     * [ctx.pendingCuts] is the editor's cut buffer; planSave excludes its keys from soft-delete so cross-note
+     * moves aren't lost when this note's save runs ahead of the destination's.
      */
     private fun planSave(
         noteId: String,
@@ -659,7 +644,7 @@ class NoteRepository(
             }
         }
 
-        // Phase 6 (the flip). The editor threads each line's structural parent as a
+        // (the flip). The editor threads each line's structural parent as a
         // positional index (NoteLine.parentIndex) from its parentBranchId chain,
         // which is now authoritative -- parentOfLine is written from the pointer
         // whenever every line carries one. Non-editor callers (recovery, the DSL
@@ -851,15 +836,7 @@ class NoteRepository(
             }
         }
 
-        // Flatten guard: refuse to persist a save that collapses a previously-nested
-        // note to the top level (all indentation lost) — the recurring, non-
-        // deterministic corruption. Compare the edit session's pre-edit children
-        // snapshot (childrenBases, the reliable baseline) against the FINAL merged
-        // structure (postSaveChildren) — post-merge so a legit partial save whose
-        // concurrent descendants are re-linked isn't mistaken for a flatten. Records
-        // + aborts (never reaches Firestore); the save orchestration surfaces the
-        // dialog and can retry with bypassFlattenGuard=true. childrenBases null =
-        // non-editor caller (recovery / DSL import) → no baseline, skip.
+        // Compare the edit session's pre-edit children snapshot (childrenBases, the reliable baseline) against the FINAL merged structure (postSaveChildren) — post-merge so a legit partial save whose concurrent descendants are re-linked isn't mistaken for a flatten. Records + aborts (never reaches Firestore); the save orchestration surfaces the dialog and can retry with bypassFlattenGuard=true. childrenBases null = non-editor caller (recovery / DSL import) → no baseline, skip.
         if (!bypassFlattenGuard && childrenBases != null && !FlattenGuard.isAccepted(noteId) &&
             FlattenGuard.parentCountFromChildrenBases(childrenBases) >= 2 &&
             FlattenGuard.parentCountFromChildrenBases(postSaveChildren) <= 1
@@ -897,10 +874,10 @@ class NoteRepository(
     }
 
     /**
-     * Phase 3 line-id stability chokepoint. Throws on:
-     *   1. Two lines resolving to the same effective doc id (collision).
-     *   2. A real id present in both linesToSave and toDelete (would
-     *      simultaneously claim and soft-delete the same doc).
+     * line-id stability chokepoint. Throws on:
+     * 1. Two lines resolving to the same effective doc id (collision).
+     * 2. A real id present in both linesToSave and toDelete (would
+     * simultaneously claim and soft-delete the same doc).
      * See `docs/line-id-stability-catalog.md`. `feedback_surface_errors`:
      * surface invariant violations rather than logging and continuing.
      */
@@ -1234,13 +1211,13 @@ class NoteRepository(
         newLinesContent: List<String>,
         editorBranchIds: List<String?>?,
     ): List<NoteLine> {
-        // Phase 0 — foreign-id detection. When the editor hands us a real
+        // foreign-id detection. When the editor hands us a real
         // noteId for a line that ISN'T part of this note's tree, trust it.
         // Lines pasted from another inline session carry the source note's
         // real id; without this phase, content matching falls through to a
-        // fresh sentinel, the planner allocates a new doc, and the original
+        // fresh real branch ID, the planner allocates a new doc, and the original
         // gets parked as cut-delete instead of reparented. Mirrors the web
-        // matchLinesToIds Phase 0. An editor id not already in this tree is a
+        // matchLinesToIds. An editor id not already in this tree is a
         // reparented (foreign) note or a brand-new line — both save under their
         // own id; existing notes are matched more reliably by content below.
         val foreignIds: Array<String?>? = editorBranchIds?.let { ids ->
@@ -1252,7 +1229,7 @@ class NoteRepository(
             }
         }
 
-        // Compute per-line id from foreign / reconciled / fresh sentinel,
+        // Compute per-line id from foreign / reconciled / newly allocated branch identity,
         // then post-loop force line 0 to parentId. A foreign id on line 0
         // of an inline-edited note would silently swap the note's own root
         // content to a different doc — see catalog Section C "first-line
@@ -1356,12 +1333,9 @@ class NoteRepository(
     }
 
     /**
-     * IDs of every doc whose ancestor chain reaches a `children` entry
-     * added by a concurrent client at any anchored parent in [bases] — i.e.
-     * an item present in that parent's remote `children` but not in
-     * its recorded base. Used to extend the surviving set in the planner so
-     * the soft-delete pass doesn't wipe subtrees a different client just
-     * created.
+     * IDs of every doc whose ancestor chain reaches a `children` entry added by a concurrent client at any
+     * anchored parent in [bases] — i.e. an item present in that parent's remote `children` but not in its
+     * recorded base.
      *
      * The BFS walks within [existingDescendantIds] so survivors are bounded
      * to the current subtree. Returns an empty set when [bases] is null/empty.

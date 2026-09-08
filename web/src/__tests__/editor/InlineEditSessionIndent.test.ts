@@ -76,9 +76,7 @@ describe('InlineEditSession — embedded indent parity (tab-free + structural pa
   })
 
   it('an embedded indent carries the reparent into the save payload (getTrackedLines)', () => {
-    // This is what actually persists (and thus propagates cross-platform): the
-    // tracked lines fed to saveNote must carry the new structural parentIndex,
-    // not the old one.
+
     noteStore.applyDeltaForTest([
       branch({ id: 'n1', selfLine: 'root', children: ['c1', 'c2'] }),
       branch({ id: 'c1', selfLine: 'first', parentId: 'n1', rootId: 'n1' }),

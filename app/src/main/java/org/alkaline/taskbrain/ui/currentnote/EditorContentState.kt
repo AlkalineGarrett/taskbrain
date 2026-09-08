@@ -28,7 +28,7 @@ class EditorContentState internal constructor(
     /**
      * The main editor's [EditSession] over the same [editorState] / [controller]
      * — the single source of truth for the note's 3-way-merge base, save payload,
-     * created-id remap, and reload body + edit dirtiness (task #30). Bridged to
+     * post-save baseline refresh, and reload body + edit dirtiness. Bridged to
      * [CurrentNoteViewModel] via `attachMainSession` so the save orchestration
      * and external-change reload guard read it instead of de-normalized VM state.
      */

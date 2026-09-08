@@ -3,7 +3,7 @@ import { mergeContainedNotes } from '@/data/NoteRepository'
 
 describe('mergeContainedNotes (Phase 4 3-way merge)', () => {
   it('returns local unchanged when base is null', () => {
-    // Legacy callers pre-Phase-4 don't track base; treat as no concurrent edit.
+    // Legacy callers pre-don't track base; treat as no concurrent edit.
     expect(mergeContainedNotes(['a', 'b'], null, ['x', 'y'])).toEqual(['a', 'b'])
   })
 

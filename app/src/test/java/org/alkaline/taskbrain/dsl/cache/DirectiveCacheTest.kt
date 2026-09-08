@@ -8,7 +8,7 @@ import org.junit.Test
 
 /**
  * Tests for DirectiveCache implementations.
- * Phase 5: Cache architecture.
+ * Cache architecture.
  */
 class DirectiveCacheTest {
 
@@ -153,7 +153,7 @@ class DirectiveCacheTest {
     @Before
     fun setUp() {
         manager = DirectiveCacheManager()
-        // Phase 3: Clear cached metadata hashes before each test
+        // Clear cached metadata hashes before each test
         MetadataHasher.invalidateCache()
     }
 

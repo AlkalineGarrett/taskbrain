@@ -1,5 +1,7 @@
 # Mindl Implementation Decisions
 
+> **Implementation history.** This file preserves the original language build plan/decisions and milestone evidence. Its unchecked tasks, helper names, and platform assumptions are not a current implementation inventory. Use [Mindl conventions](../mindl-conventions.md), [platform gaps](../cross-platform-non-parity.md), and the [conformance corpus](../../dsl-conformance/README.md) when extending current code.
+
 Clarifications made during implementation planning.
 
 ---

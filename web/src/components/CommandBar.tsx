@@ -30,9 +30,7 @@ interface CommandBarProps {
   /** Mark the focused task line — or, with a multi-line selection, every
    *  same-level task line in it — cancelled (⊘). */
   onMarkCancelled: () => void
-  /** Copy a reference to the currently focused line. Resolves a sentinel
-   *  head id to a real Firestore doc id synchronously before copying so
-   *  the clipboard never holds a sentinel. */
+  /** Copy a reference using the focused line's already allocated branch ID. */
   onCopyReferenceLine: () => void
 }
 

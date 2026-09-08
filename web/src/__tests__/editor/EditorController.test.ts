@@ -25,10 +25,7 @@ function controllerWithText(text: string, focusedLine = 0): EditorController {
 function controllerWithLines(...texts: string[]): EditorController {
   const state = new EditorState()
   state.lines = texts.map((t) => new LineState(t))
-  // Post-flip, outline depth lives in parentBranchId, and structural parent
-  // derivation needs head ids to point at. Seed branchIds where absent and derive
-  // parents from the fixture's leading tabs. (Tabs in `text` are left as-is here;
-  // callers that assert on structural depth pass tab-free fixtures.)
+
   state.lines.forEach((l, i) => { if (l.branchIds.length === 0) l.branchIds = [`seed${i}`] })
   state.reassignParentsFromDepths(state.lines.map((l) => tabDepth(l.text)))
   state.focusedLineIndex = 0
@@ -70,8 +67,7 @@ describe('EditorController copy', () => {
       { text: '\t\t\tsub', branchIds: ['sub'] },     // display 2
     )
     ctrl.state.selectLineRange(2, 3)
-    // item (display 1) + sub (display 2), common indent 1 stripped → item at root,
-    // sub one level under it — NOT the literal "\titem\n\t\tsub" the old code produced.
+
     ctrl.copySelection()
     expect(mockClipboard.writeText).toHaveBeenCalledWith('item\n\tsub')
   })
@@ -105,7 +101,7 @@ describe('EditorController copy', () => {
 describe('EditorController cut', () => {
   it('removes selected text and returns it', () => {
     const ctrl = controllerWithText('hello world')
-    ctrl.state.setSelection(5, 11) // " world"
+    ctrl.state.setSelection(5, 11) // "world"
     const result = ctrl.cutSelection()
     expect(result).toBe(' world')
     expect(ctrl.state.text).toBe('hello')
@@ -374,9 +370,8 @@ describe('EditorController toggle operations', () => {
   })
 
   it('indent nests line under previous sibling (no text change)', () => {
-    // A line indents under an existing previous sibling (Phase 6 decision #1:
-    // a first child has no sibling to nest under, so indent is a no-op there).
-    // Post-flip, depth lives in parentBranchId — text is unchanged.
+    // A line indents under an existing previous sibling (decision #1: a first child has no sibling to nest under,
+// so indent is a no-op there).
     const ctrl = controllerWithLines('root', 'sibling', 'hello')
     ctrl.state.focusedLineIndex = 2
     ctrl.indent()

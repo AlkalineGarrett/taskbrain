@@ -7,8 +7,6 @@ import org.alkaline.taskbrain.dsl.runtime.BuiltinRegistry
  *
  * Dynamic functions can return different results on each call (e.g., `now`, `date`, `time`).
  * Static functions always return the same result for the same inputs (e.g., `iso8601`, `qt`).
- *
- * This analysis is used to determine if a directive needs re-execution on confirm.
  */
 object DynamicCallAnalyzer {
 

@@ -55,10 +55,7 @@ object NoteStore {
     }
 
     /**
-     * Raise a user-visible warning from anywhere in the data layer. The
-     * ViewModel's `NoteStore.error` collector routes it to
-     * `directiveManager.setSaveWarning` which pops the warning dialog —
-     * same channel the reconstruction errors used to flow through.
+     * Raise a user-visible warning from anywhere in the data layer.
      */
     fun raiseWarning(message: String) {
         _error.value = message
@@ -181,7 +178,7 @@ object NoteStore {
      */
     private fun debouncePersist(noteId: String, content: String) {
         pendingPersistContent[noteId] = content
-        // Cancel any previously scheduled persist for this note
+
         pendingPersistRunnables.remove(noteId)?.let { mainHandler.removeCallbacks(it) }
         val runnable = Runnable {
             pendingPersistRunnables.remove(noteId)
@@ -275,9 +272,6 @@ object NoteStore {
      * Optimistic text-only update for save paths. Skips when the in-memory
      * text already matches so listeners don't recompose for no-op writes.
      * Always [persist]=false — the caller drives the structured save.
-     *
-     * Only advances [Note.text]; [Note.lines] stays stale until the next
-     * reconstruction (per D6 — `lines` is the save layer's responsibility).
      */
     fun updateNoteText(noteId: String, text: String) {
         val existing = getNote(noteId) ?: return
@@ -313,7 +307,7 @@ object NoteStore {
     /**
      * Find a pendingCut with matching content; remove it from the buffer and
      * return its lineId. Returns `null` on miss (the paste then falls back
-     * to sentinel allocation). Removal is one-shot so duplicate-content
+     * to real branch-ID allocation). Removal is one-shot so duplicate-content
      * paste doesn't double-claim a single cut line.
      */
     fun tryReclaim(content: String): String? {
@@ -366,11 +360,8 @@ object NoteStore {
      * Returns null if [noteId] isn't a top-level (root) note — children
      * are only reachable via [getBranch].
      *
-     * **Don't confuse with [getBranch]** — that returns the raw Firestore-
-     * stored doc whose `selfLine` field is the first line only. Mixing the
-     * two when comparing against an editor's full text was the root of the
-     * 581c5a1 regression; the new type distinction in Landing 1b prevents
-     * that confusion at the type level.
+     * **Don't confuse with [getBranch]** — that returns the raw Firestore- stored doc whose `selfLine` field
+     * is the first line only.
      */
     fun getNote(noteId: String): Note? =
         _notes.value.find { it.id == noteId }
@@ -384,12 +375,9 @@ object NoteStore {
      * Does NOT reflect [updateNoteText] optimistic writes —
      * those only mutate the reconstructed list.
      *
-     * Use this when you actually need the per-doc Firestore field
-     * (e.g., `children`, `parentId`, deletion state). **Don't
-     * use [getBranch]`.content` as a comparison anchor against an
-     * editor's joined multi-line text** — they're different shapes,
-     * and (separately) raw notes don't see optimistic writes. That
-     * conflation is the 581c5a1 bug; see the post-mortem.
+     * Use this when you actually need the per-doc Firestore field (e.g., `children`, `parentId`, deletion
+     * state). **Don't use [getBranch]`.content` as a comparison anchor against an editor's joined multi-line
+     * text** — they're different shapes, and (separately) raw notes don't see optimistic writes.
      */
     fun getBranch(noteId: String): NoteBranch? = rawNotesLock.read { branches[noteId] }
 
@@ -412,14 +400,7 @@ object NoteStore {
     }
 
     /**
-     * Optimistic post-save push of the editor's AUTHORITATIVE post-save lines into
-     * the reconstructed store, so readers see the final `.lines` (and tab-bearing
-     * `.text`) at the first emit — instead of the stale-`.lines` D6 gap that made
-     * consumers (hopper views) depend on the Firestore echo's reconstruction to
-     * catch up. The editor already holds these lines and this runs once per save
-     * (never per keystroke), so there's no reconstruction cost — D6's rationale
-     * doesn't apply here. The own-echo rebuild is content-identical, so readers
-     * observe ONE transition.
+     * The own-echo rebuild is content-identical, so readers observe ONE transition.
      *
      * [backingId] is the note the editor saved. It may be a root (main editor,
      * normal embedded note, or `hopper(note(...))`) — the whole reconstructed note
@@ -453,8 +434,7 @@ object NoteStore {
             return
         }
 
-        // Child backing: splice the subtree lines into the root's line list,
-        // replacing the old subtree span (backingId + its contiguous descendants).
+
         val rootLines = rootNote.lines ?: return
         val startIdx = rootLines.indexOfFirst { it.branchId == backingId }
         if (startIdx < 0) return
@@ -616,8 +596,6 @@ object NoteStore {
     }
 
     /**
-     * Run [operation] after every previously enqueued save has settled.
-     *
      * Cross-note operations (cut/paste, move) leave shared docs in flight
      * between two trees. Two concurrent `saveNote` transactions
      * computing `existingDescendantIds` / `toDelete`
@@ -762,10 +740,8 @@ object NoteStore {
      * fields on [NoteBranch] are picked up automatically via reflection on the
      * data class — no parallel hand-rolled parser to keep in sync.
      *
-     * History: this used to be a manual `Map<String, Any>` extractor. Adding
-     * `deletionBatchId` exposed the maintenance hazard — the manual parser
-     * silently dropped the new field, breaking the deleted-parent
-     * reconstruction path. The mapper here calls the same code that
+     * Adding `deletionBatchId` exposed the maintenance hazard — the manual parser silently dropped the new
+     * field, breaking the deleted-parent reconstruction path. The mapper here calls the same code that
      * `NoteRepository.toObject(NoteBranch::class.java)` already used elsewhere.
      */
     private fun parseNote(doc: DocumentSnapshot): NoteBranch? {

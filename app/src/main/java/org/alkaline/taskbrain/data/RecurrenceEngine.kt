@@ -7,7 +7,7 @@ import java.time.ZonedDateTime
 
 /**
  * Zone-aware next-occurrence engine for the unified schedule model
- * (`docs/unified-schedule.md`). Phase 0 — pure, wired to nothing.
+ * (`docs/unified-schedule.md`). Pure core used by recurring-task reconciliation.
  *
  * **Timezone is fundamental, never UTC.** Recurrence is computed in an explicit
  * IANA [zoneId] (e.g. `"America/Los_Angeles"`), carried by a user-level timezone
@@ -51,11 +51,11 @@ object RecurrenceEngine {
      * Only **calendar** recurrence ([Recurrence.Rrule]) time-walks successors;
      * [Recurrence.None] and [Recurrence.AfterCompletion] materialize just the first
      * occurrence — an `AfterCompletion` successor is anchored on *resolution time*,
-     * not the clock, so it is spawned by the completion event (Phase 6), not here.
+     * not the clock, so it is spawned by the completion event, not here.
      *
      * A backlog larger than [MAX_PER_RECONCILE] is returned in a chunk with the
      * watermark advanced to the last chunked anchor; call again to continue (the
-     * Phase-10 work-budget horizon wraps this).
+     * work-budget horizon wraps this).
      */
     fun reconcile(
         recurrence: Recurrence,

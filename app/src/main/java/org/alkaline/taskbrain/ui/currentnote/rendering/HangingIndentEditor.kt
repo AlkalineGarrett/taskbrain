@@ -142,19 +142,9 @@ fun HangingIndentEditor(
     isDirectiveExpanded: () -> Boolean = { false },
     modifier: Modifier = Modifier
 ) {
-    // NOTE: We intentionally do NOT sync `text` → `state` here via updateFromText.
-    //
-    // The earlier code had a `remember(text) { if (state.text != text) state.updateFromText(text) }`
-    // trap. That trap fired on every recomposition where the parent's `text` prop differed
-    // from `state.text`, calling the lossy `updateFromText`. When `state.lines` happened to be
-    // empty or stale at that moment, every line was reconstructed with empty branchIds — the root
-    // of the content-drop bug observed in production.
-    //
-    // The state-of-truth flows in one direction only: state → onTextChange → parent. Every place
-    // that needs to mutate the editor from outside (loader, directive mutations, alarm redo, etc.)
-    // calls `editorState.initFromNoteLines` or `editorState.updateFromText` explicitly with the
-    // correct context. The Compose `text` parameter exists for the parent's bookkeeping, not as
-    // a back-channel to mutate the editor.
+    // Do not sync the parent text prop back into editor state during recomposition. State flows
+    // through onTextChange to the parent. External loaders and mutations must update the editor
+    // explicitly with structurally valid lines and the correct context.
     state.onTextChange = onTextChange
 
     // Use the provided EditorController - the SINGLE CHANNEL for all state modifications
@@ -277,12 +267,6 @@ fun HangingIndentEditor(
     // the toggle (a NON-completed line — completed lines are the ones that
     // appear/vanish) and, after the relayout, restore the scroll so that line keeps
     // the same on-screen position.
-    //
-    // The anchor MUST be captured pre-toggle: LaunchedEffect(showCompleted) runs
-    // after the relayout, so we can't read the old layout there. Instead we track
-    // the top anchor continuously WHILE THE USER SCROLLS (and once when it settles),
-    // and freeze it during the toggle — a toggle's programmatic clamp/scrollTo
-    // leaves isScrollInProgress=false, so it never overwrites the frozen anchor.
     fun topVisibleAnchor(viewTop: Float): Pair<String, Float>? =
         state.lines.firstNotNullOfOrNull { line ->
             val lay = lineLayoutCache.get(line.effectiveId) ?: return@firstNotNullOfOrNull null
@@ -905,5 +889,3 @@ private fun resolveToLastLine(
         note.id
     )
 }
-
-

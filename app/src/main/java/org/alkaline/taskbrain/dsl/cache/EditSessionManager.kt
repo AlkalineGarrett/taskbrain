@@ -23,7 +23,6 @@ data class EditContext(
 ) {
     /**
      * Check if a given note is the originating note of this edit.
-     * Used to determine if cache invalidation should be suppressed.
      */
     fun isOriginatingNote(noteId: String): Boolean = noteId == originatingNoteId
 

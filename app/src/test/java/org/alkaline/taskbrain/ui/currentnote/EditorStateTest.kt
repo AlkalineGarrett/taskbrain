@@ -799,9 +799,8 @@ class EditorStateTest {
 
     @Test
     fun `indent adds tab to current line`() {
-        // 'hello' indents under its previous sibling 'sibling' (decision #1: a
-        // first child has nothing to nest under, so indent is a no-op there).
-        // Post-flip indent changes no text — depth moves into parentBranchId.
+        // 'hello' indents under its previous sibling 'sibling' (decision #1: a first child has nothing to nest under,
+// so indent is a no-op there).
         val state = EditorState()
         state.initFromTabbedText("root\nsibling\nhello")
         state.focusedLineIndex = 2
@@ -855,7 +854,6 @@ class EditorStateTest {
     @Test
     fun `handleSpaceWithSelection indents selected lines`() {
         // Select the body under 'sibling' (not the root) so the block can indent.
-        // Post-flip indent changes no text — depth moves into parentBranchId.
         val state = EditorState()
         state.initFromTabbedText("root\nsibling\nabc\ndef")
         state.setSelection(state.getLineStartOffset(2), state.text.length)

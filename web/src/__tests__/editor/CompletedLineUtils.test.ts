@@ -135,11 +135,8 @@ describe('computeDisplayItems', () => {
   })
 
   it('splits a contiguous hidden run that spans two indent groups', () => {
-    // Repro of a real note: a bullet's completed children (indent 1), immediately
-    // followed by the root's completed children (indent 0), with nothing visible
-    // between them. Each sibling group must get its own placeholder at its own
-    // indent — the old code merged them into one indent-1 placeholder that
-    // counted only the indent-1 items and silently dropped the top-level ones.
+    // Repro of a real note: a bullet's completed children (indent 1), immediately followed by the root's
+// completed children (indent 0), with nothing visible between them.
     const lines = [
       'Title',
       '• Shopping',

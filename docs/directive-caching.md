@@ -23,7 +23,7 @@ Cross-platform consistency is verified by test: `"hello"` produces `a430d84680aa
 
 ### No position-based keys
 
-Directive cache keys must never include line numbers, character offsets, or line IDs. These are unstable across edits and cause cache misses when lines are reordered, inserted, or deleted.
+Directive cache keys must never include line numbers, character offsets, or line IDs. Positions are unstable across edits. Branch IDs are stable, but are not part of this cache key: equal directive source within one owning note intentionally shares a result.
 
 ## Per-Note Cache Isolation
 
@@ -70,7 +70,7 @@ The `useMemo` depends on:
 - `currentNote`
 - `generation` counter (bumped on explicit invalidation)
 
-This eliminates all async race conditions — content and directive results are always consistent within the same render.
+Synchronous result computation avoids a separate render-time result-fetch race. Async loads, mutations, and store updates still require their own coordination.
 
 ### Android
 
@@ -109,7 +109,7 @@ During inline editing of a viewed note, cache invalidation for the host note is 
 
 ### L2: Firestore (Android only)
 
-- Stored at `users/{userId}/notes/{noteId}/directiveResults/{directiveHash}`
+- Stored at `notes/{noteId}/directiveResults/{directiveHash}`
 - Loaded on note open, populates L1
 - Written after fresh execution
 - **Excluded**: `ViewVal` results (depend on other notes, stale quickly), alarm results (trivial to re-execute)
@@ -127,7 +127,6 @@ Neither platform should show raw directive source text (e.g., `{view(find(...))}
 
 - `loadedNoteId` from `useEditor` only changes after `editorState.text` is populated
 - `useDirectives` uses `loadedNoteId` as a `useMemo` dependency, not the URL's `noteId`
-- When navigating, the old note's rendered view stays on screen until the new note's content and directive results are both ready in the same render
 
 ### Android
 

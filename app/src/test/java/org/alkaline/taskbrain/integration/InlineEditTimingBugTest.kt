@@ -93,26 +93,26 @@ class InlineEditTimingBugTest {
         // Simulate: user taps out, triggering saveInlineNoteContent
         // This replicates the CURRENT (buggy) code in saveInlineNoteContent:
 
-        // Step 1: Save succeeds (simulated)
+        // Save succeeds (simulated)
         operationLog.add("SAVE_TO_FIRESTORE_SUCCESS")
 
-        // Step 2: cachedNotes = null
+        // cachedNotes = null
         cachedNotes = null
         operationLog.add("CACHED_NOTES_CLEARED")
 
-        // Step 3: Clear caches
+        // Clear caches
         cacheManager.clearAll()
         operationLog.add("DIRECTIVE_CACHE_CLEARED")
 
-        // Step 4: endInlineEditSession() - THIS IS THE BUG LOCATION
+        // endInlineEditSession() - THIS IS THE BUG LOCATION
         // In the real code, this is called BEFORE forceRefreshAllDirectives
         sessionManager.endEditSession()
         // The listener will log SESSION_ENDED and capture directiveResultsAtSessionEnd
 
-        // Step 5: onSuccess callback runs, which calls forceRefreshAllDirectives
+        // onSuccess callback runs, which calls forceRefreshAllDirectives
         operationLog.add("ON_SUCCESS_CALLBACK_STARTS")
 
-        // Step 6: forceRefreshAllDirectives is ASYNC - it would launch a coroutine
+        // forceRefreshAllDirectives is ASYNC - it would launch a coroutine
         // But in this test we simulate it synchronously to show the timing issue
         operationLog.add("FORCE_REFRESH_STARTS_ASYNC")
 
@@ -168,18 +168,18 @@ class InlineEditTimingBugTest {
         // Simulate: user taps out, triggering saveInlineNoteContent
         // This shows the CORRECT sequence:
 
-        // Step 1: Save succeeds (simulated)
+        // Save succeeds (simulated)
         operationLog.add("SAVE_TO_FIRESTORE_SUCCESS")
 
-        // Step 2: cachedNotes = null
+        // cachedNotes = null
         cachedNotes = null
         operationLog.add("CACHED_NOTES_CLEARED")
 
-        // Step 3: Clear caches
+        // Clear caches
         cacheManager.clearAll()
         operationLog.add("DIRECTIVE_CACHE_CLEARED")
 
-        // Step 4: onSuccess callback runs, which calls forceRefreshAllDirectives
+        // onSuccess callback runs, which calls forceRefreshAllDirectives
         // BUT we wait for it to complete before ending session
         operationLog.add("ON_SUCCESS_CALLBACK_STARTS")
         operationLog.add("FORCE_REFRESH_STARTS")
@@ -189,7 +189,7 @@ class InlineEditTimingBugTest {
         directiveResults = mapOf("view-directive" to newContent)
         operationLog.add("DIRECTIVE_RESULTS_UPDATED")
 
-        // Step 5: ONLY NOW do we end the session
+        // ONLY NOW do we end the session
         sessionManager.endEditSession()
         // The listener will log SESSION_ENDED and capture directiveResultsAtSessionEnd
 

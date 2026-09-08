@@ -552,8 +552,7 @@ private suspend fun AwaitPointerEventScope.awaitGestureStart(
     val downChange = down.changes.firstOrNull { it.pressed } ?: return null
     if (downChange.isConsumed) return null
 
-    // Skip if the touch landed on a line with an inline editor — that editor
-    // has its own editorPointerInput and will handle gestures independently.
+
     if (inlineEditLineIndices.isNotEmpty()) {
         val touchLine = findLineIndexAtY(downChange.position.y, layoutsProvider(), state.lines.lastIndex)
         if (touchLine in inlineEditLineIndices) return null

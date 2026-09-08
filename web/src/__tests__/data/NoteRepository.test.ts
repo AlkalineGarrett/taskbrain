@@ -394,7 +394,7 @@ describe('NoteRepository', () => {
       // FRESH doc — never aliases to the existing id.
       // Identity is preserved through proper line tracking, not through
       // content matching at save time. (Cut/paste identity preservation is
-      // handled separately via the cut-delete state in Phase 8.)
+      // handled separately via the cut-delete state in.)
       const existingChild: NoteBranch = branch({
         id: 'c1',
         userId: USER_ID,
@@ -712,12 +712,7 @@ describe('NoteRepository', () => {
       expect(payload).not.toHaveProperty('rootId')
     })
 
-    // --- Phase 6 characterization: implicit reparent-on-save ---
-    // These pin the *Firestore shape* (parentNoteId / containedNotes / state) —
-    // the invariant that survived the Phase 6 tabs→structural switch (complete
-    // 2026-08-06). See docs/archive/hierarchical-storage-audit.md "Pre-core
-    // independent work". Mirror of the Android emulator tests
-    // (NonLeafDeleteBehaviorTest, MoveAcrossParentSaveTest).
+    // Mirror of the Android emulator tests (NonLeafDeleteBehaviorTest, MoveAcrossParentSaveTest).
 
     function writeFor(
       setSpy: ReturnType<typeof vi.fn>,
@@ -772,7 +767,7 @@ describe('NoteRepository', () => {
 
   // endregion
 
-  // region Multi-note atomic batched save (Phase 2)
+  // region Multi-note atomic batched save
 
   describe('saveNotes', () => {
     function setupStore(notes: NoteBranch[], descendantIdsByRoot: Record<string, string[]>) {
@@ -830,7 +825,7 @@ describe('NoteRepository', () => {
 
   // endregion
 
-  // region 3-way children merge (Phase 4)
+  // region 3-way children merge
 
   describe('saveNote — 3-way merge of children', () => {
     it('integrates a concurrent root-level addition into the saved children', async () => {
@@ -1079,7 +1074,7 @@ describe('NoteRepository', () => {
 
   // endregion
 
-  // region Cross-note move via cut-delete (Phase 5)
+  // region Cross-note move via cut-delete
 
   describe('saveNote — cut buffer integration', () => {
     afterEach(() => {
@@ -1089,7 +1084,7 @@ describe('NoteRepository', () => {
 
     it('skips soft-delete for a line in the cut buffer (cross-note move pending)', async () => {
       // Editor cut line c1 from note_1; pendingCuts has c1. The editor saves
-      // note_1 (no longer has c1). Without Phase 5, c1 would be soft-deleted —
+      // note_1 (no longer has c1). Without, c1 would be soft-deleted —
       // and the destination's revive would race the delete.
       const root = branch({ id: 'note_1', children: ['c1'] })
       const c1 = branch({ id: 'c1', selfLine: 'cut me', parentId: 'note_1', rootId: 'note_1' })
@@ -1188,7 +1183,7 @@ describe('NoteRepository', () => {
       expect(revive).toBeDefined()
       expect(revive![1].parentNoteId).toBe('note_2')
 
-      // Phase 3 D4 verification: only one note should claim c1 in children.
+      // D4 verification: only one note should claim c1 in children.
       // Source (note_1) drops c1 via the 3-way merge (base had c1, local now
       // doesn't, remote still does → result excludes c1). Destination (note_2)
       // adds c1. Anything else would be the duplicate-id-in-children bug
@@ -1270,7 +1265,7 @@ describe('NoteRepository', () => {
 
   // endregion
 
-  // region restoreCutDeletedNotes (Phase 6)
+  // region restoreCutDeletedNotes
 
   describe('restoreCutDeletedNotes', () => {
     it('flips state=null for each id', async () => {
@@ -1812,7 +1807,7 @@ describe('matchLinesToIds', () => {
     expect(result).toHaveLength(2)
     expect(result[0]).toEqual({ content: 'Line 1', branchId: 'parent' })
     expect(result[1]!.content).toBe('\tLine 2')
-    // The descendant id is a fresh sentinel — content matches the regex but
+    // The descendant id is a fresh branch ID — content matches the regex but
     // every call produces a different token, so we can only check the kind.
     expect(typeof result[1]!.branchId).toBe('string')
     expect(result[1]!.branchId).toMatch(/^[A-Za-z0-9]{20}$/)
@@ -1918,7 +1913,7 @@ describe('matchLinesToIds', () => {
 
 // endregion
 
-// region Phase 6 flip — structural parent is authoritative at save
+// region flip — structural parent is authoritative at save
 //
 // planSave writes each descendant's `parentNoteId` from the structural pointer
 // (`NoteLine.parentIndex`, threaded from the editor's `parentBranchId` chain)
@@ -1958,8 +1953,7 @@ describe('saveNote - structural parent at save boundary', () => {
   })
 
   it('pointer wins over the text tab layout when they disagree', async () => {
-    // Content still carries a stray tab (tab derivation would parent B under A),
-    // but the pointer says root — the pointer is authoritative post-flip.
+
     const { setSpy } = setupSaveBatch()
     await repository.saveNote('note_1', [
       { content: 'Root', branchId: 'note_1', parentIndex: 0 },
@@ -1982,20 +1976,8 @@ describe('saveNote - structural parent at save boundary', () => {
 
 // endregion
 
-// region Concurrent stray survival + self-heal (was a data-loss bug — pre-existing, not F1)
-//
-// Two clients add a line under the same parent. Client B's save saw a STALE
-// remote (missing client A's line X), so its 3-way `children` merge clobbered X
-// out of the parent's `children` list — leaving X a "stray" (its `parentId`
-// still points into the tree, but the parent's `children` no longer lists it).
-// Reconstruction is parentId-authoritative, so it KEEPS X (appended as a stray)
-// and flags the note "needs fix". Previously planSave's survival was `children`-
-// list-based, so the next "Fix" save (whose local lines don't include X) both
-// soft-deleted X (data loss) AND left the tree needing another fix.
-//
-// The fix makes survival parentId-authoritative (matching reconstruction) so the
-// stray isn't deleted, and re-links it into its parent's written children so the
-// note self-heals in that one save.
+// Concurrent additions must survive children-list merging and remain reachable by reconstruction,
+// including children present by parent pointer but absent from a stale children list.
 describe('saveNote - concurrent stray survival + self-heal', () => {
   // Root note_1 with children [a1, b1, y1] — X (x1) has been clobbered out of the
   // parent's children by a stale-remote merge, but x1.parentId still === note_1.

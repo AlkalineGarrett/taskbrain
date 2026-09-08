@@ -86,7 +86,7 @@ internal fun extractAlarmIds(trackedLines: List<NoteLine>): ExtractedAlarmIds {
  */
 internal fun extractAlarmIdsFromContent(contentLines: List<String>): ExtractedAlarmIds {
     if (contentLines.isEmpty()) return ExtractedAlarmIds.EMPTY
-    // Synthetic sentinel: extractAlarmIds reads `content` only.
+    // Allocate a branch ID to satisfy NoteLine; extractAlarmIds reads `content` only.
     return extractAlarmIds(contentLines.map { NoteLine(it, BranchId.allocate()) })
 }
 
@@ -212,12 +212,12 @@ internal fun resolveBranchIds(
             primaryId
         } else {
             // Lost a duplicate-id conflict, or no id at all — produce a fresh
-            // sentinel so the save planner allocates a new doc. Null is no
+            // real branch ID for the document the save planner will create. Null is no
             // longer legal at save entry under the structural-identity
             // contract (see NoteRepository.planSave).
             BranchId.allocate()
         }
-        // Phase 6: carry the positional structural parent through unchanged --
+        // carry the positional structural parent through unchanged --
         // this map preserves array order/length, so the index stays aligned.
         NoteLine(text, resolvedId, parentIndex = parentIndices?.getOrNull(index))
     }

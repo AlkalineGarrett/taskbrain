@@ -1,6 +1,6 @@
 # Unified schedule — attention over time
 
-> **Status: Design / proposal — not yet implemented (2026-08-24).** This is the settled architecture for unifying alarms, deferral, recurrence, and recurring tasks into one model. It supersedes the separate Android-only alarm stack (`docs/alarm-requirements.md`) and operationalizes the long-term "attention level over time" direction. Nothing here is built yet; it is the plan the implementation should follow. A visual companion to this doc exists as an artifact; this markdown file is the authoritative record.
+> **Status (2026-09-08): settled design, partially implemented.** Core types, parsing, derived attributes, line history, and alarm representation exist. Recurring-task reconciliation and audit stamping are implemented, with integration verification still pending. Deferral/prominence rendering, the alarm-driver cutover, server materializer, and long-offline hardening remain planned. The separate Android alarm stack still runs. See [implementation roadmap](unified-schedule-roadmap.md) for phase-level status; future-tense architecture below describes the target, not completed delivery.
 
 ## Thesis
 
@@ -18,8 +18,6 @@ Six ordered levels, in two bands:
 | **device** (escapes to OS surfaces) | `device_top_n` · `device_bleed` · `device_alarm` | needs an OS wake-up to escalate; **Android** for the proactive part |
 
 The boundary between `normal` and `device_top_n` is the platform seam, and it is **derived, not decreed**: at or below `normal`, attention is a value cross-platform code computes at render time from `now` and the anchor. Above it, something must proactively wake the device — which only Android can do locally. This is the same non-parity line alarms already live on, now derived from first principles.
-
-Device levels map to the old `AlarmStage`s:
 
 | level | was | reach |
 |---|---|---|
@@ -66,7 +64,7 @@ A managed task line carries everything in its content on one `NoteBranch`; `bran
 Two layers coexist on the line, split by **execution model** (see `docs/mindl-conventions.md` §2):
 
 - **Rule layer** (the recurring definition): `{recur(...)}`, `{escalate(...)}` — **effectful** directives, a runner fires them (materialize the next occurrence; arm device stages).
-- **Occurrence-state layer** (this instance): `{.due}`, `{.start}`, `{.prominence}`, `{.resolved_at}` — **inert** dot-assignment attributes the engine reads at render. A manual change to occurrence-state sticks to the **current occurrence**, never the rule.
+- **Occurrence-state layer** (this instance): `{.due}`, `{.start}`, `{.prominence}`, `{.resolved_at}`, `{.canceled_at}` — **inert** dot-assignment attributes the engine reads at render. A manual change to occurrence-state sticks to the **current occurrence**, never the rule.
 
 Four things the line's text encodes:
 
@@ -74,7 +72,7 @@ Four things the line's text encodes:
 |---|---|---|---|
 | resolution | glyph prefix | `☐ ☑ ▣ ⊘` | the singular state |
 | rule | `{fn(…)}` | `recur` · `escalate` | effectful · runner-fired |
-| occurrence-state | `{.key: value}` | `.due` · `.start` · `.prominence` · `.resolved_at` | declarative · inert |
+| occurrence-state | `{.key: value}` | `.due` · `.start` · `.prominence` · `.resolved_at` · `.canceled_at` | declarative · inert |
 | query cache | `attrs` bag | `{ due, start, … }` | **derived**, regenerated with content |
 
 ### Attribute syntax `{.key: value}`
@@ -89,7 +87,7 @@ A single generic map field on the branch, `attrs = parse(content)`, is the one d
 
 `☐` open (or **missed**, once a later occurrence supersedes it) · `☑` done explicitly · `▣` done by **implication** (a parent-clear cascaded it) · `⊘` cancelled / skipped. `missed` is **derived** (`☐` + a later occurrence exists), never stored. Adding these to the existing prefix machinery is one `SOURCE_PREFIX_TO_GLYPH` entry each plus the `isClosed` predicate extension (the same shape as the cancelled-glyph work).
 
-**Resolution ≠ acknowledgement.** Completing (`☑`), implied-completing (`▣`), or cancelling (`⊘`) is resolution → the glyph, shared and persistent. Silencing / snoozing an alarm is **delivery-level** — ephemeral, per-device, and does **not** resolve the task. The asymmetry is load-bearing: *done implies silenced; silenced does not imply done* — which is exactly why the old `status` collapses into the glyph without losing snooze. This was the alarm pain: two states for one fact, kept in sync by hand.
+**Resolution ≠ acknowledgement.** Completing (`☑`), implied-completing (`▣`), or cancelling (`⊘`) is resolution → the glyph, shared and persistent. Silencing / snoozing an alarm is **delivery-level** — ephemeral, per-device, and does **not** resolve the task. This was the alarm pain: two states for one fact, kept in sync by hand.
 
 **Meta-rule:** every occurrence has exactly one resolution state — the **glyph** for a task, an **execution record** for an action-schedule (a lambda, no checkbox). Never two parallel statuses for one occurrence; aggregates (counts, streaks) are derived caches over that one state.
 
@@ -108,7 +106,7 @@ Deterministic, and only the final fallback is computed — every override is a t
 
 Three distinct roles, deliberately separate:
 
-- **`.start`** — eligibility gate (attribute); clamps prominence to `hidden` until satisfied. Absolute (`parse_date("2026-09-01")`) or due-relative (`parse_day_time_offset("-2d")`). This is the former `start_after` directive, demoted to an attribute: it holds one value and fires nothing, so by execution model it is inert state, not a verb.
+- **`.start`** — eligibility gate (attribute); clamps prominence to `hidden` until satisfied. Absolute (`parse_date("2026-09-01")`) or due-relative (`parse_day_time_offset("-2d")`).
 - **`due`** — the deadline / reference point `escalate` counts down to (the `.due` attribute). Because escalation offsets are relative to `due`, moving the due date drags the whole curve with it.
 - **`recur`** — the generator directive; produces the sequence of dues. Each occurrence gets its own due + start + escalation.
 
@@ -207,7 +205,7 @@ Degenerate cases: **1 web + 1 android** → android is the only sound-capable de
 
 Two directive families over one recurrence engine:
 
-- **Task-facing** — `{recur(...)}` / `{escalate(...)}` directives + `{.due}` / `{.start}` / `{.prominence}` / `{.resolved_at}` attributes. Payload: raise a task's attention. Replaces the old `{alarm("id")}` marker, which was shaped backwards (identity in text, meaning in a doc — the cause of the "remove the directive but it still fires" drift). The directive is now **authoritative**: reconciliation on save is **total** (adds *and* removes — a line whose directive is gone has its schedule ended), so *what fires is exactly what's written*.
+- **Task-facing** — `{recur(...)}` / `{escalate(...)}` directives + `{.due}` / `{.start}` / `{.prominence}` / `{.resolved_at}` / `{.canceled_at}` attributes. Payload: raise a task's attention. The directive is now **authoritative**: reconciliation on save is **total** (adds *and* removes — a line whose directive is gone has its schedule ended), so *what fires is exactly what's written*.
 - **Code-facing** — `{schedule(freq, lambda)}`. Payload: run arbitrary code on a cadence. Kept separate deliberately.
 
 Both share the recurrence engine (next-occurrence / reconcile); the payload stays polymorphic.

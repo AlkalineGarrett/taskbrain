@@ -20,9 +20,7 @@ enum class TappableSymbol(val char: String) {
     }
 }
 
-/**
- * Information about a tapped symbol, used to dispatch to the correct handler.
- */
+
 data class SymbolTapInfo(
     val symbol: TappableSymbol,
     val charOffset: Int,

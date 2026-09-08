@@ -9,7 +9,7 @@ import org.junit.Test
 
 /**
  * Tests for AstNormalizer.
- * Phase 2: AST normalization for cache keys.
+ * AST normalization for cache keys.
  */
 class AstNormalizerTest {
 

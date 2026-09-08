@@ -21,12 +21,12 @@ import org.junit.Test
 import java.util.UUID
 
 /**
- * Phase 4 + 9 — root and per-descendant 3-way merge of `children`
+ * root and per-descendant 3-way merge of `children`
  * under simulated concurrency.
  *
  * IT-4a — concurrent root-level additions both survive.
  * IT-9a — concurrent additions to a deeply-nested descendant both
- *         survive.
+ * survive.
  */
 class ThreeWayMergeTest {
 
@@ -91,8 +91,7 @@ class ThreeWayMergeTest {
     }
 
     /**
-     * IT-9a — concurrent additions at depth 2 both survive (Phase 9
-     * per-descendant merge).
+     * IT-9a — concurrent additions at depth 2 both survive (per-descendant merge).
      */
     @Test
     fun descendantLevelConcurrentAdditions_bothSurvive() = runBlocking {
@@ -115,8 +114,7 @@ class ThreeWayMergeTest {
         }
 
         // Primary saves with the captured per-descendant base for mid =
-        // [g1] and adds g3 locally. Per-descendant merge in Phase 9
-        // folds in remote-only g2.
+        // [g1] and adds g3 locally. Per-descendant merge in folds in remote-only g2.
         val g3Sentinel = BranchId.allocate()
         repo().saveNote(
             rootId,
@@ -147,7 +145,7 @@ class ThreeWayMergeTest {
      * IT-4b — IT-4a's scenario routed through the editor's actual save
      * pipeline (`prepareInlineEditTrackedLines` + `matchLinesToIds`)
      * instead of hand-built `NoteLine` objects. IT-4a passes the new
-     * line c3 as a pre-built sentinel; this variant builds the same
+     * line c3 as a pre-built allocated branch ID; this variant builds the same
      * trackedLines from text + per-line editorNoteIds so a regression
      * in `matchLinesToIds` (e.g., dropping a foreign id, mis-assigning
      * positional fallbacks) would surface here even if IT-4a passed.

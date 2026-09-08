@@ -52,8 +52,8 @@ export function useEditor(noteId: string | undefined) {
   /**
    * The main editor's session — the same [EditSession] abstraction the embedded
    * (inline) editor uses, so dirty detection, the 3-way-merge base, the save
-   * payload, the created-id remap, and the external-reload body are single-
-   * sourced instead of reimplemented de-normalized (see task #30 /
+   * payload, the post-save baseline refresh, and the external-reload body are single-
+   * sourced instead of reimplemented de-normalized (see
    * `docs/main-vs-inline-editor.md`). Recreated per note on load (one session =
    * one note, matching the inline sessions) over the stable [editorState] /
    * [controller]. `dirty` below is derived from `mainSession.isDirty` — a
@@ -95,7 +95,7 @@ export function useEditor(noteId: string | undefined) {
     }
   }, [noteId])
 
-  // Flatten guard, live-op detection (Stage 3) for the MAIN editor: catch an
+  // Flatten guard, live-op detection for the MAIN editor: catch an
   // indent/unindent/paste that collapses the note to the top level, before any save.
   useEffect(() => {
     wireFlattenGuardEditOp(editorState, () => noteId)
@@ -267,10 +267,7 @@ export function useEditor(noteId: string | undefined) {
           }
           return
         }
-        // Structural compare (note-types.md Anti-pattern 5): (tab-free text,
-        // parentBranchId) per line. Safe to use storeLines here because this path
-        // both COMPARES and re-anchors against the same storeLines — no
-        // Note.text-vs-.lines (D6) divergence to protect against.
+        // Structural compare (note-types.md Anti-pattern 5): (tab-free text, parentBranchId) per line.
         if (signaturesEqual(structuralSignature(storeLines), editorState.structuralSignature())) {
           editorState.updateBranchIds(storeLines.map((l) => [l.branchId]))
           // Content matches the just-echoed save — re-anchor the baseline to the
@@ -384,19 +381,9 @@ export function useEditor(noteId: string | undefined) {
       const storeNote = noteStore.getNote(noteId)
       if (!storeNote) return
 
-      // Skip only when the editor already matches the reconstructed content in
-      // BOTH text AND structure. Compare the editor's TAB-BEARING form (depth
-      // re-encoded from parentBranchId) against storeNote.text (also tab-bearing,
-      // and reflecting optimistic updateNoteText writes — unlike storeNote.lines,
-      // which lags them, D6). The old `storeNote.text === currentContent`
-      // compared tab-bearing vs tab-free, so for any indented note it never
-      // matched (reloaded on every echo) AND it missed remote reparents.
-      // NOTE (note-types.md Anti-pattern 5): intentionally a tab-bearing string
-      // compare, NOT structuralSignature(storeNote.lines). The guard reads
-      // storeNote.text (reflects optimistic writes) while the reload below uses
-      // storeNote.lines (which LAGS text, D6); comparing the lagging lines could
-      // reload stale structure over the editor. Catches indents (via tabs); the
-      // residual miss is a same-depth reparent (rare).
+      // Skip only when the editor already matches the reconstructed content in tab-bearing text, including
+// indentation. This text-only comparison can still miss a same-depth reparent because it does not compare
+// parent identities (note-types.md Anti-pattern 5).
       if (storeNote.text === editorState.toTabBearingText()) return
 
       // Use NoteStore's in-memory tree for noteId mappings + structure.
@@ -421,7 +408,7 @@ export function useEditor(noteId: string | undefined) {
 
   /**
    * Builds the main editor's tracked lines for inclusion in a multi-note
-   * save. The returned [applyResult] writes created ids back to the original
+   * save. The returned [applyResult] refreshes the merge and saved baselines of the original
    * EditorState — guarded so a mid-save tab switch doesn't cross-pollinate.
    * [childrenBases] anchors the 3-way merge in planSave at every depth.
    */
@@ -436,17 +423,17 @@ export function useEditor(noteId: string | undefined) {
      *  coordinator for optimistic NoteStore updates. */
     text: string
     /** Tab-bearing lines for the optimistic post-save push (`pushSavedLines`),
-     *  or null when a line still has a sentinel id (falls back to text-only). */
+     *  or null if a line lacks a head ID (defensive text-only fallback). */
     savedLines: NoteLine[] | null
     applyResult: (result: SaveResult) => void
   } => {
     controller.prepareForSave()
     controller.commitUndoState(true)
 
-    // Payload + created-id remap + merge base all come from the session, the
+    // Payload + post-save baseline refresh + merge base all come from the session, the
     // same [EditSession] surface the inline sessions use — so the two save paths
     // can't drift on how structure is persisted, how line 0 is pinned, or how
-    // created ids are re-applied. Falls back to a session-less build only before
+    // saved structural baselines are refreshed. Falls back to a session-less build only before
     // the first load (no save can fire then anyway).
     const session = mainSessionRef.current
     const newTracked = session ? session.getTrackedLines() : editorState.toTrackedLines(targetNoteId)
@@ -552,7 +539,7 @@ export function useEditor(noteId: string | undefined) {
     }
   }, [noteId, editorState, saveNoteById])
 
-  // Phase 6c reconcile-on-open: once a note finishes loading, advance any completed (☑)
+  // reconcile-on-open: once a note finishes loading, advance any completed (☑)
   // recurring line whose next occurrence has arrived, append the finished occurrence to
   // line-history, and persist the reset. Idempotent — an advanced (☐) line reconciles to
   // nothing, so the save's own echo re-runs this to a no-op (no ping-pong). Mirrors the

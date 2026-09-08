@@ -466,7 +466,6 @@ data class DirectiveAnalysis(
 
 /**
  * A pattern of hierarchy access detected in the AST.
- * At runtime, this is used to create actual HierarchyDependency with resolved note IDs.
  */
 data class HierarchyAccessPattern(
     /** The hierarchy navigation path */

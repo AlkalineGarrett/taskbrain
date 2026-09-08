@@ -36,7 +36,7 @@ function leadingTabCount(content: string): number {
 
 /**
  * Thrown when a code path that depends on a fully-loaded NoteStore runs before
- * the live listener has received its first snapshot. Save/delete operations
+ * persistent-cache hydration or the initial network pull has populated it. Save/delete operations
  * read the descendant set from NoteStore — running them before the snapshot
  * has arrived would silently miss soft-deleting removed descendants, leaving
  * orphaned documents in Firestore.
@@ -307,9 +307,9 @@ export class NoteStore {
     this.noteSink.applyDelta(branches)
   }
 
-  /** Test seam: invoke applyFullPull directly (the cache-hydrate / full-repair
-   *  path). Used to pin that a full pull notifies changed-note-id subscribers
-   *  so view-directive recomputation fires at hydrate time. */
+  /**
+   * Test seam: invoke applyFullPull directly (the cache-hydrate / full-repair path).
+   */
   applyFullPullForTest(notes: NoteBranch[]): void {
     this.noteSink.applyFullPull(notes)
   }
@@ -393,10 +393,8 @@ export class NoteStore {
   }
 
   /**
-   * Optimistic text-only update for save paths. Skips when the in-memory
-   * text already matches so subscribers don't recompose for no-op writes.
-   * Only advances `Note.text`; `Note.lines` stays stale until the next
-   * reconstruction (per D6 — `lines` is the save layer's responsibility).
+   * Optimistic text-only update for save paths. Skips when the in-memory text already matches so subscribers
+   * don't recompose for no-op writes.
    */
   updateNoteText(noteId: string, text: string): void {
     const existing = this.getNote(noteId)
@@ -405,14 +403,7 @@ export class NoteStore {
   }
 
   /**
-   * Optimistic post-save push of the editor's AUTHORITATIVE post-save lines into
-   * the reconstructed store, so readers see the final `.lines` (and tab-bearing
-   * `.text`) at the first emit — instead of the stale-`.lines` D6 gap that made
-   * consumers (hopper views) depend on the Firestore echo's reconstruction to
-   * catch up. Because the editor already holds these lines and this runs once per
-   * save (never per keystroke), there's no reconstruction cost — D6's rationale
-   * doesn't apply here. The subsequent own-echo rebuild is content-identical, so
-   * readers observe ONE transition.
+   * The subsequent own-echo rebuild is content-identical, so readers observe ONE transition.
    *
    * [backingId] is the note the editor saved. It may be a root (main editor,
    * normal embedded note, or `hopper(note(...))`) — the whole reconstructed note
@@ -434,8 +425,7 @@ export class NoteStore {
       return
     }
 
-    // Child backing: splice the subtree lines into the root's line list,
-    // replacing the old subtree span (backingId + its contiguous descendants).
+
     const rootLines = rootNote.lines
     if (!rootLines) return
     const startIdx = rootLines.findIndex((l) => l.branchId === backingId)
@@ -478,14 +468,14 @@ export class NoteStore {
 
   /**
    * In-memory buffer of lines cut from any editor in this client session.
-   * Phase 5 cross-note move identity preservation:
+   * cross-note move identity preservation:
    *
-   *   - Cut: editor calls [recordCut] for each cut line that has a real noteId.
-   *   - Paste: editor calls [tryReclaim] per pasted text line; on hit, the
-   *     line keeps its original noteId instead of getting a fresh sentinel.
-   *   - Save: planSave excludes [pendingCutIds] from soft-delete; saveNotes
-   *     appends a `state='cut-delete'` write for any unreclaimed entries so
-   *     the line is parked rather than orphaned.
+   * - Cut: editor calls [recordCut] for each cut line that has a real noteId.
+   * - Paste: editor calls [tryReclaim] per pasted text line; on hit, the
+   * line keeps its original noteId instead of getting a fresh real branch ID.
+   * - Save: planSave excludes [pendingCutIds] from soft-delete; saveNotes
+   * appends a `state='cut-delete'` write for any unreclaimed entries so
+   * the line is parked rather than orphaned.
    *
    * Keyed by lineId; value is the line's content at cut time (the matcher
    * for reclaim). Buffer survives across saveAll commits — a cut now and a
@@ -502,7 +492,7 @@ export class NoteStore {
   /**
    * Find a pendingCut with matching content; remove it from the buffer and
    * return its lineId. Returns `null` on miss (the paste then falls back to
-   * sentinel allocation). Removal is one-shot so duplicate-content paste
+   * real branch-ID allocation). Removal is one-shot so duplicate-content paste
    * doesn't double-claim a single cut line.
    *
    * Match key is `content` exactly. Two cut lines with identical content
@@ -576,11 +566,8 @@ export class NoteStore {
    * Returns undefined if `noteId` isn't a top-level (root) note —
    * children are only reachable via `getBranch`.
    *
-   * **Don't confuse with `getBranch`** — that returns the raw Firestore-
-   * stored doc whose `selfLine` field is the first line only. Mixing the
-   * two when comparing against an editor's full text was the root of the
-   * 581c5a1 regression; the new type distinction in Landing 1b prevents
-   * that confusion at the type level.
+   * **Don't confuse with `getBranch`** — that returns the raw Firestore- stored doc whose `selfLine` field is
+   * the first line only.
    */
   getNote(noteId: string): Note | undefined {
     return this.reconstructedNotes.find(n => n.id === noteId)
@@ -629,13 +616,9 @@ export class NoteStore {
    * Does NOT reflect `updateNoteText` optimistic writes —
    * those only mutate the reconstructed list.
    *
-   * Use this when you actually need the per-doc Firestore field (e.g.,
-   * `children`, `parentId`, deletion state). **Don't use
-   * `getBranch().selfLine` as a comparison anchor against an
-   * editor's joined multi-line text** — they're different shapes, and
-   * (separately) raw branches don't see optimistic writes. That
-   * conflation is the 581c5a1 bug; see the data/CLAUDE.md anti-pattern
-   * note.
+   * Use this when you actually need the per-doc Firestore field (e.g., `children`, `parentId`, deletion
+   * state). **Don't use `getBranch().selfLine` as a comparison anchor against an editor's joined multi-line
+   * text** — they're different shapes, and (separately) raw branches don't see optimistic writes.
    */
   getBranch(noteId: string): NoteBranch | undefined {
     return this.branches.get(noteId)
@@ -769,8 +752,6 @@ export class NoteStore {
   }
 
   /**
-   * Run [operation] after every previously enqueued save has settled.
-   *
    * Cross-note operations (cut/paste, move) leave shared docs in flight
    * between two trees. Two concurrent `saveNote` transactions
    * computing `existingDescendantIds` / `toDelete`

@@ -36,7 +36,7 @@ Before starting:
 - Memory `project_line_identity_redesign` — the design decisions that led to the current state.
 - Memory `feedback_save_after_switch_gate` — past incident: save round-trip replaced ids by position rather than sentinel match. Audit should verify the fix is fully present across *all* save paths, not just the one the memory was written about.
 - Memory `project_inline_edit_stale_content` — past incident: IME orphaning and edit-session lifecycle bugs. Audit should verify these are fully resolved.
-- `docs/save-robustness-architecture.md` — the canonical description of how save flows handle id allocation and replacement.
+- `docs/archive/save-robustness-architecture.md` — the canonical description of how save flows handle id allocation and replacement.
 
 ## Implementation steps
 
@@ -101,7 +101,7 @@ For every gap, divergence, or silent-swap risk surfaced by Steps 1–3: file a f
 
 ### Step 5 — Document the invariant explicitly
 
-Update `docs/save-robustness-architecture.md` (or add a new dedicated doc) to enumerate the audited mutation paths and their guarantees. This becomes the reference for future PRs touching line identity. Reviewers consult it when reviewing edit-flow changes.
+Update `docs/archive/save-robustness-architecture.md` (or add a new dedicated doc) to enumerate the audited mutation paths and their guarantees. This becomes the reference for future PRs touching line identity. Reviewers consult it when reviewing edit-flow changes.
 
 ## Risks / open questions
 

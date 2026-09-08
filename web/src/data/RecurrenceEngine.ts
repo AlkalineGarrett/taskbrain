@@ -4,7 +4,7 @@ import { type Recurrence } from './AttentionSchedule'
 
 /**
  * Zone-aware next-occurrence engine for the unified schedule model
- * (`docs/unified-schedule.md`). Phase 0 — pure, wired to nothing.
+ * (`docs/unified-schedule.md`). Pure core used by recurring-task reconciliation.
  *
  * **Timezone is fundamental, never UTC.** Recurrence is computed in an explicit
  * IANA `zoneId` (e.g. `"America/Los_Angeles"`), carried by a user-level timezone
@@ -60,11 +60,11 @@ export const MAX_PER_RECONCILE = 10_000
  * Only **calendar** recurrence (`rrule`) time-walks successors; `none` and
  * `afterCompletion` materialize just the first occurrence — an `afterCompletion`
  * successor is anchored on *resolution time*, not the clock, so it is spawned by
- * the completion event (Phase 6), not here.
+ * the completion event, not here.
  *
  * A backlog larger than `MAX_PER_RECONCILE` is returned in a chunk with the
  * watermark advanced to the last chunked anchor; call again to continue (the
- * Phase-10 work-budget horizon wraps this).
+ * work-budget horizon wraps this).
  */
 export function reconcile(
   recurrence: Recurrence,

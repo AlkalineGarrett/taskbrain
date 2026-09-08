@@ -17,7 +17,7 @@ import org.junit.BeforeClass
 import org.junit.Test
 
 /**
- * Phase 5 cross-note cut/paste identity preservation through real
+ * cross-note cut/paste identity preservation through real
  * Firestore round-trips.
  *
  * IT-5a — full round-trip: cut from A, paste into B, save both.

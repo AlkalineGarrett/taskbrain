@@ -17,12 +17,9 @@ import org.junit.Test
 /**
  * IT-stale-base — captureLocalBase race.
  *
- * In production, `CurrentNoteViewModel.captureLocalBase` previously read
- * from `NoteStore.snapshotChildrenBases` immediately after the save's
- * `commit()` resolved. The Firestore listener may not yet have processed
- * the `hasPendingWrites=false` snapshot for the just-committed write, so
- * `branches[noteId].children` could be empty (for a freshly created
- * note). The captured `childrenBases` was then stale (`{noteId -> []}`).
+ * The Firestore listener may not yet have processed the `hasPendingWrites=false` snapshot for the
+ * just-committed write, so `branches[noteId].children` could be empty (for a freshly created note). The
+ * captured `childrenBases` was then stale (`{noteId -> []}`).
  *
  * The next save's 3-way `mergeContainedNotes`, with that stale base,
  * sees `base != remote` and treats every item the listener has since
@@ -50,15 +47,7 @@ class StaleLocalBaseRaceTest {
      * saves from each save's `postSaveChildren` return value —
      * never going through the listener cache.
      *
-     * Pre-fix this scenario corrupted t3's `children`: the editor
-     * captured an empty base from `snapshotChildrenBases` (race with the
-     * listener echo for a newly-created note's first save), the next save
-     * saw `base != remote` and the 3-way merge re-added the cut item as
-     * a "concurrent addition by another client". The captured failure:
-     * `final children=[a, v, b2, YnpuLd]` — cut item undone.
-     *
-     * Post-fix: the cut item stays out of `children` because
-     * `currentLocalBases` is now sourced from the save's own write.
+     * The captured failure: `final children=[a, v, b2, YnpuLd]` — cut item undone.
      */
     @Test
     fun secondSaveAfterCut_dropsCutLine_whenLocalBasesRefreshedFromSaveReturn() = runBlocking {
@@ -84,8 +73,7 @@ class StaleLocalBaseRaceTest {
             extraOpsBuilder = null,
             childrenBases = currentLocalBases,
         ).getOrThrow()
-        // The fix: refresh from the save's own post-write state. Mirrors
-        // CurrentNoteViewModel.persistCurrentNote post-fix.
+
         currentLocalBases = firstSave.postSaveChildren
 
         val aId = typedA!!

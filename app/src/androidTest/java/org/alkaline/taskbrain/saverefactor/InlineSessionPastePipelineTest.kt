@@ -91,8 +91,7 @@ class InlineSessionPastePipelineTest {
             listOf(a2Id, c1Id, c2Id), cContained,
         )
 
-        // No fresh doc with content "a2" was created — that was the silent
-        // pre-fix data-loss path. Walk every live doc rooted at C.
+        // Walk every live doc rooted at C.
         val imposters = NoteStore.getDescendantBranchIds(cId).filter { id ->
             val note = NoteStore.getBranch(id)
             note != null && note.selfLine == "a2" && id != a2Id && note.state != NoteState.CUT_DELETE

@@ -120,7 +120,6 @@ object MetadataHasher {
 
     /**
      * Compute hash of note IDs (for existence check).
-     * Used to detect note creation/deletion.
      */
     fun computeExistenceHash(notes: List<Note>): String = computeWithCache(notes, MetadataHashType.EXISTENCE) {
         val sortedIds = notes.map { it.id }.sorted()

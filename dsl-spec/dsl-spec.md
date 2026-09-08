@@ -1,5 +1,7 @@
 # Mindl Specification
 
+> **Scope:** language design reference, including intended behavior. Implementation and platform coverage are tracked in [conformance cases](../dsl-conformance/README.md) and [known platform gaps](../docs/cross-platform-non-parity.md). New task/attention directives follow [Mindl conventions](../docs/mindl-conventions.md) and the [unified schedule roadmap](../docs/unified-schedule-roadmap.md).
+
 Mindl (Mobile INput Development Language) is a domain-specific language for executable note directives in TaskBrain.
 
 ## Design Philosophy

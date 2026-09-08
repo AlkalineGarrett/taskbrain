@@ -24,7 +24,7 @@ export function editorOwnsOrphan(
   for (const id of lineBranchIds) {
     if (!id) continue
     const branch = getBranch(id)
-    if (!branch || branch.parentId == null) continue // root line / unsaved sentinel
+    if (!branch || branch.parentId == null) continue // root line / branch not yet persisted
     const parent = getBranch(branch.parentId)
     if (parent && !parent.children.includes(id)) return true
   }

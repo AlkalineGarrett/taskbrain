@@ -75,8 +75,7 @@ data class RecurringAlarm(
     val displayName: String by lazy { AlarmMarkers.displayName(lineContent) }
 
     /**
-     * Returns true if the alarm instance's time-of-day and stages match the template's
-     * anchorTimeOfDay and stages. Used to detect individually-edited instances.
+     * Returns true if the alarm instance's time-of-day and stages match the template's anchorTimeOfDay and stages.
      */
     fun timesMatchInstance(alarm: Alarm): Boolean {
         val instanceTimeOfDay = alarm.dueTime?.toTimeOfDay()

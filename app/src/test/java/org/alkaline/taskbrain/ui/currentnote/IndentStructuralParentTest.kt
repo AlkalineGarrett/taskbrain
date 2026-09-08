@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * Phase 6: indent/unindent maintain `parentBranchId` structurally, reproducing
+ * indent/unindent maintain `parentBranchId` structurally, reproducing
  * today's POSITIONAL behavior (a parent's direct children detach on indent),
  * with the first-child indent now a no-op (decision #1).
  *

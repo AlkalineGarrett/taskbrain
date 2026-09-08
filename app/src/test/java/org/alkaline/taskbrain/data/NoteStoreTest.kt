@@ -72,7 +72,7 @@ class NoteStoreTest {
         assertEquals("ok", result)
     }
 
-    // ── Phase 5: cut buffer ────────────────────────────────────────────
+    // ── cut buffer ────────────────────────────────────────────
 
     @Test
     fun `recordCut and tryReclaim match by content`() {
@@ -175,12 +175,9 @@ class NoteStoreTest {
 
     // ── Content-shape asymmetry: branch.selfLine vs reconstructed ─────
     //
-    // The root cause of the 581c5a1 regression was conflating two different
-    // projections of the same note:
-    //
-    //   getBranch(id).selfLine      → FIRST LINE ONLY (Firestore-stored field)
-    //   getNote(id).selfLine        → FULL multi-line reconstructed content
-    //   getNoteLinesById(id)        → list of all reconstructed lines
+    // getBranch(id).selfLine → FIRST LINE ONLY (Firestore-stored field)
+    // getNote(id).selfLine → FULL multi-line reconstructed content
+    // getNoteLinesById(id) → list of all reconstructed lines
     //
     // Any code that compares "the note's content" against the editor's full
     // text must use the multi-line reconstruction, NOT the raw branch field.

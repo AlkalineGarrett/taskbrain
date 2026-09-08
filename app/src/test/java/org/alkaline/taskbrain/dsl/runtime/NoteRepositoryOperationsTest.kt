@@ -23,20 +23,15 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Regression guards for the 2026-05-26 schema split (commit 4c7ce3f) and the
- * follow-on planSave `[collision]`.
- *
- * A note's lines are separate `NoteBranch` Firestore docs; the root branch's
- * `content`/`selfLine` field holds ONLY the first line. The pre-fix DSL content
- * mutations wrote the whole joined text into that single field via a raw
- * `document(id).update("content", ...)`, collapsing multi-line notes.
+ * A note's lines are separate `NoteBranch` Firestore docs; the root branch's `content`/`selfLine` field holds
+ * ONLY the first line.
  *
  * - `append` is STRUCTURAL: it preserves every existing line's real branchId and
- *   gives each appended line a fresh sentinel, then calls `saveNote` directly.
- *   It must NOT re-derive ids through content matching (`saveNoteFromText`),
- *   which can resolve two lines onto the same id → planSave `[collision]`.
+ * gives each appended line a fresh branch ID, then calls `saveNote` directly.
+ * It must NOT re-derive ids through content matching (`saveNoteFromText`),
+ * which can resolve two lines onto the same id → planSave `[collision]`.
  * - `setContent` is a full replace, so it routes through the branch-aware
- *   `saveNoteFromText`.
+ * `saveNoteFromText`.
  */
 class NoteRepositoryOperationsTest {
 
@@ -81,7 +76,7 @@ class NoteRepositoryOperationsTest {
         // Existing identities are untouched (no content re-matching).
         assertEquals(NoteLine("Line 1", NOTE_ID), saved[0])
         assertEquals(NoteLine("Line 2", "child-1"), saved[1])
-        // Appended line: new content, fresh sentinel id (allocates a new doc).
+        // Appended line: new content, fresh branch ID id (allocates a new doc).
         assertEquals("Appended", saved[2].content)
         assertTrue(
             "appended line must carry a sentinel id, not a real/duplicate one",

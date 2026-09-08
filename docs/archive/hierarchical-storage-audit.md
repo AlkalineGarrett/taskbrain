@@ -471,7 +471,7 @@ Identified/verified 2026-05-31. Each can land before — or independently of —
 - Phase plan: `docs/archive/hierarchical-storage.md`
 - Schema: `docs/note-types.md`, `docs/schema.md`, `web/src/data/NoteBranch.ts`, `app/src/main/java/.../data/NoteBranch.kt`
 - Line identity contract: `docs/line-id-stability-catalog.md`, `CLAUDE.md` "Line identity invariant"
-- Save flow today: `docs/save-robustness-architecture.md`
+- Save flow today: `docs/archive/save-robustness-architecture.md`
 - Undo: `docs/undo-redo-architecture.md`, `app/.../ui/currentnote/requirements.md`
 - Cross-platform parity: `docs/cross-platform-parity.md`, `docs/cross-platform-non-parity.md`
 - Rename completion: `docs/archive/note-types-migration-plan.md`
