@@ -17,7 +17,6 @@ fun rememberDirectiveCallbacks(
     currentNoteViewModel: CurrentNoteViewModel,
     recentTabsViewModel: RecentTabsViewModel,
     inlineEditState: InlineEditState,
-    userContent: String,
     onContentChanged: (String) -> Unit,
     onMarkUnsaved: () -> Unit,
     onNavigateToNote: (String) -> Unit,

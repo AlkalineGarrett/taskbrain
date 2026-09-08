@@ -37,9 +37,9 @@ Single test class:
 ./gradlew :app:unitTestCoverage
 ```
 
-Runs both `testDebugUnitTest` and `slowTest` with JaCoCo, then combines their execution data. Requires JDK 21; no emulator is needed. Reports are under `app/build/reports/jacoco/unitTestCoverage/`: `html/index.html` for browsing, `coverage.xml` for tooling, and `coverage.csv` for analysis.
+Runs the complete `testDebugUnitTest` suite with JaCoCo. Requires JDK 21; no emulator is needed. Reports are under `app/build/reports/jacoco/unitTestCoverage/`: `html/index.html` for browsing, `coverage.xml` for tooling, and `coverage.csv` for analysis.
 
-The report includes all debug production classes, even those never loaded by tests. Only generated resource, binding, and BuildConfig classes are excluded; UI, services, repositories, and nested Kotlin classes remain included. These are JVM unit-test coverage numbers, not device/instrumentation coverage. Ordinary test commands also collect execution data, but only `unitTestCoverage` generates the combined report.
+The report includes all debug production classes, even those never loaded by tests. Only generated resource, binding, and BuildConfig classes are excluded; UI, services, repositories, and nested Kotlin classes remain included. These are JVM unit-test coverage numbers, not device/instrumentation coverage. Ordinary test commands also collect execution data, but only `unitTestCoverage` generates the report.
 
 ## Running against the Firebase emulator
 

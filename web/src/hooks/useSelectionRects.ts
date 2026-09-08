@@ -1,15 +1,11 @@
 import { useLayoutEffect, useState, type RefObject } from 'react'
-import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
-import type { LineState } from '@/editor/LineState'
-import { segmentLine } from '@/dsl/directives/DirectiveSegmenter'
+import type { DirectiveSegment } from '@/dsl/directives/DirectiveSegmenter'
 import { mapSourceOffsetToDisplay } from '@/editor/TextMeasure'
 
 interface UseSelectionRectsOptions {
   /** Inclusive-exclusive content-relative selection range, or null for no selection on this line. */
   contentSelection: [number, number] | null
-  content: string
-  line: LineState
-  directiveResults: Map<string, DirectiveResult> | undefined
+  segments: DirectiveSegment[]
   /** Overlay element used by regular (non-directive) lines. Preferred when present. */
   overlayRef: RefObject<HTMLDivElement | null>
   /** Directive content element used by chip lines (when overlay is absent). */
@@ -25,9 +21,7 @@ interface UseSelectionRectsOptions {
  */
 export function useSelectionRects({
   contentSelection,
-  content,
-  line,
-  directiveResults,
+  segments,
   overlayRef,
   directiveContentRef,
 }: UseSelectionRectsOptions): DOMRect[] {
@@ -49,7 +43,6 @@ export function useSelectionRects({
     let selStart = contentSelection[0]
     let selEnd = contentSelection[1]
     if (!overlayRef.current && directiveContentRef.current) {
-      const segments = segmentLine(content, line.effectiveId, directiveResults ?? new Map(), line.branchIds[0])
       selStart = mapSourceOffsetToDisplay(selStart, segments)
       selEnd = mapSourceOffsetToDisplay(selEnd, segments)
     }
@@ -108,7 +101,7 @@ export function useSelectionRects({
     })
     setSelectionRects(rects)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contentSelection?.[0], contentSelection?.[1], content, hasContentSelection, directiveResults])
+  }, [contentSelection?.[0], contentSelection?.[1], segments, hasContentSelection])
 
   return selectionRects
 }

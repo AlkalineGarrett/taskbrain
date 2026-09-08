@@ -25,7 +25,7 @@ androidComponents.onVariants(androidComponents.selector().withBuildType("debug")
     val projectJars = objects.listProperty<RegularFile>()
     val projectDirectories = objects.listProperty<Directory>()
     val coverageTests = tasks.withType<Test>().matching {
-        it.name == "testDebugUnitTest" || it.name == "slowTest"
+        it.name == "testDebugUnitTest"
     }
     val generatedClasses = listOf(
         "**/R.class", "**/R\$*.class", "**/BuildConfig.class",
@@ -33,10 +33,10 @@ androidComponents.onVariants(androidComponents.selector().withBuildType("debug")
     )
     val report = tasks.register<JacocoReport>("unitTestCoverage") {
         group = "verification"
-        description = "Runs all debug JVM tests, including slow tests, and reports Android coverage."
+        description = "Runs all debug JVM tests and reports Android coverage."
         dependsOn(coverageTests)
         executionData.from(provider {
-            check(coverageTests.size == 2) { "Coverage requires both testDebugUnitTest and slowTest." }
+            check(coverageTests.size == 1) { "Coverage requires testDebugUnitTest." }
             coverageTests.map { it.extensions.getByType<JacocoTaskExtension>().destinationFile }
         })
         // Consume every project class, including classes no test loads. AGP supplies
@@ -49,7 +49,7 @@ androidComponents.onVariants(androidComponents.selector().withBuildType("debug")
         doFirst {
             check(!classDirectories.isEmpty) { "No production classes found for coverage." }
             check(executionData.files.all { it.isFile && it.length() > 0 }) {
-                "Missing execution data: run both unit suites through unitTestCoverage."
+                "Missing execution data: run the unit suite through unitTestCoverage."
             }
         }
         reports {
@@ -140,15 +140,7 @@ android {
     }
 }
 
-// Slow test configuration
-// By default, exclude slow tests from regular test runs
-// Run with: ./gradlew slowTest
 tasks.withType<Test>().configureEach {
-    if (name != "slowTest") {
-        useJUnit {
-            excludeCategories("org.alkaline.taskbrain.testutil.SlowTest")
-        }
-    }
     // Cross-platform DSL conformance corpus — declared so the test re-runs
     // when the corpus changes (Gradle would otherwise treat the JVM test task
     // as UP-TO-DATE based on classpath + source inputs only). rootProject's
@@ -157,24 +149,6 @@ tasks.withType<Test>().configureEach {
     inputs.file(rootProject.file("dsl-conformance/corpus.json"))
         .withPropertyName("dslConformanceCorpus")
         .withPathSensitivity(PathSensitivity.RELATIVE)
-}
-
-// Custom task to run only slow tests
-// Uses afterEvaluate to ensure testDebugUnitTest task exists
-afterEvaluate {
-    tasks.register<Test>("slowTest") {
-        description = "Runs slow integration tests only"
-        group = "verification"
-
-        // Configure the test classpath from the debug unit test task
-        val debugTestTask = tasks.named<Test>("testDebugUnitTest").get()
-        classpath = debugTestTask.classpath
-        testClassesDirs = debugTestTask.testClassesDirs
-
-        useJUnit {
-            includeCategories("org.alkaline.taskbrain.testutil.SlowTest")
-        }
-    }
 }
 
 dependencies {

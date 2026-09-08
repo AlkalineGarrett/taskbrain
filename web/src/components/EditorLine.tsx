@@ -17,6 +17,7 @@ import { SelectionContextMenu } from './SelectionContextMenu'
 const EMPTY_DIRECTIVE_RESULTS: Map<string, DirectiveResult> = new Map()
 import { computeFocusHighlight } from '@/editor/FocusHighlight'
 import { useSelectionRects } from '@/hooks/useSelectionRects'
+import { useDirectiveSegments } from '@/hooks/useDirectiveSegments'
 import { useCaretRect } from '@/hooks/useCaretRect'
 import { useTextareaAutoResize } from '@/hooks/useTextareaAutoResize'
 import { useEditorLineKeyboard } from '@/hooks/useEditorLineKeyboard'
@@ -94,11 +95,10 @@ export function EditorLine({
     : null
   const hasContentSelection = contentSelection != null && contentSelection[0] < contentSelection[1]
 
+  const segments = useDirectiveSegments(content, line.effectiveId, line.branchIds[0], directiveResults)
   const selectionRects = useSelectionRects({
     contentSelection,
-    content,
-    line,
-    directiveResults,
+    segments,
     overlayRef,
     directiveContentRef,
   })
@@ -253,7 +253,7 @@ export function EditorLine({
   // chipEditing (isFocused is true only there), so no stray carets on other lines.
   const caretOffset = chipEditing ? line.contentCursorPosition : null
   const caretRect = useCaretRect({
-    caretOffset, content, line, directiveResults, directiveContentRef,
+    caretOffset, segments, directiveContentRef,
     measureKey: editorState.stateVersion,
   })
 

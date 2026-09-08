@@ -21,8 +21,6 @@ Surfaced across the Phase-6 work and its `/simplify` passes, plus the standing e
 - [ ] **21. Web: keep directive chips collapsed while editing (Android parity).** _(cross-platform non-parity)_
   Web expands directive chips to their source form while the line is being edited; Android keeps them collapsed. Pick the intended behavior (Android's is the reference) and close the gap, or document it in `docs/cross-platform-non-parity.md` if intentional.
 
-- [ ] **22. Web: share directive segments across `useSelectionRects` + `useCaretRect`.** _(duplicate computation)_
-  Both hooks independently recompute the line's directive segments. Compute once and thread the result through, or lift to a shared memo — same class of dedup as backlog #13/#31-region work.
 
 - [ ] **23. Android: drop the text cursor for view-directive + button-directive lines.** _(UX)_
   A `{view}` / button-directive line still shows a text caret on Android, inviting edits into a non-text row. Web already suppresses it. Parity + correctness.

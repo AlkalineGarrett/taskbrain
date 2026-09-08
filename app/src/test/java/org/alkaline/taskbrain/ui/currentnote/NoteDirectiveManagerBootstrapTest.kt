@@ -2,6 +2,9 @@ package org.alkaline.taskbrain.ui.currentnote
 
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import java.time.LocalDateTime
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import kotlinx.coroutines.Dispatchers
@@ -33,10 +36,13 @@ import org.junit.Test
 class NoteDirectiveManagerBootstrapTest {
 
     private val viewSource = "{view(find())}"
+    private var now = LocalDateTime.of(2026, 1, 1, 9, 0)
     private lateinit var manager: NoteDirectiveManager
 
     @Before
     fun setUp() {
+        mockkStatic(LocalDateTime::class)
+        every { LocalDateTime.now() } answers { now }
         mockkObject(NoteStore)
         // Store not loaded: notes empty (so computeDirectiveResults takes the
         // notes == null branch) and no current note.
@@ -53,7 +59,10 @@ class NoteDirectiveManagerBootstrapTest {
     }
 
     @After
-    fun tearDown() = unmockkObject(NoteStore)
+    fun tearDown() {
+        unmockkObject(NoteStore)
+        unmockkStatic(LocalDateTime::class)
+    }
 
     private fun viewResult(): DirectiveResult {
         val embedded = NoteBranch(
@@ -122,10 +131,7 @@ class NoteDirectiveManagerBootstrapTest {
         val v1 = mgr.computeDirectiveResults(src, "note_1", listOf("note_1"))[key]?.toValue()
         assertTrue("sanity: once{datetime} should resolve to a value", v1 != null)
 
-        // DateTimeVal is second-resolution — cross a second boundary so a RECOMPUTE
-        // would produce a DIFFERENT datetime. The fix (seed the cache from the staged
-        // pending entry) keeps it identical.
-        Thread.sleep(1100)
+        now = now.plusDays(1)
         val v2 = mgr.computeDirectiveResults(src, "note_1", listOf("note_1"))[key]?.toValue()
 
         assertEquals("once{} must reuse its staged value, not recompute", v1, v2)
@@ -156,11 +162,13 @@ class NoteDirectiveManagerBootstrapTest {
 
         // Interleave: main, embed (would overwrite main's single-slot stage).
         val m1 = mgr.computeDirectiveResults(src, "main_n", listOf("main_n"))[mainKey]?.toValue()
+        now = now.plusDays(1)
         val e1 = mgr.computeDirectiveResults(src, "embed_n", listOf("embed_n"))[embedKey]?.toValue()
-        Thread.sleep(1100)
+        now = now.plusDays(1)
         val m2 = mgr.computeDirectiveResults(src, "main_n", listOf("main_n"))[mainKey]?.toValue()
         val e2 = mgr.computeDirectiveResults(src, "embed_n", listOf("embed_n"))[embedKey]?.toValue()
 
+        org.junit.Assert.assertNotEquals("Each note captures its own clock value", m1, e1)
         assertEquals("main once{} stable despite interleaved embedded computes", m1, m2)
         assertEquals("embedded once{} stable despite interleaved main computes", e1, e2)
     }

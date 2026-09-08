@@ -77,3 +77,15 @@ Scanned Android and web production sources for repeated blocks, then reviewed th
 Kept platform implementations separate. Deferred listener/cache bootstrap duplication, IME connection code, and directive confirm/refresh handlers because their ownership, lifecycle, or cursor behavior differs. The periodic schedule worker also retains its distinct non-schedule-result error policy.
 
 Validation: 3,422 Android default tests plus 2 separately categorized tests passed; coverage regenerated. Web shuffled suite (seed `9082026`): 2,346 passed, 2 known-divergence cases skipped. Web typecheck/build and diff whitespace checks passed. No device instrumentation was run.
+
+## Cleanup follow-up — 2026-09-08
+
+- Removed the unused `rememberDirectiveCallbacks.userContent` parameter and its call-site plumbing.
+- Retired `SlowTest` and its separate Gradle task. Both categorized integration tests now run in `testDebugUnitTest`; `unitTestCoverage` requires that one complete suite.
+- Replaced wall-clock sleeps in once-cache and directive-bootstrap tests with controlled time. The tests advance time explicitly and check that cached results remain stable.
+- Replaced the identity lifecycle test's simulated save algorithm with real `EditSession`, `NoteRepository`, save planning, Firestore serialization, and NoteStore reconstruction. Only Firestore transport is substituted. All 11 identity scenarios remain, with new-line creation driven by the editor controller.
+- [x] **22. Web: share directive segments across `useSelectionRects` + `useCaretRect`.** `EditorLine` computes a shared memoized mapping; both measurement hooks consume it. Memo dependencies include content, line identity, branch identity, and results. Added hook tests for reuse and invalidation.
+- Injected recurrence repository, template manager, auth, and Firestore dependencies into `CurrentNoteViewModel`, retaining runtime defaults. Added three isolated JVM tests covering restored identity and repair status, authenticated startup, and one-time creation focus.
+- Corrected Playwright's setup comment to use the test-environment wrapper.
+
+Validation: 3,427 Android tests passed in the default suite, with no skips. JaCoCo reports 10,460/25,448 lines covered (41.1%). Web: 2,348 unit tests passed, 2 known-divergence cases skipped; all 17 Chromium end-to-end tests passed. Web typecheck/build passed with the existing mixed-import and bundle-size warnings. No Android device instrumentation was run.

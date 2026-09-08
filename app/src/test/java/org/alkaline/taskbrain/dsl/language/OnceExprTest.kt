@@ -144,12 +144,14 @@ class OnceExprTest {
     fun `once caches result on first evaluation`() {
         // Create environment with a shared cache
         val cache = InMemoryOnceCache()
-        val env = Environment(NoteContext(onceCache = cache))
+        val firstTime = java.time.LocalDateTime.of(2026, 1, 1, 9, 0)
+        val env = Environment(NoteContext(onceCache = cache, mockedTime = firstTime))
 
-        // Execute twice with same cache
+        // Execute twice with the same cache and different clock values
         val result1 = execute("{once{datetime}}", env)
-        Thread.sleep(10) // Small delay to ensure time changes
-        val result2 = execute("{once{datetime}}", env)
+        val laterEnv = Environment(NoteContext(onceCache = cache, mockedTime = firstTime.plusDays(1)))
+        val result2 = execute("{once{datetime}}", laterEnv)
+        org.junit.Assert.assertNotEquals(result1, execute("{once{datetime}}", Environment(NoteContext(mockedTime = firstTime.plusDays(1)))))
 
         // Results should be the same (cached)
         assertEquals(result1, result2)

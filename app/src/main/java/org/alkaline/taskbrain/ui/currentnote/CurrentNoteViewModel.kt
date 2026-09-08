@@ -66,11 +66,12 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     private val directiveResultRepository: DirectiveResultRepository = DirectiveResultRepository(),
     private val lineHistoryRepository: LineHistoryRepository = LineHistoryRepository(),
     // For testing: provide a way to override noteOperations without Firebase
-    private val noteOperationsProvider: (() -> NoteRepositoryOperations?)? = null
+    private val noteOperationsProvider: (() -> NoteRepositoryOperations?)? = null,
+    private val recurringAlarmRepository: RecurringAlarmRepository = RecurringAlarmRepository(),
+    private val templateManager: RecurrenceTemplateManager = RecurrenceTemplateManager(recurringAlarmRepository, alarmRepository, alarmStateManager),
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
+    private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
 ) : AndroidViewModel(application) {
-
-    private val recurringAlarmRepository = RecurringAlarmRepository()
-    private val templateManager = RecurrenceTemplateManager(recurringAlarmRepository, alarmRepository, alarmStateManager)
 
     val directiveManager = NoteDirectiveManager(
         scope = viewModelScope,
@@ -207,9 +208,9 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     init {
         directiveManager.start()
         // Start the NoteStore collection listener so notes stay fresh
-        val userId = FirebaseAuth.getInstance().currentUser?.uid
+        val userId = auth.currentUser?.uid
         if (userId != null) {
-            NoteStore.start(FirebaseFirestore.getInstance(), userId)
+            NoteStore.start(firestore, userId)
             sharedPreferences.edit().putString(LAST_UID_KEY, userId).apply()
         }
         // Wire up the persist callback so every NoteStore.updateNote() automatically
@@ -464,7 +465,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     /** Auth uid, falling back to the last-known uid pref for the pre-auth window
      *  on cold start (see [LAST_UID_KEY]). */
     private fun currentUserId(): String? =
-        FirebaseAuth.getInstance().currentUser?.uid
+        auth.currentUser?.uid
             ?: sharedPreferences.getString(LAST_UID_KEY, null)
 
     /**

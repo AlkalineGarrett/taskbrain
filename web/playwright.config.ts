@@ -5,7 +5,7 @@ import { defineConfig, devices } from '@playwright/test'
  *
  * Mirrors the Android instrumentation-test setup: the test runner does NOT
  * start the Firebase Emulator Suite — start it separately first via
- * `firebase emulators:start` (Firestore on 8080, Auth on 9099). Tests
+ * `scripts/test-env-up.sh` (Firestore on 8080, Auth on 9099). Tests
  * self-skip / fail loudly if the emulator isn't reachable.
  *
  * The Vite dev server IS launched by Playwright with

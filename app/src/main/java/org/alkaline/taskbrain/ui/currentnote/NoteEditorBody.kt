@@ -66,7 +66,6 @@ fun ColumnScope.NoteEditorBody(
         currentNoteViewModel = currentNoteViewModel,
         recentTabsViewModel = recentTabsViewModel,
         inlineEditState = inlineEditState,
-        userContent = editorContent.userContent,
         onContentChanged = { editorContent.updateContent(it) },
         onMarkUnsaved = { editorContent.markUnsaved() },
         onNavigateToNote = onNavigateToNote,

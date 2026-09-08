@@ -10,7 +10,6 @@ import kotlinx.coroutines.test.runTest
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.dsl.directives.DirectiveResultRepository
-import org.alkaline.taskbrain.testutil.SlowTest
 import org.alkaline.taskbrain.ui.currentnote.NoteDirectiveManager
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -18,11 +17,9 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.junit.experimental.categories.Category
 
 /** Exercises session lifetime across the asynchronous persistence boundary. */
 @OptIn(ExperimentalCoroutinesApi::class)
-@Category(SlowTest::class)
 class InlineEditIntegrationTest {
     @Before
     fun setUp() = NoteStore.clear()
