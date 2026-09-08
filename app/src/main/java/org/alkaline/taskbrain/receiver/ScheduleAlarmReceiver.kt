@@ -14,14 +14,9 @@ import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.dsl.directives.ScheduleExecutionRepository
 import org.alkaline.taskbrain.dsl.directives.ScheduleManager
 import org.alkaline.taskbrain.dsl.directives.ScheduleRepository
-import org.alkaline.taskbrain.dsl.language.Lexer
-import org.alkaline.taskbrain.dsl.language.Parser
-import org.alkaline.taskbrain.dsl.runtime.Environment
-import org.alkaline.taskbrain.dsl.runtime.Executor
+import org.alkaline.taskbrain.dsl.directives.executeScheduledDirective
 import org.alkaline.taskbrain.dsl.runtime.NoteContext
 import org.alkaline.taskbrain.dsl.runtime.NoteRepositoryOperations
-import org.alkaline.taskbrain.dsl.runtime.values.ScheduleVal
-import org.alkaline.taskbrain.dsl.runtime.values.UndefinedVal
 
 /**
  * BroadcastReceiver for precise schedule alarms.
@@ -103,29 +98,11 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
             val db = FirebaseFirestore.getInstance()
             val noteOperations = NoteRepositoryOperations(db, userId, noteRepository)
 
-            // Parse the directive to get the ScheduleVal
-            val tokens = Lexer(schedule.directiveSource).tokenize()
-            val directive = Parser(tokens, schedule.directiveSource).parseDirective()
-
-            // Create execution environment
-            val context = NoteContext(
-                notes = notes,
-                currentNote = currentNote,
-                noteOperations = noteOperations
+            // Loading, execution recording, and error policy stay with the caller.
+            val actionResult = executeScheduledDirective(
+                schedule.directiveSource,
+                NoteContext(notes = notes, currentNote = currentNote, noteOperations = noteOperations),
             )
-            val env = Environment(context)
-
-            // Execute the directive to get the ScheduleVal
-            val executor = Executor()
-            val result = executor.execute(directive, env)
-
-            if (result !is ScheduleVal) {
-                throw IllegalStateException("Directive did not produce ScheduleVal: ${result::class.simpleName}")
-            }
-
-            // Execute the action lambda
-            val action = result.action
-            val actionResult = executor.invokeLambda(action, listOf(UndefinedVal))
             Log.d(TAG, "Precise schedule action executed: ${actionResult.typeName}")
 
             // Record successful execution

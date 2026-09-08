@@ -521,12 +521,18 @@ export class EditorController {
     })
   }
 
+  // Callers retain their own undo boundary: explicit delete is a command,
+  // while keyboard deletion participates in the current editing operation.
+  private deleteSelectedContent(): void {
+    const [first, last] = this.state.getSelectedLineRange()
+    this.recordRemovalForRange(first, last, DeletionSource.SELECTION_DELETE)
+    this.state.deleteSelectionInternal()
+  }
+
   deleteSelectionWithUndo(): void {
     if (!this.state.hasSelection) return
     this.executeOperation(OperationType.DELETE_SELECTION, () => {
-      const [first, last] = this.state.getSelectedLineRange()
-      this.recordRemovalForRange(first, last, DeletionSource.SELECTION_DELETE)
-      this.state.deleteSelectionInternal()
+      this.deleteSelectedContent()
     })
   }
 
@@ -966,9 +972,7 @@ export class EditorController {
     const lineIndex = this.indexOf(lineId)
     if (lineIndex == null) return
     if (this.state.hasSelection) {
-      const [first, last] = this.state.getSelectedLineRange()
-      this.recordRemovalForRange(first, last, DeletionSource.SELECTION_DELETE)
-      this.state.deleteSelectionInternal()
+      this.deleteSelectedContent()
       this.undoManager.markContentChanged()
       return
     }
@@ -1014,9 +1018,7 @@ export class EditorController {
     const lineIndex = this.indexOf(lineId)
     if (lineIndex == null) return
     if (this.state.hasSelection) {
-      const [first, last] = this.state.getSelectedLineRange()
-      this.recordRemovalForRange(first, last, DeletionSource.SELECTION_DELETE)
-      this.state.deleteSelectionInternal()
+      this.deleteSelectedContent()
       this.undoManager.markContentChanged()
       return
     }

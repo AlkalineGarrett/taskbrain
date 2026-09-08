@@ -708,6 +708,13 @@ class EditorController(
         }
     }
 
+    // Keep undo boundaries at the call sites: explicit delete is a command,
+    // while keyboard deletion participates in the current editing operation.
+    private fun deleteSelectedContent() {
+        recordRemovalForRange(state.getSelectedLineRange(), DeletionSource.SELECTION_DELETE)
+        state.deleteSelectionInternal()
+    }
+
     /**
      * Deletes selected text.
      * Always creates its own undo step.
@@ -715,8 +722,7 @@ class EditorController(
     fun deleteSelectionWithUndo() {
         if (!state.hasSelection) return
         executeOperation(OperationType.DELETE_SELECTION) {
-            recordRemovalForRange(state.getSelectedLineRange(), DeletionSource.SELECTION_DELETE)
-            state.deleteSelectionInternal()
+            deleteSelectedContent()
         }
     }
 
@@ -1136,8 +1142,7 @@ class EditorController(
     private fun deleteBackwardAt(lineIndex: Int) {
         // If there's a selection, delete it
         if (state.hasSelection) {
-            recordRemovalForRange(state.getSelectedLineRange(), DeletionSource.SELECTION_DELETE)
-            state.deleteSelectionInternal()
+            deleteSelectedContent()
             undoManager.markContentChanged()
             return
         }
@@ -1197,8 +1202,7 @@ class EditorController(
 
     private fun deleteForwardAt(lineIndex: Int) {
         if (state.hasSelection) {
-            recordRemovalForRange(state.getSelectedLineRange(), DeletionSource.SELECTION_DELETE)
-            state.deleteSelectionInternal()
+            deleteSelectedContent()
             undoManager.markContentChanged()
             return
         }

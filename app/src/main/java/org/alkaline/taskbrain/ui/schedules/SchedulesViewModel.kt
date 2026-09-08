@@ -126,7 +126,26 @@ class SchedulesViewModel : ViewModel() {
     /**
      * Run all selected missed executions.
      */
-    fun runSelectedMissed() {
+    fun runSelectedMissed() = processSelectedMissed(
+        operation = { ScheduleManager.executeScheduleNow(it) },
+        failureLog = "Failed to execute schedule",
+        reloadFailureLog = "Error reloading after run",
+    )
+
+    /**
+     * Dismiss all selected missed executions without running them.
+     */
+    fun dismissSelectedMissed() = processSelectedMissed(
+        operation = { ScheduleManager.dismissMissedExecution(it) },
+        failureLog = "Failed to dismiss execution",
+        reloadFailureLog = "Error reloading after dismiss",
+    )
+
+    private fun processSelectedMissed(
+        operation: suspend (String) -> Result<Unit>,
+        failureLog: String,
+        reloadFailureLog: String,
+    ) {
         val state = _uiState.value
         if (state.selectedMissedIds.isEmpty() || state.isRunning) return
 
@@ -137,11 +156,11 @@ class SchedulesViewModel : ViewModel() {
             var lastError: String? = null
 
             for (executionId in state.selectedMissedIds) {
-                val result = ScheduleManager.executeScheduleNow(executionId)
+                val result = operation(executionId)
                 if (result.isFailure) {
                     hasError = true
                     lastError = result.exceptionOrNull()?.message
-                    Log.e(TAG, "Failed to execute schedule: $executionId", result.exceptionOrNull())
+                    Log.e(TAG, "$failureLog: $executionId", result.exceptionOrNull())
                 }
             }
 
@@ -166,61 +185,7 @@ class SchedulesViewModel : ViewModel() {
                     )
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Error reloading after run", e)
-                _uiState.update {
-                    it.copy(
-                        isRunning = false,
-                        error = e.message ?: "Failed to reload schedules"
-                    )
-                }
-            }
-        }
-    }
-
-    /**
-     * Dismiss all selected missed executions without running them.
-     */
-    fun dismissSelectedMissed() {
-        val state = _uiState.value
-        if (state.selectedMissedIds.isEmpty() || state.isRunning) return
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(isRunning = true) }
-
-            var hasError = false
-            var lastError: String? = null
-
-            for (executionId in state.selectedMissedIds) {
-                val result = ScheduleManager.dismissMissedExecution(executionId)
-                if (result.isFailure) {
-                    hasError = true
-                    lastError = result.exceptionOrNull()?.message
-                    Log.e(TAG, "Failed to dismiss execution: $executionId", result.exceptionOrNull())
-                }
-            }
-
-            // Reload to reflect the changes
-            try {
-                val last24Hours = ScheduleManager.getEnrichedExecutionsLast24Hours()
-                val next24Hours = ScheduleManager.getSchedulesForNext24Hours()
-                val missed = ScheduleManager.getEnrichedMissedExecutions()
-
-                // Preserve selections for items that still exist
-                val existingMissedIds = missed.map { it.id }.toSet()
-                val preservedSelections = state.selectedMissedIds.intersect(existingMissedIds)
-
-                _uiState.update {
-                    it.copy(
-                        last24Hours = last24Hours,
-                        next24Hours = next24Hours,
-                        missed = missed,
-                        selectedMissedIds = preservedSelections,
-                        isRunning = false,
-                        error = if (hasError) lastError else it.error
-                    )
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Error reloading after dismiss", e)
+                Log.e(TAG, reloadFailureLog, e)
                 _uiState.update {
                     it.copy(
                         isRunning = false,
