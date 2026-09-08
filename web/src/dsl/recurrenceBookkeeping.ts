@@ -25,24 +25,41 @@ export function wallClock(nowMs: number, zoneId: string): string {
 }
 
 /**
- * If `lineText` is a completed (`☑`) recurring line not yet carrying `{.resolved_at}`,
- * return it with `{.resolved_at: parse_datetime("<now>")}` stamped in — and a
- * `{.due: parse_datetime("<now>")}` too when the line had no due, so the finished
- * occurrence has an anchor. Returns `null` when nothing should change (not recurring,
- * not completed via `☑`, or already stamped) so the caller can skip the write.
+ * If `lineText` is a completed (`☑`) task not yet carrying `{.resolved_at}`, return it with
+ * `{.resolved_at: parse_datetime("<now>")}` stamped in — a completion audit record kept for
+ * every checked task, recurring or not. A RECURRING line additionally gets a
+ * `{.due: parse_datetime("<now>")}` when it had none, so the finished occurrence has an anchor
+ * for the reconcile. Returns `null` when nothing should change (not completed via `☑`, or
+ * already stamped) so the caller can skip the write.
  *
- * Idempotent: once `{.resolved_at}` is present a re-run is a no-op. `⊘`/`⊡` (cancelled /
- * implied-complete) are deliberately NOT treated as completions — they don't spawn a
- * next occurrence — so only an explicit `☑` check stamps.
+ * Idempotent: once `{.resolved_at}` is present a re-run is a no-op. `⊘`/`▣` (cancelled /
+ * implied-complete) are deliberately NOT treated as completions — only an explicit `☑` check stamps.
  */
 export function stampResolvedAt(lineText: string, nowMs: number, zoneId: string): string | null {
   const config = extractTaskConfig(lineText)
-  if (config.recurrence.kind === 'none') return null
   if (config.glyph !== '☑') return null
   if (config.attrs.resolvedAt != null) return null
   const stamp = wallClock(nowMs, zoneId)
-  const withDue = config.attrs.due == null ? setTemporalDirective(lineText, 'due', stamp) : lineText
+  // Recurring lines need a {.due} occurrence anchor (insert if missing); a plain completed task
+  // just gets the resolved_at audit record.
+  const withDue =
+    config.recurrence.kind !== 'none' && config.attrs.due == null
+      ? setTemporalDirective(lineText, 'due', stamp)
+      : lineText
   return setTemporalDirective(withDue, 'resolved_at', stamp)
+}
+
+/**
+ * If `lineText` is a cancelled (`⊘`) task not yet carrying `{.canceled_at}`, return it with
+ * `{.canceled_at: parse_datetime("<now>")}` stamped in — the cancellation audit record, parallel
+ * to `resolved_at` for completion. No `{.due}` anchor: cancelling abandons the task, it does not
+ * advance a recurring occurrence. Returns `null` when nothing should change. Idempotent once stamped.
+ */
+export function stampCanceledAt(lineText: string, nowMs: number, zoneId: string): string | null {
+  const config = extractTaskConfig(lineText)
+  if (config.glyph !== '⊘') return null
+  if (config.attrs.canceledAt != null) return null
+  return setTemporalDirective(lineText, 'canceled_at', wallClock(nowMs, zoneId))
 }
 
 /**

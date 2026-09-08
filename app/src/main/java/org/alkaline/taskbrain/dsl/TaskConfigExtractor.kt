@@ -34,6 +34,7 @@ data class TaskAttrs(
     val start: DslValue? = null,
     val prominence: DslValue? = null,
     val resolvedAt: DslValue? = null,
+    val canceledAt: DslValue? = null,
 )
 
 /**
@@ -62,8 +63,8 @@ data class TaskConfig(
  */
 object TaskConfigExtractor {
 
-    private val TASK_GLYPHS = setOf('☐', '☑', '⊡', '⊘')
-    private val ATTR_KEYS = setOf("due", "start", "prominence", "resolved_at")
+    private val TASK_GLYPHS = setOf('☐', '☑', '▣', '⊘')
+    private val ATTR_KEYS = setOf("due", "start", "prominence", "resolved_at", "canceled_at")
 
     fun extractTaskConfig(lineText: String): TaskConfig {
         val glyph = lineText.trimStart().firstOrNull()?.takeIf { it in TASK_GLYPHS }
@@ -78,6 +79,7 @@ object TaskConfigExtractor {
         var start: DslValue? = null
         var prominence: DslValue? = null
         var resolvedAt: DslValue? = null
+        var canceledAt: DslValue? = null
         val executor = Executor()
         val env = Environment()
 
@@ -97,12 +99,13 @@ object TaskConfigExtractor {
                             "start" -> start = v
                             "prominence" -> prominence = v
                             "resolved_at" -> resolvedAt = v
+                            "canceled_at" -> canceledAt = v
                         }
                     }
                 }
             }
         }
-        return TaskConfig(recurrence, stages, TaskAttrs(due, start, prominence, resolvedAt), glyph)
+        return TaskConfig(recurrence, stages, TaskAttrs(due, start, prominence, resolvedAt, canceledAt), glyph)
     }
 
     /**
@@ -110,8 +113,8 @@ object TaskConfigExtractor {
      * map — the derived `NoteBranch.attrs` bag (Phase 3, `docs/unified-schedule.md`).
      * Temporal values become their ISO string (so `attrs.due` sorts / indexes); an
      * offset becomes its terse display form. Empty when the line has no attributes,
-     * so the save layer can omit the field entirely. Only the four occurrence
-     * *directive* attributes are projected — not the glyph, recurrence, or escalate.
+     * so the save layer can omit the field entirely. Only the occurrence *directive*
+     * attributes are projected — not the glyph, recurrence, or escalate.
      */
     fun extractAttrs(lineText: String): Map<String, Any> {
         val a = extractTaskConfig(lineText).attrs
@@ -120,6 +123,7 @@ object TaskConfigExtractor {
             a.start?.let { put("start", flattenAttr(it)) }
             a.prominence?.let { put("prominence", flattenAttr(it)) }
             a.resolvedAt?.let { put("resolved_at", flattenAttr(it)) }
+            a.canceledAt?.let { put("canceled_at", flattenAttr(it)) }
         }
     }
 

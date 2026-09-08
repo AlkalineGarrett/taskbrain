@@ -91,6 +91,17 @@ class TaskConfigExtractorTest {
         assertNull(c.attrs.start)
         assertNull(c.attrs.prominence)
         assertNull(c.attrs.resolvedAt)
+        assertNull(c.attrs.canceledAt)
+    }
+
+    @Test
+    fun `recognizes canceled_at (cancellation audit record) and flattens it`() {
+        val c = extractTaskConfig("""⊘ Abandoned {.canceled_at: parse_datetime("2026-04-15 17:00")}""")
+        assertEquals(DateTimeVal("2026-04-15T17:00:00"), c.attrs.canceledAt)
+        assertEquals(
+            mapOf("canceled_at" to "2026-04-15T17:00:00"),
+            extractAttrs("""⊘ Abandoned {.canceled_at: parse_datetime("2026-04-15 17:00")}"""),
+        )
     }
 
     @Test

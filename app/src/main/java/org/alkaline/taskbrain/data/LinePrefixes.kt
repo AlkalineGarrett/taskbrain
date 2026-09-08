@@ -12,7 +12,7 @@ object LinePrefixes {
     const val CHECKBOX_UNCHECKED = "☐ "
     const val CHECKBOX_CHECKED = "☑ "
     const val CHECKBOX_CANCELLED = "⊘ "
-    const val CHECKBOX_IMPLIED = "⊡ " // implied-completion (parent-clear cascade); see docs/unified-schedule.md
+    const val CHECKBOX_IMPLIED = "▣ " // implied-completion (parent-clear cascade); see docs/unified-schedule.md
 
     // Source prefixes (what the user types)
     const val ASTERISK_SPACE = "* "

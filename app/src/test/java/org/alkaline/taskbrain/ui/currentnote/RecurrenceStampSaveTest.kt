@@ -27,28 +27,36 @@ class RecurrenceStampSaveTest {
         val (controller, state) = controllerWith(
             "☑ Water plants {recur(after: \"3d\")} {.due: parse_datetime(\"2026-01-01 09:00\")}",
         )
-        assertTrue(controller.stampResolvedForRecurringLines(0, "UTC"))
+        assertTrue(controller.stampResolutionOnClosedLines(0, "UTC"))
         assertTrue(state.lines[0].text.contains("{.resolved_at: parse_datetime(\"1970-01-01 00:00:00\")}"))
         assertTrue(state.lines[0].text.contains("{.due: parse_datetime(\"2026-01-01 09:00\")}")) // due untouched
     }
 
     @Test
-    fun `leaves non-recurring and unchecked lines alone`() {
+    fun `stamps completed lines recurring or not, but leaves unchecked lines alone`() {
         val (controller, state) = controllerWith(
-            "☑ File taxes {.due: parse_datetime(\"2026-04-15 17:00\")}",
-            "☐ Water plants {recur(after: \"3d\")}",
+            "☑ File taxes {.due: parse_datetime(\"2026-04-15 17:00\")}", // non-recurring completed → audit stamp
+            "☐ Water plants {recur(after: \"3d\")}",                      // recurring but unchecked → untouched
         )
-        assertFalse(controller.stampResolvedForRecurringLines(0, "UTC"))
-        assertFalse(state.lines[0].text.contains("resolved_at"))
+        assertTrue(controller.stampResolutionOnClosedLines(0, "UTC"))
+        assertTrue(state.lines[0].text.contains("{.resolved_at:"))
         assertFalse(state.lines[1].text.contains("resolved_at"))
+    }
+
+    @Test
+    fun `stamps canceled_at on a cancelled line at save time`() {
+        val (controller, state) = controllerWith("⊘ Abandoned {recur(after: \"3d\")}")
+        assertTrue(controller.stampResolutionOnClosedLines(0, "UTC"))
+        assertTrue(state.lines[0].text.contains("{.canceled_at:"))
+        assertFalse(state.lines[0].text.contains("resolved_at")) // cancel is not completion
     }
 
     @Test
     fun `is idempotent across repeated saves`() {
         val (controller, state) = controllerWith("☑ Water plants {recur(after: \"3d\")}")
-        controller.stampResolvedForRecurringLines(0, "UTC")
+        controller.stampResolutionOnClosedLines(0, "UTC")
         val afterFirst = state.lines[0].text
-        assertFalse(controller.stampResolvedForRecurringLines(1000, "UTC")) // already stamped → no-op
+        assertFalse(controller.stampResolutionOnClosedLines(1000, "UTC")) // already stamped → no-op
         assertTrue(state.lines[0].text == afterFirst)
     }
 

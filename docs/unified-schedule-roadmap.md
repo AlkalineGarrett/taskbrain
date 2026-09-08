@@ -15,7 +15,7 @@
 |---|---|---|---|---|
 | 0 | pure core (levels, `levelAt`, `reconcile`, recurrence, det-id) | none | no | both |
 | 1 | directive + attribute parsing | low (additive) | no | both |
-| 2 | `⊡` implied-completion glyph | low (additive) | yes (cosmetic) | both |
+| 2 | `▣` implied-completion glyph | low (additive) | yes (cosmetic) | both |
 | 3 | derived `attrs` bag | medium (save path) | no | both |
 | 4 | line-history store (out-of-tree, paged) | low (additive) | no | both |
 | 5 | alarm representation + conformance oracle | low (validation only) | no | Android |
@@ -49,14 +49,14 @@
 
 **Done when:** parse/round-trip tests both platforms; a fuzz check that adding these keys leaves all existing directive parsing unchanged. Still fires nothing. *(UI rendering of `{.key:value}` chips is deferred — see design "Open questions".)*
 
-## Phase 2 — The `⊡` implied-completion glyph — ✅ COMPLETE
+## Phase 2 — The `▣` implied-completion glyph — ✅ COMPLETE
 
 *Low disruption. Same shape as the cancelled-glyph (`⊘`) landing.*
 
-- ✅ `CHECKBOX_IMPLIED = "⊡ "` added to `LINE_PREFIXES` + `CHECKBOX_PREFIXES`; `isImpliedLine` predicate folded into `isClosedLine` (the hub) so hiding / sorting / fading / `hopper` cover it for free; `demoteToUnchecked` maps `⊡ → ☐`.
+- ✅ `CHECKBOX_IMPLIED = "▣ "` added to `LINE_PREFIXES` + `CHECKBOX_PREFIXES`; `isImpliedLine` predicate folded into `isClosedLine` (the hub) so hiding / sorting / fading / `hopper` cover it for free; `demoteToUnchecked` maps `▣ → ☐`.
 - ✅ Renders **dimmed like `☑`** (via `isClosedLine` → `completedLineAlpha` / `rowOpacityStyle`), deliberately **not** the cancelled strikethrough (that stays keyed on `isCancelledLine`).
 - ✅ Defensive parity with `⊘`: tap reactivates to unchecked; recycle treats it as a closed, non-recyclable state (new `RecycleState.IMPLIED` / `'implied'`).
-- **No `SOURCE_PREFIX_TO_GLYPH` entry** (correcting the original plan): `⊘` itself has no typed source form, and `⊡` is set by the Phase-6 cascade, not typed — so mirroring `⊘` faithfully means no typed trigger.
+- **No `SOURCE_PREFIX_TO_GLYPH` entry** (correcting the original plan): `⊘` itself has no typed source form, and `▣` is set by the Phase-6 cascade, not typed — so mirroring `⊘` faithfully means no typed trigger.
 - No cascade behavior yet (that's Phase 6) — the glyph exists, filters, and renders.
 
 **Done:** prefix/predicate/filter/recycle tests both platforms (green — web 2275, Android unit suite passing). On-device/browser render check still pending a manual pass.
@@ -100,7 +100,7 @@
 *Medium disruption. The first user-visible feature; entirely ≤ `normal`, so no scheduler.*
 
 - Wire `reconcile` into the editor/save: a line with `{recur}` + `{escalate}` (peaking at `normal`) spawns-on-complete + reconciles at note-open (lazy). Roll = append outgoing state to Phase-4 history + reset the managed line for the next `{.due}`.
-- **Parent-clear cascade:** checking a parent converts still-`☐` descendants to `⊡` (Phase 2 glyph); `☑`/`⊘` left as-is.
+- **Parent-clear cascade:** checking a parent converts still-`☐` descendants to `▣` (Phase 2 glyph); `☑`/`⊘` left as-is.
 - `levelAt` drives render: `normal`/`dimmed`/`hidden` via the existing `CompletedLineUtils` hide/dim path.
 - The completion→spawn→append seam stays **local-first** (optimistic; the echo reconciles, never drives the spawn).
 

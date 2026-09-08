@@ -56,8 +56,8 @@ class CancelBulkLogicTest {
         val (controller, state) = controllerWith("Tasks", "☐ A", "\t☐ A1", "☐ B")
         selectLines(state, 1, 3)
         controller.toggleCheckboxOnLine(id(state, 1))
-        // Sibling B → ☑ (same-level propagation); A1 → ⊡ (parent-clear cascade), NOT ☑.
-        assertEquals(listOf("Tasks", "☑ A", "⊡ A1", "☑ B"), texts(state))
+        // Sibling B → ☑ (same-level propagation); A1 → ▣ (parent-clear cascade), NOT ☑.
+        assertEquals(listOf("Tasks", "☑ A", "▣ A1", "☑ B"), texts(state))
     }
 
     @Test
@@ -86,11 +86,13 @@ class CancelBulkLogicTest {
     // ==================== cancelTasks (#2/#4) ====================
 
     @Test
-    fun `cancels same-level task lines in the selection, not children`() {
+    fun `cancels same-level task lines in the selection - children are implied-completed not cancelled`() {
         val (controller, state) = controllerWith("Tasks", "☐ A", "☐ B", "\t☐ B1", "☐ C")
         selectLines(state, 1, 4)
         controller.cancelTasks(id(state, 1))
-        assertEquals(listOf("Tasks", "⊘ A", "⊘ B", "☐ B1", "⊘ C"), texts(state))
+        // A/B/C are cancelled (⊘); B's child B1 is implied-complete (▣), not cancelled — cancel
+        // closes B, so it cascades to B1 the same way checking would.
+        assertEquals(listOf("Tasks", "⊘ A", "⊘ B", "▣ B1", "⊘ C"), texts(state))
     }
 
     @Test
@@ -121,6 +123,21 @@ class CancelBulkLogicTest {
         selectLines(state, 1, 2)
         controller.cancelTasks(id(state, 1))
         assertEquals(setOf(1, 2), controller.recentlyCheckedIndices)
+    }
+
+    @Test
+    fun `cancelling a parent implies-completes its descendants like checking`() {
+        val (controller, state) = controllerWith("Tasks", "☐ Parent", "\t☐ Child", "\t\t☐ Grandchild", "\t☑ Done")
+        controller.cancelTasks(id(state, 1))
+        // Parent → ⊘; still-☐ governed descendants → ▣; the ☑ Done child (subtree) untouched.
+        assertEquals(listOf("Tasks", "⊘ Parent", "▣ Child", "▣ Grandchild", "☑ Done"), texts(state))
+    }
+
+    @Test
+    fun `uncancelling a parent reverts its implied descendants`() {
+        val (controller, state) = controllerWith("Tasks", "⊘ Parent", "\t▣ Child", "\t\t▣ Grandchild")
+        controller.uncancelLine(id(state, 1))
+        assertEquals(listOf("Tasks", "☐ Parent", "☐ Child", "☐ Grandchild"), texts(state))
     }
 
     // ============ continuation: cancelled never births a cancelled line ============
@@ -157,8 +174,8 @@ class CancelBulkLogicTest {
         assertEquals("plain", state.lines[1].text)
     }
 
-    // ==================== parent-clear cascade (Phase 6 ⊡) ====================
-    // Checking a parent implies-completes its still-☐ descendants (⊡); already-closed
+    // ==================== parent-clear cascade (Phase 6 ▣) ====================
+    // Checking a parent implies-completes its still-☐ descendants (▣); already-closed
     // (☑/⊘) and non-task descendants are untouched. Fires only on check (☐→☑), and
     // only for parents that have descendants. See docs/unified-schedule.md.
 
@@ -166,35 +183,84 @@ class CancelBulkLogicTest {
     fun `checking a parent flips its still-unchecked descendants to implied-complete`() {
         val (controller, state) = controllerWith("Root", "☐ Parent", "\t☐ Child1", "\t☐ Child2")
         controller.toggleCheckboxOnLine(id(state, 1))
-        assertEquals(listOf("Root", "☑ Parent", "⊡ Child1", "⊡ Child2"), texts(state))
+        assertEquals(listOf("Root", "☑ Parent", "▣ Child1", "▣ Child2"), texts(state))
     }
 
     @Test
     fun `parent-clear cascade reaches grandchildren`() {
         val (controller, state) = controllerWith("Root", "☐ Parent", "\t☐ Child", "\t\t☐ Grandchild")
         controller.toggleCheckboxOnLine(id(state, 1))
-        assertEquals(listOf("Root", "☑ Parent", "⊡ Child", "⊡ Grandchild"), texts(state))
+        assertEquals(listOf("Root", "☑ Parent", "▣ Child", "▣ Grandchild"), texts(state))
     }
 
     @Test
     fun `parent-clear cascade leaves already-closed children as they are`() {
         val (controller, state) = controllerWith("Root", "☐ Parent", "\t☑ Done", "\t⊘ Cancelled", "\t☐ Open")
         controller.toggleCheckboxOnLine(id(state, 1))
-        assertEquals(listOf("Root", "☑ Parent", "☑ Done", "⊘ Cancelled", "⊡ Open"), texts(state))
+        assertEquals(listOf("Root", "☑ Parent", "☑ Done", "⊘ Cancelled", "▣ Open"), texts(state))
     }
 
     @Test
     fun `parent-clear cascade skips non-task descendants`() {
         val (controller, state) = controllerWith("Root", "☐ Parent", "\tplain note", "\t☐ Open")
         controller.toggleCheckboxOnLine(id(state, 1))
-        assertEquals(listOf("Root", "☑ Parent", "plain note", "⊡ Open"), texts(state))
+        assertEquals(listOf("Root", "☑ Parent", "plain note", "▣ Open"), texts(state))
     }
 
     @Test
-    fun `unchecking a parent does not cascade`() {
-        val (controller, state) = controllerWith("Root", "☑ Parent", "\t⊡ Child")
+    fun `unchecking a parent reverts its implied-complete descendants to unchecked`() {
+        val (controller, state) = controllerWith("Root", "☑ Parent", "\t▣ Done-by-implication", "\t☑ Done", "\t⊘ Cancelled")
         controller.toggleCheckboxOnLine(id(state, 1))
-        assertEquals(listOf("Root", "☐ Parent", "⊡ Child"), texts(state))
+        // ▣ reverts to ☐; explicit ☑ and ⊘ are left alone.
+        assertEquals(listOf("Root", "☐ Parent", "☐ Done-by-implication", "☑ Done", "⊘ Cancelled"), texts(state))
+    }
+
+    @Test
+    fun `check then uncheck of a parent round-trips its descendants`() {
+        val (controller, state) = controllerWith("Root", "☐ Parent", "\t☐ Child1", "\t\t☐ Grandchild", "\t☐ Child2")
+        controller.toggleCheckboxOnLine(id(state, 1)) // check → children imply-complete
+        assertEquals(listOf("Root", "☑ Parent", "▣ Child1", "▣ Grandchild", "▣ Child2"), texts(state))
+        controller.toggleCheckboxOnLine(id(state, 1)) // uncheck → back to the start
+        assertEquals(listOf("Root", "☐ Parent", "☐ Child1", "☐ Grandchild", "☐ Child2"), texts(state))
+    }
+
+    @Test
+    fun `reactivating a cancelled or implied parent reverts its implied descendants`() {
+        val (c1, s1) = controllerWith("Root", "⊘ Parent", "\t▣ Child")
+        c1.toggleCheckboxOnLine(id(s1, 1)) // ⊘ → ☐ opens the parent → revert
+        assertEquals(listOf("Root", "☐ Parent", "☐ Child"), texts(s1))
+
+        val (c2, s2) = controllerWith("Root", "▣ Parent", "\t▣ Child")
+        c2.toggleCheckboxOnLine(id(s2, 1)) // ▣ → ☐ opens the parent → revert
+        assertEquals(listOf("Root", "☐ Parent", "☐ Child"), texts(s2))
+    }
+
+    @Test
+    fun `bulk-unchecking a selection reverts each same-level parent's implied descendants`() {
+        val (controller, state) = controllerWith("Root", "☑ A", "\t▣ A1", "☑ B", "\t▣ B1")
+        selectLines(state, 1, 4)
+        controller.toggleCheckboxOnLine(id(state, 1)) // A and B propagate to ☐; each reverts its child
+        assertEquals(listOf("Root", "☐ A", "☐ A1", "☐ B", "☐ B1"), texts(state))
+    }
+
+    @Test
+    fun `cascade does not descend into a checked child's subtree (check and uncheck)`() {
+        // Check: a ☐ grandchild under an explicitly-☑ child is NOT implied-completed.
+        val (c1, s1) = controllerWith("Root", "☐ Parent", "\t☑ Child", "\t\t☐ Grandchild")
+        c1.toggleCheckboxOnLine(id(s1, 1))
+        assertEquals(listOf("Root", "☑ Parent", "☑ Child", "☐ Grandchild"), texts(s1))
+
+        // Uncheck: a ▣ grandchild under a still-☑ child is NOT reverted (the child still implies it).
+        val (c2, s2) = controllerWith("Root", "☑ Parent", "\t☑ Child", "\t\t▣ Grandchild")
+        c2.toggleCheckboxOnLine(id(s2, 1))
+        assertEquals(listOf("Root", "☐ Parent", "☑ Child", "▣ Grandchild"), texts(s2))
+    }
+
+    @Test
+    fun `cascade does not descend into a cancelled child's subtree`() {
+        val (controller, state) = controllerWith("Root", "☐ Parent", "\t⊘ Child", "\t\t☐ Grandchild")
+        controller.toggleCheckboxOnLine(id(state, 1))
+        assertEquals(listOf("Root", "☑ Parent", "⊘ Child", "☐ Grandchild"), texts(state))
     }
 
     @Test
@@ -203,7 +269,7 @@ class CancelBulkLogicTest {
         selectLines(state, 1, 4)
         controller.toggleCheckboxOnLine(id(state, 1))
         // A and B both propagate to ☑; each cascades to its own child.
-        assertEquals(listOf("Root", "☑ A", "⊡ A1", "☑ B", "⊡ B1"), texts(state))
+        assertEquals(listOf("Root", "☑ A", "▣ A1", "☑ B", "▣ B1"), texts(state))
     }
 
     @Test
@@ -211,6 +277,24 @@ class CancelBulkLogicTest {
         val (controller, state) = controllerWith("Root", "☐ A", "☐ B")
         controller.toggleCheckboxOnLine(id(state, 1))
         assertEquals(listOf("Root", "☑ A", "☐ B"), texts(state))
+    }
+
+    @Test
+    fun `command-bar checkbox toggle cascades to descendants like a gutter tap`() {
+        val (controller, state) = controllerWith("Root", "☐ Parent", "\t☐ Child", "\t\t☐ Grandchild")
+        state.focusedLineIndex = 1
+        state.clearSelection()
+        controller.toggleCheckbox() // ☐ Parent → ☑ via the command bar
+        assertEquals(listOf("Root", "☑ Parent", "▣ Child", "▣ Grandchild"), texts(state))
+    }
+
+    @Test
+    fun `command-bar removing a checked parent's checkbox reverts its implied descendants`() {
+        val (controller, state) = controllerWith("Root", "☑ Parent", "\t▣ Child")
+        state.focusedLineIndex = 1
+        state.clearSelection()
+        controller.toggleCheckbox() // ☑ → (checkbox removed) opens the parent → revert
+        assertEquals(listOf("Root", "Parent", "☐ Child"), texts(state))
     }
 
     @Test
@@ -224,7 +308,7 @@ class CancelBulkLogicTest {
     fun `undo reverts the parent check and the cascade together`() {
         val (controller, state) = controllerWith("Root", "☐ Parent", "\t☐ Child")
         controller.toggleCheckboxOnLine(id(state, 1))
-        assertEquals(listOf("Root", "☑ Parent", "⊡ Child"), texts(state))
+        assertEquals(listOf("Root", "☑ Parent", "▣ Child"), texts(state))
         controller.undo()
         assertEquals(listOf("Root", "☐ Parent", "☐ Child"), texts(state))
     }

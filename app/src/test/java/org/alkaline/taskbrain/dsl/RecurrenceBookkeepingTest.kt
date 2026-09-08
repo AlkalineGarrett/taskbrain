@@ -24,6 +24,9 @@ class RecurrenceBookkeepingTest {
     private fun dueIso(text: String): String? =
         (TaskConfigExtractor.extractTaskConfig(text).attrs.due as? DateTimeVal)?.value
 
+    private fun canceledIso(text: String): String? =
+        (TaskConfigExtractor.extractTaskConfig(text).attrs.canceledAt as? DateTimeVal)?.value
+
     // ─────────────────────────── wallClock ───────────────────────────
 
     @Test
@@ -57,8 +60,17 @@ class RecurrenceBookkeepingTest {
     }
 
     @Test
-    fun `returns null for a non-recurring completed line`() {
-        assertNull(RecurrenceBookkeeping.stampResolvedAt("☑ File taxes {.due: parse_datetime(\"2026-04-15 17:00\")}", 0, "UTC"))
+    fun `stamps a non-recurring completed task as an audit record, without inserting a due`() {
+        val out = RecurrenceBookkeeping.stampResolvedAt("☑ File taxes {.due: parse_datetime(\"2026-04-15 17:00\")}", 0, "UTC")!!
+        assertEquals("1970-01-01T00:00:00", resolvedIso(out))
+        assertEquals("2026-04-15T17:00:00", dueIso(out)) // due untouched — no occurrence anchor for a plain task
+    }
+
+    @Test
+    fun `a non-recurring completed task with no due gets resolved_at but no due`() {
+        val out = RecurrenceBookkeeping.stampResolvedAt("☑ File taxes", 0, "UTC")!!
+        assertEquals("1970-01-01T00:00:00", resolvedIso(out))
+        assertNull(dueIso(out))
     }
 
     @Test
@@ -69,13 +81,34 @@ class RecurrenceBookkeepingTest {
     @Test
     fun `does not treat cancelled or implied as a completion`() {
         assertNull(RecurrenceBookkeeping.stampResolvedAt("⊘ Water plants {recur(after: \"3d\")}", 0, "UTC"))
-        assertNull(RecurrenceBookkeeping.stampResolvedAt("⊡ Water plants {recur(after: \"3d\")}", 0, "UTC"))
+        assertNull(RecurrenceBookkeeping.stampResolvedAt("▣ Water plants {recur(after: \"3d\")}", 0, "UTC"))
     }
 
     @Test
     fun `is idempotent — already-stamped line returns null`() {
         val line = "☑ Water plants {recur(after: \"3d\")} {.resolved_at: parse_datetime(\"1970-01-01 00:00:00\")}"
         assertNull(RecurrenceBookkeeping.stampResolvedAt(line, 0, "UTC"))
+    }
+
+    // ─────────────────────────── stampCanceledAt ───────────────────────────
+
+    @Test
+    fun `stamps canceled_at on a cancelled task, without a due anchor`() {
+        val out = RecurrenceBookkeeping.stampCanceledAt("⊘ Water plants {recur(after: \"3d\")}", 0, "UTC")!!
+        assertEquals("1970-01-01T00:00:00", canceledIso(out))
+        assertNull(dueIso(out)) // cancel never advances → no occurrence anchor
+    }
+
+    @Test
+    fun `stampCanceledAt returns null for a non-cancelled line`() {
+        assertNull(RecurrenceBookkeeping.stampCanceledAt("☑ Water plants {recur(after: \"3d\")}", 0, "UTC"))
+        assertNull(RecurrenceBookkeeping.stampCanceledAt("☐ Water plants {recur(after: \"3d\")}", 0, "UTC"))
+        assertNull(RecurrenceBookkeeping.stampCanceledAt("▣ Water plants {recur(after: \"3d\")}", 0, "UTC"))
+    }
+
+    @Test
+    fun `stampCanceledAt is idempotent`() {
+        assertNull(RecurrenceBookkeeping.stampCanceledAt("⊘ Abandoned {.canceled_at: parse_datetime(\"1970-01-01 00:00:00\")}", 0, "UTC"))
     }
 
     // ─────────────────────────── setTemporalDirective ───────────────────────────

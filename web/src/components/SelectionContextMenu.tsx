@@ -1,4 +1,5 @@
 import { type MouseEvent } from 'react'
+import { createPortal } from 'react-dom'
 import styles from './SelectionContextMenu.module.css'
 import { COPY, CUT, SELECT_ALL, SELECT_CHILDREN, UNSELECT, DELETE } from '@/strings'
 import type { EditorController } from '@/editor/EditorController'
@@ -19,7 +20,10 @@ interface SelectionContextMenuProps {
  */
 export function SelectionContextMenu({ pos, onClose, controller, state }: SelectionContextMenuProps) {
   const run = (fn: () => void) => () => { onClose(); fn() }
-  return (
+  // Portal to the body so the menu escapes the editor line's reduced-opacity,
+  // stacking-context row (completed/cancelled lines dim) — otherwise it renders
+  // semi-transparent and the next row paints over its lower half.
+  return createPortal(
     <>
       <div
         className={styles.backdrop}
@@ -40,6 +44,7 @@ export function SelectionContextMenu({ pos, onClose, controller, state }: Select
         <button className={styles.item} onClick={run(() => controller.clearSelection())}>{UNSELECT}</button>
         <button className={styles.item} onClick={run(() => controller.deleteSelectionWithUndo())}>{DELETE}</button>
       </div>
-    </>
+    </>,
+    document.body,
   )
 }

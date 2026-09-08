@@ -23,7 +23,7 @@ export interface LineHistoryEntry {
   branchId: string
   /** The occurrence anchor (its due instant) in epoch ms — encodes the doc id and orders paging. */
   anchorMs: number
-  /** The resolution glyph at roll time (`☐`/`☑`/`⊡`/`⊘`), or null. */
+  /** The resolution glyph at roll time (`☐`/`☑`/`▣`/`⊘`), or null. */
   glyph: string | null
   /** The occurrence's `.due` value (zone-less ISO wall-clock), or null. */
   due: string | null

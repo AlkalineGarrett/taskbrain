@@ -2,8 +2,8 @@ import { LineState } from './LineState'
 import { EditorState } from './EditorState'
 import { CommandType, UndoManager, type UndoSnapshot } from './UndoManager'
 import * as LP from './LinePrefixes'
-import { isCheckedLine } from '@/data/checkbox'
-import { stampResolvedAt, reconcileCompletedOccurrence, type OccurrenceRollover } from '@/dsl/recurrenceBookkeeping'
+import { isCheckedLine, isCancelledLine, isClosedLine, isExplicitlyClosedLine } from '@/data/checkbox'
+import { stampResolvedAt, stampCanceledAt, reconcileCompletedOccurrence, type OccurrenceRollover } from '@/dsl/recurrenceBookkeeping'
 import { parseClipboardContent } from './ClipboardParser'
 import { sortCompletedToBottomIndexed, toTabIndentedTexts } from './CompletedLineUtils'
 import { executePaste } from './PasteHandler'
@@ -414,16 +414,32 @@ export class EditorController {
 
   toggleCheckbox(): void {
     const [startLine, endLine] = this.state.getSelectedLineRange()
-    const uncheckedBefore: Map<number, boolean> = new Map()
+    // Capture each line's before-state so the command-bar toggle drives the SAME implication
+    // cascade as a gutter tap (docs/unified-schedule.md) — no perplexing inconsistency between
+    // the two ways to check a box. The command-bar cycle only ever produces ☐/☑/plain (never
+    // ⊘/▣), so "closed after" == "checked after".
+    const before = new Map<number, { wasUnchecked: boolean; wasClosed: boolean }>()
     for (let i = startLine; i <= endLine; i++) {
-      uncheckedBefore.set(i, this.state.lines[i]?.prefix.includes(LP.CHECKBOX_UNCHECKED) ?? false)
+      const line = this.state.lines[i]
+      before.set(i, {
+        wasUnchecked: (line?.prefix ?? '').includes(LP.CHECKBOX_UNCHECKED),
+        wasClosed: isClosedLine(line?.text ?? ''),
+      })
     }
+    const implied: number[] = []
+    const reverted: number[] = []
     this.executeOperation(OperationType.COMMAND_CHECKBOX, () => {
       this.state.toggleCheckboxInternal()
+      for (const [i, b] of before) {
+        const line = this.state.lines[i]
+        const nowChecked = line ? isCheckedLine(line.text) : false
+        if (b.wasUnchecked && nowChecked) implied.push(...this.cascadeImpliedToDescendants(i)) // ☐→☑ closes it
+        else if (b.wasClosed && !nowChecked) reverted.push(...this.cascadeRevertImpliedToDescendants(i)) // closed→open
+      }
     })
-    for (const [lineIndex, wasUnchecked] of uncheckedBefore) {
-      this.trackRecentlyChecked(lineIndex, wasUnchecked)
-    }
+    for (const [lineIndex, b] of before) this.trackRecentlyChecked(lineIndex, b.wasUnchecked)
+    for (const i of implied) this.trackRecentlyClosed(i)
+    for (const i of reverted) this.untrackRecentlyClosed(i)
   }
 
   indent(): void {
@@ -645,24 +661,30 @@ export class EditorController {
    * Android-only); this is the seam for future ones.
    */
   prepareForSave(): void {
-    this.stampResolvedForRecurringLines(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone)
+    this.stampResolutionOnClosedLines(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone)
     this.sortCompletedToBottom()
   }
 
   /**
-   * Save-time recurring-task bookkeeping (Phase 6b, `docs/unified-schedule.md`): a
-   * completed (`☑`) recurring line that has no `{.resolved_at}` yet just got checked,
-   * so stamp `{.resolved_at: now}` into it (and a `{.due: now}` when it had none). The
-   * finished occurrence is left `☑`; the note-open reconcile (6c) advances it to the
-   * next occurrence once `now >= nextDue`. Idempotent — `stampResolvedAt` returns null
-   * once stamped — so re-running is a no-op. Not an undo boundary (a save-time
-   * normalization). Returns true if any line changed. `nowMs`/`zoneId` are injectable
-   * for deterministic tests.
+   * Save-time closure bookkeeping (Phase 6b, `docs/unified-schedule.md`): every task that just
+   * reached a terminal state gets its timestamp audit record — `{.resolved_at: now}` on a
+   * completed (`☑`) task, `{.canceled_at: now}` on a cancelled (`⊘`) one — kept for recurring AND
+   * plain tasks. A completed recurring line also gets a `{.due: now}` occurrence anchor when it had
+   * none and is left `☑` for the note-open reconcile (6c) to advance once `now >= nextDue`. Cancel
+   * never advances. `▣` (implied-complete) is NOT stamped — it resolves when its parent does.
+   * Idempotent (the stamps return null once present). Not an undo boundary (a save-time
+   * normalization). Returns true if any line changed. `nowMs`/`zoneId` are injectable for tests.
    */
-  stampResolvedForRecurringLines(nowMs: number, zoneId: string): boolean {
+  stampResolutionOnClosedLines(nowMs: number, zoneId: string): boolean {
     let changed = false
     for (const line of this.state.lines) {
-      const stamped = stampResolvedAt(line.text, nowMs, zoneId)
+      // Dispatch on the closing glyph so each line is parsed at most once (the stamp
+      // fns each re-parse internally); open/plain lines skip both entirely.
+      const stamped = isCheckedLine(line.text)
+        ? stampResolvedAt(line.text, nowMs, zoneId)
+        : isCancelledLine(line.text)
+          ? stampCanceledAt(line.text, nowMs, zoneId)
+          : null
       if (stamped == null) continue
       line.updateFull(stamped, Math.min(line.cursorPosition, stamped.length))
       changed = true
@@ -685,6 +707,7 @@ export class EditorController {
   reconcileOnLoad(nowMs: number, zoneId: string): Array<[string, OccurrenceRollover]> {
     const rollovers: Array<[string, OccurrenceRollover]> = []
     for (const line of this.state.lines) {
+      if (!isCheckedLine(line.text)) continue // only a completed (☑) line can roll over — skip the parse otherwise
       const rollover = reconcileCompletedOccurrence(line.text, nowMs, zoneId)
       if (rollover == null) continue
       const branchId = line.branchIds[0]
@@ -1435,8 +1458,12 @@ export class EditorController {
 
   toggleCheckboxOnLine(lineId: string): void {
     const lineIndex = this.indexOf(lineId)
-    if (lineIndex == null) return
+    if (lineIndex == null) {
+      console.warn(`[cbx] toggleCheckboxOnLine: NO line resolves to id=${lineId.slice(0, 8)}`)
+      return
+    }
     const line = this.state.lines[lineIndex]!
+    console.log(`[cbx] toggle id=${lineId.slice(0, 8)} → indexOf=${lineIndex} text=${JSON.stringify(line.text)}`)
     const wasUnchecked = line.prefix.includes(LP.CHECKBOX_UNCHECKED)
     this.undoManager.recordCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
     line.toggleCheckboxState()
@@ -1445,19 +1472,29 @@ export class EditorController {
     // resulting state (overrides cancelled — D2).
     const nowChecked = isCheckedLine(line.text)
     const propagated = this.applySameLevelCheckedToSelection(lineIndex, nowChecked)
-    // Parent-clear cascade: checking a parent (☐→☑) implies-completes its still-☐
-    // descendants (⊡); ☑/⊘ children are left as they are. In a multi-line selection every
-    // same-level sibling that got checked cascades to its own descendants too (the anchor's
-    // block and each sibling's block are disjoint). See docs/unified-schedule.md.
-    const cascaded =
-      wasUnchecked && nowChecked
-        ? [lineIndex, ...propagated].flatMap((i) => this.cascadeImpliedToDescendants(i))
-        : []
+    const roots = [lineIndex, ...propagated]
+    // Implication cascade + its inverse. CLOSING a parent (☐→☑) implies-completes its still-☐
+    // governed descendants (▣, the "implication box"); OPENING one (any closed state → ☐, i.e.
+    // uncheck / uncancel / reactivate-implied) reverts exactly those ▣ back to ☐, so it round-trips.
+    // Explicitly-closed (☑/⊘) descendants and their subtrees are never touched. In a multi-line
+    // selection each same-level sibling cascades over its own (disjoint) block. Cancel/uncancel apply
+    // the same rule from their own handlers. See docs/unified-schedule.md.
+    const implied = wasUnchecked && nowChecked ? roots.flatMap((i) => this.cascadeImpliedToDescendants(i)) : []
+    const reverted = !wasUnchecked && !nowChecked ? roots.flatMap((i) => this.cascadeRevertImpliedToDescendants(i)) : []
+    console.log(
+      `[cbx]   nowChecked=${nowChecked} roots=[${roots}] propagated=[${propagated}] implied=[${implied}] reverted=[${reverted}]`,
+    )
     this.undoManager.commitAfterCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
     this.state.requestFocusUpdate()
     this.state.notifyChange()
     this.trackRecentlyChecked(lineIndex, wasUnchecked)
-    for (const i of [...propagated, ...cascaded]) this.trackRecentlyClosed(i)
+    if (nowChecked) {
+      // Closing: the newly-closed siblings + implied children fade before hiding.
+      for (const i of [...propagated, ...implied]) this.trackRecentlyClosed(i)
+    } else {
+      // Opening: siblings + reverted children are active again — clear any lingering fade.
+      for (const i of [...propagated, ...reverted]) this.untrackRecentlyClosed(i)
+    }
   }
 
   /**
@@ -1479,23 +1516,50 @@ export class EditorController {
   }
 
   /**
-   * Parent-clear cascade (unified-schedule Phase 6): checking a parent line
-   * implies-completes its still-☐ descendants — they flip to ⊡. Already-closed
-   * children (☑/⊘/⊡) and non-task descendants are left untouched. Operates over the
-   * parent's logical block (getLogicalBlock walks the full subtree, hidden lines
-   * included). Returns the changed indices (for fade tracking).
+   * The descendants of parentIndex that the parent-clear cascade governs: every line in the
+   * parent's logical block EXCEPT the subtree of an explicitly-closed (☑/⊘) child — a checked
+   * or cancelled child OWNS its own subtree, so the cascade neither implies-completes INTO it
+   * (on check) nor reverts OUT of it (on uncheck; that's the bug this guards). Open (☐),
+   * implied (▣), and non-task lines are transparent — the walk descends through them. Applies
+   * `flip` to each governed line and collects the indices it reports as changed.
    */
-  private cascadeImpliedToDescendants(parentIndex: number): number[] {
+  private cascadeOverGovernedDescendants(parentIndex: number, flip: (d: LineState) => boolean): number[] {
     const [, last] = this.state.getLogicalBlock(parentIndex)
+    console.log(`[cbx]   cascade from index=${parentIndex} block=[${parentIndex + 1}..${last}]`)
     const changed: number[] = []
-    for (let i = parentIndex + 1; i <= last; i++) {
+    let i = parentIndex + 1
+    while (i <= last) {
       const d = this.state.lines[i]
-      if (d && d.prefix.includes(LP.CHECKBOX_UNCHECKED)) {
-        d.setImplied()
-        changed.push(i)
+      if (!d) break
+      if (isExplicitlyClosedLine(d.text)) {
+        const sub = this.state.getLogicalBlock(i)[1]
+        console.log(`[cbx]     skip closed subtree ${i}..${sub} ${JSON.stringify(d.text)}`)
+        i = sub + 1 // skip this closed child's whole subtree
+        continue
       }
+      if (flip(d)) {
+        changed.push(i)
+        console.log(`[cbx]     flipped ${i} → ${JSON.stringify(d.text)}`)
+      }
+      i++
     }
     return changed
+  }
+
+  /** Parent-clear cascade: checking a parent implies-completes its still-☐ governed descendants (▣). */
+  private cascadeImpliedToDescendants(parentIndex: number): number[] {
+    return this.cascadeOverGovernedDescendants(parentIndex, (d) => {
+      if (d.prefix.includes(LP.CHECKBOX_UNCHECKED)) { d.setImplied(); return true }
+      return false
+    })
+  }
+
+  /** Inverse: un-checking a parent reverts its implied-complete (▣) governed descendants back to ☐. */
+  private cascadeRevertImpliedToDescendants(parentIndex: number): number[] {
+    return this.cascadeOverGovernedDescendants(parentIndex, (d) => {
+      if (d.prefix.includes(LP.CHECKBOX_IMPLIED)) { d.setCheckedState(false); return true }
+      return false
+    })
   }
 
   /**
@@ -1510,10 +1574,13 @@ export class EditorController {
     if (targets.length === 0) return
     this.undoManager.recordCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
     for (const i of targets) this.state.lines[i]!.setCancelled()
+    // Cancelling a parent closes it, so it implies-completes its still-☐ governed
+    // descendants (▣) — same cascade as checking. See docs/unified-schedule.md.
+    const implied = targets.flatMap((i) => this.cascadeImpliedToDescendants(i))
     this.undoManager.commitAfterCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
     this.state.requestFocusUpdate()
     this.state.notifyChange()
-    for (const i of targets) this.trackRecentlyClosed(i)
+    for (const i of [...targets, ...implied]) this.trackRecentlyClosed(i)
   }
 
   /** Reactivate a single cancelled line to unchecked (long-press menu "Uncancel"). */
@@ -1524,9 +1591,13 @@ export class EditorController {
     if (!LP.hasCheckbox(line.text)) return
     this.undoManager.recordCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
     line.setCheckedState(false)
+    // Un-cancelling opens the parent, so it reverts its implied-complete (▣) governed
+    // descendants back to ☐ — same cascade as un-checking.
+    const reverted = this.cascadeRevertImpliedToDescendants(lineIndex)
     this.undoManager.commitAfterCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
     this.state.requestFocusUpdate()
     this.state.notifyChange()
+    for (const i of reverted) this.untrackRecentlyClosed(i)
   }
 
   /**
@@ -1556,6 +1627,12 @@ export class EditorController {
   private trackRecentlyClosed(lineIndex: number): void {
     const line = this.state.lines[lineIndex]
     if (line) this.recentlyCheckedLineIds.add(line.effectiveId)
+  }
+
+  /** Inverse of {@link trackRecentlyClosed}: a line reopened, so it should no longer fade. */
+  private untrackRecentlyClosed(lineIndex: number): void {
+    const id = this.state.lines[lineIndex]?.effectiveId
+    if (id) this.recentlyCheckedLineIds.delete(id)
   }
 
   // --- Read Access ---

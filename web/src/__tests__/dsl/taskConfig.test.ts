@@ -70,7 +70,7 @@ describe('extractTaskConfig', () => {
     expect(c.glyph).toBeNull()
     expect(c.recurrence).toEqual({ kind: 'none' })
     expect(c.stages).toEqual([])
-    expect(c.attrs).toEqual({ due: null, start: null, prominence: null, resolvedAt: null })
+    expect(c.attrs).toEqual({ due: null, start: null, prominence: null, resolvedAt: null, canceledAt: null })
   })
 
   it('ignores unrelated / malformed directives without throwing', () => {
@@ -104,5 +104,13 @@ describe('extractAttrs (the derived NoteBranch.attrs bag)', () => {
   it('is empty for a line with no task attributes (recur/escalate are NOT in the bag)', () => {
     expect(extractAttrs('just a normal line')).toEqual({})
     expect(extractAttrs('☐ Take vitamins {recur("FREQ=DAILY")} {escalate(top_n: "-2h")}')).toEqual({})
+  })
+
+  it('recognizes .canceled_at (cancellation audit record) and flattens it', () => {
+    const c = extractTaskConfig('⊘ Abandoned {.canceled_at: parse_datetime("2026-04-15 17:00")}')
+    expect((c.attrs.canceledAt as DateTimeVal | null)?.value).toBe('2026-04-15T17:00:00')
+    expect(extractAttrs('⊘ Abandoned {.canceled_at: parse_datetime("2026-04-15 17:00")}')).toEqual({
+      canceled_at: '2026-04-15T17:00:00',
+    })
   })
 })

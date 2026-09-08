@@ -29,24 +29,42 @@ object RecurrenceBookkeeping {
         Instant.ofEpochMilli(nowMs).atZone(ZoneId.of(zoneId)).format(WALL_CLOCK)
 
     /**
-     * If [lineText] is a completed (`☑`) recurring line not yet carrying `{.resolved_at}`,
-     * return it with `{.resolved_at: parse_datetime("<now>")}` stamped in — and a
-     * `{.due: parse_datetime("<now>")}` too when the line had no due, so the finished
-     * occurrence has an anchor. Returns `null` when nothing should change (not recurring,
-     * not completed via `☑`, or already stamped) so the caller can skip the write.
+     * If [lineText] is a completed (`☑`) task not yet carrying `{.resolved_at}`, return it with
+     * `{.resolved_at: parse_datetime("<now>")}` stamped in — a completion audit record kept for
+     * every checked task, recurring or not. A RECURRING line additionally gets a
+     * `{.due: parse_datetime("<now>")}` when it had none, so the finished occurrence has an
+     * anchor for the reconcile. Returns `null` when nothing should change (not completed via
+     * `☑`, or already stamped) so the caller can skip the write.
      *
-     * Idempotent: once `{.resolved_at}` is present a re-run is a no-op. `⊘`/`⊡` (cancelled /
-     * implied-complete) are deliberately NOT treated as completions — they don't spawn a
-     * next occurrence — so only an explicit `☑` check stamps.
+     * Idempotent: once `{.resolved_at}` is present a re-run is a no-op. `⊘`/`▣` (cancelled /
+     * implied-complete) are deliberately NOT treated as completions — only an explicit `☑`
+     * check stamps.
      */
     fun stampResolvedAt(lineText: String, nowMs: Long, zoneId: String): String? {
         val config = TaskConfigExtractor.extractTaskConfig(lineText)
-        if (config.recurrence == Recurrence.None) return null
         if (config.glyph != '☑') return null
         if (config.attrs.resolvedAt != null) return null
         val stamp = wallClock(nowMs, zoneId)
-        val withDue = if (config.attrs.due == null) setTemporalDirective(lineText, "due", stamp) else lineText
+        // Recurring lines need a {.due} occurrence anchor (insert if missing); a plain completed
+        // task just gets the resolved_at audit record.
+        val withDue = if (config.recurrence != Recurrence.None && config.attrs.due == null) {
+            setTemporalDirective(lineText, "due", stamp)
+        } else lineText
         return setTemporalDirective(withDue, "resolved_at", stamp)
+    }
+
+    /**
+     * If [lineText] is a cancelled (`⊘`) task not yet carrying `{.canceled_at}`, return it with
+     * `{.canceled_at: parse_datetime("<now>")}` stamped in — the cancellation audit record,
+     * parallel to `resolved_at` for completion. No `{.due}` anchor: cancelling abandons the task,
+     * it does not advance a recurring occurrence. Returns `null` when nothing should change.
+     * Idempotent once stamped.
+     */
+    fun stampCanceledAt(lineText: String, nowMs: Long, zoneId: String): String? {
+        val config = TaskConfigExtractor.extractTaskConfig(lineText)
+        if (config.glyph != '⊘') return null
+        if (config.attrs.canceledAt != null) return null
+        return setTemporalDirective(lineText, "canceled_at", wallClock(nowMs, zoneId))
     }
 
     /**

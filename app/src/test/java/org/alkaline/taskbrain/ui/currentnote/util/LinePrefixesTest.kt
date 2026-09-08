@@ -83,7 +83,7 @@ class LinePrefixesTest {
 
     @Test
     fun `hasCheckbox returns true for implied-complete checkbox`() {
-        assertTrue(LinePrefixes.hasCheckbox("⊡ Implied"))
+        assertTrue(LinePrefixes.hasCheckbox("▣ Implied"))
     }
 
     @Test
@@ -183,7 +183,7 @@ class LinePrefixesTest {
     fun `demoteToUnchecked maps every closed glyph to unchecked`() {
         assertEquals("☐ x", LinePrefixes.demoteToUnchecked("☑ x"))
         assertEquals("☐ x", LinePrefixes.demoteToUnchecked("⊘ x"))
-        assertEquals("☐ x", LinePrefixes.demoteToUnchecked("⊡ x"))
+        assertEquals("☐ x", LinePrefixes.demoteToUnchecked("▣ x"))
     }
 
     @Test

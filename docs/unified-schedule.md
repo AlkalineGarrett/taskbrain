@@ -72,7 +72,7 @@ Four things the line's text encodes:
 
 | facet | form | examples | kind |
 |---|---|---|---|
-| resolution | glyph prefix | `☐ ☑ ⊡ ⊘` | the singular state |
+| resolution | glyph prefix | `☐ ☑ ▣ ⊘` | the singular state |
 | rule | `{fn(…)}` | `recur` · `escalate` | effectful · runner-fired |
 | occurrence-state | `{.key: value}` | `.due` · `.start` · `.prominence` · `.resolved_at` | declarative · inert |
 | query cache | `attrs` bag | `{ due, start, … }` | **derived**, regenerated with content |
@@ -87,9 +87,9 @@ A single generic map field on the branch, `attrs = parse(content)`, is the one d
 
 ### Resolution glyphs
 
-`☐` open (or **missed**, once a later occurrence supersedes it) · `☑` done explicitly · `⊡` done by **implication** (a parent-clear cascaded it) · `⊘` cancelled / skipped. `missed` is **derived** (`☐` + a later occurrence exists), never stored. Adding these to the existing prefix machinery is one `SOURCE_PREFIX_TO_GLYPH` entry each plus the `isClosed` predicate extension (the same shape as the cancelled-glyph work).
+`☐` open (or **missed**, once a later occurrence supersedes it) · `☑` done explicitly · `▣` done by **implication** (a parent-clear cascaded it) · `⊘` cancelled / skipped. `missed` is **derived** (`☐` + a later occurrence exists), never stored. Adding these to the existing prefix machinery is one `SOURCE_PREFIX_TO_GLYPH` entry each plus the `isClosed` predicate extension (the same shape as the cancelled-glyph work).
 
-**Resolution ≠ acknowledgement.** Completing (`☑`), implied-completing (`⊡`), or cancelling (`⊘`) is resolution → the glyph, shared and persistent. Silencing / snoozing an alarm is **delivery-level** — ephemeral, per-device, and does **not** resolve the task. The asymmetry is load-bearing: *done implies silenced; silenced does not imply done* — which is exactly why the old `status` collapses into the glyph without losing snooze. This was the alarm pain: two states for one fact, kept in sync by hand.
+**Resolution ≠ acknowledgement.** Completing (`☑`), implied-completing (`▣`), or cancelling (`⊘`) is resolution → the glyph, shared and persistent. Silencing / snoozing an alarm is **delivery-level** — ephemeral, per-device, and does **not** resolve the task. The asymmetry is load-bearing: *done implies silenced; silenced does not imply done* — which is exactly why the old `status` collapses into the glyph without losing snooze. This was the alarm pain: two states for one fact, kept in sync by hand.
 
 **Meta-rule:** every occurrence has exactly one resolution state — the **glyph** for a task, an **execution record** for an action-schedule (a lambda, no checkbox). Never two parallel statuses for one occurrence; aggregates (counts, streaks) are derived caches over that one state.
 
@@ -126,7 +126,7 @@ History is **per task line** (keyed by that line's own `branchId`), append-only,
 Each entry is minimal: a glyph + `{.due}` (+ optional `{.resolved_at}`), **no prose**. When browsing, the managed line's *current* text is shown against each historical glyph and date — a rename is not snapshotted per occurrence (judged not worth the cost). Appends use a deterministic id `f(branchId, anchor)`, so offline completions converge.
 
 - **The managed line is a blend** of the recurrence rule + the current occurrence (glyph + `{.due}`/`{.prominence}`). One stable line you edit; its `branchId` persists across occurrences while its glyph tracks the current one. Completing peels the current state off into history and resets the line for the next `{.due}`.
-- **Subtrees self-log; nothing is embedded upward.** A recurring checklist is a parent task line plus child task lines, each with its own per-`branchId` history. Checking a parent to clear an occurrence **cascades** to still-`☐` descendants, which log `⊡` (implied), not a miss; already-`☑`/`⊘` children are left as they are. Records stay minimal regardless of nesting, and history stays honest about what was engaged vs swept up.
+- **Subtrees self-log; nothing is embedded upward.** A recurring checklist is a parent task line plus child task lines, each with its own per-`branchId` history. Checking a parent to clear an occurrence **cascades** to still-`☐` descendants, which log `▣` (implied), not a miss; already-`☑`/`⊘` children are left as they are. Records stay minimal regardless of nesting, and history stays honest about what was engaged vs swept up.
 
 ## The running model — pull, push, converge
 
@@ -241,7 +241,7 @@ Both share the recurrence engine (next-occurrence / reconcile); the payload stay
 ## Open questions
 
 - **Anchor-sharing rule** — a child task line without its own `recur` rolls with the nearest governing ancestor schedule and logs at that occurrence's `{.due}`; a child with its own `recur` self-schedules. Confirm this matches intent.
-- **Do implied completions (`⊡`) count toward streaks equally with `☑`?** Default: yes, but distinguishable in history.
+- **Do implied completions (`▣`) count toward streaks equally with `☑`?** Default: yes, but distinguishable in history.
 - **UI rendering of `{.key: value}` attributes** — chip vs hidden; `{.prominence: hidden}` that hides its own line is a little self-referential. Deferred, needs fleshing out.
 - **`childrenBase` empty-base merge** — verify a fresh create's user-edit survival (the crux of offline convergence).
 

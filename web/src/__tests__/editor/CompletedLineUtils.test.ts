@@ -28,8 +28,8 @@ describe('isClosedCheckbox', () => {
   })
 
   it('returns true for implied-complete line (hidden/faded like ☑)', () => {
-    expect(isClosedCheckbox('⊡ Implied')).toBe(true)
-    expect(isClosedCheckbox('\t\t⊡ Implied')).toBe(true)
+    expect(isClosedCheckbox('▣ Implied')).toBe(true)
+    expect(isClosedCheckbox('\t\t▣ Implied')).toBe(true)
   })
 
   it('returns false for unchecked line', () => {

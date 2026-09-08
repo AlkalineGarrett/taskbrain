@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   stampResolvedAt,
+  stampCanceledAt,
   setTemporalDirective,
   removeDirective,
   reconcileCompletedOccurrence,
@@ -47,22 +48,51 @@ describe('stampResolvedAt', () => {
     expect(resolvedIso(out)).toBe('1970-01-01T00:00:00')
   })
 
-  it('returns null for a non-recurring completed line', () => {
-    expect(stampResolvedAt('☑ File taxes {.due: parse_datetime("2026-04-15 17:00")}', 0, 'UTC')).toBeNull()
+  it('stamps a non-recurring completed task as an audit record, without inserting a due', () => {
+    const out = stampResolvedAt('☑ File taxes {.due: parse_datetime("2026-04-15 17:00")}', 0, 'UTC')!
+    expect(resolvedIso(out)).toBe('1970-01-01T00:00:00')
+    expect(dueIso(out)).toBe('2026-04-15T17:00:00') // due untouched — no occurrence anchor for a plain task
+  })
+
+  it('a non-recurring completed task with no due gets resolved_at but no due', () => {
+    const out = stampResolvedAt('☑ File taxes', 0, 'UTC')!
+    expect(resolvedIso(out)).toBe('1970-01-01T00:00:00')
+    expect(dueIso(out)).toBeNull()
   })
 
   it('returns null for an unchecked recurring line', () => {
     expect(stampResolvedAt('☐ Water plants {recur(after: "3d")}', 0, 'UTC')).toBeNull()
   })
 
-  it('does not treat cancelled (⊘) or implied (⊡) as a completion', () => {
+  it('does not treat cancelled (⊘) or implied (▣) as a completion', () => {
     expect(stampResolvedAt('⊘ Water plants {recur(after: "3d")}', 0, 'UTC')).toBeNull()
-    expect(stampResolvedAt('⊡ Water plants {recur(after: "3d")}', 0, 'UTC')).toBeNull()
+    expect(stampResolvedAt('▣ Water plants {recur(after: "3d")}', 0, 'UTC')).toBeNull()
   })
 
   it('is idempotent — already-stamped line returns null', () => {
     const line = '☑ Water plants {recur(after: "3d")} {.resolved_at: parse_datetime("1970-01-01 00:00:00")}'
     expect(stampResolvedAt(line, 0, 'UTC')).toBeNull()
+  })
+})
+
+describe('stampCanceledAt', () => {
+  const canceledIso = (text: string) => (extractTaskConfig(text).attrs.canceledAt as DateTimeVal | null)?.value ?? null
+  const dueIso = (text: string) => (extractTaskConfig(text).attrs.due as DateTimeVal | null)?.value ?? null
+
+  it('stamps canceled_at on a cancelled task (recurring or not), without a due anchor', () => {
+    const out = stampCanceledAt('⊘ Water plants {recur(after: "3d")}', 0, 'UTC')!
+    expect(canceledIso(out)).toBe('1970-01-01T00:00:00')
+    expect(dueIso(out)).toBeNull() // cancel never advances → no occurrence anchor
+  })
+
+  it('returns null for a non-cancelled line (☑ / ☐ / ▣)', () => {
+    expect(stampCanceledAt('☑ Water plants {recur(after: "3d")}', 0, 'UTC')).toBeNull()
+    expect(stampCanceledAt('☐ Water plants {recur(after: "3d")}', 0, 'UTC')).toBeNull()
+    expect(stampCanceledAt('▣ Water plants {recur(after: "3d")}', 0, 'UTC')).toBeNull()
+  })
+
+  it('is idempotent — already-stamped cancelled line returns null', () => {
+    expect(stampCanceledAt('⊘ Abandoned {.canceled_at: parse_datetime("1970-01-01 00:00:00")}', 0, 'UTC')).toBeNull()
   })
 })
 

@@ -1,4 +1,5 @@
 import { useRef, useEffect, useState, useCallback, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { createPortal } from 'react-dom'
 import type { EditorController } from '@/editor/EditorController'
 import type { EditorState } from '@/editor/EditorState'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
@@ -186,12 +187,17 @@ export function EditorLine({
       longPressFired.current = false
       return
     }
+    // [cbx] debug: which line's gutter was actually clicked.
+    console.log(
+      `[cbx] gutter click → lineIndex=${lineIndex} id=${line.effectiveId.slice(0, 8)} ` +
+        `parent=${line.parentBranchId?.slice(0, 8) ?? 'null'} text=${JSON.stringify(line.text)}`,
+    )
     if (hasCheckbox(line.text)) {
       controller.toggleCheckboxOnLine(line.effectiveId)
     } else {
       controller.focusLine(line.effectiveId)
     }
-  }, [controller, line.text, line.effectiveId])
+  }, [controller, line.text, line.effectiveId, line.parentBranchId, lineIndex])
 
   const handleGutterContextMenu = useCallback((e: MouseEvent<HTMLDivElement>) => {
     if (!hasCheckbox(line.text)) return
@@ -369,7 +375,11 @@ export function EditorLine({
         </div>
       )}
       </div>
-      {cancelMenuPos && (
+      {cancelMenuPos && createPortal(
+        // Portal to the body: rendered in-place it would sit inside the row's
+        // reduced-opacity, stacking-context-creating wrapper (completed/cancelled/
+        // implied lines dim), so the menu inherited that transparency and the next
+        // row painted over its lower half. At the body it renders opaque and on top.
         <>
           <div
             className={styles.cancelMenuBackdrop}
@@ -393,7 +403,8 @@ export function EditorLine({
               </button>
             )}
           </div>
-        </>
+        </>,
+        document.body,
       )}
       {selectionMenuPos && (
         <SelectionContextMenu

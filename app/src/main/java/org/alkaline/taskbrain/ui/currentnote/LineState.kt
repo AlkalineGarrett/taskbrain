@@ -238,7 +238,7 @@ class LineState(
     /** Marks this task line cancelled. No-op on non-task lines. */
     fun setCancelled() = setCheckboxPrefix(LinePrefixes.CHECKBOX_CANCELLED)
 
-    /** Marks this task line implied-complete (`⊡`) — the parent-clear cascade. No-op on non-task lines. */
+    /** Marks this task line implied-complete (`▣`) — the parent-clear cascade. No-op on non-task lines. */
     fun setImplied() = setCheckboxPrefix(LinePrefixes.CHECKBOX_IMPLIED)
 
     companion object {

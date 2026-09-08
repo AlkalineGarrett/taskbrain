@@ -122,7 +122,7 @@ export function wouldOrphanChildren(
 
 /**
  * Classifies a line for recycle's same-state walk.
- * - `checked` / `cancelled` / `implied`: ☑ / ⊘ / ⊡ prefix — all closed states, so
+ * - `checked` / `cancelled` / `implied`: ☑ / ⊘ / ▣ prefix — all closed states, so
  *   recycle is disabled (sortCompletedToBottom handles closed lines).
  * - `unchecked`: ☐ prefix — primary recycle target.
  * - `empty`: zero-length text — terminates any same-state run.

@@ -403,7 +403,12 @@ describe('EditorController prepareForSave', () => {
     // currently the completed-sort.
     const ctrl = controllerWithText('Title\n☑ done\n☐ active')
     ctrl.prepareForSave()
-    expect(ctrl.state.lines.map((l) => l.text)).toEqual(['Title', '☐ active', '☑ done'])
+    // Completed-sort moves ☑ done to the bottom. prepareForSave also stamps the completed
+    // line with a {.resolved_at: <now>} audit record (non-deterministic), so match the glyph.
+    const texts = ctrl.state.lines.map((l) => l.text)
+    expect(texts[0]).toBe('Title')
+    expect(texts[1]).toBe('☐ active')
+    expect(texts[2]).toMatch(/^☑ done \{\.resolved_at: /)
   })
 })
 

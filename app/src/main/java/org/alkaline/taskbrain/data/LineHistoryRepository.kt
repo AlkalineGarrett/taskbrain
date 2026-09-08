@@ -17,7 +17,7 @@ data class LineHistoryEntry(
     val branchId: String = "",
     /** The occurrence anchor (its due instant) in epoch ms — encodes the doc id and orders paging. */
     val anchorMs: Long = 0L,
-    /** The resolution glyph at roll time (`☐`/`☑`/`⊡`/`⊘`), or null. */
+    /** The resolution glyph at roll time (`☐`/`☑`/`▣`/`⊘`), or null. */
     val glyph: String? = null,
     /** The occurrence's `.due` value (zone-less ISO wall-clock), or null. */
     val due: String? = null,

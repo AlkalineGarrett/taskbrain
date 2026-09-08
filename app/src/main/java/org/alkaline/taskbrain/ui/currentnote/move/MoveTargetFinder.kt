@@ -154,7 +154,7 @@ object MoveTargetFinder {
 
     /**
      * Recycle line classification — mirrors the web `lineRecycleState`.
-     * - CHECKED / CANCELLED / IMPLIED: ☑ / ⊘ / ⊡ prefix; all closed states, so
+     * - CHECKED / CANCELLED / IMPLIED: ☑ / ⊘ / ▣ prefix; all closed states, so
      *   recycle is disabled (sortCompletedToBottom handles closed lines).
      * - UNCHECKED: ☐ prefix; primary recycle target.
      * - EMPTY: zero-length text; terminates any same-state run.

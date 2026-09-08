@@ -8,7 +8,10 @@ import androidx.compose.ui.text.AnnotatedString
 import org.alkaline.taskbrain.data.BranchId
 import org.alkaline.taskbrain.data.DeletionSource
 import org.alkaline.taskbrain.data.NoteStore
+import org.alkaline.taskbrain.data.isCancelledLine
 import org.alkaline.taskbrain.data.isCheckedLine
+import org.alkaline.taskbrain.data.isClosedLine
+import org.alkaline.taskbrain.data.isExplicitlyClosedLine
 import org.alkaline.taskbrain.ui.currentnote.selection.SelectionCoordinates
 import org.alkaline.taskbrain.ui.currentnote.undo.AlarmSnapshot
 import org.alkaline.taskbrain.ui.currentnote.undo.CommandType
@@ -360,16 +363,30 @@ class EditorController(
      */
     fun toggleCheckbox() {
         val range = state.getSelectedLineRange()
-        val uncheckedBefore = range.associateWith { i ->
-            state.lines.getOrNull(i)?.prefix
-                ?.contains(LinePrefixes.CHECKBOX_UNCHECKED) == true
+        // Capture each line's before-state so the command-bar toggle drives the SAME implication
+        // cascade as a gutter tap (docs/unified-schedule.md) — no perplexing inconsistency between
+        // the two ways to check a box. The command-bar cycle only ever produces ☐/☑/plain (never
+        // ⊘/▣), so "closed after" == "checked after".
+        val before = range.associateWith { i ->
+            val line = state.lines.getOrNull(i)
+            val wasUnchecked = (line?.prefix ?: "").contains(LinePrefixes.CHECKBOX_UNCHECKED)
+            wasUnchecked to isClosedLine(line?.text ?: "")
         }
+        val implied = mutableListOf<Int>()
+        val reverted = mutableListOf<Int>()
         executeOperation(OperationType.COMMAND_CHECKBOX) {
             state.toggleCheckboxInternal()
+            for ((i, b) in before) {
+                val nowChecked = state.lines.getOrNull(i)?.let { isCheckedLine(it.text) } ?: false
+                when {
+                    b.first && nowChecked -> implied += cascadeImpliedToDescendants(i)   // ☐→☑ closes it
+                    b.second && !nowChecked -> reverted += cascadeRevertImpliedToDescendants(i) // closed→open
+                }
+            }
         }
-        for ((lineIndex, wasUnchecked) in uncheckedBefore) {
-            trackRecentlyChecked(lineIndex, wasUnchecked)
-        }
+        for ((lineIndex, b) in before) trackRecentlyChecked(lineIndex, b.first)
+        implied.forEach { trackRecentlyClosed(it) }
+        reverted.forEach { untrackRecentlyClosed(it) }
     }
 
     /**
@@ -868,24 +885,31 @@ class EditorController(
      */
     fun prepareForSave() {
         finalizeAutoTrailingSpaces()
-        stampResolvedForRecurringLines(System.currentTimeMillis(), ZoneId.systemDefault().id)
+        stampResolutionOnClosedLines(System.currentTimeMillis(), ZoneId.systemDefault().id)
         sortCompletedToBottom()
     }
 
     /**
-     * Save-time recurring-task bookkeeping (Phase 6b, `docs/unified-schedule.md`): a
-     * completed (`☑`) recurring line that has no `{.resolved_at}` yet just got checked,
-     * so stamp `{.resolved_at: now}` into it (and a `{.due: now}` when it had none). The
-     * finished occurrence is left `☑`; the note-open reconcile (6c) advances it to the
-     * next occurrence once `now >= nextDue`. Idempotent — [RecurrenceBookkeeping.stampResolvedAt]
-     * returns null once stamped — so re-running is a no-op. Not an undo boundary (a
-     * save-time normalization, like [finalizeAutoTrailingSpaces]). Returns true if any
+     * Save-time closure bookkeeping (Phase 6b, `docs/unified-schedule.md`): every task that just
+     * reached a terminal state gets its timestamp audit record — `{.resolved_at: now}` on a
+     * completed (`☑`) task, `{.canceled_at: now}` on a cancelled (`⊘`) one — kept for recurring
+     * AND plain tasks. A completed recurring line also gets a `{.due: now}` occurrence anchor when
+     * it had none and is left `☑` for the note-open reconcile (6c) to advance once `now >= nextDue`.
+     * Cancel never advances. `▣` (implied-complete) is NOT stamped — it resolves when its parent
+     * does. Idempotent (the stamps return null once present), so re-running is a no-op. Not an undo
+     * boundary (a save-time normalization, like [finalizeAutoTrailingSpaces]). Returns true if any
      * line changed. [nowMs]/[zoneId] are injectable for deterministic tests.
      */
-    fun stampResolvedForRecurringLines(nowMs: Long, zoneId: String): Boolean {
+    fun stampResolutionOnClosedLines(nowMs: Long, zoneId: String): Boolean {
         var changed = false
         for (line in state.lines) {
-            val stamped = RecurrenceBookkeeping.stampResolvedAt(line.text, nowMs, zoneId) ?: continue
+            // Dispatch on the closing glyph so each line is parsed at most once (the
+            // stamp fns each re-parse internally); open/plain lines skip both entirely.
+            val stamped = when {
+                isCheckedLine(line.text) -> RecurrenceBookkeeping.stampResolvedAt(line.text, nowMs, zoneId)
+                isCancelledLine(line.text) -> RecurrenceBookkeeping.stampCanceledAt(line.text, nowMs, zoneId)
+                else -> null
+            } ?: continue
             line.updateFull(stamped, line.cursorPosition.coerceIn(0, stamped.length))
             changed = true
         }
@@ -907,6 +931,7 @@ class EditorController(
     fun reconcileOnLoad(nowMs: Long, zoneId: String): List<Pair<String, RecurrenceBookkeeping.OccurrenceRollover>> {
         val rollovers = mutableListOf<Pair<String, RecurrenceBookkeeping.OccurrenceRollover>>()
         for (line in state.lines) {
+            if (!isCheckedLine(line.text)) continue // only a completed (☑) line can roll over — skip the parse otherwise
             val rollover = RecurrenceBookkeeping.reconcileCompletedOccurrence(line.text, nowMs, zoneId) ?: continue
             val branchId = line.branchIds.firstOrNull() ?: continue
             line.updateFull(rollover.newLineText, line.cursorPosition.coerceIn(0, rollover.newLineText.length))
@@ -1935,13 +1960,15 @@ class EditorController(
         // resulting state (overrides cancelled — D2).
         val nowChecked = isCheckedLine(line.text)
         val propagated = applySameLevelCheckedToSelection(lineIndex, nowChecked)
-        // Parent-clear cascade: checking a parent (☐→☑) implies-completes its still-☐
-        // descendants (⊡); ☑/⊘ children are left as they are. In a multi-line selection
-        // every same-level sibling that got checked cascades to its own descendants too
-        // (the anchor's block and each sibling's block are disjoint). See docs/unified-schedule.md.
-        val cascaded = if (wasUnchecked && nowChecked) {
-            (listOf(lineIndex) + propagated).flatMap { cascadeImpliedToDescendants(it) }
-        } else emptyList()
+        val roots = listOf(lineIndex) + propagated
+        // Implication cascade + its inverse. CLOSING a parent (☐→☑) implies-completes its still-☐
+        // governed descendants (▣, the "implication box"); OPENING one (any closed state → ☐, i.e.
+        // uncheck / uncancel / reactivate-implied) reverts exactly those ▣ back to ☐, so it
+        // round-trips. Explicitly-closed (☑/⊘) descendants and their subtrees are never touched. In
+        // a multi-line selection each same-level sibling cascades over its own (disjoint) block.
+        // Cancel/uncancel apply the same rule from their own handlers. See docs/unified-schedule.md.
+        val implied = if (wasUnchecked && nowChecked) roots.flatMap { cascadeImpliedToDescendants(it) } else emptyList()
+        val reverted = if (!wasUnchecked && !nowChecked) roots.flatMap { cascadeRevertImpliedToDescendants(it) } else emptyList()
         undoManager.commitAfterCommand(state, CommandType.CHECKBOX)
         // Silent (stateVersion only): a gutter checkbox tap is a content mutation,
         // not an edit intent — the text cursor is usually on some other, earlier
@@ -1951,7 +1978,13 @@ class EditorController(
         state.requestSilentUpdate()
         state.notifyChange()
         trackRecentlyChecked(lineIndex, wasUnchecked)
-        for (i in propagated + cascaded) trackRecentlyClosed(i)
+        if (nowChecked) {
+            // Closing: the newly-closed siblings + implied children fade before hiding.
+            for (i in propagated + implied) trackRecentlyClosed(i)
+        } else {
+            // Opening: siblings + reverted children are active again — clear any lingering fade.
+            for (i in propagated + reverted) untrackRecentlyClosed(i)
+        }
     }
 
     /**
@@ -1972,24 +2005,40 @@ class EditorController(
     }
 
     /**
-     * Parent-clear cascade (unified-schedule Phase 6): checking a parent line
-     * implies-completes its still-`☐` descendants — they flip to `⊡`. Already-closed
-     * children (`☑`/`⊘`/`⊡`) and non-task descendants are left untouched. Operates over
-     * the parent's logical block ([EditorState.getLogicalBlock], which walks the full
-     * subtree, hidden lines included). Returns the changed indices (for fade tracking).
+     * The descendants of [parentIndex] that the parent-clear cascade governs: every line in
+     * the parent's logical block EXCEPT the subtree of an explicitly-closed (`☑`/`⊘`) child —
+     * a checked or cancelled child OWNS its own subtree, so the cascade neither implies-completes
+     * INTO it (on check) nor reverts OUT of it (on uncheck; that's the bug this guards). Open
+     * (`☐`), implied (`▣`), and non-task lines are transparent — the walk descends through them.
+     * Applies [flip] to each governed line and collects the indices it reports as changed.
      */
-    private fun cascadeImpliedToDescendants(parentIndex: Int): List<Int> {
+    private fun cascadeOverGovernedDescendants(parentIndex: Int, flip: (LineState) -> Boolean): List<Int> {
         val last = state.getLogicalBlock(parentIndex).last
         val changed = mutableListOf<Int>()
-        for (i in (parentIndex + 1)..last) {
-            val d = state.lines.getOrNull(i) ?: continue
-            if (d.prefix.contains(LinePrefixes.CHECKBOX_UNCHECKED)) {
-                d.setImplied()
-                changed.add(i)
+        var i = parentIndex + 1
+        while (i <= last) {
+            val d = state.lines.getOrNull(i) ?: break
+            if (isExplicitlyClosedLine(d.text)) {
+                i = state.getLogicalBlock(i).last + 1 // skip this closed child's whole subtree
+                continue
             }
+            if (flip(d)) changed.add(i)
+            i++
         }
         return changed
     }
+
+    /** Parent-clear cascade: checking a parent implies-completes its still-`☐` governed descendants (`▣`). */
+    private fun cascadeImpliedToDescendants(parentIndex: Int): List<Int> =
+        cascadeOverGovernedDescendants(parentIndex) { d ->
+            if (d.prefix.contains(LinePrefixes.CHECKBOX_UNCHECKED)) { d.setImplied(); true } else false
+        }
+
+    /** Inverse: un-checking a parent reverts its implied-complete (`▣`) governed descendants back to `☐`. */
+    private fun cascadeRevertImpliedToDescendants(parentIndex: Int): List<Int> =
+        cascadeOverGovernedDescendants(parentIndex) { d ->
+            if (d.prefix.contains(LinePrefixes.CHECKBOX_IMPLIED)) { d.setCheckedState(false); true } else false
+        }
 
     /**
      * #2/#4: cancel task lines. If a multi-line selection is active and [anchorId]
@@ -2002,12 +2051,15 @@ class EditorController(
         if (targets.isEmpty()) return
         undoManager.recordCommand(state, CommandType.CHECKBOX)
         targets.forEach { state.lines.getOrNull(it)?.setCancelled() }
+        // Cancelling a parent closes it, so it implies-completes its still-☐ governed
+        // descendants (▣) — same cascade as checking. See docs/unified-schedule.md.
+        val implied = targets.flatMap { cascadeImpliedToDescendants(it) }
         undoManager.commitAfterCommand(state, CommandType.CHECKBOX)
         // Silent: cancel from the long-press menu is not an edit intent. See
         // toggleCheckboxOnLine — a focus grab here scrolls to the stale cursor line.
         state.requestSilentUpdate()
         state.notifyChange()
-        targets.forEach { trackRecentlyClosed(it) }
+        for (i in targets + implied) trackRecentlyClosed(i)
     }
 
     /** Reactivate a single cancelled line to unchecked (long-press menu "Uncancel"). */
@@ -2017,10 +2069,14 @@ class EditorController(
         if (!LinePrefixes.hasCheckbox(line.text)) return
         undoManager.recordCommand(state, CommandType.CHECKBOX)
         line.setCheckedState(false)
+        // Un-cancelling opens the parent, so it reverts its implied-complete (▣) governed
+        // descendants back to ☐ — same cascade as un-checking.
+        val reverted = cascadeRevertImpliedToDescendants(lineIndex)
         undoManager.commitAfterCommand(state, CommandType.CHECKBOX)
         // Silent: uncancel from the long-press menu is not an edit intent (see above).
         state.requestSilentUpdate()
         state.notifyChange()
+        for (i in reverted) untrackRecentlyClosed(i)
     }
 
     /**
@@ -2054,6 +2110,12 @@ class EditorController(
     private fun trackRecentlyClosed(lineIndex: Int) {
         val line = state.lines.getOrNull(lineIndex) ?: return
         recentlyCheckedLineIds.add(line.effectiveId)
+    }
+
+    /** Inverse of [trackRecentlyClosed]: a line reopened, so it should no longer fade. */
+    private fun untrackRecentlyClosed(lineIndex: Int) {
+        val line = state.lines.getOrNull(lineIndex) ?: return
+        recentlyCheckedLineIds.remove(line.effectiveId)
     }
 
     // =========================================================================

@@ -19,30 +19,37 @@ function controllerWith(...texts: string[]): { controller: EditorController; sta
   return { controller: new EditorController(state), state }
 }
 
-describe('stampResolvedForRecurringLines (prepareForSave wiring)', () => {
+describe('stampResolutionOnClosedLines (prepareForSave wiring)', () => {
   it('stamps a completed recurring line at save time', () => {
     const { controller, state } = controllerWith('☑ Water plants {recur(after: "3d")} {.due: parse_datetime("2026-01-01 09:00")}')
-    const changed = controller.stampResolvedForRecurringLines(0, 'UTC')
+    const changed = controller.stampResolutionOnClosedLines(0, 'UTC')
     expect(changed).toBe(true)
     expect(state.lines[0]!.text).toContain('{.resolved_at: parse_datetime("1970-01-01 00:00:00")}')
     expect(state.lines[0]!.text).toContain('{.due: parse_datetime("2026-01-01 09:00")}') // due untouched
   })
 
-  it('leaves non-recurring and unchecked lines alone', () => {
+  it('stamps completed lines (recurring or not) but leaves unchecked lines alone', () => {
     const { controller, state } = controllerWith(
-      '☑ File taxes {.due: parse_datetime("2026-04-15 17:00")}',
-      '☐ Water plants {recur(after: "3d")}',
+      '☑ File taxes {.due: parse_datetime("2026-04-15 17:00")}', // non-recurring completed → audit stamp
+      '☐ Water plants {recur(after: "3d")}', // recurring but unchecked → untouched
     )
-    expect(controller.stampResolvedForRecurringLines(0, 'UTC')).toBe(false)
-    expect(state.lines[0]!.text).not.toContain('resolved_at')
+    expect(controller.stampResolutionOnClosedLines(0, 'UTC')).toBe(true)
+    expect(state.lines[0]!.text).toContain('{.resolved_at:')
     expect(state.lines[1]!.text).not.toContain('resolved_at')
+  })
+
+  it('stamps canceled_at on a cancelled line at save time', () => {
+    const { controller, state } = controllerWith('⊘ Abandoned {recur(after: "3d")}')
+    expect(controller.stampResolutionOnClosedLines(0, 'UTC')).toBe(true)
+    expect(state.lines[0]!.text).toContain('{.canceled_at:')
+    expect(state.lines[0]!.text).not.toContain('resolved_at') // cancel is not completion
   })
 
   it('is idempotent across repeated saves', () => {
     const { controller, state } = controllerWith('☑ Water plants {recur(after: "3d")}')
-    controller.stampResolvedForRecurringLines(0, 'UTC')
+    controller.stampResolutionOnClosedLines(0, 'UTC')
     const afterFirst = state.lines[0]!.text
-    expect(controller.stampResolvedForRecurringLines(1000, 'UTC')).toBe(false) // already stamped → no-op
+    expect(controller.stampResolutionOnClosedLines(1000, 'UTC')).toBe(false) // already stamped → no-op
     expect(state.lines[0]!.text).toBe(afterFirst)
   })
 

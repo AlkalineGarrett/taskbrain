@@ -20,6 +20,7 @@ export interface TaskAttrs {
   start: DslValue | null
   prominence: DslValue | null
   resolvedAt: DslValue | null
+  canceledAt: DslValue | null
 }
 
 /**
@@ -33,8 +34,8 @@ export interface TaskConfig {
   glyph: string | null
 }
 
-const TASK_GLYPHS = new Set(['☐', '☑', '⊡', '⊘'])
-const ATTR_KEYS = new Set(['due', 'start', 'prominence', 'resolved_at'])
+const TASK_GLYPHS = new Set(['☐', '☑', '▣', '⊘'])
+const ATTR_KEYS = new Set(['due', 'start', 'prominence', 'resolved_at', 'canceled_at'])
 
 /**
  * Parse a task line's text into a TaskConfig (Phase 1 of docs/unified-schedule.md).
@@ -57,7 +58,7 @@ export function extractTaskConfig(lineText: string): TaskConfig {
   // would return empty anyway, but only after we'd allocated an Executor + Environment
   // per line — and this runs per line on every save (via extractAttrs). Skip it.
   if (!lineText.includes('{')) {
-    return { recurrence: { kind: 'none' }, stages: [], attrs: { due: null, start: null, prominence: null, resolvedAt: null }, glyph }
+    return { recurrence: { kind: 'none' }, stages: [], attrs: { due: null, start: null, prominence: null, resolvedAt: null, canceledAt: null }, glyph }
   }
 
   let recurrence: Recurrence = { kind: 'none' }
@@ -66,6 +67,7 @@ export function extractTaskConfig(lineText: string): TaskConfig {
   let start: DslValue | null = null
   let prominence: DslValue | null = null
   let resolvedAt: DslValue | null = null
+  let canceledAt: DslValue | null = null
   const executor = new Executor()
   const env = Environment.create()
 
@@ -88,12 +90,13 @@ export function extractTaskConfig(lineText: string): TaskConfig {
           case 'start': start = v; break
           case 'prominence': prominence = v; break
           case 'resolved_at': resolvedAt = v; break
+          case 'canceled_at': canceledAt = v; break
         }
       }
     }
   }
 
-  return { recurrence, stages, attrs: { due, start, prominence, resolvedAt }, glyph }
+  return { recurrence, stages, attrs: { due, start, prominence, resolvedAt, canceledAt }, glyph }
 }
 
 /**
@@ -111,6 +114,7 @@ export function extractAttrs(lineText: string): Record<string, unknown> {
   if (a.start) out.start = flattenAttr(a.start)
   if (a.prominence) out.prominence = flattenAttr(a.prominence)
   if (a.resolvedAt) out.resolved_at = flattenAttr(a.resolvedAt)
+  if (a.canceledAt) out.canceled_at = flattenAttr(a.canceledAt)
   return out
 }
 
