@@ -2,6 +2,16 @@
 
 Kotlin / Jetpack Compose. Source under `app/src/main/`, unit tests under `app/src/test/`, instrumentation tests under `app/src/androidTest/`.
 
+## JDK: build/test with JDK 21, not 17
+
+Running the Android unit tests (`./gradlew :app:testDebugUnitTest`) requires **JDK 21**. Set it explicitly if your default is older:
+
+```bash
+JAVA_HOME=$(/usr/libexec/java_home -v 21) ./gradlew :app:testDebugUnitTest
+```
+
+**Why:** with `compileSdk = 36` (AGP 9.1.0, Gradle 9.3.1), `android.jar` exposes `List.removeLast()` / `removeFirst()` from Java 21's `SequencedCollection`, so Kotlin binds those calls (e.g. `NoteRepository.kt`'s `stack.removeLast()`) to the Java methods. On a JDK-17 test runtime those methods don't exist → `NoSuchMethodError` in ~12 `NoteRepositoryTest` cases before any test logic runs. JDK 21 (matches Android Studio's bundled JBR) has them. Do **not** downgrade to JDK 17 for this repo. Web tests (`npx vitest`) are unaffected.
+
 ## Build commands
 
 Run from the repo root:
