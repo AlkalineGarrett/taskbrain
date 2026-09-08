@@ -95,16 +95,26 @@
 
 **Done:** oracle green; no live firing changed. The model can express its hardest consumer.
 
-## Phase 6 — Recurring tasks on the model
+## Phase 6 — Recurring tasks on the model — 🚧 IMPLEMENTED, verification pending
 
 *Medium disruption. The first user-visible feature; entirely ≤ `normal`, so no scheduler.*
 
-- Wire `reconcile` into the editor/save: a line with `{recur}` + `{escalate}` (peaking at `normal`) spawns-on-complete + reconciles at note-open (lazy). Roll = append outgoing state to Phase-4 history + reset the managed line for the next `{.due}`.
-- **Parent-clear cascade:** checking a parent converts still-`☐` descendants to `▣` (Phase 2 glyph); `☑`/`⊘` left as-is.
-- `levelAt` drives render: `normal`/`dimmed`/`hidden` via the existing `CompletedLineUtils` hide/dim path.
-- The completion→spawn→append seam stays **local-first** (optimistic; the echo reconciles, never drives the spawn).
+Landed (both platforms, unit-green — web full suite + Android affected suites):
+- ✅ **Reconcile-on-open (6c):** `EditorController.reconcileOnLoad` advances a completed (`☑`) recurring line once `now ≥ nextDue` — reset to `☐`, `{.due}` forward, drop `{.resolved_at}`, append the finished occurrence to Phase-4 `LineHistoryRepository`. Wired at the note-load site (`CurrentNoteScreen` / `useEditor`); `lineHistoryRepo` now `attach`ed in bootstrap.
+- ✅ **Completion audit stamp (6b):** at save (`prepareForSave` → `stampResolutionOnClosedLines`), a completed `☑` task gets `{.resolved_at: now}` and a cancelled `⊘` task gets `{.canceled_at: now}` (audit records for recurring **and** plain tasks). A completed recurring line also gets a `{.due: now}` occurrence anchor when it had none. `▣` (implied) is never stamped; cancel never advances.
+- ✅ **Implication cascade (6a):** a parent CLOSING (`☑` check OR `⊘` cancel) implies-completes its still-`☐` governed descendants to `▣`; a parent OPENING (uncheck / uncancel / reactivate-`▣`) reverts those `▣` back to `☐`. Governed = the block minus any explicitly-closed (`☑`/`⊘`) child's subtree. Applied identically at all three entry points (gutter tap, command-bar toggle, long-press cancel/uncancel) via one shared walk (`cascadeOverGovernedDescendants`).
+- ✅ `▣` glyph swapped from the too-small `⊡`; web context menus on closed glyphs portaled to `document.body` (opacity/stacking fix).
 
-**Done when:** e2e recurring-task flow both platforms (create → complete → roll → history entry → cascade), mirroring `HopperFlowTest` rigor; on-device + browser. **Gating test:** verify `childrenBase` empty-base merge preserves a user edit interleaved with a fresh occurrence create (the offline-convergence crux). This is the payoff milestone — recurring tasks ship without touching alarms or the server.
+**Remaining before Phase 6 is "done":**
+- [ ] **e2e recurring-task flow both platforms** (create → complete → roll → history entry → cascade), mirroring `HopperFlowTest` rigor. Android emulator e2e exists (`RecurrenceReconcileFlowTest`); web e2e + on-device/browser passes still owed.
+- [ ] **Gating test:** `childrenBase` empty-base merge preserves a user edit interleaved with a fresh occurrence create (the offline-convergence crux).
+- [ ] **Deploy the prod `lineHistory` Firestore rule via the console** — added to `firestore.rules` in Phase 4 but never deployed (prod rules aren't auto-deployed; do NOT `firebase deploy` — see `docs/firestore-billing-deploy.md`). The reconcile writer is now live, so this is load-bearing.
+- [ ] **On-device / browser smoke:** reconcile trigger fires at load; the cascade (check/cancel/uncheck/uncancel round-trips); the `▣` glyph size on Android; the web closed-glyph context-menu fix (full-height clickable, opaque).
+- [ ] **`canceled_at` spelling:** the DSL key is `canceled_at` (one L, per the user's request) while the internal glyph code is `cancelled` (two L). Decide whether to reconcile them or keep the split documented.
+- [ ] **Directive-noise cleanup (deferred to a followup):** closed tasks accumulate visible `{.resolved_at}` / `{.canceled_at}` / `{.due}` chips. Intended direction is rendering-side — keep them stored but hide the chips on closed lines (or fold into an `attrs`-only view). Not yet scoped.
+- [ ] **B2 intermittent bug watch:** tapping one checkbox occasionally toggles a sibling (reported at the same visual level). Non-reproducible on demand; `[cbx]` debug logs are in place (backlog #26) to capture a trace when it recurs.
+
+**Done when:** all of the above clear. This is the payoff milestone — recurring tasks ship without touching alarms or the server.
 
 ## Phase 7 — Deferral + prominence overrides
 

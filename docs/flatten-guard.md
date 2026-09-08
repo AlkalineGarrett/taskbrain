@@ -93,3 +93,14 @@ This is the "if they clicked Keep editing, they're OK with the content" contract
 - Prompt + dialog: `CurrentNoteViewModel` (`FlattenGuardPrompt`) + `FlattenGuardDialog.kt`;
   web `flattenGuardPrompt.ts` + `components/FlattenGuardDialog.tsx`.
 - Live-op hook: `EditorState.onParentsReassigned`.
+
+## Open observations
+
+- **Recurring daily-note `ygUxSX2EsSuI6vN6GUjv` (watch, opened 2026-09-08).** This note has
+  flattened before. The guard's forensic `detail` capture is now in place, so the next time
+  it fires on this note we should have enough to root-cause the non-deterministic collapse
+  (parent → child → grandchild → all-at-root). Action: when the `F{n}` counter increments on
+  this note, copy the record from the Admin viewer and root-cause from the `detail` dump
+  (esp. the SAVE-context `parentIndex` vs `parentBranchId` — the documented null-pointer→tab
+  fallback is the prime suspect). Until then the guard is protective (aborts + records), not
+  yet diagnostic-of-cause.

@@ -85,6 +85,33 @@ Master list of code-quality issues identified in the codebase audit (2026-04-26)
 - [ ] **19. Extract a `switchToNote(id, …)` primitive in Android `CurrentNoteScreen.kt`.** _(surfaced 2026-08-20 by the `/simplify` "+ New note" review)_
   The "leave the current note, land on another" choreography — `pushSwitchToHistory(id)` → `persistDirtyEditorBeforeSwitch()` → set `pendingScrollTargetLineId` → set `displayedNoteId = id` — is hand-rolled at 3+ forward-switch sites (tab click ~617, link nav ~735, the new "+ New note" handler ~673) plus a back-handler variant that *pops* history instead of pushing. The sites already drift on ordering (the new-note handler runs `persist` before its async `createNote` callback and `pushSwitchToHistory` after, unlike the tab-click order) — exactly the kind of divergence a single funnel prevents. Extract `fun switchToNote(id: String, pushHistory: Boolean = true, scrollTarget: String? = null)` and route the three forward-switch sites through it; leave the back-handler (pop) and the `closeTab`/`delete` `SwitchTo` arms (bare `displayedNoteId =`, no history/persist) as-is — don't over-generalize. Web has partial extraction (`useNavigateToNote`), so this also closes a small cross-platform-parity gap. Deferred from the button change because it touches pre-existing switch sites.
 
+## Editor / directive backlog (added 2026-09-08)
+
+Surfaced across the Phase-6 work and its `/simplify` passes, plus the standing editor task list. Terse where the driving context is a one-line observation — expand at pickup.
+
+- [ ] **20. Deeper altitude for directive-ops resolution + note→editor routing.** _(surfaced by a `/simplify` altitude pass)_
+  The directive-operation resolution path and the note→editor routing choreography were both flagged as sitting a layer too shallow — special cases layered on shared infrastructure rather than one seam. Companion to backlog #19 (`switchToNote` primitive) on the routing side. Needs a scoping pass before it's actionable; recorded so the altitude finding isn't lost.
+
+- [ ] **21. Web: keep directive chips collapsed while editing (Android parity).** _(cross-platform non-parity)_
+  Web expands directive chips to their source form while the line is being edited; Android keeps them collapsed. Pick the intended behavior (Android's is the reference) and close the gap, or document it in `docs/cross-platform-non-parity.md` if intentional.
+
+- [ ] **22. Web: share directive segments across `useSelectionRects` + `useCaretRect`.** _(duplicate computation)_
+  Both hooks independently recompute the line's directive segments. Compute once and thread the result through, or lift to a shared memo — same class of dedup as backlog #13/#31-region work.
+
+- [ ] **23. Android: drop the text cursor for view-directive + button-directive lines.** _(UX)_
+  A `{view}` / button-directive line still shows a text caret on Android, inviting edits into a non-text row. Web already suppresses it. Parity + correctness.
+
+- [ ] **24. Android: selection handle can't be dragged when it's over a checkbox.** _(gesture conflict)_
+  The gutter checkbox tap target swallows the drag, so a selection handle parked over a checkbox can't be moved. Needs the gesture-priority fix in the editor gesture handler.
+
+- [ ] **25. Web: preserve gutter drag direction for `CompletedPlaceholderRow`.** _(gutter drag)_
+  Dragging across the collapsed-completed placeholder row loses the drag direction, so the gutter selection resolves the wrong way. Thread the direction through the placeholder row's gutter handling.
+
+- [ ] **26. Strip the `[cbx]` debug logging (web-only).** _(instrumentation; blocked on B2)_
+  `web/src/editor/EditorController.ts` (`toggleCheckboxOnLine`, `cascadeOverGovernedDescendants`, the id-resolution `console.warn`) and `web/src/components/EditorLine.tsx` (`handleGutterClick`) carry `[cbx]` `console.log`/`console.warn` scaffolding — a cross-platform divergence (Android has none) flagged by all four `/simplify` agents. **Deliberately retained** to trap the intermittent B2 checkbox-routing bug (tapping one box toggles a sibling); remove once B2 is caught or ruled out. Removing them also lets `EditorLine.tsx`'s `handleGutterClick` `useCallback` drop the `line.parentBranchId` + `lineIndex` deps added only to feed the log.
+
+> **Duplicate note:** the task-list item "Android: typing lag on large notes — virtualize the non-lazy editor" is the same work as **backlog #18** (Column+verticalScroll → LazyColumn). Track it there, not as a new item.
+
 ---
 
 ## Notes
