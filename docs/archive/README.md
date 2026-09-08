@@ -46,5 +46,6 @@ Development plans, incident records, completed work, and earlier architecture de
 - [save refactor followups history](save-refactor-followups-history.md)
 - [save robustness architecture](save-robustness-architecture.md)
 - [sync incident history](sync-incident-history.md)
+- [test health audit 2026 09 08](test-health-audit-2026-09-08.md)
 - [unified schedule implementation history](unified-schedule-implementation-history.md)
 - [web data guidance history](web-data-guidance-history.md)

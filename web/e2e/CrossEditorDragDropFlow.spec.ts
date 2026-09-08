@@ -103,7 +103,7 @@ test.describe('CrossEditorDragDropFlow', () => {
       for (const row of rows) {
         const ta = row.querySelector('textarea') as HTMLTextAreaElement | null
         if (ta?.value === content) {
-          return row.querySelector('[class*="noteIdCell"]')?.textContent ?? null
+          return row.querySelector('[class*="noteIdCell"] > span')?.textContent ?? null
         }
       }
       return null

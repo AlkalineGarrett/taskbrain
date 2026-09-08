@@ -4,17 +4,17 @@ import { clearFirestore, gotoApp, unique, waitForNoteInStoreContaining, waitForS
 /**
  * Mirrors `EditorSaveFlowTest.kt`.
  *
- * Click "Add note" → editor opens with auto-focused empty line → type
+ * Click "New note" → editor opens with auto-focused empty line → type
  * → click "Save" → status flips to "Saved" → navigate back to "All
  * notes" → typed content appears as a row.
  */
 test.describe('EditorSaveFlow', () => {
   test.beforeEach(async () => { await clearFirestore() })
 
-  test('Add note → type → save → row appears in list', async ({ page }) => {
+  test('New note → type → save → row appears in list', async ({ page }) => {
     await gotoApp(page)
 
-    await page.getByRole('button', { name: 'Add note' }).click()
+    await page.getByRole('button', { name: 'New note', exact: true }).click()
 
     // Editor mounts on /note/:id; the first line's textarea is auto-focused.
     await expect(page).toHaveURL(/\/note\/[^/]+$/)

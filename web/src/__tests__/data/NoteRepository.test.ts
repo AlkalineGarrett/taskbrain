@@ -34,6 +34,7 @@ vi.mock('firebase/firestore', () => {
     writeBatch: mockWriteBatch,
     updateDoc: mockUpdateDoc,
     deleteField: mockDeleteField,
+    setDoc: vi.fn().mockResolvedValue(undefined),
   }
 })
 
@@ -76,8 +77,14 @@ function setupSaveBatch(): {
   return { batch, setSpy }
 }
 
-beforeEach(() => {
-  vi.clearAllMocks()
+beforeEach(async () => {
+  vi.restoreAllMocks()
+  vi.resetAllMocks()
+  noteStore.detach()
+  const { setDoc, serverTimestamp, deleteField } = await import('firebase/firestore')
+  vi.mocked(setDoc).mockResolvedValue(undefined)
+  vi.mocked(serverTimestamp).mockReturnValue('SERVER_TIMESTAMP' as any)
+  vi.mocked(deleteField).mockReturnValue('DELETE_FIELD' as any)
 
   mockDb = {} as Firestore
   mockAuth = {
@@ -1722,6 +1729,12 @@ describe('NoteRepository', () => {
 
   describe('undeleteNote', () => {
     it('restores root and new-format descendants', async () => {
+      vi.mocked(mockGetDoc).mockResolvedValue({
+        data: () => ({ deletionBatchId: 'batch-1' }),
+      } as any)
+      vi.mocked(mockGetDocs).mockResolvedValue({
+        docs: [{ id: 'child_1' }, { id: 'child_2' }], size: 2,
+      } as any)
       const root = branch({ id: 'note_1', state: 'deleted' })
       const c1 = branch({ id: 'child_1', state: 'deleted' })
       const c2 = branch({ id: 'child_2', state: 'deleted' })

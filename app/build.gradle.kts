@@ -1,7 +1,71 @@
+import com.android.build.api.artifact.ScopedArtifact
+import com.android.build.api.variant.ScopedArtifacts
+import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
+import org.gradle.testing.jacoco.tasks.JacocoReport
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.google.services)
     alias(libs.plugins.kotlin.compose)
+    jacoco
+}
+
+jacoco {
+    toolVersion = "0.8.14"
+}
+
+tasks.withType<Test>().configureEach {
+    extensions.configure<JacocoTaskExtension> {
+        // Collect app code only; dependencies and JDK classes are not report inputs.
+        includes = listOf("org.alkaline.taskbrain.*")
+    }
+}
+
+androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
+    val projectJars = objects.listProperty<RegularFile>()
+    val projectDirectories = objects.listProperty<Directory>()
+    val coverageTests = tasks.withType<Test>().matching {
+        it.name == "testDebugUnitTest" || it.name == "slowTest"
+    }
+    val generatedClasses = listOf(
+        "**/R.class", "**/R\$*.class", "**/BuildConfig.class",
+        "**/databinding/**", "**/DataBinderMapperImpl*.class", "**/BR.class",
+    )
+    val report = tasks.register<JacocoReport>("unitTestCoverage") {
+        group = "verification"
+        description = "Runs all debug JVM tests, including slow tests, and reports Android coverage."
+        dependsOn(coverageTests)
+        executionData.from(provider {
+            check(coverageTests.size == 2) { "Coverage requires both testDebugUnitTest and slowTest." }
+            coverageTests.map { it.extensions.getByType<JacocoTaskExtension>().destinationFile }
+        })
+        // Consume every project class, including classes no test loads. AGP supplies
+        // both Kotlin/Java outputs through its public API, without build-path guesses.
+        classDirectories.from(
+            projectJars.map { jars -> jars.map { zipTree(it).matching { exclude(generatedClasses) } } },
+            projectDirectories.map { dirs -> dirs.map { fileTree(it).matching { exclude(generatedClasses) } } },
+        )
+        sourceDirectories.from("src/main/java", "src/main/kotlin", "src/debug/java", "src/debug/kotlin")
+        doFirst {
+            check(!classDirectories.isEmpty) { "No production classes found for coverage." }
+            check(executionData.files.all { it.isFile && it.length() > 0 }) {
+                "Missing execution data: run both unit suites through unitTestCoverage."
+            }
+        }
+        reports {
+            html.required.set(true)
+            xml.required.set(true)
+            csv.required.set(true)
+            html.outputLocation.set(layout.buildDirectory.dir("reports/jacoco/unitTestCoverage/html"))
+            xml.outputLocation.set(layout.buildDirectory.file("reports/jacoco/unitTestCoverage/coverage.xml"))
+            csv.outputLocation.set(layout.buildDirectory.file("reports/jacoco/unitTestCoverage/coverage.csv"))
+        }
+    }
+    variant.artifacts.forScope(ScopedArtifacts.Scope.PROJECT).use(report).toGet(
+        ScopedArtifact.CLASSES,
+        { projectJars },
+        { projectDirectories },
+    )
 }
 
 android {
