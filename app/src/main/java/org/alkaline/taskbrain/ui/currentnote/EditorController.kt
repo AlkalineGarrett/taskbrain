@@ -2068,7 +2068,28 @@ class EditorController(
         for (i in targets + implied) trackRecentlyClosed(i)
     }
 
-    /** Reactivate a single cancelled line to unchecked (long-press menu "Uncancel"). */
+    /** Set the clicked line's glyph, including the normal task descendant cascades. */
+    fun setLineGlyph(lineId: String, prefix: String, nowMs: Long = System.currentTimeMillis(), zoneId: String = ZoneId.systemDefault().id) {
+        if (prefix.isNotEmpty() && prefix !in LinePrefixes.LINE_PREFIXES) return
+        val index = indexOf(lineId) ?: return
+        val line = state.lines[index]
+        val previous = LinePrefixes.getPrefix(line.text).orEmpty()
+        if (previous == prefix) return
+        undoManager.recordCommand(state, CommandType.CHECKBOX)
+        var text = LinePrefixes.addPrefix(line.text, prefix)
+        if (prefix == LinePrefixes.CHECKBOX_CHECKED) text = RecurrenceBookkeeping.recordRecurringCompletion(text, nowMs, zoneId) ?: text
+        line.updateFull(text, (line.cursorPosition + prefix.length - previous.length).coerceAtLeast(0))
+        val closed = isClosedLine(line.text)
+        val descendants = if (closed) cascadeImpliedToDescendants(index) else cascadeRevertImpliedToDescendants(index)
+        undoManager.commitAfterCommand(state, CommandType.CHECKBOX)
+        state.requestSilentUpdate()
+        state.notifyChange()
+        for (i in listOf(index) + descendants) {
+            if (closed) trackRecentlyClosed(i) else untrackRecentlyClosed(i)
+        }
+    }
+
+    /** Reactivate a single task line to unchecked. */
     fun uncancelLine(lineId: String) {
         val lineIndex = indexOf(lineId) ?: return
         val line = state.lines.getOrNull(lineIndex) ?: return

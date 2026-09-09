@@ -54,7 +54,9 @@
 1. **Bullet**: Display `• ` (user types `* `)
 2. **Unchecked checkbox**: Display `☐ ` (user types `[]`)
 3. **Checked checkbox**: Display `☑ ` (user types `[x]`)
-4. **Tab indentation**: Leading tabs increase nesting level
+4. **Implied checked**: Display `▣ `
+5. **Canceled**: Display `⊘ `
+6. **Plain text**: No glyph prefix
 
 ### Prefix Behavior
 1. **Prefix extraction**: System separates prefix (tabs + bullet/checkbox) from content
@@ -66,7 +68,8 @@
 1. **Toggle bullet**: Cycles: none → bullet → none; replaces checkbox if present
 2. **Toggle checkbox**: Cycles: none → unchecked → checked → none; replaces bullet if present
 3. **Checkbox state toggle**: Checked ↔ unchecked only (via gutter tap on checkbox lines)
-4. **Indentation preserved**: Toggling prefix preserves leading tabs
+4. **Indentation preserved**: Toggling prefix preserves structural parent identity
+5. **Glyph popup**: Long-press a checkbox or bullet (or right-click on web) to choose any glyph or plain text. Show each glyph and mark the current choice. Apply to the clicked line; task descendant cascades are included in the same undo step. Choosing the current glyph is a no-op.
 
 ## Indentation
 

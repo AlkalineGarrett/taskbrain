@@ -1588,7 +1588,29 @@ export class EditorController {
     for (const i of [...targets, ...implied]) this.trackRecentlyClosed(i)
   }
 
-  /** Reactivate a single cancelled line to unchecked (long-press menu "Uncancel"). */
+  /** Set the clicked line's glyph, including the normal task descendant cascades. */
+  setLineGlyph(lineId: string, prefix: string, nowMs = Date.now(), zoneId = Intl.DateTimeFormat().resolvedOptions().timeZone): void {
+    if (prefix !== '' && !LP.LINE_PREFIXES.includes(prefix)) return
+    const index = this.indexOf(lineId)
+    if (index == null) return
+    const line = this.state.lines[index]!
+    const previous = LP.getPrefix(line.text) ?? ''
+    if (previous === prefix) return
+    this.undoManager.recordCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
+    let text = LP.addPrefix(line.text, prefix)
+    if (prefix === LP.CHECKBOX_CHECKED) text = recordRecurringCompletion(text, nowMs, zoneId) ?? text
+    line.updateFull(text, Math.max(0, line.cursorPosition + prefix.length - previous.length))
+    const closed = isClosedLine(line.text)
+    const descendants = closed ? this.cascadeImpliedToDescendants(index) : this.cascadeRevertImpliedToDescendants(index)
+    this.undoManager.commitAfterCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
+    this.state.notifyChange()
+    for (const i of [index, ...descendants]) {
+      if (closed) this.trackRecentlyClosed(i)
+      else this.untrackRecentlyClosed(i)
+    }
+  }
+
+  /** Reactivate a single task line to unchecked. */
   uncancelLine(lineId: string): void {
     const lineIndex = this.indexOf(lineId)
     if (lineIndex == null) return

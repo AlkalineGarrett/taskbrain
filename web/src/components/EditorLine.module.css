@@ -132,13 +132,13 @@
 }
 
 /* Right-click / long-press cancel menu on the checkbox gutter. */
-.cancelMenuBackdrop {
+.glyphMenuBackdrop {
   position: fixed;
   inset: 0;
   z-index: 999;
 }
 
-.cancelMenu {
+.glyphMenu {
   position: fixed;
   z-index: 1000;
   background: var(--color-surface, #fff);
@@ -146,11 +146,15 @@
   border-radius: 4px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
   padding: 4px 0;
-  min-width: 8rem;
+  width: 224px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
 }
 
-.cancelMenuItem {
-  display: block;
+.glyphMenuItem {
+  display: grid;
+  grid-template-columns: 1.5rem 1fr 1rem;
+  gap: 0.4rem;
   width: 100%;
   text-align: left;
   background: none;
@@ -161,7 +165,7 @@
   color: var(--color-text);
 }
 
-.cancelMenuItem:hover {
+.glyphMenuItem:hover {
   background: var(--color-surface-focus, rgba(0, 0, 0, 0.06));
 }
 

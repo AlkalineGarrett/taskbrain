@@ -3,9 +3,9 @@ import { createPortal } from 'react-dom'
 import type { EditorController } from '@/editor/EditorController'
 import type { EditorState } from '@/editor/EditorState'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
-import { hasCheckbox } from '@/editor/LinePrefixes'
+import { hasCheckbox, hasAnyPrefix, getPrefix, CHECKBOX_UNCHECKED, CHECKBOX_CHECKED, CHECKBOX_IMPLIED, CHECKBOX_CANCELLED, BULLET } from '@/editor/LinePrefixes'
 import { isCancelledLine } from '@/data/checkbox'
-import { MENU_CANCEL_TASK, MENU_UNCANCEL_TASK } from '@/strings'
+import { GLYPH_LABELS } from '@/strings'
 import { structuralIndentLevels } from '@/editor/deriveParentBranchIds'
 import { hasDirectives } from '@/dsl/directives/DirectiveSegmenter'
 import { hasUrls } from '@/editor/LinkDetection'
@@ -153,8 +153,8 @@ export function EditorLine({
     }
   }, [controller, editorState, lineIndex, line.effectiveId])
 
-  // Cancel/uncancel menu opened by right-click or long-press on the checkbox.
-  const [cancelMenuPos, setCancelMenuPos] = useState<{ x: number; y: number } | null>(null)
+  // Glyph menu opened by right-click or long-press on a checkbox or bullet.
+  const [glyphMenuPos, setGlyphMenuPos] = useState<{ x: number; y: number } | null>(null)
 
   // Right-click on a selection opens the selection context menu (copy / cut /
   // select children / …); with no selection, fall back to placing the cursor.
@@ -200,18 +200,18 @@ export function EditorLine({
   }, [controller, line.text, line.effectiveId, line.parentBranchId, lineIndex])
 
   const handleGutterContextMenu = useCallback((e: MouseEvent<HTMLDivElement>) => {
-    if (!hasCheckbox(line.text)) return
+    if (!hasAnyPrefix(line.text)) return
     e.preventDefault()
-    setCancelMenuPos({ x: e.clientX, y: e.clientY })
+    setGlyphMenuPos({ x: e.clientX, y: e.clientY })
   }, [line.text])
 
   const handleGutterPointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!hasCheckbox(line.text)) return
+    if (!hasAnyPrefix(line.text)) return
     longPressFired.current = false
     const { clientX, clientY } = e
     longPressTimer.current = window.setTimeout(() => {
       longPressFired.current = true
-      setCancelMenuPos({ x: clientX, y: clientY })
+      setGlyphMenuPos({ x: clientX, y: clientY })
     }, 500)
   }, [line.text])
 
@@ -375,33 +375,43 @@ export function EditorLine({
         </div>
       )}
       </div>
-      {cancelMenuPos && createPortal(
+      {glyphMenuPos && createPortal(
         // Portal to the body: rendered in-place it would sit inside the row's
         // reduced-opacity, stacking-context-creating wrapper (completed/cancelled/
         // implied lines dim), so the menu inherited that transparency and the next
         // row painted over its lower half. At the body it renders opaque and on top.
         <>
           <div
-            className={styles.cancelMenuBackdrop}
-            onClick={() => setCancelMenuPos(null)}
-            onContextMenu={(e) => { e.preventDefault(); setCancelMenuPos(null) }}
+            className={styles.glyphMenuBackdrop}
+            onClick={() => setGlyphMenuPos(null)}
+            onContextMenu={(e) => { e.preventDefault(); setGlyphMenuPos(null) }}
           />
-          <div className={styles.cancelMenu} style={{ left: cancelMenuPos.x, top: cancelMenuPos.y }}>
-            {cancelled ? (
-              <button
-                className={styles.cancelMenuItem}
-                onClick={() => { setCancelMenuPos(null); controller.uncancelLine(line.effectiveId) }}
-              >
-                {MENU_UNCANCEL_TASK}
+          <div className={styles.glyphMenu} role="menu" aria-label="Line glyph"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' || e.key === 'Tab') {
+                setGlyphMenuPos(null)
+                if (e.key === 'Escape') inputRef.current?.focus({ preventScroll: true })
+              }
+              if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+                e.preventDefault()
+                const items = Array.from(e.currentTarget.querySelectorAll('button'))
+                const current = items.indexOf(document.activeElement as HTMLButtonElement)
+                const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1
+                  : (current + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+                items[next]?.focus()
+              }
+            }}
+            style={{ left: Math.max(8, Math.min(glyphMenuPos.x, window.innerWidth - 232)), top: Math.max(8, Math.min(glyphMenuPos.y, window.innerHeight - 260)) }}>
+            {[CHECKBOX_UNCHECKED, CHECKBOX_CHECKED, CHECKBOX_IMPLIED, CHECKBOX_CANCELLED, BULLET, ''].map((glyph, index) => (
+              <button key={glyph} className={styles.glyphMenuItem} role="menuitemradio"
+                aria-checked={(getPrefix(line.text) ?? '') === glyph}
+                autoFocus={(getPrefix(line.text) ?? '') === glyph}
+                onClick={() => { setGlyphMenuPos(null); controller.setLineGlyph(line.effectiveId, glyph) }}>
+                <span aria-hidden="true">{glyph.trim() || '—'}</span>
+                <span>{GLYPH_LABELS[index]}</span>
+                <span aria-hidden="true">{(getPrefix(line.text) ?? '') === glyph ? '✓' : ''}</span>
               </button>
-            ) : (
-              <button
-                className={styles.cancelMenuItem}
-                onClick={() => { setCancelMenuPos(null); controller.cancelTasks(line.effectiveId) }}
-              >
-                {MENU_CANCEL_TASK}
-              </button>
-            )}
+            ))}
           </div>
         </>,
         document.body,

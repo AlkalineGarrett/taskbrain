@@ -15,6 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -177,10 +179,10 @@ internal fun ControlledLineView(
         LinePrefixes.hasCheckbox(prefix)
     }
 
-    // Long-press on the checkbox opens the cancel/uncancel menu.
-    var checkboxMenuOpen by remember { mutableStateOf(false) }
+    // Long-press on a checkbox or bullet opens the glyph menu.
+    var glyphMenuOpen by remember { mutableStateOf(false) }
 
-    // Cancelled state drives both the strikethrough style and the menu item;
+    // Cancelled state drives the strikethrough style;
     // memoize so the regex runs once per text change, not twice per recompose.
     val isCancelled = remember(lineState.text) { isCancelledLine(lineState.text) }
     val interactionSource = remember { MutableInteractionSource() }
@@ -194,15 +196,15 @@ internal fun ControlledLineView(
         if (indentLevel > 0) {
             Box(modifier = Modifier.width(indentWidth))
         }
-        // Prefix area - tappable if contains checkbox
+        // Prefix area: tap a checkbox to toggle, long-press any glyph to choose its style.
         if (prefix.isNotEmpty()) {
             Box(
                 modifier = Modifier
                     .width(prefixWidth)
                     .then(
-                        if (hasCheckbox) {
+                        if (LinePrefixes.hasAnyPrefix(prefix)) {
                             // Tap toggles the checkbox; long-press opens the
-                            // cancel/uncancel menu (#2/#4). We must OWN the whole
+                            // glyph menu. We must OWN the whole
                             // gesture — consuming every event for this pointer, not
                             // just the down. The editor's global gesture handler (an
                             // ancestor) re-arms on any still-pressed, un-consumed move
@@ -213,7 +215,7 @@ internal fun ControlledLineView(
                             // because it doesn't consume the down until it has
                             // classified the gesture, by which point the ancestor's
                             // long-press has already fired.
-                            Modifier.pointerInput(lineState.effectiveId) {
+                            Modifier.pointerInput(lineState.effectiveId, hasCheckbox) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
                                     down.consume()
@@ -228,9 +230,9 @@ internal fun ControlledLineView(
                                     if (longPress) {
                                         // Open the menu, keep consuming until release so
                                         // the ancestor stays disarmed for this gesture.
-                                        checkboxMenuOpen = true
+                                        glyphMenuOpen = true
                                         consumeUntilRelease(down.id)
-                                    } else {
+                                    } else if (hasCheckbox) {
                                         controller.toggleCheckboxOnLine(lineState.effectiveId)
                                     }
                                 }
@@ -251,28 +253,29 @@ internal fun ControlledLineView(
                     text = prefix,
                     style = textStyle
                 )
-                if (hasCheckbox) {
+                if (LinePrefixes.hasAnyPrefix(prefix)) {
                     DropdownMenu(
-                        expanded = checkboxMenuOpen,
-                        onDismissRequest = { checkboxMenuOpen = false }
+                        expanded = glyphMenuOpen,
+                        onDismissRequest = { glyphMenuOpen = false }
                     ) {
-                        if (isCancelled) {
+                        val options = listOf(
+                            LinePrefixes.CHECKBOX_UNCHECKED to R.string.glyph_unchecked,
+                            LinePrefixes.CHECKBOX_CHECKED to R.string.glyph_checked,
+                            LinePrefixes.CHECKBOX_IMPLIED to R.string.glyph_implied,
+                            LinePrefixes.CHECKBOX_CANCELLED to R.string.glyph_canceled,
+                            LinePrefixes.BULLET to R.string.glyph_bullet,
+                            "" to R.string.glyph_plain
+                        )
+                        for ((glyph, label) in options) {
+                            val current = LinePrefixes.getPrefix(lineState.text).orEmpty() == glyph
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.menu_uncancel_task)) },
+                                text = { Text(stringResource(label)) },
+                                leadingIcon = { Text(glyph.trim().ifEmpty { "—" }) },
+                                trailingIcon = { if (current) Text("✓") },
+                                modifier = Modifier.semantics { selected = current },
                                 onClick = {
-                                    checkboxMenuOpen = false
-                                    controller.uncancelLine(lineState.effectiveId)
-                                }
-                            )
-                        } else {
-                            // cancelTasks is selection-aware: cancels same-level
-                            // task lines when a multi-line selection covers this
-                            // line, else just this line.
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.menu_cancel_task)) },
-                                onClick = {
-                                    checkboxMenuOpen = false
-                                    controller.cancelTasks(lineState.effectiveId)
+                                    glyphMenuOpen = false
+                                    controller.setLineGlyph(lineState.effectiveId, glyph)
                                 }
                             )
                         }

@@ -118,8 +118,6 @@
     <string name="command_more_actions">More actions</string>
     <string name="command_copy_line_reference">Copy line reference</string>
     <string name="command_mark_cancelled">Mark task(s) cancelled</string>
-    <string name="menu_cancel_task">Cancel task(s)</string>
-    <string name="menu_uncancel_task">Uncancel task</string>
 
     <!-- Show Completed Strings -->
     <string name="action_show_completed">Show completed</string>
@@ -265,4 +263,10 @@
     <string name="offline_banner_message">You\'re offline — changes will sync when reconnected</string>
     <string name="synced_banner_message">Changes synced</string>
     <string name="ai_unavailable_offline">AI unavailable offline</string>
+    <string name="glyph_unchecked">Unchecked</string>
+    <string name="glyph_checked">Checked</string>
+    <string name="glyph_implied">Implied checked</string>
+    <string name="glyph_canceled">Canceled</string>
+    <string name="glyph_bullet">Bullet</string>
+    <string name="glyph_plain">Plain text</string>
 </resources>
