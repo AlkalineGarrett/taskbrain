@@ -42,6 +42,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import org.alkaline.taskbrain.dsl.RecurrenceBookkeeping
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -1249,25 +1251,48 @@ private fun DataLoadingEffects(
                 editorState.requestFocusUpdate()
             }
 
-            // reconcile-on-open: advance any completed (☑) recurring line whose
-            // next occurrence has arrived, then append the finished occurrence to line-history
-            // and persist the reset. Runs after the editor is populated (above). Idempotent —
-            // an advanced (☐) line reconciles to nothing, so this save's own echo is a no-op
-            // (no ping-pong). Mirrors the concurrent-edit auto-heal save path below.
-            val rollovers = controller.reconcileOnLoad(System.currentTimeMillis(), ZoneId.systemDefault().id)
+
+        }
+    }
+
+
+    val recurrenceZone = ZoneId.systemDefault().id
+    val recurrenceControllers = listOf(controller) +
+        (inlineEditState?.viewSessions?.values?.map { it.controller } ?: emptyList())
+    val recurrenceTexts = recurrenceControllers.flatMap { it.state.lines }.map { it.text }
+    val armedDeadline = remember(recurrenceTexts, recurrenceZone) {
+        recurrenceTexts.mapNotNull {
+            RecurrenceBookkeeping.nextCompletedOccurrenceAt(it, recurrenceZone)
+        }.minOrNull()
+    }
+    val recurrenceSaveStatus by currentNoteViewModel.saveStatus.observeAsState()
+    val nextRecurrenceAt = if (loadStatus is LoadStatus.Success &&
+        loadStatus.noteId == displayedNoteId && editorState.parentId == displayedNoteId &&
+        recurrenceSaveStatus !is UnifiedSaveStatus.Saving) {
+        armedDeadline
+    } else null
+    val currentRecurrenceControllers by rememberUpdatedState(recurrenceControllers)
+    val currentInlineEditState by rememberUpdatedState(inlineEditState)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(displayedNoteId, nextRecurrenceAt, lifecycle) {
+        val deadline = nextRecurrenceAt ?: return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            awaitWallClockDeadline(deadline)
+            val now = System.currentTimeMillis()
+            val zone = ZoneId.systemDefault().id
+            val rollovers = currentRecurrenceControllers.flatMap { it.reconcileOnLoad(now, zone) }
             if (rollovers.isNotEmpty()) {
                 currentNoteViewModel.appendLineHistory(rollovers)
                 controller.prepareForSave()
                 controller.commitUndoState(continueEditing = true)
                 currentNoteViewModel.saveAll(
                     editorState.toNoteLines(),
-                    inlineEditState?.getAllDirtySessions() ?: emptyList(),
+                    currentInlineEditState?.getAllDirtySessions() ?: emptyList(),
                     controller.consumePendingSoftDeletes(),
                 )
             }
         }
     }
-
 
     // Auto-retry on transient load failures
     var loadRetryCount by remember(displayedNoteId) { mutableIntStateOf(0) }

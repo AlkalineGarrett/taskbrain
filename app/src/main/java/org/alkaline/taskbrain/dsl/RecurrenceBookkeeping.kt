@@ -13,7 +13,7 @@ import java.time.format.DateTimeFormatter
  * Pure text transforms for recurring-task bookkeeping.
  * They operate on a single task line's text — no editor state, no I/O — so they are shared
  * by the save-time completion stamp ([stampResolvedAt], via `EditorController.prepareForSave`)
- * and, later, the note-open reconcile that advances a finished occurrence to its next `.due`.
+ * and the live reconcile that advances a finished occurrence to its next `.due`.
  *
  * Co-located with [TaskConfigExtractor] (which they build on) in the `dsl` layer: this is
  * directive-text manipulation, and both the editor and the reconcile depend on `dsl`.
@@ -27,6 +27,30 @@ object RecurrenceBookkeeping {
     /** epoch ms → the local wall-clock string in [zoneId] that `parse_datetime` accepts verbatim. */
     fun wallClock(nowMs: Long, zoneId: String): String =
         Instant.ofEpochMilli(nowMs).atZone(ZoneId.of(zoneId)).format(WALL_CLOCK)
+
+    /** Record an explicit recurring-task check immediately, without waiting for save. */
+    fun recordRecurringCompletion(lineText: String, nowMs: Long, zoneId: String): String? {
+        val config = TaskConfigExtractor.extractTaskConfig(lineText)
+        if (config.glyph != '☑' || config.recurrence == Recurrence.None) return null
+        return stampResolvedAt(removeDirective(lineText, "resolved_at"), nowMs, zoneId)
+    }
+
+    /** Next wall-clock deadline for a completed recurring line, or null if none is armed. */
+    fun nextCompletedOccurrenceAt(lineText: String, zoneId: String): Long? {
+        if (!lineText.trimStart().startsWith("☑")) return null
+        val config = TaskConfigExtractor.extractTaskConfig(lineText)
+        if (config.recurrence == Recurrence.None) return null
+        if (config.glyph != '☑') return null
+        val resolvedIso = (config.attrs.resolvedAt as? DateTimeVal)?.value ?: return null
+        val dueIso = (config.attrs.due as? DateTimeVal)?.value ?: return null // stamp guarantees a due
+        val dueMs = wallClockToMs(dueIso, zoneId)
+        val nextDueMs = when (val r = config.recurrence) {
+            is Recurrence.AfterCompletion -> wallClockToMs(resolvedIso, zoneId) + r.intervalMs
+            is Recurrence.Rrule -> RecurrenceEngine.nextOccurrence(r, dueMs, zoneId) ?: return null
+            Recurrence.None -> return null
+        }
+        return nextDueMs
+    }
 
     /**
      * If [lineText] is a completed (`☑`) task not yet carrying `{.resolved_at}`, return it with
@@ -103,7 +127,7 @@ object RecurrenceBookkeeping {
     }
 
     /**
-     * The advance a finished occurrence makes on note-open reconcile : the reset
+     * The advance a finished occurrence makes on reconcile: the reset
      * line text plus the finished occurrence's history record fields (the caller adds the
      * branchId to build a `LineHistoryEntry`).
      */
@@ -129,18 +153,12 @@ object RecurrenceBookkeeping {
      * (correct — an un-acted daily task is one overdue item, not a backlog of phantom rolls).
      */
     fun reconcileCompletedOccurrence(lineText: String, nowMs: Long, zoneId: String): OccurrenceRollover? {
+        val nextDueMs = nextCompletedOccurrenceAt(lineText, zoneId) ?: return null
+        if (nowMs < nextDueMs) return null
         val config = TaskConfigExtractor.extractTaskConfig(lineText)
-        if (config.recurrence == Recurrence.None) return null
-        if (config.glyph != '☑') return null
-        val resolvedIso = (config.attrs.resolvedAt as? DateTimeVal)?.value ?: return null
-        val dueIso = (config.attrs.due as? DateTimeVal)?.value ?: return null // stamp guarantees a due
+        val dueIso = (config.attrs.due as DateTimeVal).value
+        val resolvedIso = (config.attrs.resolvedAt as DateTimeVal).value
         val dueMs = wallClockToMs(dueIso, zoneId)
-        val nextDueMs = when (val r = config.recurrence) {
-            is Recurrence.AfterCompletion -> wallClockToMs(resolvedIso, zoneId) + r.intervalMs
-            is Recurrence.Rrule -> RecurrenceEngine.nextOccurrence(r, dueMs, zoneId) ?: return null
-            Recurrence.None -> return null
-        }
-        if (nowMs < nextDueMs) return null // next occurrence not due yet — stays ☑
         var out = setTemporalDirective(lineText, "due", wallClock(nextDueMs, zoneId))
         out = removeDirective(out, "resolved_at")
         out = resetGlyphToUnchecked(out)

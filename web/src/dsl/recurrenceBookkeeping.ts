@@ -9,7 +9,7 @@ import type { DateTimeVal } from './runtime/DslValue'
  * Pure text transforms for recurring-task bookkeeping.
  * They operate on a single task line's text — no editor state, no I/O — so they are shared
  * by the save-time completion stamp (`stampResolvedAt`, via `EditorController.prepareForSave`)
- * and, later, the note-open reconcile that advances a finished occurrence to its next `.due`.
+ * and the live reconcile that advances a finished occurrence to its next `.due`.
  *
  * Co-located with `taskConfig` (which they build on) in the `dsl` layer: this is
  * directive-text manipulation, and both the editor and the reconcile depend on `dsl`.
@@ -22,6 +22,30 @@ const WALL_CLOCK = DateTimeFormatter.ofPattern('yyyy-MM-dd HH:mm:ss')
 /** epoch ms → the local wall-clock string in `zoneId` that `parse_datetime` accepts verbatim. */
 export function wallClock(nowMs: number, zoneId: string): string {
   return LocalDateTime.ofInstant(Instant.ofEpochMilli(nowMs), ZoneId.of(zoneId)).format(WALL_CLOCK)
+}
+
+/** Record an explicit recurring-task check immediately, so its timer does not depend on saving. */
+export function recordRecurringCompletion(lineText: string, nowMs: number, zoneId: string): string | null {
+  const config = extractTaskConfig(lineText)
+  if (config.glyph !== '☑' || config.recurrence.kind === 'none') return null
+  return stampResolvedAt(removeDirective(lineText, 'resolved_at'), nowMs, zoneId)
+}
+
+/** Next wall-clock deadline for a completed recurring line, or null if none is armed. */
+export function nextCompletedOccurrenceAt(lineText: string, zoneId: string): number | null {
+  if (!lineText.trimStart().startsWith('☑')) return null
+  const config = extractTaskConfig(lineText)
+  if (config.recurrence.kind === 'none') return null
+  if (config.glyph !== '☑') return null
+  const resolvedIso = (config.attrs.resolvedAt as DateTimeVal | null)?.value
+  const dueIso = (config.attrs.due as DateTimeVal | null)?.value
+  if (resolvedIso == null || dueIso == null) return null // stamp guarantees a due + resolved_at
+  const dueMs = wallClockToMs(dueIso, zoneId)
+  const nextDueMs =
+    config.recurrence.kind === 'afterCompletion'
+      ? wallClockToMs(resolvedIso, zoneId) + config.recurrence.intervalMs
+      : nextOccurrence(config.recurrence, dueMs, zoneId)
+  return nextDueMs
 }
 
 /**
@@ -99,7 +123,7 @@ export function removeDirective(lineText: string, key: string): string {
 }
 
 /**
- * The advance a finished occurrence makes on note-open reconcile : the reset
+ * The advance a finished occurrence makes on reconcile: the reset
  * line text plus the finished occurrence's history record fields (the caller adds the
  * branchId to build a `LineHistoryEntry`).
  */
@@ -125,18 +149,12 @@ export interface OccurrenceRollover {
  * (correct — an un-acted daily task is one overdue item, not a backlog of phantom rolls).
  */
 export function reconcileCompletedOccurrence(lineText: string, nowMs: number, zoneId: string): OccurrenceRollover | null {
+  const nextDueMs = nextCompletedOccurrenceAt(lineText, zoneId)
+  if (nextDueMs == null || nowMs < nextDueMs) return null
   const config = extractTaskConfig(lineText)
-  if (config.recurrence.kind === 'none') return null
-  if (config.glyph !== '☑') return null
-  const resolvedIso = (config.attrs.resolvedAt as DateTimeVal | null)?.value
-  const dueIso = (config.attrs.due as DateTimeVal | null)?.value
-  if (resolvedIso == null || dueIso == null) return null // stamp guarantees a due + resolved_at
+  const dueIso = (config.attrs.due as DateTimeVal).value
+  const resolvedIso = (config.attrs.resolvedAt as DateTimeVal).value
   const dueMs = wallClockToMs(dueIso, zoneId)
-  const nextDueMs =
-    config.recurrence.kind === 'afterCompletion'
-      ? wallClockToMs(resolvedIso, zoneId) + config.recurrence.intervalMs
-      : nextOccurrence(config.recurrence, dueMs, zoneId)
-  if (nextDueMs == null || nowMs < nextDueMs) return null // no next / not due yet — stays ☑
   let out = setTemporalDirective(lineText, 'due', wallClock(nextDueMs, zoneId))
   out = removeDirective(out, 'resolved_at')
   out = resetGlyphToUnchecked(out)

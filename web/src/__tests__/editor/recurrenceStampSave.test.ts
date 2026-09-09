@@ -95,3 +95,25 @@ describe('reconcileOnLoad', () => {
     expect(controller.reconcileOnLoad(Date.UTC(2026, 0, 5), 'UTC')).toHaveLength(0)
   })
 })
+
+describe('live recurring completion', () => {
+  it('starts the countdown on check without saving, preserving identity through rollover', () => {
+    const { controller, state } = controllerWith('☐ Ping {recur(after: "1m")}')
+    controller.toggleCheckboxOnLine('seed0', 0, 'UTC')
+    expect(state.lines[0]!.text).toContain('1970-01-01 00:00:00')
+    expect(controller.reconcileOnLoad(59_999, 'UTC')).toHaveLength(0)
+    expect(controller.reconcileOnLoad(60_000, 'UTC')).toHaveLength(1)
+    expect(state.lines[0]!.text.startsWith('☐ Ping')).toBe(true)
+    expect(state.lines[0]!.branchIds).toEqual(['seed0'])
+  })
+
+  it('rechecking restarts the interval at the new completion time', () => {
+    const { controller, state } = controllerWith('☐ Ping {recur(after: "1m")}')
+    controller.toggleCheckboxOnLine('seed0', 0, 'UTC')
+    controller.toggleCheckboxOnLine('seed0', 10_000, 'UTC')
+    controller.toggleCheckboxOnLine('seed0', 30_000, 'UTC')
+    expect(controller.reconcileOnLoad(60_000, 'UTC')).toHaveLength(0)
+    expect(controller.reconcileOnLoad(90_000, 'UTC')).toHaveLength(1)
+    expect(state.lines[0]!.branchIds).toEqual(['seed0'])
+  })
+})

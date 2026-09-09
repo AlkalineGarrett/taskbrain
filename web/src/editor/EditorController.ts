@@ -3,7 +3,7 @@ import { EditorState } from './EditorState'
 import { CommandType, UndoManager, type UndoSnapshot } from './UndoManager'
 import * as LP from './LinePrefixes'
 import { isCheckedLine, isCancelledLine, isClosedLine, isExplicitlyClosedLine } from '@/data/checkbox'
-import { stampResolvedAt, stampCanceledAt, reconcileCompletedOccurrence, type OccurrenceRollover } from '@/dsl/recurrenceBookkeeping'
+import { recordRecurringCompletion, stampResolvedAt, stampCanceledAt, reconcileCompletedOccurrence, type OccurrenceRollover } from '@/dsl/recurrenceBookkeeping'
 import { parseClipboardContent } from './ClipboardParser'
 import { sortCompletedToBottomIndexed, toTabIndentedTexts } from './CompletedLineUtils'
 import { executePaste } from './PasteHandler'
@@ -672,7 +672,7 @@ export class EditorController {
    * reached a terminal state gets its timestamp audit record — `{.resolved_at: now}` on a
    * completed (`☑`) task, `{.canceled_at: now}` on a cancelled (`⊘`) one — kept for recurring AND
    * plain tasks. A completed recurring line also gets a `{.due: now}` occurrence anchor when it had
-   * none and is left `☑` for the note-open reconcile (6c) to advance once `now >= nextDue`. Cancel
+   * none and is left `☑` for the live recurrence reconciliation to advance once `now >= nextDue`. Cancel
    * never advances. `▣` (implied-complete) is NOT stamped — it resolves when its parent does.
    * Idempotent (the stamps return null once present). Not an undo boundary (a save-time
    * normalization). Returns true if any line changed. `nowMs`/`zoneId` are injectable for tests.
@@ -695,7 +695,7 @@ export class EditorController {
   }
 
   /**
-   * Note-open reconcile : advance every completed
+   * Reconcile recurring tasks: advance every completed
    * (`☑`) recurring line whose next occurrence has arrived — reset it to `☐`, move `{.due}`
    * forward, drop `{.resolved_at}` — mutating the LineState in place. Returns the head
    * branchId paired with each finished occurrence's `OccurrenceRollover`, so the caller (the
@@ -1454,7 +1454,7 @@ export class EditorController {
 
   // --- Line Prefix Operations ---
 
-  toggleCheckboxOnLine(lineId: string): void {
+  toggleCheckboxOnLine(lineId: string, nowMs = Date.now(), zoneId = Intl.DateTimeFormat().resolvedOptions().timeZone): void {
     const lineIndex = this.indexOf(lineId)
     if (lineIndex == null) {
       console.warn(`[cbx] toggleCheckboxOnLine: NO line resolves to id=${lineId.slice(0, 8)}`)
@@ -1471,6 +1471,13 @@ export class EditorController {
     const nowChecked = isCheckedLine(line.text)
     const propagated = this.applySameLevelCheckedToSelection(lineIndex, nowChecked)
     const roots = [lineIndex, ...propagated]
+    if (nowChecked) {
+      for (const index of roots) {
+        const checkedLine = this.state.lines[index]!
+        const stamped = recordRecurringCompletion(checkedLine.text, nowMs, zoneId)
+        if (stamped != null) checkedLine.updateFull(stamped, checkedLine.cursorPosition)
+      }
+    }
     // Implication cascade + its inverse. CLOSING a parent (☐→☑) implies-completes its still-☐
     // governed descendants (▣, the "implication box"); OPENING one (any closed state → ☐, i.e.
     // uncheck / uncancel / reactivate-implied) reverts exactly those ▣ back to ☐, so it round-trips.

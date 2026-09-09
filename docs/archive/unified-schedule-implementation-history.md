@@ -88,3 +88,11 @@ Landed (both platforms, unit-green — web full suite + Android affected suites)
 - [ ] **B2 intermittent bug watch:** tapping one checkbox occasionally toggles a sibling (reported at the same visual level). Non-reproducible on demand; `[cbx]` debug logs are in place (backlog #26) to capture a trace when it recurs.
 
 **Done when:** all of the above clear. This is the payoff milestone — recurring tasks ship without touching alarms or the server.
+
+## Live recurring-task rollover — 2026-09-09
+
+Open main and embedded editors now schedule the earliest completed-task recurrence deadline on web and Android. Rollover updates the existing line in place and uses the existing history and save paths. Web checks overdue work on focus/visibility restoration; Android cancels the wait below STARTED and catches up on resume. Waits are bounded to recheck wall-clock adjustments. Deadline parsing is memoized against line text, not cursor movement.
+
+Explicit recurring-task checkbox completion stamps its completion time immediately, before save, so `recur(after: "1m")` starts counting at the check. Unchecking disarms the deadline; checking again records a fresh completion time. Other save-time stamping remains the fallback. Web's timer-triggered save explicitly includes the changed main note even before React refreshes its derived dirty flag.
+
+Validation: 2,377 web unit tests passed (one existing refresh-execution divergence skipped); web typecheck/build passed with existing bundle warnings. Compiled changed Android production sources, including the Compose screen and controller, using the cached Kotlin/Compose compiler and ran 34 recurrence/controller/deadline JUnit tests successfully. Full Gradle was blocked by sandbox socket permissions even with an isolated writable cache. Added `web/e2e/LiveRecurrence.spec.ts` for main/embedded rollover and reload; browser execution was blocked by the sandbox's dev-server port restriction. Android device checks remain pending.

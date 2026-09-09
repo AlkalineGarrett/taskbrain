@@ -899,7 +899,7 @@ class EditorController(
      * reached a terminal state gets its timestamp audit record — `{.resolved_at: now}` on a
      * completed (`☑`) task, `{.canceled_at: now}` on a cancelled (`⊘`) one — kept for recurring
      * AND plain tasks. A completed recurring line also gets a `{.due: now}` occurrence anchor when
-     * it had none and is left `☑` for the note-open reconcile (6c) to advance once `now >= nextDue`.
+     * it had none and is left `☑` for the live recurrence reconciliation to advance once `now >= nextDue`.
      * Cancel never advances. `▣` (implied-complete) is NOT stamped — it resolves when its parent
      * does. Idempotent (the stamps return null once present), so re-running is a no-op. Not an undo
      * boundary (a save-time normalization, like [finalizeAutoTrailingSpaces]). Returns true if any
@@ -922,11 +922,11 @@ class EditorController(
     }
 
     /**
-     * Note-open reconcile : advance every completed
+     * Reconcile recurring tasks: advance every completed
      * (`☑`) recurring line whose next occurrence has arrived — reset it to `☐`, move `{.due}`
      * forward, drop `{.resolved_at}` — mutating the [LineState] in place. Returns the head
      * branchId paired with each finished occurrence's [RecurrenceBookkeeping.OccurrenceRollover],
-     * so the caller (the load site) can append the occurrence to `LineHistoryRepository` and
+     * so the caller can append the occurrence to `LineHistoryRepository` and
      * persist the reset; the controller itself stays I/O-free (like [prepareForSave]).
      *
      * A line without a real branchId is skipped — a loaded line always has one, and history
@@ -1947,7 +1947,7 @@ class EditorController(
         }
     }
 
-    fun toggleCheckboxOnLine(lineId: String) {
+    fun toggleCheckboxOnLine(lineId: String, nowMs: Long = System.currentTimeMillis(), zoneId: String = ZoneId.systemDefault().id) {
         val lineIndex = indexOf(lineId) ?: return
         val line = state.lines.getOrNull(lineIndex) ?: return
         val wasUnchecked = line.prefix.contains(LinePrefixes.CHECKBOX_UNCHECKED)
@@ -1960,6 +1960,13 @@ class EditorController(
         val nowChecked = isCheckedLine(line.text)
         val propagated = applySameLevelCheckedToSelection(lineIndex, nowChecked)
         val roots = listOf(lineIndex) + propagated
+        if (nowChecked) {
+            for (index in roots) {
+                val checkedLine = state.lines[index]
+                val stamped = RecurrenceBookkeeping.recordRecurringCompletion(checkedLine.text, nowMs, zoneId)
+                if (stamped != null) checkedLine.updateFull(stamped, checkedLine.cursorPosition)
+            }
+        }
         // Implication cascade + its inverse. CLOSING a parent (☐→☑) implies-completes its still-☐
         // governed descendants (▣, the "implication box"); OPENING one (any closed state → ☐, i.e.
         // uncheck / uncancel / reactivate-implied) reverts exactly those ▣ back to ☐, so it

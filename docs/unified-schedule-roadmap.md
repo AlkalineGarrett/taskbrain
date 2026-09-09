@@ -31,13 +31,13 @@ The ground-up build order for the design in `docs/unified-schedule.md` (read tha
 
 ## Implemented components and remaining verification
 
-Phases 0–5 provide attention/recurrence primitives, directive parsing, the implied-completion glyph, derived attributes, line history, and Android alarm mapping. Phase 6 provides recurring-task reconciliation, completion/cancellation audit stamps, and governed-descendant implication.
+Phases 0–5 provide attention/recurrence primitives, directive parsing, the implied-completion glyph, derived attributes, line history, and Android alarm mapping. Phase 6 provides recurring-task reconciliation, completion/cancellation audit stamps, and governed-descendant implication. Open main and embedded editors now arm live rollover deadlines on both platforms, with catch-up on resume. Explicit recurring-task checkbox completion records its timestamp immediately, so after-completion intervals do not wait for a save.
 
 Pending verification/work:
 
 - `attrs.due` index smoke test against the Firestore emulator.
 - Browser/device render checks for task glyphs.
-- Recurring-task e2e on web and browser/device verification of create → complete → roll → history → cascade. Android has `RecurrenceReconcileFlowTest`.
+- Run the new web `LiveRecurrence.spec.ts` browser checks (blocked by the implementation session’s sandbox), plus browser/device verification of create → complete → roll → history → cascade. Android has `RecurrenceReconcileFlowTest`.
 - Verify `childrenBase` empty-base merging preserves an edit interleaved with fresh occurrence creation.
 - Verify/deploy the production `lineHistory` rule through the Firebase console; deployment remains pending in the work record. Do not deploy the permissive emulator rules.
 - Smoke-test reconcile-on-load, cascade round-trips, Android glyph size, and web closed-glyph context-menu hit areas.

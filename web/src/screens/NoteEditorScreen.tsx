@@ -1,3 +1,6 @@
+import { useWallClockDeadline } from '@/hooks/useWallClockDeadline'
+import { nextCompletedOccurrenceAt } from '@/dsl/recurrenceBookkeeping'
+import { lineHistoryRepo } from '@/data/LineHistoryRepository'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Fragment, useCallback, useEffect, useState, useMemo } from 'react'
 import type { EditorState } from '@/editor/EditorState'
@@ -208,6 +211,33 @@ export function NoteEditorScreen() {
     sessionManager,
     invalidateAndRecompute,
     pendingOnceCacheEntries,
+  })
+
+  const recurrenceZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const recurrenceControllers = [controller, ...sessionManager.getAllSessions().map(s => s.controller)]
+  const recurrenceTexts = recurrenceControllers.flatMap(c => c.state.lines.map(line => line.text))
+  const recurrenceTextKey = JSON.stringify(recurrenceTexts)
+  const recurrenceDeadlines = useMemo(() => recurrenceTexts
+    .map(text => nextCompletedOccurrenceAt(text, recurrenceZone))
+    .filter((at): at is number => at != null),
+    // Lines mutate in place; cursor-only renders must not reparse every task.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [recurrenceTextKey, recurrenceZone])
+  const nextRecurrenceAt = !loading && saveStatus !== 'saving' && loadedNoteId === noteId && recurrenceDeadlines.length
+    ? Math.min(...recurrenceDeadlines) : null
+
+  useWallClockDeadline(nextRecurrenceAt, loadedNoteId, () => {
+    const mainRollovers = controller.reconcileOnLoad(Date.now(), recurrenceZone)
+    const rollovers = [...mainRollovers, ...recurrenceControllers.slice(1).flatMap(c => c.reconcileOnLoad(Date.now(), recurrenceZone))]
+    if (rollovers.length === 0) return
+    // Branch identity makes history writes idempotent across overlapping views.
+    for (const [branchId, r] of rollovers) {
+      void lineHistoryRepo.append({
+        branchId, anchorMs: r.anchorMs, glyph: r.glyph, due: r.dueIso, resolvedAt: r.resolvedAtIso,
+      }).catch(error => setSaveError(error instanceof Error ? error.message : String(error)))
+    }
+    invalidateAndRecompute()
+    void saveAll(false, mainRollovers.length > 0)
   })
 
   // Concurrent-edit auto-heal: if a peer's save clobbered one of OUR lines out of

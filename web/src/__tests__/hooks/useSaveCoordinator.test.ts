@@ -283,4 +283,10 @@ describe('useSaveCoordinator', () => {
       ),
     )
   })
+
+  it('persists a timer-driven main-note change before React refreshes the dirty flag', async () => {
+    const { result } = setup({ dirty: false })
+    await act(async () => { await result.current.saveAll(false, true) })
+    expect(multiSaveSpy).toHaveBeenCalledTimes(1)
+  })
 })

@@ -134,14 +134,14 @@ export function useSaveCoordinator({
    * into a single Firestore batch, so a partial failure can't leave stale
    * content in some notes and saved content in others.
    */
-  const saveAll = useCallback(async (bypassFlattenGuard = false) => {
+  const saveAll = useCallback(async (bypassFlattenGuard = false, forceMain = false) => {
     const dirtySessions = sessionManager.getAllDirtySessions()
     console.debug(`[useSaveCoordinator] saveAll: noteId=${noteId} dirty=${dirty} needsFix=${needsFix} dirtySessions=${dirtySessions.length}`)
     setSaveStatus('saving')
     // needsFix forces a main-note save even when not dirty: the editor's
     // reconstructed view already drops the orphan ref, so writing the
     // current children through to Firestore heals the doc.
-    const willSaveMain = !!noteId && (dirty || needsFix)
+    const willSaveMain = !!noteId && (dirty || needsFix || forceMain)
     if (!willSaveMain && dirtySessions.length === 0) {
       setSaveStatus('saved')
       return
@@ -226,7 +226,7 @@ export function useSaveCoordinator({
       console.error('saveAll failed:', e)
       // A flatten abort opens the guard dialog; its save-anyway retries the whole
       // batch bypassing the guard. Anything else is a normal error.
-      if (handleFlattenSaveError(e, () => void saveAll(true))) {
+      if (handleFlattenSaveError(e, () => void saveAll(true, forceMain))) {
         // The guard blocked the Firestore write, but the pre-save optimistic push
         // already flattened local lines — revert them so the note shows its real
         // nested structure; un-stick the 'saving' status (note stays dirty).

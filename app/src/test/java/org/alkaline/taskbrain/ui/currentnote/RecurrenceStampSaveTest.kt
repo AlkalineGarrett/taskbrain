@@ -23,6 +23,20 @@ class RecurrenceStampSaveTest {
     }
 
     @Test
+    fun `checking starts recurrence without saving and rechecking resets the clock`() {
+        val (controller, state) = controllerWith("""☐ Ping {recur(after: "1m")}""")
+        val id = state.lines[0].effectiveId
+        controller.toggleCheckboxOnLine(id, 0, "UTC")
+        assertEquals(0, controller.reconcileOnLoad(59_999, "UTC").size)
+        controller.toggleCheckboxOnLine(id, 10_000, "UTC")
+        controller.toggleCheckboxOnLine(id, 30_000, "UTC")
+        assertEquals(0, controller.reconcileOnLoad(60_000, "UTC").size)
+        assertEquals(1, controller.reconcileOnLoad(90_000, "UTC").size)
+        assertTrue(state.lines[0].text.startsWith("☐ Ping"))
+        assertEquals(id, state.lines[0].effectiveId)
+    }
+
+    @Test
     fun `stamps a completed recurring line at save time`() {
         val (controller, state) = controllerWith(
             "☑ Water plants {recur(after: \"3d\")} {.due: parse_datetime(\"2026-01-01 09:00\")}",
