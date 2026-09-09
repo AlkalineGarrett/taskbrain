@@ -3,7 +3,7 @@ import type { Note } from '@/data/Note'
 import type { NoteMutation } from '@/dsl/runtime/NoteMutation'
 import type { ViewVal } from '@/dsl/runtime/DslValue'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
-import { findDirectives, directiveHash, onceAwareKey } from '@/dsl/directives/DirectiveFinder'
+import { findDirectives, directiveKey, directiveHash, onceAwareKey } from '@/dsl/directives/DirectiveFinder'
 import { segmentLine } from '@/dsl/directives/DirectiveSegmenter'
 import { executeDirectiveWithMutations } from '@/dsl/directives/DirectiveExecutor'
 import { noteStore } from '@/data/NoteStore'
@@ -313,16 +313,16 @@ function ViewNoteSection({
   // this note and override the single entry, then bump the render version. The
   // `{view}` re-execution channel (main's invalidateAndRecompute) doesn't reach an
   // embedded note's own directives, which is why this recomputes directly.
-  const handleEmbeddedDirectiveEdit = useCallback((oldSourceText: string, newSourceText: string) => {
+  const handleEmbeddedDirectiveEdit = useCallback((occurrenceKey: string, newSourceText: string) => {
     const lines = displayState.lines
     for (const line of lines) {
-      const directive = findDirectives(line.text).find((d) => d.sourceText === oldSourceText)
+      const directive = findDirectives(line.content).find((d) => directiveKey(line.effectiveId, d.startOffset) === occurrenceKey)
       if (!directive) continue
       const lineBranchId = line.branchIds[0]
       displayController.confirmDirectiveEdit(line.effectiveId, directive.startOffset, directive.endOffset, newSourceText)
       const { result } = executeDirectiveWithMutations(newSourceText, noteStore.getSnapshot(), note)
       preCreatedSession.renameDirectiveResult(
-        onceAwareKey(oldSourceText, lineBranchId),
+        onceAwareKey(directive.sourceText, lineBranchId),
         onceAwareKey(newSourceText, lineBranchId),
         result,
       )

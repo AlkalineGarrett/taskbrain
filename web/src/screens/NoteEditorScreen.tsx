@@ -35,7 +35,7 @@ import type { NoteOperations } from '@/dsl/runtime/NoteOperations'
 import { useFirestoreLifecycleSnapshot } from '@/firebase/useFirestoreLifecycle'
 import type { Note } from '@/data/Note'
 import type { NoteMutation } from '@/dsl/runtime/NoteMutation'
-import { findDirectives } from '@/dsl/directives/DirectiveFinder'
+import { findDirectives, directiveKey } from '@/dsl/directives/DirectiveFinder'
 import { executeButtonAction } from '@/dsl/directives/DirectiveExecutor'
 import { segmentLine, isViewSegment } from '@/dsl/directives/DirectiveSegmenter'
 import { directiveResultToValue } from '@/dsl/directives/DirectiveResult'
@@ -94,7 +94,7 @@ function lineViewState(
     }
     const value = directiveResultToValue(s.result)
     if (value?.kind === 'ViewVal' && value.notes.length > 0) {
-      viewEntries.push({ viewVal: value, segmentKey: s.key })
+      viewEntries.push({ viewVal: value, segmentKey: directiveKey(line.effectiveId, s.rangeStart - line.prefix.length) })
       sawViewDirective = true
     } else {
       pure = false
@@ -369,15 +369,15 @@ export function NoteEditorScreen() {
 
   const { displayItems, fadedIndices } = useCompletedLineDisplay(editorState, controller, showCompleted)
 
-  const handleDirectiveEdit = (oldSourceText: string, newSourceText: string) => {
-    for (let lineIndex = 0; lineIndex < editorState.lines.length; lineIndex++) {
-      const lineContent = editorState.lines[lineIndex]?.text ?? ''
-      const directive = findDirectives(lineContent).find((d) => d.sourceText === oldSourceText)
-      if (directive) {
-        controller.confirmDirectiveEdit(editorState.lines[lineIndex]!.effectiveId, directive.startOffset, directive.endOffset, newSourceText)
-        invalidateAndRecompute()
-        return
-      }
+  const handleDirectiveEdit = (occurrenceKey: string, newSourceText: string) => {
+    for (const line of editorState.lines) {
+      const directive = findDirectives(line.content).find(
+        d => directiveKey(line.effectiveId, d.startOffset) === occurrenceKey,
+      )
+      if (!directive) continue
+      controller.confirmDirectiveEdit(line.effectiveId, directive.startOffset, directive.endOffset, newSourceText)
+      invalidateAndRecompute()
+      return
     }
   }
 
