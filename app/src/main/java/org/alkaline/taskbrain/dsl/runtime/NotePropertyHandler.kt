@@ -49,13 +49,13 @@ object NotePropertyHandler {
 
     /**
      * The task-scheduling occurrence attributes (`docs/unified-schedule.md`).
-     * Recognized so `{.due: …}` / `{.start: …}` / `{.prominence: …}` / `{.resolved_at: …}`
+     * Recognized so `{.due: …}` / `{.start: …}` / `{.prominence: …}` / `{.resolved_at: …}` / `{.canceled_at: …}`
      * parse and render without error, but **inert** — executing the assignment does
-     * nothing (wiring is ). `extractTaskConfig` reads them structurally from
+     * nothing. `extractTaskConfig` reads them structurally from
      * the text, so the value is never lost by the no-op. Kept in lockstep with the web
      * `NotePropertyHandler`.
      */
-    private val TASK_SCHEDULE_ATTRS = setOf("due", "start", "prominence", "resolved_at")
+    private val TASK_SCHEDULE_ATTRS = setOf("due", "start", "prominence", "resolved_at", "canceled_at")
 
     /**
      * Set a property value on the note.

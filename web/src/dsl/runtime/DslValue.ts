@@ -512,7 +512,7 @@ export function deserializeValue(map: Record<string, unknown>): DslValue {
       if (!v) throw new Error(`Invalid day_time_offset value: ${JSON.stringify(value)}`)
       return v
     }
-    case 'pattern': return patternVal([], new RegExp(value as string))
+    case 'pattern': return patternVal([], new RegExp(value as string, 'u'))
     case 'note': return deserializeNoteVal(value as Record<string, unknown>)
     case 'list': return listVal((value as Record<string, unknown>[]).map(deserializeValue))
     case 'view': return deserializeViewVal(value as Record<string, unknown>)
@@ -614,7 +614,7 @@ function deserializeScheduleVal(map: Record<string, unknown>): ScheduleVal {
 
 export function compilePattern(elements: PatternElement[]): PatternVal {
   const regexPattern = elements.map(elementToRegex).join('')
-  return patternVal(elements, new RegExp(`^${regexPattern}$`))
+  return patternVal(elements, new RegExp(`^${regexPattern}$`, 'u'))
 }
 
 function elementToRegex(element: PatternElement): string {

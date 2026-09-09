@@ -1,5 +1,5 @@
 {
-  "_comment": "Cross-platform DSL conformance corpus. Step 6 of docs/dsl-parity.md. Read by web/src/__tests__/dsl/Conformance.test.ts and app/src/test/java/org/alkaline/taskbrain/dsl/ConformanceTest.kt. Format documented in dsl-conformance/README.md.",
+  "_comment": "Cross-platform DSL conformance corpus. Read by web/src/__tests__/dsl/Conformance.test.ts and app/src/test/java/org/alkaline/taskbrain/dsl/ConformanceTest.kt. Format documented in dsl-conformance/README.md.",
   "cases": [
 
     { "name": "number literal",
@@ -467,16 +467,244 @@
           { "content": "\t☐ Task1", "branchId": "task1", "parentBranchId": "projx" },
           { "content": "\t☐ Task2", "branchId": "task2", "parentBranchId": "projx" }
         ] }] },
-      "expected": { "type": "note", "value": { "id": "projx", "userId": "conformance-user", "path": "work", "content": "☐ ProjX\n☐ Task1", "createdAt": null, "updatedAt": null } } }
+      "expected": { "type": "note", "value": { "id": "projx", "userId": "conformance-user", "path": "work", "content": "☐ ProjX\n☐ Task1", "createdAt": null, "updatedAt": null } } },
+
+    {
+      "name": "due attribute evaluates without mutation operations",
+      "directive": "{.due: parse_datetime(\"2026-09-08T10:30:00\")}",
+      "expected": {
+        "type": "datetime",
+        "value": "2026-09-08T10:30:00"
+      },
+      "env": {
+        "currentNote": {
+          "id": "task"
+        }
+      }
+    },
+
+    {
+      "name": "resolved_at attribute evaluates without mutation operations",
+      "directive": "{.resolved_at: parse_datetime(\"2026-09-08T10:30:00\")}",
+      "expected": {
+        "type": "datetime",
+        "value": "2026-09-08T10:30:00"
+      },
+      "env": {
+        "currentNote": {
+          "id": "task"
+        }
+      }
+    },
+
+    {
+      "name": "canceled_at attribute evaluates without mutation operations",
+      "directive": "{.canceled_at: parse_datetime(\"2026-09-08T10:30:00\")}",
+      "expected": {
+        "type": "datetime",
+        "value": "2026-09-08T10:30:00"
+      },
+      "env": {
+        "currentNote": {
+          "id": "task"
+        }
+      }
+    },
+
+    {
+      "name": "start attribute accepts a typed relative offset",
+      "directive": "{.start: parse_day_time_offset(\"-2d -3h\")}",
+      "expected": {
+        "type": "day_time_offset",
+        "value": {
+          "days": -2,
+          "timeMs": -10800000
+        }
+      },
+      "env": {
+        "currentNote": {
+          "id": "task"
+        }
+      }
+    },
+
+    {
+      "name": "prominence attribute evaluates without mutation operations",
+      "directive": "{.prominence: \"hidden\"}",
+      "expected": {
+        "type": "string",
+        "value": "hidden"
+      },
+      "env": {
+        "currentNote": {
+          "id": "task"
+        }
+      }
+    },
+
+    {
+      "name": "recur after-completion accepts a typed mixed offset",
+      "directive": "{recur(after: day_time_offset(days: 2, hours: 3))}",
+      "expected": {
+        "type": "recur",
+        "value": {
+          "rrule": null,
+          "after": {
+            "days": 2,
+            "timeMs": 10800000
+          }
+        }
+      }
+    },
+
+    {
+      "name": "escalate accepts typed offsets for all three device levels",
+      "directive": "{escalate(top_n: parse_day_time_offset(\"-1d\"), bleed: parse_day_time_offset(\"-2h\"), alarm: day_time_offset())}",
+      "expected": {
+        "type": "escalate",
+        "value": {
+          "top_n": {
+            "days": -1,
+            "timeMs": 0
+          },
+          "bleed": {
+            "days": 0,
+            "timeMs": -7200000
+          },
+          "alarm": {
+            "days": 0,
+            "timeMs": 0
+          }
+        }
+      }
+    },
+
+    {
+      "name": "refresh initial evaluation uses mocked time",
+      "directive": "{refresh{if(after(date, parse_date(\"2024-01-01\")), \"after\", \"before\")}}",
+      "expected": {
+        "type": "string",
+        "value": "after"
+      },
+      "env": {
+        "mockedTime": "2026-09-08T10:30:00"
+      }
+    },
+
+    {
+      "name": "hopper excludes cancelled tasks and their subtrees",
+      "directive": "{hopper(note(id: \"root\"))}",
+      "expected": {
+        "type": "note",
+        "value": {
+          "id": "root",
+          "userId": "conformance-user",
+          "path": "",
+          "content": "Tasks\n☐ Next",
+          "createdAt": null,
+          "updatedAt": null
+        }
+      },
+      "env": {
+        "notes": [
+          {
+            "id": "root",
+            "content": "Tasks\n⊘ Closed\n\t☐ Nested\n☐ Next",
+            "lines": [
+              {
+                "content": "Tasks",
+                "branchId": "root"
+              },
+              {
+                "content": "⊘ Closed",
+                "branchId": "closed",
+                "parentBranchId": "root"
+              },
+              {
+                "content": "\t☐ Nested",
+                "branchId": "nested",
+                "parentBranchId": "closed"
+              },
+              {
+                "content": "☐ Next",
+                "branchId": "next",
+                "parentBranchId": "root"
+              }
+            ]
+          }
+        ]
+      }
+    },
+
+    {
+      "name": "hopper excludes implicitly completed tasks and their subtrees",
+      "directive": "{hopper(note(id: \"root\"))}",
+      "expected": {
+        "type": "note",
+        "value": {
+          "id": "root",
+          "userId": "conformance-user",
+          "path": "",
+          "content": "Tasks\n☐ Next",
+          "createdAt": null,
+          "updatedAt": null
+        }
+      },
+      "env": {
+        "notes": [
+          {
+            "id": "root",
+            "content": "Tasks\n▣ Closed\n\t☐ Nested\n☐ Next",
+            "lines": [
+              {
+                "content": "Tasks",
+                "branchId": "root"
+              },
+              {
+                "content": "▣ Closed",
+                "branchId": "closed",
+                "parentBranchId": "root"
+              },
+              {
+                "content": "\t☐ Nested",
+                "branchId": "nested",
+                "parentBranchId": "closed"
+              },
+              {
+                "content": "☐ Next",
+                "branchId": "next",
+                "parentBranchId": "root"
+              }
+            ]
+          }
+        ]
+      }
+    },
+
+    {"name": "punct matches ASCII punctuation", "directive": "{matches(\"!\", pattern(punct))}", "expected": {"type": "boolean", "value": true}},
+
+    {"name": "punct matches ellipsis", "directive": "{matches(\"…\", pattern(punct))}", "expected": {"type": "boolean", "value": true}},
+
+    {"name": "punct matches curly quote", "directive": "{matches(\"“\", pattern(punct))}", "expected": {"type": "boolean", "value": true}},
+
+    {"name": "punct matches Arabic comma", "directive": "{matches(\"،\", pattern(punct))}", "expected": {"type": "boolean", "value": true}},
+
+    {"name": "punct matches CJK full stop", "directive": "{matches(\"。\", pattern(punct))}", "expected": {"type": "boolean", "value": true}},
+
+    {"name": "punct matches supplementary punctuation", "directive": "{matches(\"𐄀\", pattern(punct))}", "expected": {"type": "boolean", "value": true}},
+
+    {"name": "punct excludes currency symbol", "directive": "{matches(\"$\", pattern(punct))}", "expected": {"type": "boolean", "value": false}},
+
+    {"name": "punct excludes math symbol", "directive": "{matches(\"+\", pattern(punct))}", "expected": {"type": "boolean", "value": false}},
+
+    {"name": "punct excludes letter", "directive": "{matches(\"p\", pattern(punct))}", "expected": {"type": "boolean", "value": false}},
+
+    {"name": "punct excludes emoji", "directive": "{matches(\"😀\", pattern(punct))}", "expected": {"type": "boolean", "value": false}}
 
   ],
   "knownDivergent": [
     { "name": "refresh{} time-trigger",
       "directive": "{refresh{if(after(date, parse_date(\"2024-01-01\")), \"after\", \"before\")}}",
-      "reason": "Web's evaluateRefresh is a pass-through (no scheduler). Android registers a TimeTrigger and re-evaluates when the trigger fires. Both produce the same initial value, but only Android refreshes on the trigger. See docs/cross-platform-non-parity.md." },
-
-    { "name": "pattern punct char class",
-      "directive": "{matches(\"!\", pattern(punct))}",
-      "reason": "Two compounding parity bugs surfaced by this case. (1) Web compiles `punct` to `[\\p{P}]` without the regex `u` flag in `compilePattern` (web/src/dsl/runtime/DslValue.ts), so the regex matches one of the literal characters `p`,`{`,`P`,`}` instead of any Unicode punct — `!` does not match. Android compiles to `[\\p{Punct}]` (Java regex, ASCII punct class, matches `!`). (2) Even with the `u` flag fixed, `\\p{P}` (Unicode punct, broad) and `\\p{Punct}` (Java ASCII punct, narrow) diverge for chars like `…`. See docs/cross-platform-non-parity.md once a fix direction is chosen." }
+      "reason": "Web's evaluateRefresh is a pass-through (no scheduler). Android registers a TimeTrigger and re-evaluates when the trigger fires. Both produce the same initial value, but only Android refreshes on the trigger. See docs/cross-platform-non-parity.md." }
   ]
 }

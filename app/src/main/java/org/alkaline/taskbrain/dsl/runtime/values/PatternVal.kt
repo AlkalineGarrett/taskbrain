@@ -68,7 +68,7 @@ data class PatternVal(
             CharClassType.DIGIT -> "\\d"
             CharClassType.LETTER -> "[a-zA-Z]"
             CharClassType.SPACE -> "\\s"
-            CharClassType.PUNCT -> "[\\p{Punct}]"
+            CharClassType.PUNCT -> "[\\p{P}]"
             CharClassType.ANY -> "."
         }
 

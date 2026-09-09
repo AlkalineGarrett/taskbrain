@@ -89,3 +89,9 @@ Validation: 3,422 Android default tests plus 2 separately categorized tests pass
 - Corrected Playwright's setup comment to use the test-environment wrapper.
 
 Validation: 3,427 Android tests passed in the default suite, with no skips. JaCoCo reports 10,460/25,448 lines covered (41.1%). Web: 2,348 unit tests passed, 2 known-divergence cases skipped; all 17 Chromium end-to-end tests passed. Web typecheck/build passed with the existing mixed-import and bundle-size warnings. No Android device instrumentation was run.
+
+## Unicode punctuation parity — 2026-09-09
+
+Defined Mindl `punct` as Unicode General Category P. Android now uses `\p{P}`; web compiles and deserializes patterns with the Unicode flag. Added shared cases for ASCII, Arabic, CJK, curly quotes, ellipsis, supplementary-plane punctuation, and excluded letters/symbols/emoji, plus serialization tests on both platforms. The regression cases failed before the fix and pass afterward. Removed punctuation from known divergences; refresh scheduling remains deferred execution work in backlog #27.
+
+Validation: full Android JVM and web unit suites passed; web typecheck/build passed with existing bundle warnings. The shared corpus now asserts 118 cases, with only time-driven refresh execution listed as divergent.

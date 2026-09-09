@@ -30,12 +30,12 @@ export function getProperty(nv: NoteVal, property: string, env: Environment): Ds
 
 /**
  * The task-scheduling occurrence attributes (docs/unified-schedule.md).
- * Recognized so `{.due: …}` / `{.start: …}` / `{.prominence: …}` / `{.resolved_at: …}`
- * parse and render without error, but inert — executing the assignment does nothing
- * (wiring is ). `extractTaskConfig` reads them structurally from the text,
+ * Recognized so `{.due: …}` / `{.start: …}` / `{.prominence: …}` / `{.resolved_at: …}` / `{.canceled_at: …}`
+ * parse and render without error, but inert — executing the assignment does nothing.
+ * `extractTaskConfig` reads them structurally from the text,
  * so the no-op never loses the value. Kept in lockstep with Android NotePropertyHandler.
  */
-const TASK_SCHEDULE_ATTRS = new Set(['due', 'start', 'prominence', 'resolved_at'])
+const TASK_SCHEDULE_ATTRS = new Set(['due', 'start', 'prominence', 'resolved_at', 'canceled_at'])
 
 export async function setProperty(nv: NoteVal, property: string, value: DslValue, env: Environment): Promise<void> {
   // Inert task-scheduling attributes — no-op, and (unlike path/name) require no note

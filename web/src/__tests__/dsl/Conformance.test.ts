@@ -112,17 +112,19 @@ if (corpus.cases.length === 0) throw new Error('Conformance corpus has no `cases
 
 describe('DSL conformance corpus', () => {
   for (const c of corpus.cases) {
-    it(c.name, () => {
+    it(c.name, async () => {
       const tokens = new Lexer(c.directive).tokenize()
       const directive = new Parser(tokens, c.directive).parseDirective()
-      const result = new Executor().execute(directive, buildEnv(c.env))
+      const env = buildEnv(c.env)
+      const result = new Executor().execute(directive, env)
+      await env.awaitMutations()
+      expect(env.getMutationErrors()).toEqual([])
       const actual = normalize(serializeValue(result))
       expect(actual).toEqual(normalize(c.expected))
     })
   }
 
-  // Known-divergent cases: execute on web (must not throw) but do not assert
-  // result equality. Documented in docs/cross-platform-non-parity.md.
+  // Known-divergent cases are listed as skipped, not executed. Documented in docs/cross-platform-non-parity.md.
   for (const c of corpus.knownDivergent) {
     it.skip(`[divergent] ${c.name} — ${c.reason}`, () => {})
   }

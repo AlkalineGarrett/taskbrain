@@ -85,3 +85,8 @@ Every language change lands on **both** platforms with matching semantics, pinne
 - `docs/directive-caching.md`, `docs/directive-caching-details.md` — result caching + staleness.
 - `docs/dsl-parity.md`, `docs/dsl-parity-audit.md` — the cross-platform mirror.
 - `docs/hopper.md` — a worked example of a view-directive built on these primitives.
+
+
+## Pattern punctuation
+
+`pattern(punct)` matches Unicode General Category **P** (punctuation) on both platforms, including Arabic and CJK punctuation, curly quotes, and supplementary-plane punctuation. Currency and mathematical symbols such as `$` and `+` are outside that category. Web compiles and restores patterns in Unicode mode so quantifiers count Unicode code points.

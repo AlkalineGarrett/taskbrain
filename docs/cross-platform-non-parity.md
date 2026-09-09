@@ -106,14 +106,7 @@ Worse, **Backspace/Delete at those hidden positions edit the raw directive sourc
 - **Android:** `app/src/main/java/org/alkaline/taskbrain/dsl/cache/RefreshScheduler.kt` polls every 60s. `RefreshTriggerAnalyzer.kt` walks the AST extracting `time.gt(...)` / `date.eq(...)` thresholds. `TimeTrigger.kt` is the sealed hierarchy. Wired in `NoteDirectiveManager.kt`.
 - **Web:** `evaluateRefresh` at `web/src/dsl/runtime/Executor.ts:113-115` is a pass-through (`return this.evaluate(expr.body, env)`). No analyzer, no scheduler, no time-driven invalidation anywhere in `web/src/dsl/`, `web/src/hooks/`, or `web/src/data/`.
 - **User-visible consequence:** `refresh{if(time.gt("12:00"), "afternoon", "morning")}` on web returns whatever it evaluated to on initial load and never updates as the clock passes 12:00. On Android it re-fires at 12:00 and re-evaluates.
-- **Status:** Open. Identified during the DSL parity audit (`docs/archive/dsl-parity-audit.md`). Decision deferred pending phase-2 scope. Conformance harness (step 6 of `docs/archive/dsl-parity.md`) should mark `refresh{}` directives as known-divergent rather than asserting equality.
-
-### DSL `pattern(punct)` matching
-
-- **Web** (`compilePattern` in `web/src/dsl/runtime/DslValue.ts`): compiles the `punct` char class to `[\p{P}]` and constructs `new RegExp(...)` without the `u` flag. Without `u`, `\p{P}` is interpreted as literal `p` / `{` / `P` / `}` — `matches("!", pattern(punct))` returns **false**.
-- **Android** (`PatternVal.kt`): compiles to `[\p{Punct}]` using Java regex's ASCII punct property — same call returns **true**.
-- **Status:** Open. Fix direction undecided because beyond the missing-flag bug, the semantics differ: `\p{P}` (Unicode) is broad (matches `…`, smart quotes, etc.); `\p{Punct}` (Java ASCII) is narrow (ASCII punctuation only). Picking one defines what `punct` means in Mindl.
-- **Tracked in corpus as `knownDivergent`.**
+- **Status:** Open. Identified during the DSL parity audit (`docs/archive/dsl-parity-audit.md`). Deferred as execution work in [backlog #27](refactoring-backlog.md). Conformance harness (step 6 of `docs/archive/dsl-parity.md`) marks time-triggered re-evaluation as known-divergent; initial evaluation with fixed time is shared and asserted by the corpus.
 
 ### DSL `EditSessionManager.requestInvalidation` granularity
 

@@ -36,8 +36,13 @@ Surfaced across the Phase-6 work and its `/simplify` passes, plus the standing e
 
 > **Duplicate note:** the task-list item "Android: typing lag on large notes — virtualize the non-lazy editor" is the same work as **backlog #18** (Column+verticalScroll → LazyColumn). Track it there, not as a new item.
 
+## Execution backlog
+
+- [ ] **27. Web: time-driven execution of `refresh{...}`.** _(deferred; execution concern)_
+  Initial evaluation already matches Android. Add trigger analysis and scheduled invalidation/reevaluation on web, with lifecycle cleanup and catch-up when a suspended tab resumes. Verify clock-threshold crossings with controlled time and browser execution tests. Track this in the execution layer; the shared DSL corpus only checks the initial value. See `docs/cross-platform-non-parity.md`.
+
 ---
 
 ## Notes
 
-- After completing each item, mark the checkbox here and note the resulting line counts in the commit message.
+- Move completed items to `docs/archive/completed-refactoring.md`, preserving their numbers and recording validation.

@@ -40,6 +40,15 @@ class PatternTest {
     // region Lexer tests for pattern tokens
 
     @Test
+    fun `unicode punctuation survives serialization`() {
+        val original = execute("{pattern(punct*2)}") as PatternVal
+        val restored = DslValue.deserialize(original.serialize()) as PatternVal
+        assertTrue(restored.matches("،𐄀"))
+        assertFalse(restored.matches("$+"))
+        assertFalse(restored.matches("pp"))
+    }
+
+    @Test
     fun `lexer tokenizes star`() {
         val tokens = Lexer("*").tokenize()
         assertEquals(2, tokens.size)

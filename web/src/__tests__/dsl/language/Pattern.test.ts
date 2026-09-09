@@ -1,3 +1,4 @@
+import { compilePattern, deserializeValue, serializeValue } from '../../../dsl/runtime/DslValue'
 import { describe, it, expect } from 'vitest'
 import { Lexer } from '../../../dsl/language/Lexer'
 import { Parser } from '../../../dsl/language/Parser'
@@ -118,5 +119,18 @@ describe('Pattern parsing', () => {
 
   it('rejects unknown char class', () => {
     expect(() => expr('{pattern(foobar)}')).toThrow("Unknown pattern character class 'foobar'")
+  })
+})
+
+
+describe('Unicode pattern serialization', () => {
+  it('preserves Unicode punctuation matching after restoring a saved value', () => {
+    const original = compilePattern(patternExpr('{pattern(punct*2)}').elements)
+    const restored = deserializeValue(serializeValue(original))
+    expect(restored?.kind).toBe('PatternVal')
+    if (restored?.kind !== 'PatternVal') throw new Error('Expected restored pattern')
+    expect(restored.compiledRegex.test('،𐄀')).toBe(true)
+    expect(restored.compiledRegex.test('$+')).toBe(false)
+    expect(restored.compiledRegex.test('pp')).toBe(false)
   })
 })
