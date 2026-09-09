@@ -37,6 +37,7 @@
 /* 1-based line number, shown to the RIGHT of the branch id in the same gutter
  * cell. Darker than the id so the two read as distinct columns. */
 .lineNumber {
+  user-select: none;
   padding-left: 0.5rem;
   color: #888;
 }
