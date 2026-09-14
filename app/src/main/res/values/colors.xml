@@ -40,4 +40,6 @@
 
     <color name="deleted_note_background">#FFF0F0F0</color>
     <color name="deleted_note_text">#FF666666</color>
+    <color name="task_future">#A397B5</color>
+    <color name="recently_activated">#D8ECFF</color>
 </resources>

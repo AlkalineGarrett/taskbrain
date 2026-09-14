@@ -172,3 +172,22 @@
   margin-left: 0.5rem;
   flex-shrink: 0;
 }
+
+.occurrenceContent {
+  grid-column: content;
+  display: flex;
+  min-width: 0;
+}
+
+.occurrenceGlyph {
+  padding: 0;
+  margin: 0;
+  align-self: flex-start;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  opacity: 0.55;
+  white-space: nowrap;
+}

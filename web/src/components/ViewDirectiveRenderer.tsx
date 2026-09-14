@@ -1,4 +1,8 @@
-import { useState, useCallback, useContext, useRef, useEffect, useMemo } from 'react'
+import lineStyles from './EditorLine.module.css'
+import { OccurrenceViews } from './OccurrenceViews'
+import { DirectiveLineContent } from './DirectiveLineContent'
+import { useTaskAttentionDisplay } from '@/hooks/useTaskAttentionDisplay'
+import { Fragment, useState, useCallback, useContext, useRef, useEffect, useMemo } from 'react'
 import type { Note } from '@/data/Note'
 import type { NoteMutation } from '@/dsl/runtime/NoteMutation'
 import type { ViewVal } from '@/dsl/runtime/DslValue'
@@ -49,7 +53,33 @@ interface ViewDirectiveRendererProps {
  * `<div display: contents>` exists only to group sessions for ensureSessions
  * and the per-note directive-results memo; it adds nothing to layout.
  */
-export function ViewDirectiveRenderer({ viewVal, onEditDirective, parentBranchIdText }: ViewDirectiveRendererProps) {
+interface OccurrenceProjection {
+  indentLevel?: number
+  branchId: string
+  text: string
+  checked: boolean
+  onCheckedChange: (checked: boolean) => void
+}
+
+/** Authored branch views and implicit occurrence views share the embedded rendering entry point. */
+export function ViewDirectiveRenderer(props: ViewDirectiveRendererProps | { occurrence: OccurrenceProjection }) {
+  if ('occurrence' in props) {
+    const source = props.occurrence
+    return <div className={lineStyles.line} data-occurrence-branch-id={source.branchId}>
+      <div className={lineStyles.noteIdCell} aria-hidden="true">{'\u00A0'}</div>
+      <div className={lineStyles.selectionGutter} aria-hidden="true" style={{ cursor: 'default' }} />
+      <div className={styles.occurrenceContent} style={{ '--line-opacity': 0.55, paddingLeft: `calc(${0.25 + (source.indentLevel ?? 0) * 0.6}rem + var(--embedded-content-inset, 0px))` } as import('react').CSSProperties}>
+        <button className={`${lineStyles.gutter} ${styles.occurrenceGlyph}`} type="button" role="checkbox" aria-checked={source.checked}
+          onClick={() => source.onCheckedChange(!source.checked)}><span className={lineStyles.prefix}>↺{source.checked ? source.text.trimStart().charAt(0) : '☐'}{' '}</span></button>
+        <div className={lineStyles.inputWrapper}><DirectiveLineContent readOnly content={source.text.replace(/^[☑☐▣⊘]\s*/u, '')}
+          lineId={'history:' + source.branchId} results={new Map()} /></div>
+      </div>
+    </div>
+  }
+  return <AuthoredViewDirectiveRenderer {...props} />
+}
+
+function AuthoredViewDirectiveRenderer({ viewVal, onEditDirective, parentBranchIdText }: ViewDirectiveRendererProps) {
   const { notes } = viewVal
   const { sessionManager } = useActiveEditor()
   const navigateToNote = useNavigateToNote()
@@ -342,12 +372,14 @@ function ViewNoteSection({
   // Single-sourced with the main editor (useCompletedLineDisplay): a just-checked
   // line stays visible at reduced opacity until save, instead of collapsing into the
   // "n completed" placeholder immediately.
-  const { effectiveHidden, fadedIndices, displayItems } = computeCompletedDisplay(
+  preCreatedSession.updateHiddenIndices(parentShowCompletedArg)
+  const completed = computeCompletedDisplay(
     displayController.hiddenIndices,
     displayController.recentlyCheckedIndices,
     lineTexts,
     isHopper,
   )
+  const { effectiveHidden, fadedIndices, displayItems, revealScheduled, hideScheduled, revealedScheduled } = useTaskAttentionDisplay(completed, displayLines, lineTexts, isHopper, displayController, parentShowCompleted ?? note.showCompleted ?? true)
   // Keep the logic hidden set aligned with what's actually shown (a recently-checked
   // visible line must participate in moves), matching useCompletedLineDisplay.
   displayController.hiddenIndices = effectiveHidden
@@ -395,13 +427,16 @@ function ViewNoteSection({
           <button className={styles.inlineSaveErrorDismiss} onClick={() => setSaveError(null)}>{SAVE_ERROR_DISMISS}</button>
         </div>
       )}
-      {displayItems.map((item, i) =>
-        item.type === 'placeholder' ? (
+      {displayController.state.occurrenceError && <div role="alert">{displayController.state.occurrenceError}</div>}
+      {displayItems.map((item, i) => <Fragment key={item.type === "visible" ? displayLines[item.realIndex]!.effectiveId : "ph-" + i}>
+        {item.type === 'placeholder' ? (
           <CompletedPlaceholderRow
             key={`ph-${i}`}
             count={item.count}
             indentLevel={item.indentLevel}
             isHopper={isHopper}
+            future={item.future} active={item.active} scheduled={item.scheduled ?? false}
+              onReveal={isHopper && !item.scheduled ? undefined : () => revealScheduled(item.startIndex, item.endIndex)}
             branchIdText={Array.from({ length: item.count }, (_, j) => displayLines[item.startIndex + j]?.branchIds ?? []).flat().join(', ')}
             isSelected={displayState.hasSelection && (() => {
               const [selFirst, selLast] = displayState.getSelectedLineRange()
@@ -426,6 +461,7 @@ function ViewNoteSection({
             extraAttrs={{ 'data-view-note-id': note.id }}
             lineProps={{
               lineIndex: item.realIndex,
+                      onHideScheduled: revealedScheduled.has(item.realIndex) ? () => hideScheduled(item.realIndex) : undefined,
               controller: displayController,
               editorState: displayState,
               directiveResults: effectiveDirectiveResults,
@@ -440,7 +476,11 @@ function ViewNoteSection({
               allowAutoFocus: isActiveHere,
             }}
           />
-        ),
+        )}
+        <OccurrenceViews controller={displayController}
+          endIndex={item.type === 'visible' ? item.realIndex : item.endIndex}
+          shown={parentShowCompleted ?? note.showCompleted ?? true} combinedSummary={item.type === 'placeholder' && !item.scheduled ? item.indentLevel : null} temporarilyShown={item.type === 'visible' && revealedScheduled.has(item.realIndex) ? displayController.state.tabDepthsFromStructure()[item.realIndex]! : null} />
+        </Fragment>,
       )}
     </div>
   )

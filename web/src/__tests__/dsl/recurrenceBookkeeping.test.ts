@@ -4,7 +4,7 @@ import {
   stampCanceledAt,
   setTemporalDirective,
   removeDirective,
-  reconcileCompletedOccurrence,
+  advanceCompletedOccurrence,
   wallClock,
 } from '../../dsl/recurrenceBookkeeping'
 import { extractTaskConfig } from '../../dsl/taskConfig'
@@ -64,9 +64,9 @@ describe('stampResolvedAt', () => {
     expect(stampResolvedAt('☐ Water plants {recur(after: "3d")}', 0, 'UTC')).toBeNull()
   })
 
-  it('does not treat cancelled (⊘) or implied (▣) as a completion', () => {
-    expect(stampResolvedAt('⊘ Water plants {recur(after: "3d")}', 0, 'UTC')).toBeNull()
-    expect(stampResolvedAt('▣ Water plants {recur(after: "3d")}', 0, 'UTC')).toBeNull()
+  it('stamps terminal recurring occurrences, including cancelled and implied', () => {
+    expect(stampResolvedAt('⊘ Water plants {recur(after: "3d")}', 0, 'UTC')).not.toBeNull()
+    expect(stampResolvedAt('▣ Water plants {recur(after: "3d")}', 0, 'UTC')).not.toBeNull()
   })
 
   it('is idempotent — already-stamped line returns null', () => {
@@ -123,13 +123,13 @@ describe('removeDirective', () => {
   })
 })
 
-describe('reconcileCompletedOccurrence', () => {
+describe('advanceCompletedOccurrence', () => {
   const AFTER =
     '☑ Water {recur(after: "3d")} {.due: parse_datetime("2026-01-01 09:00")} {.resolved_at: parse_datetime("2026-01-01 10:00")}'
 
   it('advances an after: line to resolved_at + interval once that time arrives', () => {
     const now = Date.UTC(2026, 0, 5, 0, 0, 0) // past nextDue = Jan 1 10:00 + 3d = Jan 4 10:00
-    const r = reconcileCompletedOccurrence(AFTER, now, 'UTC')!
+    const r = advanceCompletedOccurrence(AFTER, now, 'UTC')!
     expect(r).not.toBeNull()
     expect(r.newLineText.startsWith('☐ ')).toBe(true)
     expect(r.newLineText).toContain('{.due: parse_datetime("2026-01-04 10:00:00")}')
@@ -139,29 +139,29 @@ describe('reconcileCompletedOccurrence', () => {
     expect(r.resolvedAtIso).toBe('2026-01-01T10:00:00')
   })
 
-  it('returns null before the next occurrence is due (stays ☑)', () => {
+  it('advances at save even before the next occurrence is due', () => {
     const now = Date.UTC(2026, 0, 2, 0, 0, 0) // before Jan 4 10:00
-    expect(reconcileCompletedOccurrence(AFTER, now, 'UTC')).toBeNull()
+    expect(advanceCompletedOccurrence(AFTER, now, 'UTC')).not.toBeNull()
   })
 
   it('advances a calendar (rrule) line to the next occurrence of the rule', () => {
     const line =
       '☑ Standup {recur("FREQ=DAILY")} {.due: parse_datetime("2026-01-01 09:00")} {.resolved_at: parse_datetime("2026-01-01 09:30")}'
-    const r = reconcileCompletedOccurrence(line, Date.UTC(2026, 0, 3, 0, 0, 0), 'UTC')!
+    const r = advanceCompletedOccurrence(line, Date.UTC(2026, 0, 3, 0, 0, 0), 'UTC')!
     expect(r.newLineText).toContain('{.due: parse_datetime("2026-01-02 09:00:00")}')
     expect(r.newLineText.startsWith('☐ ')).toBe(true)
     expect(r.anchorMs).toBe(Date.UTC(2026, 0, 1, 9, 0, 0))
   })
 
   it('returns null for a non-completed or non-recurring line', () => {
-    expect(reconcileCompletedOccurrence(AFTER.replace('☑', '☐'), Date.UTC(2026, 0, 5), 'UTC')).toBeNull()
+    expect(advanceCompletedOccurrence(AFTER.replace('☑', '☐'), Date.UTC(2026, 0, 5), 'UTC')).toBeNull()
     expect(
-      reconcileCompletedOccurrence('☑ File taxes {.due: parse_datetime("2026-01-01 09:00")}', Date.UTC(2026, 0, 5), 'UTC'),
+      advanceCompletedOccurrence('☑ File taxes {.due: parse_datetime("2026-01-01 09:00")}', Date.UTC(2026, 0, 5), 'UTC'),
     ).toBeNull()
   })
 
   it('returns null when a completed recurring line was never stamped (no resolved_at)', () => {
     const line = '☑ Water {recur(after: "3d")} {.due: parse_datetime("2026-01-01 09:00")}'
-    expect(reconcileCompletedOccurrence(line, Date.UTC(2030, 0, 1), 'UTC')).toBeNull()
+    expect(advanceCompletedOccurrence(line, Date.UTC(2030, 0, 1), 'UTC')).toBeNull()
   })
 })

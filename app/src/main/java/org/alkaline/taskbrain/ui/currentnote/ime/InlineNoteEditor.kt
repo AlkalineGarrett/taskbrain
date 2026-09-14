@@ -1,10 +1,12 @@
 package org.alkaline.taskbrain.ui.currentnote.ime
 
+import org.alkaline.taskbrain.ui.currentnote.rendering.rememberTaskAttentionDisplay
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -193,7 +195,7 @@ internal fun InlineNoteEditor(
         val isUserTap = editorState.focusVersion > mountVersion
         if (isUserTap) {
             try {
-                focusRequestersById[editorState.focusedLineId]?.requestFocus()
+                if (editorState.focusedLineIndex !in controller.hiddenIndices) focusRequestersById[editorState.focusedLineId]?.requestFocus()
             } catch (_: Exception) {}
         }
     }
@@ -233,7 +235,7 @@ internal fun InlineNoteEditor(
     LaunchedEffect(session.expandedDirectiveKeys) {
         if (session.isCollapsingDirective) {
             try {
-                focusRequestersById[editorState.focusedLineId]?.requestFocus()
+                if (editorState.focusedLineIndex !in controller.hiddenIndices) focusRequestersById[editorState.focusedLineId]?.requestFocus()
             } catch (_: Exception) {
                 session.clearCollapsingFlag()
             }
@@ -243,7 +245,7 @@ internal fun InlineNoteEditor(
     LaunchedEffect(autoFocus) {
         if (!autoFocus) return@LaunchedEffect
         try {
-            focusRequestersById[editorState.focusedLineId]?.requestFocus()
+            if (editorState.focusedLineIndex !in controller.hiddenIndices) focusRequestersById[editorState.focusedLineId]?.requestFocus()
         } catch (_: Exception) {}
     }
 
@@ -304,9 +306,10 @@ internal fun InlineNoteEditor(
             hiddenIndices, recentlyCheckedSnapshot, lineTexts, isHopper = hopperVisibleIds != null,
         )
     }
-    val effectiveHidden = completed.effectiveHidden
-    val fadedIndices = completed.fadedIndices
-    val displayItems = completed.displayItems
+    val attention = rememberTaskAttentionDisplay(completed, editorState.lines, lineTexts, controller, hopperVisibleIds != null, showCompleted = parentShowCompleted ?: true)
+    val effectiveHidden = attention.display.effectiveHidden
+    val fadedIndices = attention.display.fadedIndices
+    val displayItems = attention.display.displayItems
     controller.hiddenIndices = effectiveHidden
     // Clear stale layout data for hidden lines so gesture hit-testing can't match them.
     remember(effectiveHidden) {
@@ -379,6 +382,9 @@ internal fun InlineNoteEditor(
                 textStyle = textStyle,
                 cache = lineLayoutCache,
                 fadedIndices = fadedIndices,
+                onRevealScheduled = attention.reveal,
+                revealedScheduled = attention.revealedScheduled,
+                onHideScheduled = attention.hide,
                 directiveResults = directiveResults,
                 directiveCallbacks = directiveCallbacks,
                 buttonCallbacks = buttonCallbacks,
@@ -429,6 +435,25 @@ internal fun InlineNoteEditor(
                     }
                 },
             )
+        }
+    }
+}
+
+/** Read-only occurrence text with ordinary, save-deferred checkbox write-back. */
+internal data class OccurrenceProjection(val text: String, val checked: Boolean, val onCheckedChange: (Boolean) -> Unit)
+
+/** History data-source overload: projection rows never enter the host's EditorState. */
+@Composable
+internal fun InlineNoteEditor(source: OccurrenceProjection, textStyle: TextStyle) {
+    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        androidx.compose.foundation.text.BasicText(
+            "↺" + if (source.checked) source.text.trimStart().take(1) else "☐",
+            style = textStyle.copy(color = textStyle.color.copy(alpha = 0.55f)),
+            modifier = Modifier.toggleable(value = source.checked, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = source.onCheckedChange))
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            androidx.compose.foundation.text.BasicText(
+                source.text.removePrefix("☑ ").removePrefix("☐ ").removePrefix("⊘ ").removePrefix("▣ "),
+                style = textStyle.copy(color = textStyle.color.copy(alpha = 0.55f)))
         }
     }
 }

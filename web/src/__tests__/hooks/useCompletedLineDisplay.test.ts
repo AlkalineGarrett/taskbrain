@@ -9,11 +9,11 @@ function makeEditor() {
   // Index 0 (title) is never hidden — keep open lines at 0. The hidden-line
   // detector matches a leading checked-checkbox glyph (☑) after tabs.
   state.initFromNoteLines([
-    { text: 'Title', branchIds: [] },
-    { text: '☑ done one', branchIds: [] },
-    { text: 'open one', branchIds: [] },
-    { text: '☑ done two', branchIds: [] },
-    { text: 'open two', branchIds: [] },
+    { text: 'Title', branchIds: ["saved-540"] },
+    { text: '☑ done one', branchIds: ["saved-583"] },
+    { text: 'open one', branchIds: ["saved-624"] },
+    { text: '☑ done two', branchIds: ["saved-667"] },
+    { text: 'open two', branchIds: ["saved-708"] },
   ])
   const controller = new EditorController(state)
   return { state, controller }
@@ -23,12 +23,8 @@ describe('useCompletedLineDisplay', () => {
   it('passes through hidden indices to the controller and assigns effectiveHidden', () => {
     const { state, controller } = makeEditor()
     renderHook(() => useCompletedLineDisplay(state, controller, false))
-    // showCompleted=false → completed lines (indices 1 and 3) should be hidden.
-    expect(controller.hiddenIndices.has(1)).toBe(true)
-    expect(controller.hiddenIndices.has(3)).toBe(true)
-    expect(controller.hiddenIndices.has(0)).toBe(false)
-    expect(controller.hiddenIndices.has(2)).toBe(false)
-    expect(controller.hiddenIndices.has(4)).toBe(false)
+    expect([...controller.hiddenIndices]).toEqual([3, 4])
+
   })
 
   it('with showCompleted=true, no lines are hidden', () => {
@@ -41,11 +37,10 @@ describe('useCompletedLineDisplay', () => {
     const { state, controller } = makeEditor()
     const { result } = renderHook(() => useCompletedLineDisplay(state, controller, false))
     const items = result.current.displayItems
-    // Two hidden completed lines (1 and 3) interleaved with three visible ones
-    // (0, 2, 4) → 2 placeholders + 3 visible items.
+    // Loading groups both completed lines into a single band.
     const placeholders = items.filter(i => i.type === 'placeholder')
     const visible = items.filter(i => i.type !== 'placeholder')
-    expect(placeholders.length).toBe(2)
+    expect(placeholders.length).toBe(1)
     expect(visible.length).toBe(3)
   })
 
@@ -84,7 +79,7 @@ describe('useCompletedLineDisplay', () => {
 
   it('does not snap focus when toggling completed on', () => {
     const { state, controller } = makeEditor()
-    // Start with showCompleted=false and focus on an open line (index 2).
+    const focusedId = state.lines[2]!.effectiveId
     controller.setCursor(controller.state.lines[2]!.effectiveId, 0)
 
     const { rerender } = renderHook(
@@ -93,6 +88,6 @@ describe('useCompletedLineDisplay', () => {
     )
     rerender({ show: true })
 
-    expect(state.focusedLineIndex).toBe(2)
+    expect(state.focusedLineId).toBe(focusedId)
   })
 })

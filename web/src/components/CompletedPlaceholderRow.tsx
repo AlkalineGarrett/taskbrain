@@ -1,8 +1,12 @@
 import type { MouseEvent } from 'react'
-import { COMPLETED_COUNT, MORE_COUNT } from '@/strings'
+import { COMPLETED_COUNT, MORE_COUNT, HIDDEN_COUNT, FUTURE_COUNT, ACTIVE_COUNT, COMPLETED_REVEAL_COUNT } from '@/strings'
 import styles from './CompletedPlaceholderRow.module.css'
 
 interface CompletedPlaceholderRowProps {
+  future?: boolean
+  active?: boolean
+  scheduled?: boolean
+  onReveal?: () => void
   count: number
   indentLevel: number
   isSelected: boolean
@@ -15,7 +19,7 @@ interface CompletedPlaceholderRowProps {
   onGutterDragUpdate: () => void
 }
 
-export function CompletedPlaceholderRow({ count, indentLevel, isSelected, branchIdText, isHopper, onGutterDragStart, onGutterDragUpdate }: CompletedPlaceholderRowProps) {
+export function CompletedPlaceholderRow({ count, indentLevel, isSelected, branchIdText, isHopper, future, active, scheduled, onReveal, onGutterDragStart, onGutterDragUpdate }: CompletedPlaceholderRowProps) {
   const handleMouseDown = (e: MouseEvent) => {
     e.preventDefault()
     onGutterDragStart()
@@ -42,8 +46,9 @@ export function CompletedPlaceholderRow({ count, indentLevel, isSelected, branch
         onMouseDown={handleMouseDown}
         onMouseEnter={handleMouseEnter}
       />
-      <div className={`${styles.content}${isSelected ? ` ${styles.selected}` : ''}`} style={{ paddingLeft: contentPaddingLeft }}>
-        {(isHopper ? MORE_COUNT : COMPLETED_COUNT).replace('%d', String(count))}
+      <div className={`${styles.content}${isSelected ? ` ${styles.selected}` : ''}`} style={{ paddingLeft: contentPaddingLeft, color: future ? 'var(--color-task-future)' : undefined }}>
+        {onReveal ? <button className={styles.reveal} type="button" onClick={onReveal}>{(future ? FUTURE_COUNT : active ? ACTIVE_COUNT : scheduled === false ? COMPLETED_REVEAL_COUNT : HIDDEN_COUNT).replace('%d', String(count))}</button>
+          : (isHopper ? MORE_COUNT : COMPLETED_COUNT).replace('%d', String(count))}
       </div>
     </div>
   )

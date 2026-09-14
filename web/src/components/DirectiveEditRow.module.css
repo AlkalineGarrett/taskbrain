@@ -56,6 +56,8 @@
 }
 
 .errorMessage {
+  user-select: text;
+  cursor: text;
   font-size: 0.8rem;
   color: var(--color-error-text);
   margin-top: 2px;

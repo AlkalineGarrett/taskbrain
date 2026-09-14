@@ -40,7 +40,25 @@ open class EditSession(
     /**
      * The `parentBranchId` chain at the saved/synced baseline, parallel to [savedBaseline]'s lines.
      */
+    private var savedBaselineIds = editorState.lines.map { it.effectiveId }
     private var savedBaselineParents: List<String?> = editorState.lines.map { it.parentBranchId }
+
+    init {
+        editorState.onBandDisplayOrderChanged = { now, zone ->
+            val texts = savedBaseline.split('\n')
+            val depths = mutableMapOf<String, Int>()
+            val tabbed = texts.mapIndexed { i, text ->
+                val parent = savedBaselineParents.getOrNull(i)
+                val depth = if (i == 0 || parent == savedBaselineIds.firstOrNull()) 0 else (depths[parent] ?: -1) + 1
+                depths[savedBaselineIds[i]] = depth
+                "\t".repeat(depth.coerceAtLeast(0)) + text
+            }
+            val permutation = org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils.sortCompletedToBottomIndexed(tabbed, now, zone)
+            savedBaseline = permutation.joinToString("\n") { texts[it] }
+            savedBaselineParents = permutation.map { savedBaselineParents[it] }
+            savedBaselineIds = permutation.map { savedBaselineIds[it] }
+        }
+    }
 
     private fun currentParents(): List<String?> = editorState.lines.map { it.parentBranchId }
 
@@ -65,7 +83,7 @@ open class EditSession(
     }
 
     val isDirty: Boolean
-        get() = editorState.text != savedBaseline || currentParents() != savedBaselineParents
+        get() = editorState.occurrenceReversals.isNotEmpty() || editorState.historyChanges.isNotEmpty() || editorState.text != savedBaseline || currentParents() != savedBaselineParents
 
     /** The current (tab-free) content of the editor. */
     val text: String get() = editorState.text
@@ -79,6 +97,7 @@ open class EditSession(
     fun markSaved(savedContent: String? = null) {
         savedBaseline = savedContent ?: editorState.text
         savedBaselineParents = currentParents()
+        savedBaselineIds = editorState.lines.map { it.effectiveId }
         // Every current line was just persisted — record its ids so identity logic
         // (merge head-selection, hopper, cut-reclaim) treats them as saved.
         editorState.markCurrentLinesSaved()
@@ -88,6 +107,7 @@ open class EditSession(
     fun resetBaseline(text: String) {
         savedBaseline = text
         savedBaselineParents = currentParents()
+        savedBaselineIds = editorState.lines.map { it.effectiveId }
     }
 
     /**
@@ -118,6 +138,7 @@ open class EditSession(
         editorState.initFromNoteLines(lines, preserveCursor = preserveCursor)
         savedBaseline = editorState.text
         savedBaselineParents = currentParents()
+        savedBaselineIds = editorState.lines.map { it.effectiveId }
         childrenBases = NoteStore.snapshotChildrenBases(noteId)
     }
 }

@@ -163,3 +163,8 @@
 
 .badgeSuccess { background-color: #4caf50; }
 .badgeError { background-color: #f44336; }
+
+.selectableError {
+  user-select: text;
+  cursor: text;
+}

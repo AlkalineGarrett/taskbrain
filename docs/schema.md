@@ -24,6 +24,9 @@ Path: `/notes/{branchId}` (`{noteId}` is also accurate for root branches — eve
   "state": "String: null (active), 'deleted' (soft-delete), or 'cut-delete' (parked awaiting paste)",
   "path": "String: Unique path identifier (URL-safe: alphanumeric, -, _, /). Used by DSL find().",
   "rootNoteId": "String (noteId) [optional]: Root note ID for tree queries. Null for root notes, set on all descendants.",
+  "showFuture": "Boolean [optional]: Whether the FUTURE band is shown; defaults to true.",
+  "showActive": "Boolean [optional]: Whether the ACTIVE band is shown; defaults to true.",
+  "showHidden": "Boolean [optional]: Whether the HIDDEN band is shown; defaults to true.",
   "showCompleted": "Boolean [optional]: Whether completed (checked) lines are visible. Defaults to true. Per-note toggle.",
   "attrs": "Map [optional]: Derived task attributes from content; removed when empty",
   "onceCache": {
@@ -43,8 +46,8 @@ Path: `/notes/{branchId}` (`{noteId}` is also accurate for root branches — eve
 - **containedNotes**: Ordered array of direct child branch IDs; descendants are represented recursively.
   - Notes are composed recursively.
   - Empty lines have their own branch documents and real IDs. Empty-string child entries are corruption: reconstruction logs and drops them.
-- **showCompleted**: Per-note toggle controlling whether checked checkbox lines are visible in the editor. Defaults to `true` (all visible). When `false`, checked lines and their subtrees are hidden behind a "(N completed)" placeholder. Only meaningful on root notes.
-- **attrs**: Derived from task directives in `content`, written in the same operation as content. Keys are `due`, `start`, `prominence`, `resolved_at`, and `canceled_at` when present. Typed values are flattened by `extractAttrs`; date/time values are ISO strings. Merge writes delete the field when empty; new-document writes omit it. It is a query cache, not the source of truth.
+- **showCompleted**: Per-note toggle controlling whether checked checkbox lines are visible in the editor. Defaults to `true` (all visible). When `false`, checked lines and their subtrees are hidden behind a "(N completed)" placeholder. Applies to a note when opened as the main or an embedded editor. The parallel `showFuture`, `showActive`, and `showHidden` flags also default to true.
+- **attrs**: Derived from task directives in `content`, written in the same operation as content. Keys are `due`, `start`, `prominence`, `resolved_at`, `canceled_at`, and `reactivated_at` when present. Typed values are flattened by `extractAttrs`; date/time values are ISO strings. Merge writes delete the field when empty; new-document writes omit it. It is a query cache, not the source of truth.
 - **onceCache**: Persistent cache for `once{...}` expression results. Keys are normalized AST strings (from AstNormalizer), values are serialized DslValues. Enables cross-client consistency: the first client to evaluate `once{datetime}` caches the result, and all subsequent evaluations (including on other devices) return the same value.
 - **rootNoteId**: Set on all non-root notes to enable `where('rootNoteId', '==', rootId)` single-query loading. Null for root notes. During tree save, all descendants get this set to the root note's ID. Old-format notes without this field are migrated lazily on save.
 - **path**: Unique identifier for the note, used by DSL `find(path: ...)` for pattern matching.
@@ -142,7 +145,7 @@ The document ID supplies `Alarm.id`. An absolute stage time overrides its offset
 ## Collection: `lineHistory`
 Path: `/lineHistory/{branchId}/occurrences/{occurrenceId}`
 
-Each history document stores `userId`, `branchId`, `anchorMs`, and optional `glyph`, `due`, and `resolvedAt`. `due` and `resolvedAt` are ISO strings. `occurrenceId` is non-negative epoch milliseconds padded to 16 digits, making repeated writes idempotent and document-ID pagination chronological. Recurring-task reconciliation writes history when a completed occurrence rolls forward. History is fetched per branch, not hydrated with the note. See `LineHistoryRepository` on both platforms.
+Each history document stores `userId`, `branchId`, `anchorMs`, and optional `glyph`, `due`, and `resolvedAt`. `due` and `resolvedAt` are ISO strings. `occurrenceId` is non-negative epoch milliseconds padded to 16 digits, making repeated writes idempotent and document-ID pagination chronological. Saving a terminal recurring occurrence writes history in the same batch as its branch advance. Saving an unchecked newest-occurrence projection deletes that record in the same batch as restoring the branch. History is therefore reversible, not append-only. `historyChange` is a save-payload instruction, never a stored note field. History is fetched per branch, not hydrated with the note. See `LineHistoryRepository` on both platforms.
 
 ## Document: `users/{userId}`
 
@@ -232,3 +235,6 @@ Android writes L2 display results here. There is no current second user-scoped L
 - **error**: If execution failed, the error message to display.
 - **warning**: Set when a directive is syntactically valid but has no effect (e.g., `"Uncalled lambda has no effect"`, `"Unused pattern has no effect"`).
 - **collapsed**: UI state — whether the user has collapsed this directive's output.
+
+
+`attrs.reactivated_at` is a save-generated, zone-less timestamp for a restored recurring occurrence. It temporarily supplies normal editor prominence and the reveal point, preserving the authored `.start` rule. Recurrence advance removes it. It is derived from the text directive like the other occurrence attributes, not an independent status field.

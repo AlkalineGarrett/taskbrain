@@ -3,6 +3,7 @@ package org.alkaline.taskbrain.dsl
 import org.alkaline.taskbrain.dsl.runtime.values.DateTimeVal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -79,9 +80,9 @@ class RecurrenceBookkeepingTest {
     }
 
     @Test
-    fun `does not treat cancelled or implied as a completion`() {
-        assertNull(RecurrenceBookkeeping.stampResolvedAt("⊘ Water plants {recur(after: \"3d\")}", 0, "UTC"))
-        assertNull(RecurrenceBookkeeping.stampResolvedAt("▣ Water plants {recur(after: \"3d\")}", 0, "UTC"))
+    fun `stamps all terminal recurring occurrences`() {
+        assertNotNull(RecurrenceBookkeeping.stampResolvedAt("⊘ Water plants {recur(after: \"3d\")}", 0, "UTC"))
+        assertNotNull(RecurrenceBookkeeping.stampResolvedAt("▣ Water plants {recur(after: \"3d\")}", 0, "UTC"))
     }
 
     @Test
@@ -144,7 +145,7 @@ class RecurrenceBookkeepingTest {
         assertEquals(line, RecurrenceBookkeeping.removeDirective(line, "resolved_at"))
     }
 
-    // ─────────────────────────── reconcileCompletedOccurrence ───────────────────────────
+    // ─────────────────────────── advanceCompletedOccurrence ───────────────────────────
 
     private fun utcMs(year: Int, month: Int, day: Int, hour: Int = 0, minute: Int = 0): Long =
         ZonedDateTime.of(year, month, day, hour, minute, 0, 0, ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -155,7 +156,7 @@ class RecurrenceBookkeepingTest {
     @Test
     fun `advances an after line to resolved_at plus interval once that time arrives`() {
         val now = utcMs(2026, 1, 5) // past nextDue = Jan 1 10:00 + 3d = Jan 4 10:00
-        val r = RecurrenceBookkeeping.reconcileCompletedOccurrence(after, now, "UTC")!!
+        val r = RecurrenceBookkeeping.advanceCompletedOccurrence(after, now, "UTC")!!
         assertTrue(r.newLineText.startsWith("☐ "))
         assertTrue(r.newLineText.contains("{.due: parse_datetime(\"2026-01-04 10:00:00\")}"))
         assertFalse(r.newLineText.contains("resolved_at"))
@@ -165,14 +166,14 @@ class RecurrenceBookkeepingTest {
     }
 
     @Test
-    fun `returns null before the next occurrence is due (stays checked)`() {
-        assertNull(RecurrenceBookkeeping.reconcileCompletedOccurrence(after, utcMs(2026, 1, 2), "UTC"))
+    fun `save advances before the next occurrence is due`() {
+        assertNotNull(RecurrenceBookkeeping.advanceCompletedOccurrence(after, utcMs(2026, 1, 2), "UTC"))
     }
 
     @Test
     fun `advances a calendar rrule line to the next occurrence of the rule`() {
         val line = "☑ Standup {recur(\"FREQ=DAILY\")} {.due: parse_datetime(\"2026-01-01 09:00\")} {.resolved_at: parse_datetime(\"2026-01-01 09:30\")}"
-        val r = RecurrenceBookkeeping.reconcileCompletedOccurrence(line, utcMs(2026, 1, 3), "UTC")!!
+        val r = RecurrenceBookkeeping.advanceCompletedOccurrence(line, utcMs(2026, 1, 3), "UTC")!!
         assertTrue(r.newLineText.contains("{.due: parse_datetime(\"2026-01-02 09:00:00\")}"))
         assertTrue(r.newLineText.startsWith("☐ "))
         assertEquals(utcMs(2026, 1, 1, 9, 0), r.anchorMs)
@@ -180,13 +181,13 @@ class RecurrenceBookkeepingTest {
 
     @Test
     fun `returns null for a non-completed or non-recurring line`() {
-        assertNull(RecurrenceBookkeeping.reconcileCompletedOccurrence(after.replaceFirst("☑", "☐"), utcMs(2026, 1, 5), "UTC"))
-        assertNull(RecurrenceBookkeeping.reconcileCompletedOccurrence("☑ File taxes {.due: parse_datetime(\"2026-01-01 09:00\")}", utcMs(2026, 1, 5), "UTC"))
+        assertNull(RecurrenceBookkeeping.advanceCompletedOccurrence(after.replaceFirst("☑", "☐"), utcMs(2026, 1, 5), "UTC"))
+        assertNull(RecurrenceBookkeeping.advanceCompletedOccurrence("☑ File taxes {.due: parse_datetime(\"2026-01-01 09:00\")}", utcMs(2026, 1, 5), "UTC"))
     }
 
     @Test
     fun `returns null when a completed recurring line was never stamped`() {
         val line = "☑ Water {recur(after: \"3d\")} {.due: parse_datetime(\"2026-01-01 09:00\")}"
-        assertNull(RecurrenceBookkeeping.reconcileCompletedOccurrence(line, utcMs(2030, 1, 1), "UTC"))
+        assertNull(RecurrenceBookkeeping.advanceCompletedOccurrence(line, utcMs(2030, 1, 1), "UTC"))
     }
 }

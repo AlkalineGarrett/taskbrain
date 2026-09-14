@@ -4,6 +4,8 @@
  * and app/src/main/res/values/themes.xml
  */
 :root {
+  --color-task-future: #a397b5; /* task_future */
+  --color-recently-activated: #d8ecff; /* recently_activated */
   /* Titlebar (Android: titlebar_background, titlebar_text) */
   --color-brand: #AED581;
   --color-brand-border: #c5e1a5;

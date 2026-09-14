@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useTaskAttentionDisplay } from './useTaskAttentionDisplay'
+import { useMemo } from 'react'
 import type { EditorController } from '@/editor/EditorController'
 import type { EditorState } from '@/editor/EditorState'
 import {
   computeCompletedDisplay,
   computeHiddenIndices,
-  nearestVisibleLine,
   toTabIndentedTexts,
 } from '@/editor/CompletedLineUtils'
 
@@ -43,29 +43,15 @@ export function useCompletedLineDisplay(
 
   // Single-sourced with the embedded editor (ViewDirectiveRenderer). The main
   // editor never runs in hopper mode, so isHopper=false here.
-  const { effectiveHidden, fadedIndices, displayItems } = useMemo(
+  const completed = useMemo(
     () => computeCompletedDisplay(hiddenIndices, recentlyChecked, lineTexts, false),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [hiddenIndices, recentlyCheckedKey, lineTextsKey],
   )
 
+  const attention = useTaskAttentionDisplay(completed, editorState.lines, lineTexts, false, controller, showCompleted)
+  const { effectiveHidden, fadedIndices, displayItems, revealScheduled, hideScheduled, revealedScheduled } = attention
   controller.hiddenIndices = effectiveHidden
 
-  const prevShowCompletedRef = useRef(showCompleted)
-  useEffect(() => {
-    if (prevShowCompletedRef.current && !showCompleted) {
-      if (hiddenIndices.has(editorState.focusedLineIndex)) {
-        const newFocus = nearestVisibleLine(lineTexts, editorState.focusedLineIndex, hiddenIndices)
-        const newFocusLine = editorState.lines[newFocus]
-        if (newFocusLine) controller.setCursor(newFocusLine.effectiveId, newFocusLine.cursorPosition)
-      }
-      if (editorState.hasSelection) {
-        editorState.clearSelection()
-      }
-    }
-    prevShowCompletedRef.current = showCompleted
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showCompleted])
-
-  return { displayItems, fadedIndices }
+  return { displayItems, fadedIndices, revealScheduled, hideScheduled, revealedScheduled }
 }

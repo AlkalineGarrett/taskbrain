@@ -694,6 +694,18 @@ class NoteRepository(
         // (Firestore batch limit). Batch writes queue offline, unlike
         // transactions which require a server roundtrip.
         val ops = mutableListOf<BatchOp>()
+        for (line in trackedLines) {
+            val change = line.historyChange ?: continue
+            val entry = change.entry
+            require(entry.branchId == line.branchId) { "Occurrence history branch mismatch" }
+            ops.add(BatchOp(
+                db.collection("lineHistory").document(entry.branchId).collection("occurrences")
+                    .document(LineHistoryRepository.occurrenceId(entry.anchorMs)),
+                mapOf("branchId" to entry.branchId, "anchorMs" to entry.anchorMs,
+                    "glyph" to entry.glyph, "due" to entry.due, "resolvedAt" to entry.resolvedAt, "userId" to ctx.userId),
+                merge = false, remove = change.remove, occurrenceBranchId = entry.branchId))
+        }
+
         var skippedUnchanged = 0
 
         // 3-way merge of `children` runs uniformly at the root and every
@@ -1177,6 +1189,20 @@ class NoteRepository(
 
     // ── Utility operations ──────────────────────────────────────────────
 
+    suspend fun updateBandVisibility(noteId: String, band: String, shown: Boolean): Result<Unit> = ioLogged("updateBandVisibility") {
+        val userId = requireUserId()
+        require(band in setOf("Future", "Active", "Hidden"))
+        val field = "show$band"
+        noteRef(noteId).update(mapOf(field to shown, "updatedAt" to FieldValue.serverTimestamp())).await()
+        NoteStore.getBranch(noteId)?.let {
+            NoteStore.applyLocalWrite(listOf(when (band) {
+                "Future" -> it.copy(showFuture = shown, updatedAt = null)
+                "Active" -> it.copy(showActive = shown, updatedAt = null)
+                else -> it.copy(showHidden = shown, updatedAt = null) }))
+        }
+        UserDocSignal.bump(db, userId, UserDocSignal.Channel.NOTES)
+    }
+
     suspend fun updateShowCompleted(noteId: String, showCompleted: Boolean): Result<Unit> = ioLogged("updateShowCompleted") {
         val userId = requireUserId()
         noteRef(noteId).update(
@@ -1272,6 +1298,8 @@ class NoteRepository(
         val data: Map<String, Any?>,
         val merge: Boolean,
         val signalChannel: UserDocSignal.Channel? = null,
+        val remove: Boolean = false,
+        val occurrenceBranchId: String? = null,
     )
 
     /**
@@ -1424,10 +1452,26 @@ class NoteRepository(
 
     private suspend fun commitInBatches(operation: String, ops: List<BatchOp>) {
         if (ops.isEmpty()) return
-        for (chunk in ops.chunked(MAX_BATCH_SIZE)) {
+        val occurrenceIds = ops.mapNotNull { it.occurrenceBranchId }.toSet()
+        val groups = linkedMapOf<String, MutableList<BatchOp>>()
+        ops.forEachIndexed { i, op ->
+            val branch = op.occurrenceBranchId ?: if (occurrenceIds.isNotEmpty() && op.ref.path.startsWith("notes/")) op.ref.id else null
+            val key = if (branch in occurrenceIds) branch!! else "op:$i"
+            groups.getOrPut(key) { mutableListOf() }.add(op)
+        }
+        val chunks = mutableListOf<List<BatchOp>>()
+        var pending = mutableListOf<BatchOp>()
+        for (group in groups.values) {
+            if (pending.size + group.size > MAX_BATCH_SIZE) { chunks.add(pending); pending = mutableListOf() }
+            pending.addAll(group)
+        }
+        if (pending.isNotEmpty()) chunks.add(pending)
+        for (chunk in chunks) {
             val batch = db.batch()
             for (op in chunk) {
-                if (op.merge) {
+                if (op.remove) {
+                    batch.delete(op.ref)
+                } else if (op.merge) {
                     batch.set(op.ref, op.data, SetOptions.merge())
                 } else {
                     batch.set(op.ref, op.data)
@@ -1475,6 +1519,9 @@ private fun branchToNote(branch: NoteBranch, lines: List<NoteLine>): Note = Note
     lines = lines,
     state = branch.state,
     showCompleted = branch.showCompleted,
+    showActive = branch.showActive,
+    showFuture = branch.showFuture,
+    showHidden = branch.showHidden,
     tags = branch.tags,
     onceCache = branch.onceCache,
     createdAt = branch.createdAt,

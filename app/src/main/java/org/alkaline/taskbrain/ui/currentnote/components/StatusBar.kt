@@ -45,6 +45,10 @@ import org.alkaline.taskbrain.ui.currentnote.UnifiedSaveStatus
  */
 data class NoteMenuActions(
     val isDeleted: Boolean = false,
+    val showFuture: Boolean = true,
+    val showActive: Boolean = true,
+    val showHidden: Boolean = true,
+    val onBandToggle: ((String) -> Unit)? = null,
     val showCompleted: Boolean = true,
     val onShowCompletedToggle: () -> Unit = {},
     val onCopyReferenceClick: (() -> Unit)? = null,
@@ -222,6 +226,16 @@ fun StatusBar(
                 expanded = showMenu,
                 onDismissRequest = { showMenu = false }
             ) {
+                if (menu.onBandToggle != null) {
+                    for (band in listOf("Future", "Active", "Hidden")) {
+                        val shown = when (band) { "Future" -> menu.showFuture; "Active" -> menu.showActive; else -> menu.showHidden }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(when (band) { "Future" -> R.string.show_future; "Active" -> R.string.show_active; else -> R.string.show_hidden })) },
+                            leadingIcon = { Icon(painterResource(if (shown) R.drawable.ic_check_circle else R.drawable.ic_check_box_outline), contentDescription = null, modifier = Modifier.size(20.dp)) },
+                            onClick = { showMenu = false; menu.onBandToggle.invoke(band) },
+                        )
+                    }
+                }
                 DropdownMenuItem(
                     text = { Text(stringResource(id = R.string.action_show_completed)) },
                     leadingIcon = {

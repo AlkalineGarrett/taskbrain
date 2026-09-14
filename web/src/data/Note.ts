@@ -1,3 +1,4 @@
+import type { LineHistoryEntry } from './LineHistoryRepository'
 import { Timestamp } from 'firebase/firestore'
 
 /**
@@ -33,6 +34,9 @@ export interface Note {
   lines: NoteLine[] | null
   state: string | null
   showCompleted: boolean
+  showActive?: boolean
+  showFuture?: boolean
+  showHidden?: boolean
   tags: string[]
   onceCache: Record<string, Record<string, unknown>>
   createdAt: Timestamp | null
@@ -56,6 +60,9 @@ export interface Note {
  * here so upstream paths can't silently produce nulls.
  */
 export interface NoteLine {
+  /** Save-only occurrence write, committed with the backing branch. */
+  historyChange?: { entry: LineHistoryEntry; remove: boolean }
+
   content: string
   branchId: string
   /**

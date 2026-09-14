@@ -1,3 +1,4 @@
+import { occurrenceId } from './LineHistoryRepository'
 import {
   addDoc,
   collection,
@@ -57,6 +58,8 @@ function branchToNote(branch: NoteBranch, lines: NoteLine[]): Note {
 }
 
 interface BatchWriteOp {
+  remove?: boolean
+  occurrenceBranchId?: string
   ref: DocumentReference
   data: Record<string, unknown>
   merge: boolean
@@ -986,6 +989,15 @@ export class NoteRepository {
     }
 
     const ops: BatchWriteOp[] = []
+    for (const line of trackedLines) {
+      const change = line.historyChange
+      if (!change) continue
+      const entry = change.entry
+      if (entry.branchId !== line.branchId) throw new Error('Occurrence history branch mismatch')
+      ops.push({ ref: doc(this.db, 'lineHistory', entry.branchId, 'occurrences', occurrenceId(entry.anchorMs)),
+        data: { ...entry, userId: ctx.userId }, merge: false, remove: change.remove, occurrenceBranchId: entry.branchId })
+    }
+
 
     if (!rootUnchanged) {
       const rootBase = childrenBases?.get(noteId) ?? null
@@ -1138,11 +1150,27 @@ export class NoteRepository {
 
   private async commitInBatches(operation: string, ops: BatchWriteOp[]): Promise<void> {
     if (ops.length === 0) return
-    for (let i = 0; i < ops.length; i += MAX_BATCH_SIZE) {
-      const chunk = ops.slice(i, i + MAX_BATCH_SIZE)
+    // Keep each occurrence mutation and its branch write in one atomic batch, even at a chunk boundary.
+    const occurrenceIds = new Set(ops.flatMap(op => op.occurrenceBranchId ? [op.occurrenceBranchId] : []))
+    const groups = new Map<string, BatchWriteOp[]>()
+    ops.forEach((op, i) => {
+      const branch = op.occurrenceBranchId ?? (op.ref?.path?.startsWith('notes/') ? op.ref.id : undefined)
+      const key = branch && occurrenceIds.has(branch) ? branch : 'op:' + i
+      groups.set(key, [...(groups.get(key) ?? []), op])
+    })
+    const chunks: BatchWriteOp[][] = []
+    let pending: BatchWriteOp[] = []
+    for (const group of groups.values()) {
+      if (pending.length + group.length > MAX_BATCH_SIZE) { chunks.push(pending); pending = [] }
+      pending.push(...group)
+    }
+    if (pending.length) chunks.push(pending)
+    for (const chunk of chunks) {
       const batch = writeBatch(this.db)
       for (const op of chunk) {
-        if (op.merge) {
+        if (op.remove) {
+          batch.delete(op.ref)
+        } else if (op.merge) {
           batch.set(op.ref, op.data, { merge: true })
         } else {
           batch.set(op.ref, op.data)
@@ -1497,6 +1525,16 @@ export class NoteRepository {
   }
 
   // ── Utility operations ──────────────────────────────────────────────
+
+  async updateBandVisibility(noteId: string, band: 'Future' | 'Active' | 'Hidden', shown: boolean): Promise<void> {
+    const userId = this.requireUserId()
+    const field = band === 'Future' ? 'showFuture' : band === 'Active' ? 'showActive' : 'showHidden'
+    await updateDoc(this.noteRef(noteId), { [field]: shown, updatedAt: serverTimestamp() })
+    const branch = noteStore.getBranch(noteId)
+    if (branch) noteStore.applyLocalWrite([{ ...branch, [field]: shown, updatedAt: null }])
+    firestoreUsage.recordWrite('updateBandVisibility', 'UPDATE')
+    void UserDocSignal.bump(this.db, userId, 'NOTES')
+  }
 
   async updateShowCompleted(noteId: string, showCompleted: boolean): Promise<void> {
     return this.logged('updateShowCompleted', async () => {

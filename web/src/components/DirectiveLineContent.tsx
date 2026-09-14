@@ -44,6 +44,7 @@ function renderTextWithLinks(text: string, keyPrefix: string): ReactNode {
 
 interface DirectiveLineContentProps {
   content: string
+  readOnly?: boolean
   lineId: string
   lineBranchId?: string
   results: Map<string, DirectiveResult>
@@ -59,6 +60,7 @@ interface DirectiveLineContentProps {
  */
 export function DirectiveLineContent({
   content,
+  readOnly = false,
   lineId,
   lineBranchId,
   results,
@@ -131,6 +133,8 @@ export function DirectiveLineContent({
               sourceText={segment.sourceText}
               sourceRange={`${segment.rangeStart}:${segment.rangeEnd}`}
               result={segment.result}
+              readOnly={readOnly}
+              isEditing={editingKey === directiveKey(lineId, segment.rangeStart)}
               onClick={() => handleChipClick(directiveKey(lineId, segment.rangeStart))}
               onButtonClick={onButtonClick ? () => onButtonClick(segment.sourceText) : undefined}
               onLinkClick={onLinkClick}

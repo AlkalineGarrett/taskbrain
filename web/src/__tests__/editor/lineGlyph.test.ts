@@ -22,13 +22,15 @@ describe('glyph switching', () => {
       else expect(state.lines[0]!.text).toBe(from + '日本語 task')
     })
   }
-  it('starts recurrence when choosing checked', () => {
+  it('defers recurrence consequences until save when choosing checked', () => {
     const state = new EditorState()
     state.lines = [new LineState('• Ping {recur(after: "1m")}', undefined, ['task'])]
     const controller = new EditorController(state)
     controller.setLineGlyph(state.lines[0]!.effectiveId, '☑ ', 0, 'UTC')
     expect(controller.reconcileOnLoad(59_999, 'UTC')).toHaveLength(0)
-    expect(controller.reconcileOnLoad(60_000, 'UTC')).toHaveLength(1)
+    expect(controller.reconcileOnLoad(60_000, 'UTC')).toHaveLength(0)
+    controller.prepareForSave(0, 'UTC')
+    expect(controller.state.historyChanges.size).toBe(1)
   })
   it('closes and reopens implied descendants without changing explicit completions', () => {
     const state = new EditorState()

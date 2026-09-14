@@ -1,5 +1,7 @@
 package org.alkaline.taskbrain.dsl.directives
 
+import org.alkaline.taskbrain.dsl.TaskConfigExtractor
+
 import org.alkaline.taskbrain.data.AlarmMarkers
 import org.alkaline.taskbrain.dsl.runtime.values.AlarmVal
 import org.alkaline.taskbrain.dsl.runtime.values.ButtonVal
@@ -143,7 +145,8 @@ object DirectiveSegmenter {
             }
 
             val key = onceAwareKey(directive.sourceText, lineBranchId)
-            val lookupResult = results[key]
+            val diagnostic = TaskConfigExtractor.attributeDisplayError(directive.sourceText, content)
+            val lookupResult = if (diagnostic != null) DirectiveResult(error = diagnostic) else results[key]
             segments.add(
                 DirectiveSegment.Directive(
                     sourceText = directive.sourceText,

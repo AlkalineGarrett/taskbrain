@@ -1,5 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote.rendering
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -266,6 +267,7 @@ internal data class GutterRow(
     val endExclusive: Int,
     val height: Float,
     val isHidden: Boolean,
+    val gapHeight: Float = 0f,
 )
 
 /**
@@ -291,8 +293,9 @@ internal fun computeGutterRows(
     lineLayouts: List<LineLayoutInfo>,
     hiddenIndices: Set<Int>,
     defaultLineHeight: Float,
+    scheduledHidden: Set<Int> = emptySet(), futureHidden: Set<Int> = emptySet(), activeHidden: Set<Int> = emptySet(), extraHeights: Map<Int, Float> = emptyMap(),
 ): List<GutterRow> {
-    val items = CompletedLineUtils.computeDisplayItemsFromHidden(lineTexts, hiddenIndices)
+    val items = CompletedLineUtils.computeDisplayItemsFromHidden(lineTexts, hiddenIndices, scheduledHidden, futureHidden, activeHidden)
     fun startOf(item: CompletedLineUtils.DisplayItem): Int = when (item) {
         is CompletedLineUtils.DisplayItem.VisibleLine -> item.realIndex
         is CompletedLineUtils.DisplayItem.CompletedPlaceholder -> item.blockStartIndex
@@ -303,7 +306,7 @@ internal fun computeGutterRows(
         val start = startOf(item)
         val endExclusive = if (idx + 1 < items.size) startOf(items[idx + 1]) else lineTexts.size
         val height = lineLayouts.getOrNull(start)?.height?.takeIf { it > 0f } ?: defaultLineHeight
-        rows.add(GutterRow(start, endExclusive, height, isHidden = item is CompletedLineUtils.DisplayItem.CompletedPlaceholder))
+        rows.add(GutterRow(start, endExclusive, height, isHidden = item is CompletedLineUtils.DisplayItem.CompletedPlaceholder, gapHeight = extraHeights[if (item is CompletedLineUtils.DisplayItem.CompletedPlaceholder) endExclusive - 1 else start] ?: 0f))
     }
     return rows
 }
@@ -349,9 +352,9 @@ private fun computeGutterLineLayouts(
 ): List<GutterLineLayout> {
     val result = mutableListOf<GutterLineLayout>()
     var currentY = 0f
-    for (row in computeGutterRows(CompletedLineUtils.toTabIndentedTexts(state.lines), lineLayouts, hiddenIndices, defaultLineHeight)) {
+    for (row in computeGutterRows(CompletedLineUtils.toTabIndentedTexts(state.lines), lineLayouts, hiddenIndices, defaultLineHeight, state.scheduledHiddenIndices, state.futureHiddenIndices, state.activeHiddenIndices, state.displayExtraHeights)) {
         result.add(GutterLineLayout(row.startIndex, currentY, row.height))
-        currentY += row.height +
+        currentY += row.height + row.gapHeight +
             directiveGapHeight(state, row.startIndex, directiveResults, directiveEditHeights, fallbackGapHeight)
     }
     return result
@@ -441,7 +444,7 @@ private fun GutterContent(
     density: androidx.compose.ui.unit.Density
 ) {
     val lineTexts = CompletedLineUtils.toTabIndentedTexts(state.lines)
-    for (row in computeGutterRows(lineTexts, lineLayouts, hiddenIndices, defaultLineHeight)) {
+    for (row in computeGutterRows(lineTexts, lineLayouts, hiddenIndices, defaultLineHeight, state.scheduledHiddenIndices, state.futureHiddenIndices, state.activeHiddenIndices, state.displayExtraHeights)) {
         val index = row.startIndex
         val lineHeight = row.height
 
@@ -546,7 +549,7 @@ private fun GutterContent(
 
         // Gap for this line's expanded directive edit rows (same accounting the
         // hit-test uses via directiveGapHeight, so display and taps stay aligned).
-        val gap = directiveGapHeight(state, index, directiveResults, directiveEditHeights, fallbackGapHeight)
+        val gap = row.gapHeight + directiveGapHeight(state, index, directiveResults, directiveEditHeights, fallbackGapHeight)
         if (gap > 1f) {
             GutterGap(height = with(density) { gap.toDp() }, width = EditorConfig.GutterWidth)
         }
@@ -568,7 +571,7 @@ internal fun computeNoteViewHeight(
     return if (layouts != null && layouts.isNotEmpty() && noteState != null) {
         // Exactly the rows the gutter draws for this note (shared [computeGutterRows],
         // which now matches the rendered content row-for-row).
-        sumGutterBoxHeights(CompletedLineUtils.toTabIndentedTexts(noteState.lines), layouts, session.controller.hiddenIndices, defaultLineHeight)
+        sumGutterBoxHeights(CompletedLineUtils.toTabIndentedTexts(noteState.lines), layouts, session.controller.hiddenIndices, defaultLineHeight, noteState.scheduledHiddenIndices, noteState.futureHiddenIndices, noteState.activeHiddenIndices, noteState.displayExtraHeights)
     } else {
         val lineCountForNote = note.text.count { ch -> ch == '\n' } + 1
         lineCountForNote * defaultLineHeight
@@ -649,9 +652,13 @@ private fun sumGutterBoxHeights(
     lineTexts: List<String>,
     lineLayouts: List<LineLayoutInfo>,
     hiddenIndices: Set<Int>,
-    defaultLineHeight: Float
-): Float = computeGutterRows(lineTexts, lineLayouts, hiddenIndices, defaultLineHeight)
-    .fold(0f) { acc, row -> acc + row.height }
+    defaultLineHeight: Float,
+    scheduledHidden: Set<Int>,
+    futureHidden: Set<Int>,
+    activeHidden: Set<Int>,
+    extraHeights: Map<Int, Float>,
+): Float = computeGutterRows(lineTexts, lineLayouts, hiddenIndices, defaultLineHeight, scheduledHidden, futureHidden, activeHidden, extraHeights)
+    .fold(0f) { acc, row -> acc + row.height + row.gapHeight }
 
 /**
  * Renders one gutter box per [computeGutterRows] row for a single editor (main
@@ -669,13 +676,14 @@ private fun GutterLineBoxes(
     gutterWidthPx: Float,
     density: androidx.compose.ui.unit.Density
 ) {
-    for (row in computeGutterRows(lineTexts, lineLayouts, hiddenIndices, defaultLineHeight)) {
+    for (row in computeGutterRows(lineTexts, lineLayouts, hiddenIndices, defaultLineHeight, state.scheduledHiddenIndices, state.futureHiddenIndices, state.activeHiddenIndices, state.displayExtraHeights)) {
         GutterBox(
             height = with(density) { row.height.toDp() },
             width = EditorConfig.GutterWidth,
             isSelected = (row.startIndex until row.endExclusive).any { isLineInSelection(it, state) },
             gutterWidthPx = gutterWidthPx
         )
+        Spacer(Modifier.height(with(density) { row.gapHeight.toDp() }))
     }
 }
 

@@ -15,6 +15,7 @@ import org.alkaline.taskbrain.dsl.runtime.Environment
 import org.alkaline.taskbrain.dsl.runtime.Executor
 import org.alkaline.taskbrain.dsl.runtime.values.BooleanVal
 import org.alkaline.taskbrain.dsl.runtime.values.DateTimeVal
+import org.alkaline.taskbrain.dsl.runtime.values.DayTimeOffsetVal
 import org.alkaline.taskbrain.dsl.runtime.values.DateVal
 import org.alkaline.taskbrain.dsl.runtime.values.DslValue
 import org.alkaline.taskbrain.dsl.runtime.values.EscalateVal
@@ -35,6 +36,7 @@ data class TaskAttrs(
     val prominence: DslValue? = null,
     val resolvedAt: DslValue? = null,
     val canceledAt: DslValue? = null,
+    val reactivatedAt: DslValue? = null,
 )
 
 /**
@@ -46,6 +48,7 @@ data class TaskConfig(
     val stages: List<Stage> = emptyList(),
     val attrs: TaskAttrs = TaskAttrs(),
     val glyph: Char? = null,
+    val hasEscalation: Boolean = false,
 )
 
 /**
@@ -64,7 +67,28 @@ data class TaskConfig(
 object TaskConfigExtractor {
 
     private val TASK_GLYPHS = setOf('☐', '☑', '▣', '⊘')
-    private val ATTR_KEYS = setOf("due", "start", "prominence", "resolved_at", "canceled_at")
+    private val ATTR_KEYS = setOf("due", "start", "prominence", "resolved_at", "canceled_at", "reactivated_at")
+
+    /** Diagnose attributes in line context, even when the cached directive result is successful. */
+    fun attributeDisplayError(source: String, line: String): String? {
+        val key = Regex("""^\{\s*\.(due|start|prominence|resolved_at|canceled_at|reactivated_at)\s*:""").find(source)?.groupValues?.get(1) ?: return null
+        val attrs = extractTaskConfig(source).attrs
+        val value = when (key) {
+            "due" -> attrs.due
+            "start" -> attrs.start
+            "prominence" -> attrs.prominence
+            "resolved_at" -> attrs.resolvedAt
+            "reactivated_at" -> attrs.reactivatedAt
+            else -> attrs.canceledAt
+        } ?: return null
+        fun temporal(v: DslValue?) = v is DateVal || v is DateTimeVal
+        if (key == "prominence") return if (value is StringVal && value.value in listOf("hidden", "dimmed", "normal")) null
+            else "Unrecognized prominence: use hidden, dimmed, or normal."
+        if (key == "start" && value is DayTimeOffsetVal) return if (temporal(extractTaskConfig(line).attrs.due)) null
+            else "relative .start also needs .due to be set"
+        return if (temporal(value)) null else "Unrecognized $key: use a date or datetime" +
+            (if (key == "start") ", or a due-relative day/time offset." else ".")
+    }
 
     fun extractTaskConfig(lineText: String): TaskConfig {
         val glyph = lineText.trimStart().firstOrNull()?.takeIf { it in TASK_GLYPHS }
@@ -75,6 +99,8 @@ object TaskConfigExtractor {
 
         var recurrence: Recurrence = Recurrence.None
         var stages: List<Stage> = emptyList()
+        var hasEscalation = false
+        var reactivatedAt: DslValue? = null
         var due: DslValue? = null
         var start: DslValue? = null
         var prominence: DslValue? = null
@@ -89,7 +115,7 @@ object TaskConfigExtractor {
                 expr is CallExpr && expr.name == "recur" ->
                     (eval(executor, env, expr) as? RecurVal)?.let { recurrence = toRecurrence(it) }
                 expr is CallExpr && expr.name == "escalate" ->
-                    (eval(executor, env, expr) as? EscalateVal)?.let { stages = toStages(it) }
+                    (eval(executor, env, expr) as? EscalateVal)?.let { stages = toStages(it); hasEscalation = true }
                 expr is Assignment -> {
                     val target = expr.target
                     if (target is PropertyAccess && target.target is CurrentNoteRef && target.property in ATTR_KEYS) {
@@ -100,12 +126,13 @@ object TaskConfigExtractor {
                             "prominence" -> prominence = v
                             "resolved_at" -> resolvedAt = v
                             "canceled_at" -> canceledAt = v
+                            "reactivated_at" -> reactivatedAt = v
                         }
                     }
                 }
             }
         }
-        return TaskConfig(recurrence, stages, TaskAttrs(due, start, prominence, resolvedAt, canceledAt), glyph)
+        return TaskConfig(recurrence, stages, TaskAttrs(due, start, prominence, resolvedAt, canceledAt, reactivatedAt), glyph, hasEscalation)
     }
 
     /**
@@ -124,6 +151,7 @@ object TaskConfigExtractor {
             a.prominence?.let { put("prominence", flattenAttr(it)) }
             a.resolvedAt?.let { put("resolved_at", flattenAttr(it)) }
             a.canceledAt?.let { put("canceled_at", flattenAttr(it)) }
+            a.reactivatedAt?.let { put("reactivated_at", flattenAttr(it)) }
         }
     }
 

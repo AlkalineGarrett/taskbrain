@@ -178,7 +178,7 @@ fun HangingIndentEditor(
             val hidden = CompletedLineUtils.computeHiddenIndices(lineTexts, showCompleted)
             val effectiveHidden = CompletedLineUtils.computeEffectiveHidden(
                 hidden, controller.recentlyCheckedIndices.toSet(), lineTexts
-            )
+            ) + controller.hiddenIndices
             val targetLine = if (state.focusedLineIndex in effectiveHidden) {
                 CompletedLineUtils.nearestVisibleLine(lineTexts, state.focusedLineIndex, effectiveHidden)
             } else {
@@ -400,7 +400,8 @@ private fun EditorRow(
             hiddenIndices, recentlyCheckedSnapshot, lineTexts, isHopper = false,
         )
     }
-    val effectiveHidden = completed.effectiveHidden
+    val attention = rememberTaskAttentionDisplay(completed, state.lines, lineTexts, controller, showCompleted = showCompleted)
+    val effectiveHidden = attention.display.effectiveHidden
 
     // Find lines with view directives — parent gutter renders per-view-line boxes instead
     val inlineEditState = LocalInlineEditState.current
@@ -473,7 +474,7 @@ private fun EditorRow(
                             res.sessionGutter.extendSelectionToLine(res.viewLineIndex, res.sessionState)
                         }
                     } else if (lineIndex in effectiveHidden) {
-                        val blockEnd = findHiddenBlockEnd(lineIndex, effectiveHidden, state.lines.size)
+                        val blockEnd = findHiddenBlockEnd(lineIndex, effectiveHidden, state.lines.size, state.scheduledHiddenIndices, state.futureHiddenIndices, state.activeHiddenIndices)
                         gutterSelectionState.extendSelectionToLine(blockEnd, state)
                     } else {
                         gutterSelectionState.extendSelectionToLine(lineIndex, state)
@@ -497,8 +498,11 @@ private fun EditorRow(
             scrollState = scrollState,
             lineTexts = lineTexts,
             effectiveHidden = effectiveHidden,
-            displayItems = completed.displayItems,
-            fadedIndices = completed.fadedIndices,
+            displayItems = attention.display.displayItems,
+            fadedIndices = attention.display.fadedIndices,
+            onRevealScheduled = attention.reveal,
+            revealedScheduled = attention.revealedScheduled,
+            onHideScheduled = attention.hide,
             onCursorPositioned = controller::setCursorFromGlobalOffset,
             onTapOnSelection = contextMenuState::handleTapOnSelection,
             onSelectionCompleted = { onSelectionCompleted() },
@@ -522,9 +526,9 @@ private fun EditorRow(
 /**
  * Finds the end of a contiguous hidden block starting at (or containing) lineIndex.
  */
-private fun findHiddenBlockEnd(lineIndex: Int, hiddenIndices: Set<Int>, lineCount: Int): Int {
+private fun findHiddenBlockEnd(lineIndex: Int, hiddenIndices: Set<Int>, lineCount: Int, scheduled: Set<Int>, future: Set<Int>, active: Set<Int>): Int {
     var end = lineIndex
-    while (end + 1 < lineCount && (end + 1) in hiddenIndices) {
+    while (end + 1 < lineCount && (end + 1) in hiddenIndices && ((end + 1) in scheduled) == (lineIndex in scheduled) && ((end + 1) in future) == (lineIndex in future) && ((end + 1) in active) == (lineIndex in active)) {
         end++
     }
     return end
@@ -544,10 +548,10 @@ private fun selectHiddenBlock(
 ) {
     // Find full contiguous hidden block
     var blockStart = lineIndex
-    while (blockStart - 1 >= 0 && (blockStart - 1) in hiddenIndices) {
+    while (blockStart - 1 >= 0 && (blockStart - 1) in hiddenIndices && ((blockStart - 1) in state.scheduledHiddenIndices) == (lineIndex in state.scheduledHiddenIndices) && ((blockStart - 1) in state.futureHiddenIndices) == (lineIndex in state.futureHiddenIndices) && ((blockStart - 1) in state.activeHiddenIndices) == (lineIndex in state.activeHiddenIndices)) {
         blockStart--
     }
-    val blockEnd = findHiddenBlockEnd(lineIndex, hiddenIndices, state.lines.size)
+    val blockEnd = findHiddenBlockEnd(lineIndex, hiddenIndices, state.lines.size, state.scheduledHiddenIndices, state.futureHiddenIndices, state.activeHiddenIndices)
 
     state.selectLineRange(blockStart..blockEnd)
     // Set drag anchor so extending works correctly
@@ -667,6 +671,9 @@ private fun EditorContent(
     effectiveHidden: Set<Int>,
     displayItems: List<CompletedLineUtils.DisplayItem>,
     fadedIndices: Set<Int>,
+    onRevealScheduled: (Int, Int) -> Unit,
+    revealedScheduled: Set<Int>,
+    onHideScheduled: (Int) -> Unit,
     onCursorPositioned: (Int) -> Unit,
     onTapOnSelection: (Offset) -> Unit,
     onSelectionCompleted: () -> Unit,
@@ -730,7 +737,8 @@ private fun EditorContent(
 
             val focusedId = state.lines.getOrNull(state.focusedLineIndex)?.effectiveId
             if (focusedId != null && focusedId in newlyHidden) {
-                val newFocus = CompletedLineUtils.nearestVisibleLine(lineTexts, state.focusedLineIndex, effectiveHidden)
+                val currentHidden = state.lines.indices.filter { state.lines[it].effectiveId in hiddenIds }.toSet()
+                val newFocus = CompletedLineUtils.nearestVisibleLine(CompletedLineUtils.toTabIndentedTexts(state.lines), state.focusedLineIndex, currentHidden)
                 val newFocusLine = state.lines.getOrNull(newFocus)
                 if (newFocusLine != null) controller.setCursor(newFocusLine.effectiveId, newFocusLine.cursorPosition)
             }
@@ -751,6 +759,9 @@ private fun EditorContent(
             textStyle = textStyle,
             cache = cache,
             fadedIndices = fadedIndices,
+            onRevealScheduled = onRevealScheduled,
+            revealedScheduled = revealedScheduled,
+            onHideScheduled = onHideScheduled,
             directiveResults = directiveResults,
             directiveCallbacks = directiveCallbacks,
             buttonCallbacks = buttonCallbacks,
@@ -859,7 +870,7 @@ private fun resolveViewLineAtY(
             // note (shared computeGutterRows) — collapsed hidden blocks and measured
             // heights identical to display, so a tap can't resolve to the wrong line.
             val rows = computeGutterRows(
-                CompletedLineUtils.toTabIndentedTexts(noteState.lines), layouts ?: emptyList(), session.controller.hiddenIndices, defaultLineHeight
+                CompletedLineUtils.toTabIndentedTexts(noteState.lines), layouts ?: emptyList(), session.controller.hiddenIndices, defaultLineHeight, noteState.scheduledHiddenIndices, noteState.futureHiddenIndices, noteState.activeHiddenIndices, noteState.displayExtraHeights
             )
             var accumulatedY = 0f
             for (row in rows) {

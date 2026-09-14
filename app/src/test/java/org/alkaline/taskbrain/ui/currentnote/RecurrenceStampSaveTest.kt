@@ -23,17 +23,48 @@ class RecurrenceStampSaveTest {
     }
 
     @Test
-    fun `checking starts recurrence without saving and rechecking resets the clock`() {
+    fun `check and uncheck before save is a no-op`() {
         val (controller, state) = controllerWith("""☐ Ping {recur(after: "1m")}""")
         val id = state.lines[0].effectiveId
-        controller.toggleCheckboxOnLine(id, 0, "UTC")
-        assertEquals(0, controller.reconcileOnLoad(59_999, "UTC").size)
-        controller.toggleCheckboxOnLine(id, 10_000, "UTC")
-        controller.toggleCheckboxOnLine(id, 30_000, "UTC")
-        assertEquals(0, controller.reconcileOnLoad(60_000, "UTC").size)
-        assertEquals(1, controller.reconcileOnLoad(90_000, "UTC").size)
-        assertTrue(state.lines[0].text.startsWith("☐ Ping"))
-        assertEquals(id, state.lines[0].effectiveId)
+        val before = state.text
+        controller.toggleCheckboxOnLine(id)
+        assertFalse(state.text.contains(".resolved_at"))
+        assertTrue(controller.reconcileOnLoad(999999, "UTC").isEmpty())
+        controller.toggleCheckboxOnLine(id)
+        controller.prepareForSave(0, "UTC")
+        assertEquals(before, state.text)
+        assertTrue(state.historyChanges.isEmpty())
+    }
+
+    @Test
+    fun `save advances immediately and keeps a retryable history intent`() {
+        val (controller, state) = controllerWith("""☐ Ping {recur(after: "1m")}""")
+        val id = state.lines[0].effectiveId
+        controller.toggleCheckboxOnLine(id)
+        controller.prepareForSave(0, "UTC")
+        val after = state.text
+        assertTrue(after.contains("1970-01-01 00:01:00"))
+        assertTrue(after.startsWith("☐"))
+        assertEquals(false, state.historyChanges[id]?.remove)
+        controller.prepareForSave(30000, "UTC")
+        assertEquals(after, state.text)
+        assertEquals(1, state.historyChanges.size)
+    }
+
+    @Test
+    fun `ghost reversal restores the occurrence without adding a host line`() {
+        val (controller, state) = controllerWith("""☐ Ping {recur(after: "1d")} {.due: parse_datetime("2026-01-03 10:00")}""")
+        val id = state.lines[0].effectiveId
+        val entry = org.alkaline.taskbrain.data.LineHistoryEntry(id, utcMs(2026,1,2,10), "☑", "2026-01-02T10:00:00", "2026-01-02T11:00:00")
+        val before = state.text
+        state.occurrenceReversals[id] = entry
+        state.occurrenceReversals.remove(id)
+        assertEquals(before, state.text)
+        state.occurrenceReversals[id] = entry
+        controller.prepareForSave(utcMs(2026,1,2,12), "UTC")
+        assertTrue(state.text.contains("2026-01-02 10:00:00"))
+        assertEquals(true, state.historyChanges[id]?.remove)
+        assertEquals(1, state.lines.size)
     }
 
     @Test
@@ -59,7 +90,7 @@ class RecurrenceStampSaveTest {
 
     @Test
     fun `stamps canceled_at on a cancelled line at save time`() {
-        val (controller, state) = controllerWith("⊘ Abandoned {recur(after: \"3d\")}")
+        val (controller, state) = controllerWith("⊘ Abandoned")
         assertTrue(controller.stampResolutionOnClosedLines(0, "UTC"))
         assertTrue(state.lines[0].text.contains("{.canceled_at:"))
         assertFalse(state.lines[0].text.contains("resolved_at")) // cancel is not completion
@@ -75,12 +106,13 @@ class RecurrenceStampSaveTest {
     }
 
     @Test
-    fun `prepareForSave runs the stamp (uses the device clock and zone)`() {
+    fun `prepareForSave advances and carries history`() {
         val (controller, state) = controllerWith(
             "☑ Water plants {recur(after: \"3d\")} {.due: parse_datetime(\"2026-01-01 09:00\")}",
         )
         controller.prepareForSave()
-        assertTrue(state.lines[0].text.contains("{.resolved_at:"))
+        assertFalse(state.lines[0].text.contains("{.resolved_at:"))
+        assertEquals(1, state.historyChanges.size)
     }
 
     // ─────────────────────────── reconcileOnLoad ───────────────────────────
@@ -92,10 +124,10 @@ class RecurrenceStampSaveTest {
         "☑ Water {recur(after: \"3d\")} {.due: parse_datetime(\"2026-01-01 09:00\")} {.resolved_at: parse_datetime(\"2026-01-01 10:00\")}"
 
     @Test
-    fun `reconcileOnLoad advances a due occurrence, resets the line, and returns branchId plus rollover`() {
+    fun `save advance resets the line and returns branchId plus rollover`() {
         val (controller, state) = controllerWith(stamped)
         state.lines[0].branchIds = listOf("seed0")
-        val rollovers = controller.reconcileOnLoad(utcMs(2026, 1, 5), "UTC") // past nextDue Jan 4 10:00
+        val rollovers = controller.advanceRecurringOnSave(utcMs(2026, 1, 5), "UTC") // past nextDue Jan 4 10:00
         assertEquals(1, rollovers.size)
         assertEquals("seed0", rollovers[0].first)
         assertEquals(utcMs(2026, 1, 1, 9, 0), rollovers[0].second.anchorMs)
@@ -117,8 +149,8 @@ class RecurrenceStampSaveTest {
     fun `reconcileOnLoad is idempotent — a second reconcile after advancing does nothing`() {
         val (controller, state) = controllerWith(stamped)
         state.lines[0].branchIds = listOf("seed0")
-        controller.reconcileOnLoad(utcMs(2026, 1, 5), "UTC")
-        assertTrue(controller.reconcileOnLoad(utcMs(2026, 1, 6), "UTC").isEmpty())
+        controller.advanceRecurringOnSave(utcMs(2026, 1, 5), "UTC")
+        assertTrue(controller.advanceRecurringOnSave(utcMs(2026, 1, 6), "UTC").isEmpty())
     }
 
     @Test
@@ -127,4 +159,40 @@ class RecurrenceStampSaveTest {
         state.lines[0].branchIds = emptyList() // history is keyed by branchId — no id, no roll
         assertTrue(controller.reconcileOnLoad(utcMs(2026, 1, 5), "UTC").isEmpty())
     }
+    @Test fun `reversal activates an early occurrence and preserves its authored start for the next one`() {
+        val start = """{.start: parse_day_time_offset("-1h")}"""
+        val (controller, state) = controllerWith("""☐ Ping {recur(after: "1d")} {.due: parse_datetime("2026-01-03 12:00")} $start""")
+        val id = state.lines[0].effectiveId
+        val now = utcMs(2026, 1, 1, 0)
+        state.occurrenceReversals[id] = org.alkaline.taskbrain.data.LineHistoryEntry(id, utcMs(2026, 1, 2, 12), "☑", "2026-01-02T12:00:00", "2026-01-01T00:00:00")
+        controller.prepareForSave(now, "UTC")
+        assertTrue(state.text.contains(start))
+        assertEquals(org.alkaline.taskbrain.dsl.VisibilityBand.Active, org.alkaline.taskbrain.dsl.TaskAttention.compile(state.text, "UTC").band(now))
+        controller.toggleCheckboxOnLine(id)
+        controller.prepareForSave(now, "UTC")
+        assertTrue(state.text.contains(start))
+        assertFalse(state.text.contains("reactivated_at"))
+        assertEquals(org.alkaline.taskbrain.dsl.VisibilityBand.Future, org.alkaline.taskbrain.dsl.TaskAttention.compile(state.text, "UTC").band(now))
+    }
+
+    @Test fun `all terminal recurring glyphs advance at save preserving the historical glyph`() {
+        for (glyph in listOf("☑", "▣", "⊘")) {
+            val (controller, state) = controllerWith("""$glyph Ping {recur(after: "1d")} {.due: parse_datetime("2026-01-02 12:00")}""")
+            val id = state.lines[0].effectiveId
+            controller.prepareForSave(utcMs(2026, 1, 1, 0), "UTC")
+            assertTrue(state.text.contains("2026-01-03 12:00:00"))
+            assertTrue(state.text.startsWith("☐"))
+            assertEquals(glyph, state.historyChanges[id]?.entry?.glyph)
+        }
+    }
+
+    @Test fun `restores a date-only historical due as a valid date directive`() {
+        val (controller, state) = controllerWith("""☐ Ping {recur(after: "1d")} {.due: parse_date("2026-01-03")}""")
+        val id = state.lines[0].effectiveId
+        state.occurrenceReversals[id] = org.alkaline.taskbrain.data.LineHistoryEntry(id, utcMs(2026, 1, 2, 0), "☑", "2026-01-02", "2026-01-02T10:00:00")
+        controller.prepareForSave(utcMs(2026, 1, 2, 12), "UTC")
+        assertTrue(state.text.contains("""{.due: parse_date("2026-01-02")}"""))
+        assertEquals(utcMs(2026, 1, 2, 0), org.alkaline.taskbrain.dsl.TaskAttention.compile(state.text, "UTC").anchorMs)
+    }
+
 }

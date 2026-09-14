@@ -29,6 +29,9 @@ export interface NoteBranch {
   rootId: string | null
   /** Whether completed (checked) lines are shown. Per-note toggle, defaults to true. */
   showCompleted: boolean
+  showActive?: boolean
+  showFuture?: boolean
+  showHidden?: boolean
   /** Persistent cache for once{...} expression results. Keys are normalized AST strings, values are serialized DslValues. */
   onceCache: Record<string, Record<string, unknown>>
   /**
@@ -83,6 +86,9 @@ export function branchToNote(branch: NoteBranch): import('./Note').Note {
     lines: null,
     state: branch.state,
     showCompleted: branch.showCompleted,
+    showActive: branch.showActive ?? true,
+    showFuture: branch.showFuture ?? true,
+    showHidden: branch.showHidden ?? true,
     tags: branch.tags,
     onceCache: branch.onceCache,
     createdAt: branch.createdAt,
@@ -105,6 +111,9 @@ export function noteFromFirestore(id: string, data: Record<string, unknown>): No
     path: (data.path as string) ?? '',
     rootId: (data.rootNoteId as string) ?? null,
     showCompleted: (data.showCompleted as boolean) ?? true,
+    showActive: (data.showActive as boolean) ?? true,
+    showFuture: (data.showFuture as boolean) ?? true,
+    showHidden: (data.showHidden as boolean) ?? true,
     onceCache: (data.onceCache as Record<string, Record<string, unknown>>) ?? {},
     childrenBase: (data.containedNotesBase as string[]) ?? null,
     deletionBatchId: (data.deletionBatchId as string) ?? null,

@@ -1,3 +1,4 @@
+import { compileTaskAttention, taskBand, VisibilityBand } from '@/dsl/taskAttention'
 import { describe, it, expect } from 'vitest'
 import { EditorState } from '../../editor/EditorState'
 import { EditorController } from '../../editor/EditorController'
@@ -39,7 +40,7 @@ describe('stampResolutionOnClosedLines (prepareForSave wiring)', () => {
   })
 
   it('stamps canceled_at on a cancelled line at save time', () => {
-    const { controller, state } = controllerWith('⊘ Abandoned {recur(after: "3d")}')
+    const { controller, state } = controllerWith('⊘ Abandoned')
     expect(controller.stampResolutionOnClosedLines(0, 'UTC')).toBe(true)
     expect(state.lines[0]!.text).toContain('{.canceled_at:')
     expect(state.lines[0]!.text).not.toContain('resolved_at') // cancel is not completion
@@ -53,67 +54,91 @@ describe('stampResolutionOnClosedLines (prepareForSave wiring)', () => {
     expect(state.lines[0]!.text).toBe(afterFirst)
   })
 
-  it('prepareForSave runs the stamp (uses the device clock/zone)', () => {
-    const { controller, state } = controllerWith('☑ Water plants {recur(after: "3d")} {.due: parse_datetime("2026-01-01 09:00")}')
-    controller.prepareForSave()
-    expect(state.lines[0]!.text).toContain('{.resolved_at:')
+  it('prepareForSave advances and retains a save-only history write', () => {
+    const { controller, state } = controllerWith('☑ Water plants {recur(after: "3d")}')
+    controller.prepareForSave(0, 'UTC')
+    expect(state.lines[0]!.text).not.toContain('{.resolved_at:')
+    expect(state.lines[0]!.text).toContain('1970-01-04')
+    expect(state.historyChanges.get('seed0')?.entry.resolvedAt).toBe('1970-01-01T00:00:00')
+  })
+
+})
+
+describe('save-only recurring completion', () => {
+  it('check then uncheck before save leaves no timestamps or history', () => {
+    const { controller, state } = controllerWith('☐ Ping {recur(after: "1m")}')
+    const before = state.text
+    controller.toggleCheckboxOnLine('seed0')
+    expect(state.text).not.toContain('.resolved_at')
+    expect(controller.reconcileOnLoad(999999, 'UTC')).toEqual([])
+    controller.toggleCheckboxOnLine('seed0')
+    controller.prepareForSave(0, 'UTC')
+    expect(state.text).toBe(before)
+    expect(state.historyChanges.size).toBe(0)
+  })
+  it('save appends one occurrence, advances immediately, and retries idempotently', () => {
+    const { controller, state } = controllerWith('☐ Ping {recur(after: "1m")}')
+    controller.toggleCheckboxOnLine('seed0')
+    controller.prepareForSave(0, 'UTC')
+    const after = state.text
+    expect(after).toContain('1970-01-01 00:01:00')
+    expect(after.startsWith('☐')).toBe(true)
+    expect(state.toTrackedLines('seed0')[0]!.historyChange?.remove).toBe(false)
+    controller.prepareForSave(30000, 'UTC')
+    expect(state.text).toBe(after)
+    expect(state.historyChanges.size).toBe(1)
+  })
+  it('reopening never advances a completed recurring task', () => {
+    const { controller, state } = controllerWith('☑ Ping {recur(after: "1m")} {.due: parse_datetime("2026-01-01 10:00")} {.resolved_at: parse_datetime("2026-01-01 10:00")}')
+    const before = state.text
+    expect(controller.reconcileOnLoad(Date.UTC(2026, 8, 1), 'UTC')).toEqual([])
+    expect(state.text).toBe(before)
+  })
+  it('a ghost toggle is reversible before save and pops only its occurrence on save', () => {
+    const { controller, state } = controllerWith('☐ Ping {recur(after: "1d")} {.due: parse_datetime("2026-01-03 10:00")}')
+    const entry = { branchId: 'seed0', anchorMs: Date.UTC(2026, 0, 2, 10), glyph: '☑',
+      due: '2026-01-02T10:00:00', resolvedAt: '2026-01-02T11:00:00' }
+    const before = state.text
+    state.occurrenceReversals.set('seed0', entry)
+    state.occurrenceReversals.delete('seed0')
+    expect(state.text).toBe(before)
+    expect(state.historyChanges.size).toBe(0)
+    state.occurrenceReversals.set('seed0', entry)
+    controller.prepareForSave(Date.UTC(2026, 0, 2, 12), 'UTC')
+    expect(state.text).toContain('2026-01-02 10:00:00')
+    expect(state.historyChanges.get('seed0')).toEqual({ entry, remove: true })
+    expect(state.lines).toHaveLength(1)
   })
 })
 
-describe('reconcileOnLoad', () => {
-  const STAMPED =
-    '☑ Water {recur(after: "3d")} {.due: parse_datetime("2026-01-01 09:00")} {.resolved_at: parse_datetime("2026-01-01 10:00")}'
-
-  it('advances a due occurrence, resets the line, and returns its branchId + rollover', () => {
-    const { controller, state } = controllerWith(STAMPED)
-    const rollovers = controller.reconcileOnLoad(Date.UTC(2026, 0, 5), 'UTC') // past nextDue Jan 4 10:00
-    expect(rollovers).toHaveLength(1)
-    const [branchId, rollover] = rollovers[0]!
-    expect(branchId).toBe('seed0')
-    expect(rollover.anchorMs).toBe(Date.UTC(2026, 0, 1, 9, 0))
-    expect(state.lines[0]!.text.startsWith('☐ ')).toBe(true)
-    expect(state.lines[0]!.text).toContain('{.due: parse_datetime("2026-01-04 10:00:00")}')
-    expect(state.lines[0]!.text).not.toContain('resolved_at')
+describe('restored occurrence attention', () => {
+  it('reactivates an early completion without changing the authored start rule for the next occurrence', () => {
+    const start = '{.start: parse_day_time_offset("-1h")}'
+    const { controller, state } = controllerWith('☐ Ping {recur(after: "1d")} {.due: parse_datetime("2026-01-03 12:00")} ' + start)
+    const now = Date.UTC(2026, 0, 1)
+    state.occurrenceReversals.set('seed0', { branchId: 'seed0', anchorMs: Date.UTC(2026, 0, 2, 12), glyph: '☑', due: '2026-01-02T12:00:00', resolvedAt: '2026-01-01T00:00:00' })
+    controller.prepareForSave(now, 'UTC')
+    expect(state.text).toContain(start)
+    expect(taskBand(compileTaskAttention(state.text, 'UTC'), now)).toBe(VisibilityBand.Active)
+    controller.toggleCheckboxOnLine('seed0')
+    controller.prepareForSave(now, 'UTC')
+    expect(state.text).toContain(start)
+    expect(state.text).not.toContain('reactivated_at')
+    expect(taskBand(compileTaskAttention(state.text, 'UTC'), now)).toBe(VisibilityBand.Future)
   })
-
-  it('returns nothing and leaves lines untouched when nothing is due', () => {
-    const { controller, state } = controllerWith(STAMPED)
-    const before = state.lines[0]!.text
-    expect(controller.reconcileOnLoad(Date.UTC(2026, 0, 2), 'UTC')).toHaveLength(0) // before Jan 4
-    expect(state.lines[0]!.text).toBe(before)
-  })
-
-  it('is idempotent — a second reconcile after advancing does nothing', () => {
-    const { controller } = controllerWith(STAMPED)
-    controller.reconcileOnLoad(Date.UTC(2026, 0, 5), 'UTC')
-    expect(controller.reconcileOnLoad(Date.UTC(2026, 0, 6), 'UTC')).toHaveLength(0)
-  })
-
-  it('skips a line with no branchId (history is keyed by branchId)', () => {
-    const { controller, state } = controllerWith(STAMPED)
-    state.lines[0]!.branchIds = []
-    expect(controller.reconcileOnLoad(Date.UTC(2026, 0, 5), 'UTC')).toHaveLength(0)
+  it.each(['☑', '▣', '⊘'])('advances terminal recurring glyph %s only at save and records its glyph', glyph => {
+    const { controller, state } = controllerWith(glyph + ' Ping {recur(after: "1d")} {.due: parse_datetime("2026-01-02 12:00")}')
+    controller.prepareForSave(Date.UTC(2026, 0, 1), 'UTC')
+    expect(state.text).toContain('2026-01-03 12:00:00')
+    expect(state.text.startsWith('☐')).toBe(true)
+    expect(state.historyChanges.get('seed0')?.entry.glyph).toBe(glyph)
   })
 })
 
-describe('live recurring completion', () => {
-  it('starts the countdown on check without saving, preserving identity through rollover', () => {
-    const { controller, state } = controllerWith('☐ Ping {recur(after: "1m")}')
-    controller.toggleCheckboxOnLine('seed0', 0, 'UTC')
-    expect(state.lines[0]!.text).toContain('1970-01-01 00:00:00')
-    expect(controller.reconcileOnLoad(59_999, 'UTC')).toHaveLength(0)
-    expect(controller.reconcileOnLoad(60_000, 'UTC')).toHaveLength(1)
-    expect(state.lines[0]!.text.startsWith('☐ Ping')).toBe(true)
-    expect(state.lines[0]!.branchIds).toEqual(['seed0'])
-  })
-
-  it('rechecking restarts the interval at the new completion time', () => {
-    const { controller, state } = controllerWith('☐ Ping {recur(after: "1m")}')
-    controller.toggleCheckboxOnLine('seed0', 0, 'UTC')
-    controller.toggleCheckboxOnLine('seed0', 10_000, 'UTC')
-    controller.toggleCheckboxOnLine('seed0', 30_000, 'UTC')
-    expect(controller.reconcileOnLoad(60_000, 'UTC')).toHaveLength(0)
-    expect(controller.reconcileOnLoad(90_000, 'UTC')).toHaveLength(1)
-    expect(state.lines[0]!.branchIds).toEqual(['seed0'])
-  })
+it('restores a date-only historical due as a valid date directive', () => {
+  const { controller, state } = controllerWith('☐ Ping {recur(after: "1d")} {.due: parse_date("2026-01-03")}')
+  state.occurrenceReversals.set('seed0', { branchId: 'seed0', anchorMs: Date.UTC(2026, 0, 2), glyph: '☑', due: '2026-01-02', resolvedAt: '2026-01-02T10:00:00' })
+  controller.prepareForSave(Date.UTC(2026, 0, 2, 12), 'UTC')
+  expect(state.text).toContain('{.due: parse_date("2026-01-02")}')
+  expect(compileTaskAttention(state.text, 'UTC').anchorMs).toBe(Date.UTC(2026, 0, 2))
 })

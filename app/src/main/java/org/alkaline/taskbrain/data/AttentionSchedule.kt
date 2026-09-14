@@ -56,7 +56,7 @@ fun escalatedLevel(nowMs: Long, anchorMs: Long, stages: List<Stage>): AttentionL
  * (capped at NORMAL): a closed glyph stops escalation everywhere.
  *
  * The manual prominence override (occurrence-state) is intentionally not applied
- * here — it lands in. Pure and total.
+ * here — prominenceAt applies it separately from device escalation. Pure and total.
  */
 fun levelAt(
     nowMs: Long,
@@ -68,4 +68,14 @@ fun levelAt(
     if (startAfterMs != null && nowMs < startAfterMs) return AttentionLevel.HIDDEN
     val level = escalatedLevel(nowMs, anchorMs, stages)
     return if (resolved && level > AttentionLevel.NORMAL) AttentionLevel.NORMAL else level
+}
+
+/** Render prominence: start gate, then occurrence override, then escalation capped at Normal. */
+fun prominenceAt(
+    nowMs: Long, anchorMs: Long, stages: List<Stage>, startAfterMs: Long?,
+    resolved: Boolean, override: AttentionLevel?,
+): AttentionLevel {
+    if (startAfterMs != null && nowMs < startAfterMs) return AttentionLevel.HIDDEN
+    if (override != null && override <= AttentionLevel.NORMAL) return override
+    return minOf(AttentionLevel.NORMAL, levelAt(nowMs, anchorMs, stages, startAfterMs, resolved))
 }

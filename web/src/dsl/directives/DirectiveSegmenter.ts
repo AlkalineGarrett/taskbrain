@@ -1,3 +1,4 @@
+import { taskAttributeDisplayError } from '../taskConfig'
 import { findDirectives, onceAwareKey } from './DirectiveFinder'
 import type { DirectiveResult } from './DirectiveResult'
 import { directiveResultToValue, isComputed, isViewResult } from './DirectiveResult'
@@ -109,7 +110,8 @@ export function segmentLine(
     }
 
     const key = onceAwareKey(directive.sourceText, lineBranchId)
-    const result = results.get(key) ?? null
+    const diagnostic = taskAttributeDisplayError(directive.sourceText, content)
+    const result = diagnostic ? { result: null, executedAt: null, error: diagnostic, warning: null, collapsed: true } : results.get(key) ?? null
     const computed = result ? isComputed(result) : false
     let displayText = directive.sourceText
     if (result && computed) {

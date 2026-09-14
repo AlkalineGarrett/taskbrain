@@ -40,6 +40,29 @@ class EditorState {
      * every id created by an edit is simply absent until its next save.
      */
     internal val savedBranchIds: MutableSet<String> = mutableSetOf()
+    val historyChanges = mutableMapOf<String, org.alkaline.taskbrain.data.HistoryChange>()
+    val occurrenceReversals = androidx.compose.runtime.mutableStateMapOf<String, org.alkaline.taskbrain.data.LineHistoryEntry>()
+    var showActive by mutableStateOf(true)
+    var showFuture by mutableStateOf(true)
+    var showHidden by mutableStateOf(true)
+    var futureLineIds: Set<String> by mutableStateOf(emptySet())
+    var recentlyActivatedIds: Set<String> by mutableStateOf(emptySet())
+    val projectionHeights = androidx.compose.runtime.mutableStateMapOf<String, Float>()
+    val displayExtraHeights: Map<Int, Float>
+        get() = lines.mapIndexedNotNull { i, line -> projectionHeights[line.effectiveId]?.let { i to it } }.toMap()
+    var shownCompletedBand: Boolean = true
+    var onBandDisplayOrderChanged: ((Long, String) -> Unit)? = null
+    var occurrenceEntries: Map<String, org.alkaline.taskbrain.data.LineHistoryEntry> = emptyMap()
+    var occurrenceError: String? by mutableStateOf(null)
+    var occurrenceSlots: Map<Int, List<String>> = emptyMap()
+    var taskMarkers: Map<String, String> = emptyMap()
+    internal var attentionSaveVersion by mutableIntStateOf(0)
+    internal var attentionHoldIds by mutableStateOf<Set<String>>(emptySet())
+    internal var activeHiddenIndices: Set<Int> = emptySet()
+    internal var futureHiddenIndices: Set<Int> = emptySet()
+    internal var scheduledHiddenLineIds: Set<String> = emptySet()
+    internal val scheduledHiddenIndices: Set<Int>
+        get() = lines.indices.filter { lines[it].effectiveId in scheduledHiddenLineIds }.toSet()
 
     /**
      * Stable identity of the focused line ([LineState.effectiveId]). Source of
@@ -992,6 +1015,10 @@ class EditorState {
             })
         }
         // These lines came from the store, so every id they carry is persisted.
+        historyChanges.clear()
+        occurrenceReversals.clear()
+        attentionSaveVersion++
+        attentionHoldIds = emptySet()
         savedBranchIds.clear()
         noteLines.forEach { (_, branchIds) -> savedBranchIds.addAll(branchIds) }
 
@@ -1019,6 +1046,10 @@ class EditorState {
      * the async save window is also marked; it re-saves harmlessly next time.)
      */
     internal fun markCurrentLinesSaved() {
+        historyChanges.clear()
+        occurrenceReversals.clear()
+        attentionSaveVersion++
+        attentionHoldIds = emptySet()
         for (line in lines) savedBranchIds.addAll(line.branchIds)
     }
 
@@ -1089,7 +1120,7 @@ class EditorState {
             )
         }
 
-        return tracked
+        return tracked.map { line -> historyChanges[line.branchId]?.let { line.copy(historyChange = it) } ?: line }
     }
 
     /**

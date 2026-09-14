@@ -1,6 +1,6 @@
 # Unified schedule — attention over time
 
-> **Status (2026-09-08): settled design, partially implemented.** Core types, parsing, derived attributes, line history, and alarm representation exist. Recurring-task reconciliation and audit stamping are implemented, with integration verification still pending. Deferral/prominence rendering, the alarm-driver cutover, server materializer, and long-offline hardening remain planned. The separate Android alarm stack still runs. See [implementation roadmap](unified-schedule-roadmap.md) for phase-level status; future-tense architecture below describes the target, not completed delivery.
+> **Status (2026-09-13): settled design, partially implemented.** Core types, parsing, derived attributes, line history, and alarm representation exist. Phase 6 recurring-task verification is complete. Visibility bands, save-time recurrence, reversible newest-occurrence views, and deferral/prominence rendering are implemented with browser/device verification pending. The alarm-driver cutover, server materializer, and long-offline hardening remain planned. The separate Android alarm stack still runs. See [implementation roadmap](unified-schedule-roadmap.md) for phase-level status; future-tense architecture below describes the target, not completed delivery.
 
 ## Thesis
 
@@ -91,6 +91,10 @@ A single generic map field on the branch, `attrs = parse(content)`, is the one d
 
 **Meta-rule:** every occurrence has exactly one resolution state — the **glyph** for a task, an **execution record** for an action-schedule (a lambda, no checkbox). Never two parallel statuses for one occurrence; aggregates (counts, streaks) are derived caches over that one state.
 
+### Current editor timing and bands
+
+The [visibility-band work order](work-order-visibility-bands.md) governs the implemented task editor: FUTURE → ACTIVE → HIDDEN → COMPLETED per sibling group, all shown by default. Save applies user-initiated consequences; opening and live checks only move arriving tasks into ACTIVE. Tasks with due but no explicit start/escalation use a local due-day-midnight reveal curve. Newest history views are implicit embedded projections; uncheck plus save reverses the latest completion. `.reactivated_at` keeps that restored occurrence ACTIVE until its next advance without replacing its authored start rule. See [task prominence](task-prominence.md) for the full current behavior. The generic runner/materializer architecture below remains planned for Phases 8–9.
+
 ### prominence resolves in three clamps
 
 ```
@@ -119,11 +123,11 @@ Level-first grammar throughout: say *what level to reach* and *when*. Defer = ta
 
 ## Line history — a separate out-of-tree structure
 
-History is **per task line** (keyed by that line's own `branchId`), append-only, and **never hydrated with the note** — fetched branch-by-branch and **paged** (order by anchor-encoded doc id, or by `attrs.due`). This keeps history off the reconstruction path entirely (relevant to the large-note lag risk).
+History is **per task line** (keyed by that line's own `branchId`), reversible at the newest occurrence, and **never hydrated with the note** — fetched branch-by-branch and **paged** (order by anchor-encoded doc id, or by `attrs.due`). This keeps history off the reconstruction path entirely (relevant to the large-note lag risk).
 
 Each entry is minimal: a glyph + `{.due}` (+ optional `{.resolved_at}`), **no prose**. When browsing, the managed line's *current* text is shown against each historical glyph and date — a rename is not snapshotted per occurrence (judged not worth the cost). Appends use a deterministic id `f(branchId, anchor)`, so offline completions converge.
 
-- **The managed line is a blend** of the recurrence rule + the current occurrence (glyph + `{.due}`/`{.prominence}`). One stable line you edit; its `branchId` persists across occurrences while its glyph tracks the current one. Completing peels the current state off into history and resets the line for the next `{.due}`.
+- **The managed line is a blend** of the recurrence rule + the current occurrence (glyph + `{.due}`/`{.prominence}`). One stable line you edit; its `branchId` persists across occurrences while its glyph tracks the current one. Saving a terminal glyph peels the current state off into history and resets the line for the next `{.due}`.
 - **Subtrees self-log; nothing is embedded upward.** A recurring checklist is a parent task line plus child task lines, each with its own per-`branchId` history. Checking a parent to clear an occurrence **cascades** to still-`☐` descendants, which log `▣` (implied), not a miss; already-`☑`/`⊘` children are left as they are. Records stay minimal regardless of nesting, and history stays honest about what was engaged vs swept up.
 
 ## The running model — pull, push, converge
@@ -224,7 +228,7 @@ Both share the recurrence engine (next-occurrence / reconcile); the payload stay
 
 1. **Introduce the model + the two pure functions** — `levelAt`, `reconcile`, the `recur`/`escalate` directives + `due`/`start` vocabulary. Cross-platform, unit-tested in isolation.
 2. **Reroot the existing alarm stack onto it** (first, direct) — representation-first, then swap the Android scheduler to the thin driver over `reconcile`. No migration; existing alarm docs dropped.
-3. **Recurring tasks** as `normal`-peak schedules — per-item mark, spawn-on-complete + open-time reconcile, glyph as source of truth.
+3. **Recurring tasks** as `normal`-peak schedules — per-item mark, save-time advance + time-driven display reconciliation, glyph as source of truth.
 4. **Deferral + the history view** — defer = the `.start` gate + a hidden→normal `escalate` ramp; per-task timelines from the out-of-tree paged history.
 5. **Server-side materializer + long-offline horizon** (with sharing) — scheduled Cloud Function, FCM / Web Push, the `deliveredAt` guard, the work-budget horizon + version gate.
 
@@ -234,7 +238,7 @@ Both share the recurrence engine (next-occurrence / reconcile); the payload stay
 - **branchId churn** — branchId *is* the identity for the line, its schedule, and its history log. Fix the churn (the line-id catalog), don't route around it with a second id.
 - **Snooze / defer in a monotonic model** — model them as clamps that shift the anchor, not competing fields.
 - **Destabilizing working alarms** — Stage 2 rewrites a live subsystem; acceptable only because alarms aren't load-bearing now. Re-raise before they become load-bearing again.
-- **Completion ↔ scheduler coupling** — checking a line closes an occurrence, spawns the next, updates the stats cache; keep the seam one-directional and optimistic (local-first; the echo reconciles but never drives the spawn).
+- **Completion ↔ scheduler coupling** — saving a terminal line closes an occurrence and advances the next; keep the seam one-directional and optimistic (local-first; the echo reconciles but never drives the spawn).
 
 ## Open questions
 

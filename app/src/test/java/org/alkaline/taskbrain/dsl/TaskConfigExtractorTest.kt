@@ -1,5 +1,6 @@
 package org.alkaline.taskbrain.dsl
 
+import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.data.AttentionLevel
 import org.alkaline.taskbrain.data.Recurrence
 import org.alkaline.taskbrain.data.Stage
@@ -151,4 +152,11 @@ class TaskConfigExtractorTest {
         // recur/escalate are rules, NOT occurrence attributes — they stay out of the bag.
         assertEquals(emptyMap<String, Any>(), extractAttrs("""☐ Take vitamins {recur("FREQ=DAILY")} {escalate(top_n: "-2h")}"""))
     }
+    @Test fun `reactivation is an inert occurrence attribute and is derived into attrs`() {
+        org.alkaline.taskbrain.dsl.runtime.NotePropertyHandler.setProperty(
+            org.alkaline.taskbrain.dsl.runtime.values.NoteVal(org.alkaline.taskbrain.data.NoteBranch().toNote()),
+            "reactivated_at", DateTimeVal("2026-01-02T12:00:00"), org.alkaline.taskbrain.dsl.runtime.Environment())
+        assertEquals(mapOf("reactivated_at" to "2026-01-02T12:00:00"), extractAttrs("""{.reactivated_at: parse_datetime("2026-01-02 12:00:00")}"""))
+    }
+
 }

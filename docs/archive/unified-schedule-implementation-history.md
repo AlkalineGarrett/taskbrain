@@ -68,7 +68,7 @@
 
 **Done:** oracle green; no live firing changed. The model can express its hardest consumer.
 
-## Phase 6 — Recurring tasks on the model — 🚧 IMPLEMENTED, verification pending
+## Phase 6 — Recurring tasks on the model — ✅ COMPLETE
 
 *Medium disruption. The first user-visible feature; entirely ≤ `normal`, so no scheduler.*
 
@@ -78,7 +78,7 @@ Landed (both platforms, unit-green — web full suite + Android affected suites)
 - ✅ **Implication cascade (6a):** a parent CLOSING (`☑` check OR `⊘` cancel) implies-completes its still-`☐` governed descendants to `▣`; a parent OPENING (uncheck / uncancel / reactivate-`▣`) reverts those `▣` back to `☐`. Governed = the block minus any explicitly-closed (`☑`/`⊘`) child's subtree. Applied identically at all three entry points (gutter tap, command-bar toggle, long-press cancel/uncancel) via one shared walk (`cascadeOverGovernedDescendants`).
 - ✅ `▣` glyph swapped from the too-small `⊡`; web context menus on closed glyphs portaled to `document.body` (opacity/stacking fix).
 
-**Remaining before Phase 6 is "done":**
+**Verification and follow-up checklist recorded at implementation time** (Phase 6 verification subsequently closed by the user; see the completion record below):
 - [ ] **e2e recurring-task flow both platforms** (create → complete → roll → history entry → cascade), mirroring `HopperFlowTest` rigor. Android emulator e2e exists (`RecurrenceReconcileFlowTest`); web e2e + on-device/browser passes still owed.
 - [ ] **Gating test:** `childrenBase` empty-base merge preserves a user edit interleaved with a fresh occurrence create (the offline-convergence crux).
 - [ ] **Deploy the prod `lineHistory` Firestore rule via the console** — added to `firestore.rules` in Phase 4 but never deployed (prod rules aren't auto-deployed; do NOT `firebase deploy` — see `docs/firestore-billing-deploy.md`). The reconcile writer is now live, so this is load-bearing.
@@ -87,7 +87,7 @@ Landed (both platforms, unit-green — web full suite + Android affected suites)
 - [ ] **Directive-noise cleanup (deferred to a followup):** closed tasks accumulate visible `{.resolved_at}` / `{.canceled_at}` / `{.due}` chips. Intended direction is rendering-side — keep them stored but hide the chips on closed lines (or fold into an `attrs`-only view). Not yet scoped.
 - [ ] **B2 intermittent bug watch:** tapping one checkbox occasionally toggles a sibling (reported at the same visual level). Non-reproducible on demand; `[cbx]` debug logs are in place (backlog #26) to capture a trace when it recurs.
 
-**Done when:** all of the above clear. This is the payoff milestone — recurring tasks ship without touching alarms or the server.
+Recurring tasks ship without touching alarms or the server. The terminology, directive-noise, and intermittent-bug follow-ups remain tracked in the current roadmap independently of Phase 6 verification.
 
 ## Live recurring-task rollover — 2026-09-09
 
@@ -96,3 +96,51 @@ Open main and embedded editors now schedule the earliest completed-task recurren
 Explicit recurring-task checkbox completion stamps its completion time immediately, before save, so `recur(after: "1m")` starts counting at the check. Unchecking disarms the deadline; checking again records a fresh completion time. Other save-time stamping remains the fallback. Web's timer-triggered save explicitly includes the changed main note even before React refreshes its derived dirty flag.
 
 Validation: 2,377 web unit tests passed (one existing refresh-execution divergence skipped); web typecheck/build passed with existing bundle warnings. Compiled changed Android production sources, including the Compose screen and controller, using the cached Kotlin/Compose compiler and ran 34 recurrence/controller/deadline JUnit tests successfully. Full Gradle was blocked by sandbox socket permissions even with an isolated writable cache. Added `web/e2e/LiveRecurrence.spec.ts` for main/embedded rollover and reload; browser execution was blocked by the sandbox's dev-server port restriction. Android device checks remain pending.
+
+
+## Phase 6 verification complete — 2026-09-09
+
+The user confirmed completion of Phase 6 verification. This closes the phase's outstanding verification checklist, including the recurring-task flow, concurrent-edit merge gate, production line-history rule prerequisite, and browser/device smoke checks. This is user-reported verification; no new automated test run or deployment was performed in the documentation update.
+
+Phase 7 (deferral and prominence overrides) is the next implementation milestone. The separately tracked Phase 3 `attrs.due` index smoke test and non-blocking terminology, audit-chip presentation, and intermittent checkbox-routing follow-ups remain in the active roadmap.
+
+
+## Phase 7 implementation — 2026-09-09
+
+Implemented start gates and occurrence-scoped prominence on web and Android, with a shared pure evaluator and matching display overlays in main/embedded editors. Absolute gates resolve in the local zone; due-relative calendar-day offsets preserve wall-clock time across DST. Render prominence uses gate → override → computed fallback, while device-level evaluation remains independent of manual prominence. Rollover clears all prominence assignments.
+
+Hidden subtrees use revealable summaries aligned with completed-line gutter grouping; dimmed tasks use the existing faded style. Reveal is local display state keyed by identity and text, and does not rewrite scheduling attributes. Live render timers release gates, catch up on resume, and recheck wall-clock corrections without saving or reevaluating directives on each tick.
+
+Validation: full web suite passed (2,431 tests, one existing skipped refresh-execution divergence); subsequent targeted prominence/recurrence tests passed (32 tests), and production build passed with existing bundle warnings. Android affected logic suites passed (41 tests) using the cached Kotlin compiler; changed Compose sources compiled with cached dependencies and temporary resource-symbol declarations for new strings. This does not verify Android resource packaging or an installable app build.
+
+Added browser main/embedded scenarios in `web/e2e/TaskAttention.spec.ts` and device scenarios in `TaskAttentionFlowTest`. Browser execution remains blocked by `listen EPERM` on port 5174. Full Gradle remains blocked by its file-lock service's socket permission error, including with an isolated writable cache. Browser/device verification is still required before Phase 7 is complete.
+
+## Phase 7 manual regression fixes — 2026-09-13
+
+The initial web main-note pass exposed reveal lifetime, subtree dimming, paste visibility, movement, filtering, and directive validation problems. Web and Android now preserve reveal by line identity while editing the revealed subtree, dismiss it on group focus departure after edits or save, and provide a group-specific Hide action. Pasted/new lines remain visible until save. Revealed descendants inherit dimming, including newly inserted children; directive editor controls stay fully opaque.
+
+Completed and scheduled-hidden rows now have separate summaries and gutter groups. Moving a visible sibling swaps with an adjacent deferred sibling. Unsupported scheduling attributes and unanchored relative starts receive unrecognized diagnostics instead of cached success styling.
+
+Validation: the full web suite passed 2,445 tests with one existing conformance skip, and the production build passed. Cached Kotlin/Compose compilation succeeded for the changed sources and instrumentation scenarios; 45 targeted Android logic tests passed. The Android paste/controller regression was added but could not run in the direct-compiler fallback because its runtime initializes Android Looper/Handler. Full Gradle remains blocked by sandbox socket permissions, and browser scenarios remain blocked by the dev-server port restriction. No browser/device manual pass is claimed.
+
+The manual checklist preserves the user's initial findings, updates the expected behavior, and removes the two unreachable focus subcases. All four surfaces still require verification of these fixes.
+
+## Visibility-band revision — 2026-09-13
+
+Implemented [the visibility-band work order](../work-order-visibility-bands.md) on Kotlin and TypeScript. It supersedes Phase 6 tap/open recurrence timing and the original Phase 7 in-place collapse design; the earlier verification entries and user findings above remain historical records.
+
+- Save partitions sibling subtrees into FUTURE, ACTIVE, HIDDEN, and COMPLETED, preserving title/spacer barriers and stable ordering except FUTURE's descending anchor order.
+- Attention compilation supplies a due-day-midnight default curve, explicit start/escalation precedence, render-only category markers, and a five-second activation highlight.
+- Completion/cancellation of recurring occurrences, resolution stamps, history append, and recurrence advance happen at save. Reopening no longer writes recurrence state. A completed future occurrence advances beyond its old due anchor.
+- Newest-history projections use the embedded renderer outside host editor lines. Reversal drafts are ordinary checkbox state; save pops the newest history and re-projects its predecessor. An occurrence-scoped `reactivated_at` attribute preserves the authored start expression while making the restored occurrence ACTIVE; the next rollover removes it. Date-only history dues retain valid date syntax.
+- History append/delete and its branch update share a write batch, including at chunk boundaries. Save-only history intents stay available for retry. Per-note band preferences, group Show/Hide, nested projection slots, and Android gutter gaps are wired on both surfaces.
+- Live display ordering preserves focused line identity and independently reorders the saved baseline, so clock transitions neither create a dirty session nor absorb pending edits.
+
+Verification:
+
+- Web: **2,463 passed, 1 existing skipped**, across 163 test files; production TypeScript/Vite build passed. Includes save-only mistaps, early recurrence, reversal, date-only due restoration, implicit views, atomic history/branch chunking and retry, band sorting, live focus/baseline stability, and newest-first history queries.
+- Android: full production Kotlin/Compose source compilation checked with the cached Kotlin 2.2.10 compiler and local dependencies. This uses temporary resource-ID stubs and does not replace an APK/resource build. **79 targeted JUnit tests passed**, covering attention, reveal state, recurrence save/reversal, glyphs, task extraction, and line-history queries.
+- The standalone Android test runner initially hit `Looper` stubs and MockK self-attach restrictions. Final tests passed using the cached Android Gradle plugin's `MockableJarGenerator(true)` output (the normal JVM test stub behavior) and a preloaded cached Byte Buddy agent. No runtime/test source bypass was required.
+- Browser/device verification remains pending. The sandbox blocks the browser dev-server port and normal Gradle lock-listener socket; no emulator/device run is claimed. Revised [manual cases](../visibility-bands-manual-verification.md) cover all four platform/surface combinations. Existing user findings are preserved in [the earlier Phase 7 sheet](../phase-7-manual-verification.md).
+
+Device/alarm driver and server materializer work remain out of scope. No commit was created.

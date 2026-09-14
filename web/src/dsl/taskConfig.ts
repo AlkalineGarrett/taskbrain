@@ -21,6 +21,7 @@ export interface TaskAttrs {
   prominence: DslValue | null
   resolvedAt: DslValue | null
   canceledAt: DslValue | null
+  reactivatedAt?: DslValue
 }
 
 /**
@@ -30,12 +31,13 @@ export interface TaskAttrs {
 export interface TaskConfig {
   recurrence: Recurrence
   stages: Stage[]
+  hasEscalation?: boolean
   attrs: TaskAttrs
   glyph: string | null
 }
 
 const TASK_GLYPHS = new Set(['☐', '☑', '▣', '⊘'])
-const ATTR_KEYS = new Set(['due', 'start', 'prominence', 'resolved_at', 'canceled_at'])
+const ATTR_KEYS = new Set(['due', 'start', 'prominence', 'resolved_at', 'canceled_at', 'reactivated_at'])
 
 /**
  * Parse a task line's text into a TaskConfig.
@@ -63,6 +65,8 @@ export function extractTaskConfig(lineText: string): TaskConfig {
 
   let recurrence: Recurrence = { kind: 'none' }
   let stages: Stage[] = []
+  let hasEscalation = false
+  let reactivatedAt: DslValue | undefined
   let due: DslValue | null = null
   let start: DslValue | null = null
   let prominence: DslValue | null = null
@@ -79,7 +83,7 @@ export function extractTaskConfig(lineText: string): TaskConfig {
       if (v && v.kind === 'RecurVal') recurrence = toRecurrence(v)
     } else if (expr.kind === 'CallExpr' && expr.name === 'escalate') {
       const v = evalExpr(executor, env, expr)
-      if (v && v.kind === 'EscalateVal') stages = toStages(v)
+      if (v && v.kind === 'EscalateVal') { stages = toStages(v); hasEscalation = true }
     } else if (expr.kind === 'Assignment') {
       const target = expr.target
       if (target.kind === 'PropertyAccess' && target.target.kind === 'CurrentNoteRef' && ATTR_KEYS.has(target.property)) {
@@ -91,12 +95,13 @@ export function extractTaskConfig(lineText: string): TaskConfig {
           case 'prominence': prominence = v; break
           case 'resolved_at': resolvedAt = v; break
           case 'canceled_at': canceledAt = v; break
+          case 'reactivated_at': reactivatedAt = v; break
         }
       }
     }
   }
 
-  return { recurrence, stages, attrs: { due, start, prominence, resolvedAt, canceledAt }, glyph }
+  return { recurrence, stages, hasEscalation, attrs: { due, start, prominence, resolvedAt, canceledAt, ...(reactivatedAt ? { reactivatedAt } : {}) }, glyph }
 }
 
 /**
@@ -115,6 +120,7 @@ export function extractAttrs(lineText: string): Record<string, unknown> {
   if (a.prominence) out.prominence = flattenAttr(a.prominence)
   if (a.resolvedAt) out.resolved_at = flattenAttr(a.resolvedAt)
   if (a.canceledAt) out.canceled_at = flattenAttr(a.canceledAt)
+  if (a.reactivatedAt) out.reactivated_at = flattenAttr(a.reactivatedAt)
   return out
 }
 
@@ -166,4 +172,22 @@ function toStages(e: EscalateVal): Stage[] {
   if (e.bleed) stages.push({ level: AttentionLevel.DeviceBleed, offsetMs: toTotalMs(e.bleed) })
   if (e.alarm) stages.push({ level: AttentionLevel.DeviceAlarm, offsetMs: toTotalMs(e.alarm) })
   return stages
+}
+
+/** Contextual scheduling diagnostics override cached success when a value cannot be used. */
+export function taskAttributeDisplayError(source: string, line: string): string | null {
+  const key = /^\{\s*\.(due|start|prominence|resolved_at|canceled_at|reactivated_at)\s*:/.exec(source)?.[1]
+  if (!key) return null
+  const attrs = extractTaskConfig(source).attrs
+  const value = key === 'resolved_at' ? attrs.resolvedAt : key === 'canceled_at' ? attrs.canceledAt : key === 'reactivated_at' ? attrs.reactivatedAt : attrs[key as 'due' | 'start' | 'prominence']
+  if (!value) return null // Existing parse/execution diagnostics handle malformed expressions.
+  const temporal = (v: DslValue | null) => v?.kind === 'DateVal' || v?.kind === 'DateTimeVal'
+  if (key === 'prominence') {
+    return value.kind === 'StringVal' && ['hidden', 'dimmed', 'normal'].includes(value.value)
+      ? null : 'Unrecognized prominence: use "hidden", "dimmed", or "normal".'
+  }
+  if (key === 'start' && value.kind === 'DayTimeOffsetVal') {
+    return temporal(extractTaskConfig(line).attrs.due) ? null : 'relative .start also needs .due to be set'
+  }
+  return temporal(value) ? null : `Unrecognized ${key}: use a date or datetime${key === 'start' ? ', or a due-relative day/time offset' : ''}.`
 }

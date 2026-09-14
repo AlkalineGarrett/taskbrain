@@ -25,6 +25,7 @@ import { useEditorLineMouse } from '@/hooks/useEditorLineMouse'
 import styles from './EditorLine.module.css'
 
 export interface EditorLineProps {
+  onHideScheduled?: () => void
   lineIndex: number
   controller: EditorController
   editorState: EditorState
@@ -56,6 +57,7 @@ export interface EditorLineProps {
 
 export function EditorLine({
   lineIndex,
+  onHideScheduled,
   controller,
   editorState,
   directiveResults,
@@ -84,7 +86,7 @@ export function EditorLine({
   const content = line.content
   // depth comes from the structural `parentBranchId` chain, not tabs.
   const indentLevel = structuralIndentLevels(editorState.lines)[lineIndex] ?? 0
-  const displayPrefix = prefix
+  const displayPrefix = (editorState.taskMarkers.get(line.effectiveId) ?? '') + prefix
 
   const lineSelection = editorState.getLineSelection(lineIndex)
   const contentSelection = lineSelection
@@ -374,6 +376,7 @@ export function EditorLine({
           </div>
         </div>
       )}
+      {onHideScheduled && <button className={styles.hideScheduled} onMouseDown={e => e.preventDefault()} onClick={onHideScheduled}>Hide</button>}
       </div>
       {glyphMenuPos && createPortal(
         // Portal to the body: rendered in-place it would sit inside the row's

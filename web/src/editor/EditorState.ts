@@ -41,6 +41,21 @@ export class EditorState {
    * save; every id created by an edit is simply absent until its next save.
    */
   savedBranchIds: Set<string> = new Set()
+  historyChanges = new Map<string, NonNullable<NoteLine['historyChange']>>()
+  occurrenceReversals = new Map<string, import('@/data/LineHistoryRepository').LineHistoryEntry>()
+  showActive = true
+  showFuture = true
+  showHidden = true
+  futureLineIds = new Set<string>()
+  recentlyActivatedIds = new Set<string>()
+  onBandDisplayOrderChanged: ((nowMs: number, zone: string) => void) | null = null
+  occurrenceEntries = new Map<string, import('@/data/LineHistoryRepository').LineHistoryEntry>()
+  occurrenceError: string | null = null
+  occurrenceSlots = new Map<number, string[]>()
+  taskMarkers = new Map<string, string>()
+  attentionSaveVersion = 0
+  attentionHoldIds = new Set<string>()
+  scheduledHiddenLineIds = new Set<string>()
   selection: EditorSelection = SELECTION_NONE
   /** Anchor point for shift+click/arrow selection. Global character offset. */
   selectionAnchor = -1
@@ -59,6 +74,11 @@ export class EditorState {
 
   get scrollIntoViewVersion(): number {
     return this._scrollIntoViewVersion
+  }
+
+  requestSilentUpdate(): void {
+    this._stateVersion++
+    this.onSelectionChange?.()
   }
 
   requestFocusUpdate(): void {
@@ -771,7 +791,10 @@ export class EditorState {
   toTrackedLines(rootId: string): NoteLine[] {
     const contentLines = this.lines.map((l) => l.text)
     const branchIds = this.lines.map((l) => l.branchIds)
-    const tracked = resolveBranchIds(contentLines, branchIds, structuralParentIndices(this.lines))
+    const tracked = resolveBranchIds(contentLines, branchIds, structuralParentIndices(this.lines)).map(line => {
+      const change = this.historyChanges.get(line.branchId)
+      return change ? { ...line, historyChange: change } : line
+    })
     if (tracked.length > 0 && tracked[0]!.branchId !== rootId) {
       return [{ ...tracked[0]!, branchId: rootId }, ...tracked.slice(1)]
     }
@@ -801,6 +824,10 @@ export class EditorState {
     })
     this.parentId = noteLines[0]?.branchIds[0] ?? ''
     // These lines came from the store, so every id they carry is persisted.
+    this.historyChanges.clear()
+    this.occurrenceReversals.clear()
+    this.attentionSaveVersion++
+    this.attentionHoldIds.clear()
     this.savedBranchIds = new Set(noteLines.flatMap((nl) => nl.branchIds))
     this.clearSelection()
 
@@ -828,6 +855,10 @@ export class EditorState {
    * the async save window is also marked; it re-saves harmlessly next time.)
    */
   markCurrentLinesSaved(): void {
+    this.historyChanges.clear()
+    this.occurrenceReversals.clear()
+    this.attentionSaveVersion++
+    this.attentionHoldIds.clear()
     for (const line of this.lines) {
       for (const id of line.branchIds) this.savedBranchIds.add(id)
     }

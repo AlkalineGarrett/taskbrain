@@ -1,3 +1,4 @@
+import { sortCompletedToBottomIndexed, toTabIndentedTexts } from './CompletedLineUtils'
 import { toEditorLines, type NoteLine } from '@/data/Note'
 import { noteStore } from '@/data/NoteStore'
 import type { EditorState } from './EditorState'
@@ -12,6 +13,7 @@ import type { EditorController } from './EditorController'
  * the baseline once the flag-based mechanism is gone).
  */
 export interface BaselineSnapshot {
+  savedBaselineIds?: string[]
   savedBaseline: string
   savedBaselineParents: (string | null)[]
   childrenBases: Map<string, string[]>
@@ -45,6 +47,7 @@ export class EditSession {
   /**
    * The `parentBranchId` chain at the saved/synced baseline, parallel to `savedBaseline`'s lines.
    */
+  protected savedBaselineIds: string[]
   protected savedBaselineParents: (string | null)[]
   /**
    * `children` snapshots captured at session start, keyed by id for
@@ -61,6 +64,18 @@ export class EditSession {
     this.childrenBases = noteStore.snapshotChildrenBases(noteId)
     this.savedBaseline = this.getText()
     this.savedBaselineParents = this.currentParents()
+    this.savedBaselineIds = this.editorState.lines.map(line => line.effectiveId)
+    editorState.onBandDisplayOrderChanged = (now, zone) => {
+      const texts = this.savedBaseline.split('\n')
+      const tabbed = toTabIndentedTexts(texts.map((text, i) => ({
+        text, branchIds: [this.savedBaselineIds[i]!], parentBranchId: this.savedBaselineParents[i] ?? null,
+      })))
+      const permutation = sortCompletedToBottomIndexed(tabbed, now, zone)
+      this.savedBaseline = permutation.map(i => texts[i]!).join('\n')
+      this.savedBaselineParents = permutation.map(i => this.savedBaselineParents[i] ?? null)
+      this.savedBaselineIds = permutation.map(i => this.savedBaselineIds[i]!)
+    }
+
   }
 
   getChildrenBases(): Map<string, string[]> {
@@ -78,6 +93,7 @@ export class EditSession {
   }
 
   get isDirty(): boolean {
+    if (this.editorState.occurrenceReversals.size || this.editorState.historyChanges.size) return true
     if (this.getText() !== this.savedBaseline) return true
     // Structural edits (indent/unindent/move) change parentBranchId, not text.
     const cur = this.currentParents()
@@ -102,6 +118,7 @@ export class EditSession {
   markSaved(savedContent?: string): void {
     this.savedBaseline = savedContent ?? this.getText()
     this.savedBaselineParents = this.currentParents()
+    this.savedBaselineIds = this.editorState.lines.map(line => line.effectiveId)
     // Every current line was just persisted — record its ids so identity logic
     // (merge head-selection, hopper, cut-reclaim) treats them as saved.
     this.editorState.markCurrentLinesSaved()
@@ -111,11 +128,13 @@ export class EditSession {
   resetBaseline(text: string): void {
     this.savedBaseline = text
     this.savedBaselineParents = this.currentParents()
+    this.savedBaselineIds = this.editorState.lines.map(line => line.effectiveId)
   }
 
   /** Capture the clean baseline for the main editor's instant tab-switch cache. */
   snapshotBaseline(): BaselineSnapshot {
     return {
+      savedBaselineIds: [...this.savedBaselineIds],
       savedBaseline: this.savedBaseline,
       savedBaselineParents: [...this.savedBaselineParents],
       childrenBases: this.childrenBases,
@@ -125,6 +144,7 @@ export class EditSession {
   /** Restore a baseline captured on switch-away, so an unsaved delta carried in
    *  the tab-switch cache makes this session dirty again on switch-back. */
   adoptBaseline(snapshot: BaselineSnapshot): void {
+    this.savedBaselineIds = snapshot.savedBaselineIds ?? this.editorState.lines.map(line => line.effectiveId)
     this.savedBaseline = snapshot.savedBaseline
     this.savedBaselineParents = snapshot.savedBaselineParents
     this.childrenBases = snapshot.childrenBases
@@ -169,6 +189,7 @@ export class EditSession {
     // tab-bearing Note.text — else isDirty flips permanently true.
     this.savedBaseline = this.getText()
     this.savedBaselineParents = this.currentParents()
+    this.savedBaselineIds = this.editorState.lines.map(line => line.effectiveId)
     this.childrenBases = noteStore.snapshotChildrenBases(this.noteId)
   }
 }

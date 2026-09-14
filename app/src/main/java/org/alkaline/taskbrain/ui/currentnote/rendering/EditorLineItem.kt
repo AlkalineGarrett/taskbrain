@@ -1,9 +1,9 @@
 package org.alkaline.taskbrain.ui.currentnote.rendering
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -48,6 +48,7 @@ internal fun EditorLineItem(
     focusRequester: FocusRequester,
     cache: LineLayoutCache,
     alpha: Float = 1f,
+    onHideScheduled: (() -> Unit)? = null,
     onLineFocused: () -> Unit = {},
     onTapStarting: (() -> Unit)? = null,
     directiveResults: Map<String, DirectiveResult> = emptyMap(),
@@ -70,9 +71,11 @@ internal fun EditorLineItem(
 
     ControlledLineView(
         lineIndex = index,
+        contentAlpha = alpha,
+        onHideScheduled = onHideScheduled,
         lineState = lineState,
         controller = controller,
-        textStyle = textStyle,
+        textStyle = if (lineState.effectiveId in state.futureLineIds) textStyle.copy(color = androidx.compose.ui.res.colorResource(org.alkaline.taskbrain.R.color.task_future)) else textStyle,
         focusRequester = focusRequester,
         selectionRange = lineSelection,
         indentLevel = IndentationUtils.getIndentLevel(state.lines, index),
@@ -103,9 +106,9 @@ internal fun EditorLineItem(
         onSymbolTap = onSymbolTap,
         symbolOverlays = symbolOverlays,
         onTapStarting = onTapStarting,
-        modifier = rowModifier
+        modifier = rowModifier.then(if (lineState.effectiveId in state.recentlyActivatedIds)
+            Modifier.background(androidx.compose.ui.res.colorResource(org.alkaline.taskbrain.R.color.recently_activated)) else Modifier)
             .fillMaxWidth()
-            .alpha(alpha)
             .onGloballyPositioned { coordinates ->
                 val pos = coordinates.positionInParent()
                 cache.update(lineState.effectiveId) {

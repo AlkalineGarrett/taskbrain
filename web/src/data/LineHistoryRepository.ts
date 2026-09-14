@@ -47,7 +47,7 @@ export function occurrenceId(anchorMs: number): string {
 }
 
 /**
- * Out-of-tree, per-`branchId`, append-only line-occurrence history. **Never
+ * Out-of-tree, per-`branchId`, line-occurrence history. **Never
  * hydrated with the note** — fetched only branch-by-branch, paged. Stored at the
  * TOP LEVEL, keyed by branchId (`lineHistory/{branchId}/occurrences/{occurrenceId}`),
  * parallel to `notes` — history belongs to the line it is a history of, not to a
@@ -55,7 +55,7 @@ export function occurrenceId(anchorMs: number): string {
  * ownership against the doc (no billed `get()` of the parent note) — see the
  * `lineHistory` rule in `firestore.rules`.
  *
- * Recurring-task roll appends history through the reconciliation flow.
+ * Save batches append history with the branch advance; reversing completion deletes the newest record in the same branch save.
  * Mirrors Android `LineHistoryRepository`.
  */
 export class LineHistoryRepository {
@@ -103,9 +103,9 @@ export class LineHistoryRepository {
    * One page of a branch's history, ordered by anchor ascending. Pass the last
    * page's final `anchorMs` as `afterAnchorMs` to fetch the next page.
    */
-  async readPage(branchId: string, pageSize: number, afterAnchorMs: number | null = null): Promise<LineHistoryEntry[]> {
+  async readPage(branchId: string, pageSize: number, afterAnchorMs: number | null = null, newestFirst = false): Promise<LineHistoryEntry[]> {
     const col = this.occurrencesCollection(branchId)
-    const constraints: QueryConstraint[] = [orderBy(documentId()), fsLimit(pageSize)]
+    const constraints: QueryConstraint[] = [orderBy(documentId(), newestFirst ? 'desc' : 'asc'), fsLimit(pageSize)]
     if (afterAnchorMs !== null) constraints.push(startAfter(occurrenceId(afterAnchorMs)))
     const snap = await getDocs(query(col, ...constraints))
     firestoreUsage.recordRead('LineHistoryRepo.readPage', 'GET_DOCS', snap.size)

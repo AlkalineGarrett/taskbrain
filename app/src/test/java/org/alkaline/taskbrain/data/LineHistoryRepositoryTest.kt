@@ -93,7 +93,7 @@ class LineHistoryRepositoryTest {
     fun `readPage maps entries and adds a startAfter cursor only past the first page`() = runTest {
         val q = mockk<Query>(relaxed = true)
         val snap = mockk<QuerySnapshot>(relaxed = true)
-        every { occurrences.orderBy(any<FieldPath>()) } returns q
+        every { occurrences.orderBy(any<FieldPath>(), any<Query.Direction>()) } returns q
         every { q.limit(any()) } returns q
         every { q.startAfter(*anyVararg()) } returns q
         every { q.get() } returns Tasks.forResult(snap)
@@ -112,4 +112,14 @@ class LineHistoryRepositoryTest {
         repo.readPage("b1", 50, 2000L)
         verify { q.startAfter(LineHistoryRepository.occurrenceId(2000L)) }
     }
+    @Test fun `implicit view requests the newest occurrence only`() = runTest {
+        val query = mockk<Query>(relaxed = true)
+        val snapshot = mockk<QuerySnapshot> { every { documents } returns emptyList(); every { size() } returns 0 }
+        every { occurrences.orderBy(any<FieldPath>(), Query.Direction.DESCENDING) } returns query
+        every { query.limit(1) } returns query
+        every { query.get() } returns Tasks.forResult(snapshot)
+        assertTrue(repo.readPage("b1", 1, newestFirst = true).isEmpty())
+        verify { occurrences.orderBy(any<FieldPath>(), Query.Direction.DESCENDING); query.limit(1) }
+    }
+
 }

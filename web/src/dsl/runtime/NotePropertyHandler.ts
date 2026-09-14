@@ -35,7 +35,7 @@ export function getProperty(nv: NoteVal, property: string, env: Environment): Ds
  * `extractTaskConfig` reads them structurally from the text,
  * so the no-op never loses the value. Kept in lockstep with Android NotePropertyHandler.
  */
-const TASK_SCHEDULE_ATTRS = new Set(['due', 'start', 'prominence', 'resolved_at', 'canceled_at'])
+const TASK_SCHEDULE_ATTRS = new Set(['due', 'start', 'prominence', 'resolved_at', 'canceled_at', 'reactivated_at'])
 
 export async function setProperty(nv: NoteVal, property: string, value: DslValue, env: Environment): Promise<void> {
   // Inert task-scheduling attributes — no-op, and (unlike path/name) require no note

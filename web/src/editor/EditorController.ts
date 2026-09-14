@@ -2,8 +2,8 @@ import { LineState } from './LineState'
 import { EditorState } from './EditorState'
 import { CommandType, UndoManager, type UndoSnapshot } from './UndoManager'
 import * as LP from './LinePrefixes'
-import { isCheckedLine, isCancelledLine, isClosedLine, isExplicitlyClosedLine } from '@/data/checkbox'
-import { recordRecurringCompletion, stampResolvedAt, stampCanceledAt, reconcileCompletedOccurrence, type OccurrenceRollover } from '@/dsl/recurrenceBookkeeping'
+import { isCheckedLine, isClosedLine, isExplicitlyClosedLine } from '@/data/checkbox'
+import { removeDirective, setTemporalDirective, wallClock, stampResolvedAt, stampCanceledAt, advanceCompletedOccurrence, type OccurrenceRollover } from '@/dsl/recurrenceBookkeeping'
 import { parseClipboardContent } from './ClipboardParser'
 import { sortCompletedToBottomIndexed, toTabIndentedTexts } from './CompletedLineUtils'
 import { executePaste } from './PasteHandler'
@@ -138,6 +138,11 @@ export class EditorController {
     this.hiddenLineIds = new Set([...indices].map((i) => this.state.lines[i]?.effectiveId).filter((id): id is string => id != null))
   }
 
+  /** Deferred groups are move targets even though their text rows are collapsed. */
+  private get moveHiddenIndices(): Set<number> {
+    return new Set([...this.hiddenIndices].filter(i => !this.state.scheduledHiddenLineIds.has(this.state.lines[i]!.effectiveId)))
+  }
+
   /**
    * Hopper boundary. When true, line 0 (the note's label) is a
    * FIXED boundary: it can't be moved, and no line can move above it. Required
@@ -154,7 +159,7 @@ export class EditorController {
     const s = this.state
     const [rangeFirst] = s.hasSelection ? s.getSelectedLineRange() : s.getLogicalBlock(s.focusedLineIndex)
     if (rangeFirst === 0) return true // the label itself is immovable
-    return s.getMoveTarget(moveUp, this.hiddenIndices) === 0 // can't land at the label's slot
+    return s.getMoveTarget(moveUp, this.moveHiddenIndices) === 0 // can't land at the label's slot
   }
 
   /**
@@ -452,6 +457,7 @@ export class EditorController {
 
   paste(plainText: string, html?: string | null): void {
     this.executeOperation(OperationType.PASTE, () => {
+      const beforePaste = new Map(this.state.lines.map(l => [l.effectiveId, l.text]))
       const parsed = parseClipboardContent(plainText, html ?? null)
       const cutLines = sharedCutLines
       sharedCutLines = []
@@ -471,6 +477,9 @@ export class EditorController {
       )
       reclaimRecoveredCutIds(cutLines, result.lines)
       applyPasteResultToState(this.state, result)
+      for (const line of this.state.lines) {
+        if (beforePaste.get(line.effectiveId) !== line.text) this.state.attentionHoldIds.add(line.effectiveId)
+      }
     })
   }
 
@@ -570,14 +579,14 @@ export class EditorController {
 
   getMoveUpState(): MoveButtonState {
     return {
-      isEnabled: !this.moveCrossesTopBoundary(true) && this.state.getMoveTarget(true, this.hiddenIndices) != null,
+      isEnabled: !this.moveCrossesTopBoundary(true) && this.state.getMoveTarget(true, this.moveHiddenIndices) != null,
       isWarning: this.state.wouldOrphanChildren(),
     }
   }
 
   getMoveDownState(): MoveButtonState {
     return {
-      isEnabled: !this.moveCrossesTopBoundary(false) && this.state.getMoveTarget(false, this.hiddenIndices) != null,
+      isEnabled: !this.moveCrossesTopBoundary(false) && this.state.getMoveTarget(false, this.moveHiddenIndices) != null,
       isWarning: this.state.wouldOrphanChildren(),
     }
   }
@@ -601,7 +610,7 @@ export class EditorController {
     } else {
       ;[rangeFirst, rangeLast] = s.getLogicalBlock(s.focusedLineIndex)
     }
-    const target = s.getMoveTarget(moveUp, this.hiddenIndices)
+    const target = s.getMoveTarget(moveUp, this.moveHiddenIndices)
     if (target == null) return false
 
     this.undoManager.recordMoveCommand(s.lines, s.focusedLineIndex, [rangeFirst, rangeLast])
@@ -659,34 +668,37 @@ export class EditorController {
    * dirty embedded session's controller — the single home for this class so a new save
    * transform is added once and both surfaces + all save paths inherit it (see
    * docs/main-vs-inline-editor.md). `commitUndoState` stays main-only (global undo).
-   * Web currently has only the completed-sort (the autocomplete trailing-space trim is
-   * Android-only); this is the seam for future ones.
+   * Applies occurrence reversals, resolution stamps, recurrence advance, and band ordering.
    */
-  prepareForSave(): void {
-    this.stampResolutionOnClosedLines(Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone)
-    this.sortCompletedToBottom()
+  prepareForSave(nowMs = Date.now(), zoneId = Intl.DateTimeFormat().resolvedOptions().timeZone): void {
+    for (const [id, entry] of this.state.occurrenceReversals) {
+      const line = this.state.lines.find(l => l.effectiveId === id)
+      if (!line) continue
+      let text = removeDirective(removeDirective(line.text, 'resolved_at'), 'canceled_at')
+      if (entry.due) text = setTemporalDirective(text, 'due', entry.due.replace('T', ' '))
+      // Reversal explicitly reactivates the restored occurrence.
+      text = setTemporalDirective(text, 'reactivated_at', wallClock(nowMs, zoneId))
+      line.updateFull(LP.addPrefix(text, LP.CHECKBOX_UNCHECKED), 0)
+      this.state.historyChanges.set(id, { entry, remove: true })
+    }
+    this.state.occurrenceReversals.clear()
+    this.stampResolutionOnClosedLines(nowMs, zoneId)
+    for (const [id, rollover] of this.advanceRecurringOnSave(nowMs, zoneId)) {
+      this.state.historyChanges.set(id, { entry: { branchId: id, anchorMs: rollover.anchorMs,
+        glyph: rollover.glyph, due: rollover.dueIso, resolvedAt: rollover.resolvedAtIso }, remove: false })
+    }
+    this.sortCompletedToBottom(nowMs, zoneId)
   }
 
-  /**
-   * Save-time closure bookkeeping : every task that just
-   * reached a terminal state gets its timestamp audit record — `{.resolved_at: now}` on a
-   * completed (`☑`) task, `{.canceled_at: now}` on a cancelled (`⊘`) one — kept for recurring AND
-   * plain tasks. A completed recurring line also gets a `{.due: now}` occurrence anchor when it had
-   * none and is left `☑` for the live recurrence reconciliation to advance once `now >= nextDue`. Cancel
-   * never advances. `▣` (implied-complete) is NOT stamped — it resolves when its parent does.
-   * Idempotent (the stamps return null once present). Not an undo boundary (a save-time
-   * normalization). Returns true if any line changed. `nowMs`/`zoneId` are injectable for tests.
-   */
+  /** Stamp resolution audits at save. Recurring terminal glyphs get a due anchor and resolved_at; plain cancellations get canceled_at. This is idempotent and I/O-free. */
   stampResolutionOnClosedLines(nowMs: number, zoneId: string): boolean {
     let changed = false
     for (const line of this.state.lines) {
       // Dispatch on the closing glyph so each line is parsed at most once (the stamp
       // fns each re-parse internally); open/plain lines skip both entirely.
-      const stamped = isCheckedLine(line.text)
-        ? stampResolvedAt(line.text, nowMs, zoneId)
-        : isCancelledLine(line.text)
-          ? stampCanceledAt(line.text, nowMs, zoneId)
-          : null
+      const stamped = isClosedLine(line.text)
+        ? stampResolvedAt(line.text, nowMs, zoneId) ?? stampCanceledAt(line.text, nowMs, zoneId)
+        : null
       if (stamped == null) continue
       line.updateFull(stamped, Math.min(line.cursorPosition, stamped.length))
       changed = true
@@ -694,23 +706,24 @@ export class EditorController {
     return changed
   }
 
-  /**
-   * Reconcile recurring tasks: advance every completed
-   * (`☑`) recurring line whose next occurrence has arrived — reset it to `☐`, move `{.due}`
-   * forward, drop `{.resolved_at}` — mutating the LineState in place. Returns the head
-   * branchId paired with each finished occurrence's `OccurrenceRollover`, so the caller (the
-   * load site) can append the occurrence to `LineHistoryRepository` and persist the reset;
-   * the controller itself stays I/O-free (like `prepareForSave`).
-   *
-   * A line without a real branchId is skipped — a loaded line always has one, and history
-   * is keyed by branchId. Idempotent: an already-advanced (`☐`) line reconciles to nothing.
-   * `nowMs`/`zoneId` are injectable for deterministic tests.
-   */
-  reconcileOnLoad(nowMs: number, zoneId: string): Array<[string, OccurrenceRollover]> {
+  /** Clock-driven band ordering preserves line objects and does not persist content. */
+  /** Reorder existing line objects for a clock transition, without a content write or undo step. */
+  applyBandDisplayOrder(permutation: number[], nowMs: number, zone: string): void {
+    if (permutation.every((value, i) => value === i)) return
+    const original = [...this.state.lines]
+    this.state.lines = permutation.map(i => original[i]!)
+    this.state.clearSelection()
+    this.state.onBandDisplayOrderChanged?.(nowMs, zone)
+    this.state.requestSilentUpdate()
+  }
+
+  reconcileOnLoad(_nowMs: number, _zoneId: string): Array<[string, OccurrenceRollover]> { return [] }
+
+  advanceRecurringOnSave(nowMs: number, zoneId: string): Array<[string, OccurrenceRollover]> {
     const rollovers: Array<[string, OccurrenceRollover]> = []
     for (const line of this.state.lines) {
-      if (!isCheckedLine(line.text)) continue // only a completed (☑) line can roll over — skip the parse otherwise
-      const rollover = reconcileCompletedOccurrence(line.text, nowMs, zoneId)
+      if (!isClosedLine(line.text)) continue
+      const rollover = advanceCompletedOccurrence(line.text, nowMs, zoneId)
       if (rollover == null) continue
       const branchId = line.branchIds[0]
       if (branchId == null) continue
@@ -722,16 +735,16 @@ export class EditorController {
   }
 
   /**
-   * Sorts completed (checked) lines to the bottom of each sibling group.
+   * Partitions each sibling group into FUTURE, ACTIVE, HIDDEN, and COMPLETED at save.
    * Called at save time so undo restores the pre-sort order.
    * @returns true if any reordering occurred
    */
-  sortCompletedToBottom(): boolean {
+  sortCompletedToBottom(nowMs = Date.now(), zoneId = Intl.DateTimeFormat().resolvedOptions().timeZone): boolean {
     this.recentlyCheckedLineIds.clear()
     const currentTexts = this.state.lines.map((l) => l.text)
     // Sort using the tab-indented (depth-aware) view, but apply the permutation
     // to the tab-free texts so no tab lands back in `LineState.text`.
-    const permutation = sortCompletedToBottomIndexed(toTabIndentedTexts(this.state.lines))
+    const permutation = sortCompletedToBottomIndexed(toTabIndentedTexts(this.state.lines), nowMs, zoneId)
     const sorted = permutation.map((origIdx) => currentTexts[origIdx]!)
     if (sorted.every((t, i) => t === currentTexts[i])) return false
     const oldBranchIds = this.state.lines.map((l) => [...l.branchIds])
@@ -1454,7 +1467,7 @@ export class EditorController {
 
   // --- Line Prefix Operations ---
 
-  toggleCheckboxOnLine(lineId: string, nowMs = Date.now(), zoneId = Intl.DateTimeFormat().resolvedOptions().timeZone): void {
+  toggleCheckboxOnLine(lineId: string, _nowMs = Date.now(), _zoneId = Intl.DateTimeFormat().resolvedOptions().timeZone): void {
     const lineIndex = this.indexOf(lineId)
     if (lineIndex == null) {
       console.warn(`[cbx] toggleCheckboxOnLine: NO line resolves to id=${lineId.slice(0, 8)}`)
@@ -1471,13 +1484,6 @@ export class EditorController {
     const nowChecked = isCheckedLine(line.text)
     const propagated = this.applySameLevelCheckedToSelection(lineIndex, nowChecked)
     const roots = [lineIndex, ...propagated]
-    if (nowChecked) {
-      for (const index of roots) {
-        const checkedLine = this.state.lines[index]!
-        const stamped = recordRecurringCompletion(checkedLine.text, nowMs, zoneId)
-        if (stamped != null) checkedLine.updateFull(stamped, checkedLine.cursorPosition)
-      }
-    }
     // Implication cascade + its inverse. CLOSING a parent (☐→☑) implies-completes its still-☐
     // governed descendants (▣, the "implication box"); OPENING one (any closed state → ☐, i.e.
     // uncheck / uncancel / reactivate-implied) reverts exactly those ▣ back to ☐, so it round-trips.
@@ -1589,7 +1595,7 @@ export class EditorController {
   }
 
   /** Set the clicked line's glyph, including the normal task descendant cascades. */
-  setLineGlyph(lineId: string, prefix: string, nowMs = Date.now(), zoneId = Intl.DateTimeFormat().resolvedOptions().timeZone): void {
+  setLineGlyph(lineId: string, prefix: string, _nowMs = Date.now(), _zoneId = Intl.DateTimeFormat().resolvedOptions().timeZone): void {
     if (prefix !== '' && !LP.LINE_PREFIXES.includes(prefix)) return
     const index = this.indexOf(lineId)
     if (index == null) return
@@ -1598,7 +1604,6 @@ export class EditorController {
     if (previous === prefix) return
     this.undoManager.recordCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
     let text = LP.addPrefix(line.text, prefix)
-    if (prefix === LP.CHECKBOX_CHECKED) text = recordRecurringCompletion(text, nowMs, zoneId) ?? text
     line.updateFull(text, Math.max(0, line.cursorPosition + prefix.length - previous.length))
     const closed = isClosedLine(line.text)
     const descendants = closed ? this.cascadeImpliedToDescendants(index) : this.cascadeRevertImpliedToDescendants(index)

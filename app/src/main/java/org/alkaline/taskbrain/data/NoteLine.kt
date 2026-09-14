@@ -6,6 +6,8 @@ package org.alkaline.taskbrain.data
  * The save planner enforces this at runtime; the type system captures it
  * here so upstream paths can't silently produce nulls.
  */
+data class HistoryChange(val entry: LineHistoryEntry, val remove: Boolean = false)
+
 data class NoteLine(
     val content: String,
     val branchId: String,
@@ -29,6 +31,8 @@ data class NoteLine(
      * Cross-platform mirror: web/src/data/Note.ts.
      */
     val parentIndex: Int? = null,
+    /** Save-only occurrence write, committed with the backing branch. */
+    val historyChange: HistoryChange? = null,
 )
 
 /**

@@ -36,6 +36,9 @@ data class NoteBranch(
     var rootId: String? = null,
     /** Whether completed (checked) lines are shown. Per-note toggle, defaults to true. */
     val showCompleted: Boolean = true,
+    val showActive: Boolean = true,
+    val showFuture: Boolean = true,
+    val showHidden: Boolean = true,
     /** Persistent cache for once{...} expression results. Keys are normalized AST strings, values are serialized DslValues. */
     val onceCache: Map<String, Map<String, Any>> = emptyMap(),
     /**
@@ -98,6 +101,9 @@ fun NoteBranch.toNote(): Note = Note(
     lines = null,
     state = state,
     showCompleted = showCompleted,
+    showActive = showActive,
+    showFuture = showFuture,
+    showHidden = showHidden,
     tags = tags,
     onceCache = onceCache,
     createdAt = createdAt,

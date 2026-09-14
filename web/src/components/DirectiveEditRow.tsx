@@ -73,7 +73,7 @@ export function DirectiveEditRow({
           ✗
         </button>
       </div>
-      {errorMessage && <div className={styles.errorMessage}>{errorMessage}</div>}
+      {errorMessage && <div className={styles.errorMessage} data-selectable-error onContextMenu={(e) => e.stopPropagation()}>{errorMessage}</div>}
     </div>
   )
 }

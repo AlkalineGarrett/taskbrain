@@ -99,13 +99,16 @@ class EditorController(
      */
     var protectTopLine = false
 
+    private val moveHiddenIndices: Set<Int>
+        get() = hiddenIndices - state.scheduledHiddenIndices
+
     /** Whether a [moveUp] from the current selection/block would cross the
      *  protected top boundary (move the label, or land a line at index 0). */
     private fun moveCrossesTopBoundary(moveUp: Boolean): Boolean {
         if (!protectTopLine) return false
         val range = if (state.hasSelection) state.getSelectedLineRange() else state.getLogicalBlock(state.focusedLineIndex)
         if (range.first == 0) return true
-        return state.getMoveTarget(moveUp = moveUp, hiddenIndices = hiddenIndices) == 0
+        return state.getMoveTarget(moveUp = moveUp, hiddenIndices = moveHiddenIndices) == 0
     }
 
     /**
@@ -409,6 +412,7 @@ class EditorController(
      * See docs/paste-requirements.md for the full specification.
      */
     fun paste(plainText: String, html: String? = null) = executeOperation(OperationType.PASTE) {
+        val beforePaste = state.lines.associate { it.effectiveId to it.text }
         val parsed = ClipboardParser.parse(plainText, html)
         val cutLines = sharedCutLines
         sharedCutLines = emptyList()
@@ -445,6 +449,7 @@ class EditorController(
             }
         }
         applyPasteResult(result)
+        state.attentionHoldIds = state.attentionHoldIds + state.lines.filter { beforePaste[it.effectiveId] != it.text }.map { it.effectiveId }
     }
 
     /**
@@ -782,7 +787,7 @@ class EditorController(
      * Gets the current state of the move up button.
      */
     fun getMoveUpState(): MoveButtonState {
-        val target = state.getMoveTarget(moveUp = true, hiddenIndices = hiddenIndices)
+        val target = state.getMoveTarget(moveUp = true, hiddenIndices = moveHiddenIndices)
         return MoveButtonState(
             isEnabled = !moveCrossesTopBoundary(moveUp = true) && target != null,
             isWarning = state.wouldOrphanChildren()
@@ -793,7 +798,7 @@ class EditorController(
      * Gets the current state of the move down button.
      */
     fun getMoveDownState(): MoveButtonState {
-        val target = state.getMoveTarget(moveUp = false, hiddenIndices = hiddenIndices)
+        val target = state.getMoveTarget(moveUp = false, hiddenIndices = moveHiddenIndices)
         return MoveButtonState(
             isEnabled = !moveCrossesTopBoundary(moveUp = false) && target != null,
             isWarning = state.wouldOrphanChildren()
@@ -819,7 +824,7 @@ class EditorController(
         // the note's title on save). Guards gestures too, not just the command bar.
         if (moveCrossesTopBoundary(moveUp)) return false
         val range = if (state.hasSelection) state.getSelectedLineRange() else state.getLogicalBlock(state.focusedLineIndex)
-        val target = state.getMoveTarget(moveUp = moveUp, hiddenIndices = hiddenIndices) ?: return false
+        val target = state.getMoveTarget(moveUp = moveUp, hiddenIndices = moveHiddenIndices) ?: return false
 
         // Lay down a gutter-style selection over the moved range before moving:
         // Compose disposes the focused textfield during the reorder, so the
@@ -888,56 +893,61 @@ class EditorController(
      * on trim and the sort no-ops when already sorted), so a redundant call — e.g.
      * blur-trim already ran, or saveAll re-runs it per session — is a no-op.
      */
-    fun prepareForSave() {
+    fun prepareForSave(nowMs: Long = System.currentTimeMillis(), zoneId: String = ZoneId.systemDefault().id) {
         finalizeAutoTrailingSpaces()
-        stampResolutionOnClosedLines(System.currentTimeMillis(), ZoneId.systemDefault().id)
-        sortCompletedToBottom()
+        for ((id, entry) in state.occurrenceReversals) {
+            val line = state.lines.find { it.effectiveId == id } ?: continue
+            var text = RecurrenceBookkeeping.removeDirective(RecurrenceBookkeeping.removeDirective(line.text, "resolved_at"), "canceled_at")
+            entry.due?.let { text = RecurrenceBookkeeping.setTemporalDirective(text, "due", it.replace('T', ' ')) }
+            text = RecurrenceBookkeeping.setTemporalDirective(text, "reactivated_at", RecurrenceBookkeeping.wallClock(nowMs, zoneId))
+            line.updateFull(LinePrefixes.addPrefix(text, LinePrefixes.CHECKBOX_UNCHECKED), 0)
+            state.historyChanges[id] = org.alkaline.taskbrain.data.HistoryChange(entry, remove = true)
+        }
+        state.occurrenceReversals.clear()
+        stampResolutionOnClosedLines(nowMs, zoneId)
+        for ((id, rollover) in advanceRecurringOnSave(nowMs, zoneId)) {
+            state.historyChanges[id] = org.alkaline.taskbrain.data.HistoryChange(org.alkaline.taskbrain.data.LineHistoryEntry(
+                branchId = id, anchorMs = rollover.anchorMs, glyph = rollover.glyph,
+                due = rollover.dueIso, resolvedAt = rollover.resolvedAtIso))
+        }
+        sortCompletedToBottom(nowMs, zoneId)
     }
 
-    /**
-     * Save-time closure bookkeeping : every task that just
-     * reached a terminal state gets its timestamp audit record — `{.resolved_at: now}` on a
-     * completed (`☑`) task, `{.canceled_at: now}` on a cancelled (`⊘`) one — kept for recurring
-     * AND plain tasks. A completed recurring line also gets a `{.due: now}` occurrence anchor when
-     * it had none and is left `☑` for the live recurrence reconciliation to advance once `now >= nextDue`.
-     * Cancel never advances. `▣` (implied-complete) is NOT stamped — it resolves when its parent
-     * does. Idempotent (the stamps return null once present), so re-running is a no-op. Not an undo
-     * boundary (a save-time normalization, like [finalizeAutoTrailingSpaces]). Returns true if any
-     * line changed. [nowMs]/[zoneId] are injectable for deterministic tests.
-     */
+    /** Stamp resolution audits at save. Recurring terminal glyphs get a due anchor and resolved_at; plain cancellations get canceled_at. This is idempotent and I/O-free. */
     fun stampResolutionOnClosedLines(nowMs: Long, zoneId: String): Boolean {
         var changed = false
         for (line in state.lines) {
             // Dispatch on the closing glyph so each line is parsed at most once (the
             // stamp fns each re-parse internally); open/plain lines skip both entirely.
-            val stamped = when {
-                isCheckedLine(line.text) -> RecurrenceBookkeeping.stampResolvedAt(line.text, nowMs, zoneId)
-                isCancelledLine(line.text) -> RecurrenceBookkeeping.stampCanceledAt(line.text, nowMs, zoneId)
-                else -> null
-            } ?: continue
+            val stamped = if (isClosedLine(line.text))
+                RecurrenceBookkeeping.stampResolvedAt(line.text, nowMs, zoneId)
+                    ?: RecurrenceBookkeeping.stampCanceledAt(line.text, nowMs, zoneId)
+                else null
+            if (stamped == null) continue
             line.updateFull(stamped, line.cursorPosition.coerceIn(0, stamped.length))
             changed = true
         }
         return changed
     }
 
-    /**
-     * Reconcile recurring tasks: advance every completed
-     * (`☑`) recurring line whose next occurrence has arrived — reset it to `☐`, move `{.due}`
-     * forward, drop `{.resolved_at}` — mutating the [LineState] in place. Returns the head
-     * branchId paired with each finished occurrence's [RecurrenceBookkeeping.OccurrenceRollover],
-     * so the caller can append the occurrence to `LineHistoryRepository` and
-     * persist the reset; the controller itself stays I/O-free (like [prepareForSave]).
-     *
-     * A line without a real branchId is skipped — a loaded line always has one, and history
-     * is keyed by branchId. Idempotent: an already-advanced (`☐`) line reconciles to nothing.
-     * [nowMs]/[zoneId] are injectable for deterministic tests.
-     */
-    fun reconcileOnLoad(nowMs: Long, zoneId: String): List<Pair<String, RecurrenceBookkeeping.OccurrenceRollover>> {
+    /** Clock-driven band ordering preserves line objects and does not persist content. */
+    fun applyBandDisplayOrder(permutation: List<Int>, nowMs: Long, zone: String) {
+        if (permutation.indices.all { permutation[it] == it }) return
+        val original = state.lines.toList()
+        state.lines.clear()
+        state.lines.addAll(permutation.map { original[it] })
+        state.clearSelection()
+        state.onBandDisplayOrderChanged?.invoke(nowMs, zone)
+        state.requestSilentUpdate()
+    }
+
+    fun reconcileOnLoad(nowMs: Long, zoneId: String): List<Pair<String, RecurrenceBookkeeping.OccurrenceRollover>> = emptyList()
+
+    fun advanceRecurringOnSave(nowMs: Long, zoneId: String): List<Pair<String, RecurrenceBookkeeping.OccurrenceRollover>> {
         val rollovers = mutableListOf<Pair<String, RecurrenceBookkeeping.OccurrenceRollover>>()
         for (line in state.lines) {
-            if (!isCheckedLine(line.text)) continue // only a completed (☑) line can roll over — skip the parse otherwise
-            val rollover = RecurrenceBookkeeping.reconcileCompletedOccurrence(line.text, nowMs, zoneId) ?: continue
+            if (!isClosedLine(line.text)) continue
+            val rollover = RecurrenceBookkeeping.advanceCompletedOccurrence(line.text, nowMs, zoneId) ?: continue
             val branchId = line.branchIds.firstOrNull() ?: continue
             line.updateFull(rollover.newLineText, line.cursorPosition.coerceIn(0, rollover.newLineText.length))
             rollovers.add(branchId to rollover)
@@ -947,17 +957,17 @@ class EditorController(
     }
 
     /**
-     * Sorts completed (checked) lines to the bottom of each sibling group.
+     * Partitions each sibling group into FUTURE, ACTIVE, HIDDEN, and COMPLETED at save.
      * Called at save time so undo restores the pre-sort order.
      * @return true if any reordering occurred
      */
-    fun sortCompletedToBottom(): Boolean {
+    fun sortCompletedToBottom(nowMs: Long = System.currentTimeMillis(), zoneId: String = ZoneId.systemDefault().id): Boolean {
         recentlyCheckedLineIds.clear()
         val currentTexts = state.lines.map { it.text }
         // Sort using the tab-indented (depth-aware) view, but apply the permutation
         // to the tab-free texts so no tab lands back in `LineState.text`.
         val permutation = CompletedLineUtils.sortCompletedToBottomIndexed(
-            CompletedLineUtils.toTabIndentedTexts(state.lines),
+            CompletedLineUtils.toTabIndentedTexts(state.lines), nowMs, zoneId,
         )
         val sorted = permutation.map { currentTexts[it] }
         if (sorted == currentTexts) return false
@@ -1960,13 +1970,6 @@ class EditorController(
         val nowChecked = isCheckedLine(line.text)
         val propagated = applySameLevelCheckedToSelection(lineIndex, nowChecked)
         val roots = listOf(lineIndex) + propagated
-        if (nowChecked) {
-            for (index in roots) {
-                val checkedLine = state.lines[index]
-                val stamped = RecurrenceBookkeeping.recordRecurringCompletion(checkedLine.text, nowMs, zoneId)
-                if (stamped != null) checkedLine.updateFull(stamped, checkedLine.cursorPosition)
-            }
-        }
         // Implication cascade + its inverse. CLOSING a parent (☐→☑) implies-completes its still-☐
         // governed descendants (▣, the "implication box"); OPENING one (any closed state → ☐, i.e.
         // uncheck / uncancel / reactivate-implied) reverts exactly those ▣ back to ☐, so it
@@ -2077,7 +2080,6 @@ class EditorController(
         if (previous == prefix) return
         undoManager.recordCommand(state, CommandType.CHECKBOX)
         var text = LinePrefixes.addPrefix(line.text, prefix)
-        if (prefix == LinePrefixes.CHECKBOX_CHECKED) text = RecurrenceBookkeeping.recordRecurringCompletion(text, nowMs, zoneId) ?: text
         line.updateFull(text, (line.cursorPosition + prefix.length - previous.length).coerceAtLeast(0))
         val closed = isClosedLine(line.text)
         val descendants = if (closed) cascadeImpliedToDescendants(index) else cascadeRevertImpliedToDescendants(index)

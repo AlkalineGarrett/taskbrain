@@ -1,6 +1,6 @@
 # Unified schedule — implementation roadmap
 
-> **Status (2026-09-08): partially implemented.** Phases 0–5 have implementations; Phase 3 index smoke verification remains pending. Phase 6 is implemented with integration verification still pending. Phases 7–10 remain planned. The roadmap below separates implemented components from pending verification and future phases.
+> **Status (2026-09-13): Phase 6 complete.** Phase 6 verification is user-confirmed complete. Phase 7 (visibility bands, deferral, and recurring occurrence views) is implemented with browser/device verification pending; Phases 8–10 remain unimplemented. The separately tracked Phase 3 index smoke test remains pending.
 
 The ground-up build order for the design in `docs/unified-schedule.md` (read that first for the *what* and *why* — this doc is only the *order*). Refines the coarse "Staging" section there into independently-landable phases, ordered **least-disruptive-first**: pure primitives that touch nothing existing come first, the working alarm stack is rerooted only after the model is validated and proven on a lower-stakes consumer, and the new server component comes last.
 
@@ -22,37 +22,37 @@ The ground-up build order for the design in `docs/unified-schedule.md` (read tha
 | 4 | line-history store (out-of-tree, paged) | low (additive) | no | both |
 | 5 | alarm representation + conformance oracle | low (validation only) | no | Android |
 | 6 | **recurring tasks on the model** | medium | **yes** | both |
-| 7 | deferral + prominence overrides | medium | yes | both |
+| 7 | visibility bands + occurrence views | medium | yes | both |
 | 8 | alarm driver reroot (direct cutover) | **high** | yes | Android |
 | 9 | server materializer + device registry + eager | high (new component) | yes | server + both |
 | 10 | long-offline horizon + hardening | medium | no | both |
 
 ---
 
-## Implemented components and remaining verification
+## Implemented components and follow-ups
 
-Phases 0–5 provide attention/recurrence primitives, directive parsing, the implied-completion glyph, derived attributes, line history, and Android alarm mapping. Phase 6 provides recurring-task reconciliation, completion/cancellation audit stamps, and governed-descendant implication. Open main and embedded editors now arm live rollover deadlines on both platforms, with catch-up on resume. Explicit recurring-task checkbox completion records its timestamp immediately, so after-completion intervals do not wait for a save.
+Phases 0–5 provide attention/recurrence primitives, directive parsing, the implied-completion glyph, derived attributes, line history, and Android alarm mapping. Phase 6 verification was completed against its original timing. The [visibility-band work order](work-order-visibility-bands.md) revises that timing: completion stamps, history writes, and recurrence advancement now happen at save. Opening and live clock checks only update FUTURE→ACTIVE attention and placement.
 
-Pending verification/work:
+Phase 6 verification is complete. The completion record is in [implementation history](archive/unified-schedule-implementation-history.md#phase-6-verification-complete--2026-09-09).
 
-- `attrs.due` index smoke test against the Firestore emulator.
-- Browser/device render checks for task glyphs.
-- Run the new web `LiveRecurrence.spec.ts` browser checks (blocked by the implementation session’s sandbox), plus browser/device verification of create → complete → roll → history → cascade. Android has `RecurrenceReconcileFlowTest`.
-- Verify `childrenBase` empty-base merging preserves an edit interleaved with fresh occurrence creation.
-- Verify/deploy the production `lineHistory` rule through the Firebase console; deployment remains pending in the work record. Do not deploy the permissive emulator rules.
-- Smoke-test reconcile-on-load, cascade round-trips, Android glyph size, and web closed-glyph context-menu hit areas.
+Separate verification and non-blocking follow-ups:
+
+- Phase 3: `attrs.due` index smoke test against the Firestore emulator.
 - Decide whether internal `cancelled` terminology should match the DSL key `canceled_at`; the current DSL spelling has one L.
 - Keep stored audit attributes while reducing directive-chip noise on closed tasks; rendering behavior needs specification.
 - Capture the intermittent sibling-checkbox routing issue with the retained `[cbx]` diagnostics (backlog #26).
 
-## Phase 7 — Deferral + prominence overrides
+## Phase 7 — Visibility bands and occurrence views — implemented, verification pending
 
-*Medium disruption. Cross-platform, still ≤ `normal`.*
+- Four stable sibling bands, FUTURE time ordering, title/spacer protection, and per-note collapse controls.
+- Default due-day reveal curve, explicit start/escalation precedence, and manual prominence overrides.
+- Save-only recurrence history and advancement, with reversible newest-occurrence views outside the host line list.
+- Render-only recurrence/future markers, live arrival ordering, and a transient activation highlight.
+- Main/embedded parity on web and Android; stable focus, identity, dirty tracking, and gutter projection spacing.
 
-- `.start` gate (hidden until satisfied; absolute or `due`-relative offset); manual `{.prominence}` override written as an occurrence-scoped attribute.
-- Full three-clamp `prominence(now)` resolution driving render; override resets at the next occurrence.
+Usage: [task prominence](task-prominence.md). Current manual cases: [visibility-band verification](visibility-bands-manual-verification.md). Earlier user findings remain in [Phase 7 verification](phase-7-manual-verification.md).
 
-**Done when:** defer hides until `.start`; a manual override sticks to the current occurrence and is gone after roll; device stages (none yet) unaffected by a prominence override. Both platforms + on-device/browser.
+**Remaining verification:** browser/device execution of the revised cases. Automated web tests/build and cached Kotlin/Compose compilation are available; full Gradle/device and browser-server execution are restricted in the agent sandbox. Phases 8–10 have not been implemented.
 
 ## Phase 8 — Alarm driver reroot (direct cutover)
 

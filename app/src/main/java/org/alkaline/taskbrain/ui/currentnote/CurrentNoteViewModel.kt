@@ -31,8 +31,6 @@ import org.alkaline.taskbrain.data.FlattenGuardStore
 import org.alkaline.taskbrain.data.normalizedParents
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.structuralSignature
-import org.alkaline.taskbrain.data.LineHistoryEntry
-import org.alkaline.taskbrain.data.LineHistoryRepository
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteSnapshot
 import org.alkaline.taskbrain.data.NoteSnapshotStore
@@ -41,7 +39,6 @@ import org.alkaline.taskbrain.data.NoteStatsRepository
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.data.PrompterAgent
 import org.alkaline.taskbrain.data.RecurringAlarmRepository
-import org.alkaline.taskbrain.dsl.RecurrenceBookkeeping
 import org.alkaline.taskbrain.dsl.cache.MetadataHasher
 import org.alkaline.taskbrain.dsl.directives.DirectiveResultRepository
 import org.alkaline.taskbrain.dsl.runtime.NoteRepositoryOperations
@@ -64,7 +61,6 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     private val sharedPreferences: SharedPreferences = application.getSharedPreferences("taskbrain_prefs", Context.MODE_PRIVATE),
     private val agent: PrompterAgent = PrompterAgent(),
     private val directiveResultRepository: DirectiveResultRepository = DirectiveResultRepository(),
-    private val lineHistoryRepository: LineHistoryRepository = LineHistoryRepository(),
     // For testing: provide a way to override noteOperations without Firebase
     private val noteOperationsProvider: (() -> NoteRepositoryOperations?)? = null,
     private val recurringAlarmRepository: RecurringAlarmRepository = RecurringAlarmRepository(),
@@ -373,34 +369,6 @@ class CurrentNoteViewModel @JvmOverloads constructor(
      * Returns a copy to prevent external modification.
      */
     fun getTrackedLines(): List<NoteLine> = currentNoteLines
-
-    /**
-     * Append each rolled-over occurrence
-     * to the out-of-tree line-history store. Fire-and-forget in [viewModelScope]; a failed
-     * append is logged (the reset line already persisted via the save — history is a side
-     * record) rather than blocking the note open. Idempotent at the store: the deterministic
-     * `occurrenceId` dedups a re-run.
-     */
-    fun appendLineHistory(rollovers: List<Pair<String, RecurrenceBookkeeping.OccurrenceRollover>>) {
-        if (rollovers.isEmpty()) return
-        viewModelScope.launch {
-            for ((branchId, r) in rollovers) {
-                try {
-                    lineHistoryRepository.append(
-                        LineHistoryEntry(
-                            branchId = branchId,
-                            anchorMs = r.anchorMs,
-                            glyph = r.glyph,
-                            due = r.dueIso,
-                            resolvedAt = r.resolvedAtIso,
-                        )
-                    )
-                } catch (e: Exception) {
-                    Log.e(TAG, "appendLineHistory failed for branchId=$branchId anchor=${r.anchorMs}", e)
-                }
-            }
-        }
-    }
 
     /**
      * Apply resolved note data to the editor: update metadata, lines, load status, and directives.

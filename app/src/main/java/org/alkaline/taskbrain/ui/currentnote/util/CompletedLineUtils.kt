@@ -1,5 +1,8 @@
 package org.alkaline.taskbrain.ui.currentnote.util
 
+import org.alkaline.taskbrain.dsl.TaskAttention
+import org.alkaline.taskbrain.dsl.VisibilityBand
+import java.time.ZoneId
 import org.alkaline.taskbrain.data.isClosedLine
 import org.alkaline.taskbrain.ui.currentnote.LineState
 import org.alkaline.taskbrain.ui.currentnote.structuralIndentLevels
@@ -62,6 +65,9 @@ object CompletedLineUtils {
             val count: Int,
             val indentLevel: Int,
             val blockStartIndex: Int,
+            val scheduled: Boolean = false,
+            val future: Boolean = false,
+            val active: Boolean = false,
         ) : DisplayItem()
     }
 
@@ -90,7 +96,7 @@ object CompletedLineUtils {
      * Computes display items from a pre-computed hidden set.
      * Useful when the caller needs to modify the hidden set (e.g. excluding recently-checked lines).
      */
-    fun computeDisplayItemsFromHidden(lines: List<String>, hidden: Set<Int>): List<DisplayItem> {
+    fun computeDisplayItemsFromHidden(lines: List<String>, hidden: Set<Int>, scheduled: Set<Int> = emptySet(), future: Set<Int> = emptySet(), active: Set<Int> = emptySet()): List<DisplayItem> {
         if (hidden.isEmpty()) return lines.indices.map { DisplayItem.VisibleLine(it) }
         val result = mutableListOf<DisplayItem>()
         var i = 0
@@ -114,12 +120,13 @@ object CompletedLineUtils {
                     while (
                         i < lines.size &&
                         i in hidden &&
+                        (i in scheduled) == (blockStart in scheduled) && (i in future) == (blockStart in future) && (i in active) == (blockStart in active) &&
                         IndentationUtils.getIndentLevel(lines[i]) >= placeholderIndent
                     ) {
                         if (IndentationUtils.getIndentLevel(lines[i]) == placeholderIndent) count++
                         i++
                     }
-                    result.add(DisplayItem.CompletedPlaceholder(count, placeholderIndent, blockStart))
+                    result.add(DisplayItem.CompletedPlaceholder(count, placeholderIndent, blockStart, scheduled = blockStart in scheduled, future = blockStart in future, active = blockStart in active))
                 }
             }
         }
@@ -164,25 +171,25 @@ object CompletedLineUtils {
     )
 
     /**
-     * Sorts checked subtrees to the bottom of each sibling group, recursively.
-     * Empty lines act as barriers: checked items don't cross them.
+     * Partitions sibling subtrees into FUTURE, ACTIVE, HIDDEN, and COMPLETED recursively.
+     * Empty lines act as barriers; no band crosses them.
      * Index 0 (title) is never moved.
      */
     fun sortCompletedToBottom(lineTexts: List<String>): List<String> {
         if (lineTexts.size <= 1) return lineTexts
         val roots = parseForest(lineTexts.drop(1))
-        val sorted = partitionNodes(roots)
+        val sorted = partitionNodes(roots, System.currentTimeMillis(), ZoneId.systemDefault().id)
         return listOf(lineTexts[0]) + flatten(sorted)
     }
 
     /**
-     * Returns the index permutation produced by sorting completed lines to the bottom.
+     * Returns the four-band index permutation, with future anchors sorted descending.
      * `result[i]` is the original line index that should appear at position `i` after sorting.
      */
-    fun sortCompletedToBottomIndexed(lineTexts: List<String>): List<Int> {
+    fun sortCompletedToBottomIndexed(lineTexts: List<String>, nowMs: Long = System.currentTimeMillis(), zoneId: String = ZoneId.systemDefault().id, configs: List<TaskAttention>? = null): List<Int> {
         if (lineTexts.size <= 1) return lineTexts.indices.toList()
         val roots = parseForest(lineTexts.drop(1))
-        val sorted = partitionNodes(roots)
+        val sorted = partitionNodes(roots, nowMs, zoneId, configs)
         return listOf(0) + flattenIndices(sorted)
     }
 
@@ -222,7 +229,7 @@ object CompletedLineUtils {
      * Recursively partitions children: within each section (separated by spacer nodes),
      * unchecked subtrees come first, checked subtrees come last.
      */
-    private fun partitionNodes(nodes: List<TreeNode>): List<TreeNode> {
+    private fun partitionNodes(nodes: List<TreeNode>, nowMs: Long, zoneId: String, configs: List<TaskAttention>? = null): List<TreeNode> {
         // Split into sections separated by spacer nodes
         val sections = mutableListOf<MutableList<TreeNode>>()
         var currentSection = mutableListOf<TreeNode>()
@@ -250,12 +257,13 @@ object CompletedLineUtils {
             } else {
                 // Recurse into each node's children first
                 val recursed = section.map { node ->
-                    TreeNode(node.text, node.originalIndex, partitionNodes(node.children).toMutableList())
+                    TreeNode(node.text, node.originalIndex, partitionNodes(node.children, nowMs, zoneId, configs).toMutableList())
                 }
-                // Then partition: open (actionable) first, closed (done/cancelled) last
-                val (closed, open) = recursed.partition { isClosedCheckbox(it.text) }
-                result.addAll(open)
-                result.addAll(closed)
+                val classified = recursed.map { node -> node to (configs?.get(node.originalIndex) ?: TaskAttention.compile(node.text, zoneId)) }
+                result.addAll(classified.sortedWith(compareBy<Pair<TreeNode, TaskAttention>> { it.second.band(nowMs).ordinal }
+                    .thenByDescending { if (it.second.band(nowMs) == VisibilityBand.Future)
+                        it.second.anchorMs.takeIf { ms -> ms != 0L } ?: it.second.startMs ?: 0L else 0L })
+                    .map { it.first })
             }
         }
         return result

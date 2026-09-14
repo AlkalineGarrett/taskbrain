@@ -26,7 +26,7 @@ data class LineHistoryEntry(
 )
 
 /**
- * Out-of-tree, per-[branchId], append-only line-occurrence history. **Never
+ * Out-of-tree, per-[branchId], line-occurrence history. **Never
  * hydrated with the note** — fetched only branch-by-branch, paged. Stored at the
  * TOP LEVEL, keyed by branchId (`lineHistory/{branchId}/occurrences/{occurrenceId}`),
  * parallel to `notes` — history belongs to the line it is a history of, not to a
@@ -34,7 +34,7 @@ data class LineHistoryEntry(
  * ownership against the doc (no billed `get()` of the parent note) — see the
  * `lineHistory` rule in `firestore.rules`.
  *
- * Recurring-task roll appends history through the reconciliation flow.
+ * Save batches append history with the branch advance; reversing completion deletes the newest record in the same branch save.
  * Mirrors web `LineHistoryRepository`.
  */
 class LineHistoryRepository(
@@ -67,8 +67,8 @@ class LineHistoryRepository(
      * One page of a branch's history, ordered by anchor ascending. Pass the last
      * page's final [anchorMs][LineHistoryEntry.anchorMs] as [afterAnchorMs] to fetch the next page.
      */
-    suspend fun readPage(branchId: String, pageSize: Int, afterAnchorMs: Long? = null): List<LineHistoryEntry> {
-        var q: Query = occurrencesCollection(branchId).orderBy(FieldPath.documentId()).limit(pageSize.toLong())
+    suspend fun readPage(branchId: String, pageSize: Int, afterAnchorMs: Long? = null, newestFirst: Boolean = false): List<LineHistoryEntry> {
+        var q: Query = occurrencesCollection(branchId).orderBy(FieldPath.documentId(), if (newestFirst) Query.Direction.DESCENDING else Query.Direction.ASCENDING).limit(pageSize.toLong())
         if (afterAnchorMs != null) q = q.startAfter(occurrenceId(afterAnchorMs))
         val snap = q.get().await()
         FirestoreUsage.recordRead("LineHistoryRepo.readPage", FirestoreUsage.ReadType.GET_DOCS, snap.size())

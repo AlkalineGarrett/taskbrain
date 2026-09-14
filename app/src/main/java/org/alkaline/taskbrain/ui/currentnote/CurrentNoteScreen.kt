@@ -22,6 +22,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
@@ -43,7 +45,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import org.alkaline.taskbrain.dsl.RecurrenceBookkeeping
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -1256,44 +1257,6 @@ private fun DataLoadingEffects(
     }
 
 
-    val recurrenceZone = ZoneId.systemDefault().id
-    val recurrenceControllers = listOf(controller) +
-        (inlineEditState?.viewSessions?.values?.map { it.controller } ?: emptyList())
-    val recurrenceTexts = recurrenceControllers.flatMap { it.state.lines }.map { it.text }
-    val armedDeadline = remember(recurrenceTexts, recurrenceZone) {
-        recurrenceTexts.mapNotNull {
-            RecurrenceBookkeeping.nextCompletedOccurrenceAt(it, recurrenceZone)
-        }.minOrNull()
-    }
-    val recurrenceSaveStatus by currentNoteViewModel.saveStatus.observeAsState()
-    val nextRecurrenceAt = if (loadStatus is LoadStatus.Success &&
-        loadStatus.noteId == displayedNoteId && editorState.parentId == displayedNoteId &&
-        recurrenceSaveStatus !is UnifiedSaveStatus.Saving) {
-        armedDeadline
-    } else null
-    val currentRecurrenceControllers by rememberUpdatedState(recurrenceControllers)
-    val currentInlineEditState by rememberUpdatedState(inlineEditState)
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(displayedNoteId, nextRecurrenceAt, lifecycle) {
-        val deadline = nextRecurrenceAt ?: return@LaunchedEffect
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            awaitWallClockDeadline(deadline)
-            val now = System.currentTimeMillis()
-            val zone = ZoneId.systemDefault().id
-            val rollovers = currentRecurrenceControllers.flatMap { it.reconcileOnLoad(now, zone) }
-            if (rollovers.isNotEmpty()) {
-                currentNoteViewModel.appendLineHistory(rollovers)
-                controller.prepareForSave()
-                controller.commitUndoState(continueEditing = true)
-                currentNoteViewModel.saveAll(
-                    editorState.toNoteLines(),
-                    currentInlineEditState?.getAllDirtySessions() ?: emptyList(),
-                    controller.consumePendingSoftDeletes(),
-                )
-            }
-        }
-    }
-
     // Auto-retry on transient load failures
     var loadRetryCount by remember(displayedNoteId) { mutableIntStateOf(0) }
     LaunchedEffect(loadStatus, loadRetryCount) {
@@ -1485,6 +1448,20 @@ private fun NoteStatusBar(
     onAddNote: () -> Unit,
     showOfflineIcon: Boolean,
 ) {
+    val bandScope = rememberCoroutineScope()
+    val bandContext = LocalContext.current
+    val toggleBand: (String) -> Unit = { band ->
+        val state = controller.state
+        val previous = when (band) { "Future" -> state.showFuture; "Active" -> state.showActive; else -> state.showHidden }
+        fun setShown(value: Boolean) { when (band) { "Future" -> state.showFuture = value; "Active" -> state.showActive = value; else -> state.showHidden = value } }
+        setShown(!previous)
+        bandScope.launch {
+            org.alkaline.taskbrain.data.NoteRepository().updateBandVisibility(state.parentId, band, !previous).onFailure {
+                setShown(previous)
+                Toast.makeText(bandContext, it.message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     val activeContextId = coordinator.activeSession?.let { inlineContextId(it.noteId) } ?: MAIN_CONTEXT_ID
     val activateEditorByContextId: (String) -> Unit = { contextId ->
         if (contextId == MAIN_CONTEXT_ID) {
@@ -1583,6 +1560,10 @@ private fun NoteStatusBar(
         },
         menu = NoteMenuActions(
             isDeleted = isNoteDeleted,
+            showFuture = editorState.showFuture,
+            showActive = editorState.showActive,
+            showHidden = editorState.showHidden,
+            onBandToggle = toggleBand,
             showCompleted = showCompleted,
             onShowCompletedToggle = onShowCompletedToggle,
             onCopyReferenceClick = onCopyReference,

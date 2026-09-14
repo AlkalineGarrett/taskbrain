@@ -3,6 +3,7 @@ package org.alkaline.taskbrain.ui.currentnote.rendering
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.TextStyle
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
@@ -40,6 +41,9 @@ internal fun EditorLineList(
     textStyle: TextStyle,
     cache: LineLayoutCache,
     fadedIndices: Set<Int>,
+    onRevealScheduled: (Int, Int) -> Unit,
+    revealedScheduled: Set<Int>,
+    onHideScheduled: (Int) -> Unit,
     directiveResults: Map<String, DirectiveResult>,
     directiveCallbacks: DirectiveCallbacks,
     buttonCallbacks: ButtonCallbacks,
@@ -79,6 +83,10 @@ internal fun EditorLineList(
                     // [blockStart, blockEnd) is gutter-selected — same range the gutter box uses.
                     val blockEnd = CompletedLineUtils.blockEndExclusive(displayItems, itemIdx, state.lines.size)
                     CompletedPlaceholderRow(
+                        future = item.future, active = item.active, scheduled = item.scheduled,
+                        onReveal = if (item.scheduled || !hopper) {
+                            { onRevealScheduled(item.blockStartIndex, blockEnd - 1) }
+                        } else null,
                         count = item.count,
                         indentLevel = item.indentLevel,
                         textStyle = textStyle,
@@ -98,6 +106,7 @@ internal fun EditorLineList(
                     val lineState = state.lines[index] // in-bounds: staleLine guard above
                     EditorLineItem(
                         index = index,
+                        onHideScheduled = if (index in revealedScheduled) { { onHideScheduled(index) } } else null,
                         lineState = lineState,
                         state = state,
                         controller = controller,
@@ -116,6 +125,25 @@ internal fun EditorLineList(
                     )
                     lineExtras(index, lineState)
                 }
+            }
+            val slotEnd = when (item) {
+                is CompletedLineUtils.DisplayItem.VisibleLine -> item.realIndex
+                is CompletedLineUtils.DisplayItem.CompletedPlaceholder -> CompletedLineUtils.blockEndExclusive(displayItems, itemIdx, state.lines.size) - 1
+            }
+            val slotId = state.lines.getOrNull(slotEnd)?.effectiveId
+            androidx.compose.foundation.layout.Column(Modifier.onSizeChanged { size ->
+                if (slotId != null && state.projectionHeights[slotId] != size.height.toFloat())
+                    state.projectionHeights[slotId] = size.height.toFloat()
+            }) {
+            if (item is CompletedLineUtils.DisplayItem.VisibleLine && item.realIndex == 0) state.occurrenceError?.let { androidx.compose.material3.Text(it) }
+            OccurrenceViews(controller,
+                when (item) {
+                    is CompletedLineUtils.DisplayItem.VisibleLine -> item.realIndex
+                    is CompletedLineUtils.DisplayItem.CompletedPlaceholder -> CompletedLineUtils.blockEndExclusive(displayItems, itemIdx, state.lines.size) - 1
+                },
+                state.shownCompletedBand,
+                if (item is CompletedLineUtils.DisplayItem.CompletedPlaceholder && !item.scheduled) item.indentLevel else null,
+                if (item is CompletedLineUtils.DisplayItem.VisibleLine && item.realIndex in revealedScheduled) state.tabDepthsFromStructure()[item.realIndex] else null, textStyle)
             }
         }
     }

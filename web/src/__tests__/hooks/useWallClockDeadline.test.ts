@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useWallClockDeadline } from '@/hooks/useWallClockDeadline'
-import { nextCompletedOccurrenceAt, reconcileCompletedOccurrence } from '@/dsl/recurrenceBookkeeping'
+import { nextCompletedOccurrenceAt, advanceCompletedOccurrence } from '@/dsl/recurrenceBookkeeping'
 
 describe('live recurring-task deadlines', () => {
   const start = Date.UTC(2026, 0, 1)
@@ -11,7 +11,7 @@ describe('live recurring-task deadlines', () => {
 
   it('rolls a completed task at one minute without navigation and only once', () => {
     let text = completed
-    const transition = vi.fn(() => { text = reconcileCompletedOccurrence(text, Date.now(), 'UTC')!.newLineText })
+    const transition = vi.fn(() => { text = advanceCompletedOccurrence(text, Date.now(), 'UTC')!.newLineText })
     const { rerender } = renderHook(() => useWallClockDeadline(nextCompletedOccurrenceAt(text, 'UTC'), 'note', transition))
     act(() => vi.advanceTimersByTime(59_999))
     expect(text).toBe(completed)
@@ -46,8 +46,8 @@ describe('live recurring-task deadlines', () => {
     expect(transition).toHaveBeenCalledTimes(1)
   })
 
-  it('never arms unchecked or cancelled tasks', () => {
-    for (const glyph of ['☐', '⊘', '▣']) {
+  it('never arms unchecked tasks', () => {
+    for (const glyph of ['☐']) {
       expect(nextCompletedOccurrenceAt(completed.replace('☑', glyph), 'UTC')).toBeNull()
     }
   })

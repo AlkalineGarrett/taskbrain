@@ -57,7 +57,7 @@ export function escalatedLevel(nowMs: number, anchorMs: number, stages: Stage[])
  * (capped at Normal): a closed glyph stops escalation everywhere.
  *
  * The manual prominence override (occurrence-state) is intentionally not applied
- * here — it lands in. Pure and total.
+ * here — prominenceAt applies it separately from device escalation. Pure and total.
  */
 export function levelAt(
   nowMs: number,
@@ -69,4 +69,14 @@ export function levelAt(
   if (startAfterMs != null && nowMs < startAfterMs) return AttentionLevel.Hidden
   const level = escalatedLevel(nowMs, anchorMs, stages)
   return resolved && level > AttentionLevel.Normal ? AttentionLevel.Normal : level
+}
+
+/** Render prominence: start gate, then occurrence override, then escalation capped at Normal. */
+export function prominenceAt(
+  nowMs: number, anchorMs: number, stages: Stage[], startAfterMs: number | null,
+  resolved: boolean, override: AttentionLevel | null,
+): AttentionLevel {
+  if (startAfterMs != null && nowMs < startAfterMs) return AttentionLevel.Hidden
+  if (override != null && override <= AttentionLevel.Normal) return override
+  return Math.min(AttentionLevel.Normal, levelAt(nowMs, anchorMs, stages, startAfterMs, resolved))
 }

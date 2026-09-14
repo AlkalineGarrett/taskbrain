@@ -1,6 +1,4 @@
-import { useWallClockDeadline } from '@/hooks/useWallClockDeadline'
-import { nextCompletedOccurrenceAt } from '@/dsl/recurrenceBookkeeping'
-import { lineHistoryRepo } from '@/data/LineHistoryRepository'
+import { OccurrenceViews } from '@/components/OccurrenceViews'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Fragment, useCallback, useEffect, useState, useMemo } from 'react'
 import type { EditorState } from '@/editor/EditorState'
@@ -116,6 +114,21 @@ export function NoteEditorScreen() {
   const [searchParams, setSearchParams] = useSearchParams()
   const targetLineId = searchParams.get('target')
   const { controller, editorState, loading, loadedNoteId, showLoading, saving, error, saveError, clearSaveError, setSaveError, dirty, prepareMainSaveItem, showCompleted, toggleShowCompleted, needsFix, notesNeedingFix } = useEditor(urlNoteId)
+  const toggleBand = async (band: 'Future' | 'Active' | 'Hidden') => {
+    const key = band === 'Future' ? 'showFuture' : band === 'Active' ? 'showActive' : 'showHidden'
+    const state = controller.state
+    const previous = state[key]
+    state[key] = !previous
+    state.requestSilentUpdate()
+    try {
+      await new NoteRepository(getDb(), auth).updateBandVisibility(state.parentId, band, !previous)
+    } catch (error) {
+      state[key] = previous
+      state.requestSilentUpdate()
+      setSaveError(error instanceof Error ? error.message : String(error))
+    }
+  }
+
 
   const noteId = loadedNoteId ?? urlNoteId
 
@@ -211,33 +224,6 @@ export function NoteEditorScreen() {
     sessionManager,
     invalidateAndRecompute,
     pendingOnceCacheEntries,
-  })
-
-  const recurrenceZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  const recurrenceControllers = [controller, ...sessionManager.getAllSessions().map(s => s.controller)]
-  const recurrenceTexts = recurrenceControllers.flatMap(c => c.state.lines.map(line => line.text))
-  const recurrenceTextKey = JSON.stringify(recurrenceTexts)
-  const recurrenceDeadlines = useMemo(() => recurrenceTexts
-    .map(text => nextCompletedOccurrenceAt(text, recurrenceZone))
-    .filter((at): at is number => at != null),
-    // Lines mutate in place; cursor-only renders must not reparse every task.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [recurrenceTextKey, recurrenceZone])
-  const nextRecurrenceAt = !loading && saveStatus !== 'saving' && loadedNoteId === noteId && recurrenceDeadlines.length
-    ? Math.min(...recurrenceDeadlines) : null
-
-  useWallClockDeadline(nextRecurrenceAt, loadedNoteId, () => {
-    const mainRollovers = controller.reconcileOnLoad(Date.now(), recurrenceZone)
-    const rollovers = [...mainRollovers, ...recurrenceControllers.slice(1).flatMap(c => c.reconcileOnLoad(Date.now(), recurrenceZone))]
-    if (rollovers.length === 0) return
-    // Branch identity makes history writes idempotent across overlapping views.
-    for (const [branchId, r] of rollovers) {
-      void lineHistoryRepo.append({
-        branchId, anchorMs: r.anchorMs, glyph: r.glyph, due: r.dueIso, resolvedAt: r.resolvedAtIso,
-      }).catch(error => setSaveError(error instanceof Error ? error.message : String(error)))
-    }
-    invalidateAndRecompute()
-    void saveAll(false, mainRollovers.length > 0)
   })
 
   // Concurrent-edit auto-heal: if a peer's save clobbered one of OUR lines out of
@@ -397,7 +383,7 @@ export function NoteEditorScreen() {
     })
   }
 
-  const { displayItems, fadedIndices } = useCompletedLineDisplay(editorState, controller, showCompleted)
+  const { displayItems, fadedIndices, revealScheduled, hideScheduled, revealedScheduled } = useCompletedLineDisplay(editorState, controller, showCompleted)
 
   const handleDirectiveEdit = (occurrenceKey: string, newSourceText: string) => {
     for (const line of editorState.lines) {
@@ -487,6 +473,10 @@ export function NoteEditorScreen() {
         needsFix={needsFix}
         menu={{
           isDeleted: currentNote?.state === NoteState.DELETED,
+          showFuture: editorState.showFuture,
+          showActive: editorState.showActive,
+          showHidden: editorState.showHidden,
+          onToggleBand: band => { void toggleBand(band) },
           showCompleted,
           onToggleShowCompleted: toggleShowCompleted,
           onCopyReference: handleCopyReference,
@@ -538,9 +528,12 @@ export function NoteEditorScreen() {
           className={`${styles.editor} ${currentNote?.state === NoteState.DELETED ? styles.deletedEditor : ''}`}
         >
         <div ref={dropCursorRef} className={styles.dropCursor} style={{ display: 'none' }} />
-        {displayItems.map((item, i) =>
-          item.type === 'placeholder' ? (
+        {editorState.occurrenceError && <div role="alert">{editorState.occurrenceError}</div>}
+      {displayItems.map((item, i) => <Fragment key={item.type === "visible" ? editorState.lines[item.realIndex]!.effectiveId : "ph-" + i}>
+          {item.type === 'placeholder' ? (
             <CompletedPlaceholderRow
+              future={item.future} active={item.active} scheduled={item.scheduled ?? false}
+              onReveal={() => revealScheduled(item.startIndex, item.endIndex)}
               key={`ph-${i}`}
               count={item.count}
               indentLevel={item.indentLevel}
@@ -587,6 +580,7 @@ export function NoteEditorScreen() {
                     lineIndexAttr="data-line-index"
                     lineProps={{
                       lineIndex: item.realIndex,
+                      onHideScheduled: revealedScheduled.has(item.realIndex) ? () => hideScheduled(item.realIndex) : undefined,
                       controller,
                       editorState,
                       directiveResults,
@@ -616,7 +610,10 @@ export function NoteEditorScreen() {
                 ))}
               </Fragment>
             )
-          })(),
+          })()}
+          <OccurrenceViews controller={controller}
+            endIndex={item.type === 'visible' ? item.realIndex : item.endIndex} shown={showCompleted} combinedSummary={item.type === 'placeholder' && !item.scheduled ? item.indentLevel : null} temporarilyShown={item.type === 'visible' && revealedScheduled.has(item.realIndex) ? controller.state.tabDepthsFromStructure()[item.realIndex]! : null} />
+          </Fragment>,
         )}
       </div>
       </div>

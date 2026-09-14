@@ -55,7 +55,7 @@ object NotePropertyHandler {
      * the text, so the value is never lost by the no-op. Kept in lockstep with the web
      * `NotePropertyHandler`.
      */
-    private val TASK_SCHEDULE_ATTRS = setOf("due", "start", "prominence", "resolved_at", "canceled_at")
+    private val TASK_SCHEDULE_ATTRS = setOf("due", "start", "prominence", "resolved_at", "canceled_at", "reactivated_at")
 
     /**
      * Set a property value on the note.

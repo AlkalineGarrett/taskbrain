@@ -14,7 +14,7 @@ vi.mock('firebase/firestore', () => ({
 }))
 
 import { LineHistoryRepository, occurrenceId, type LineHistoryEntry } from '../../data/LineHistoryRepository'
-import { setDoc, getDocs, collection, startAfter } from 'firebase/firestore'
+import { setDoc, getDocs, collection, startAfter, orderBy, limit } from 'firebase/firestore'
 
 const USER_ID = 'u1'
 
@@ -91,4 +91,11 @@ describe('LineHistoryRepository.readPage', () => {
     await repo.readPage('b1', 50, 2000)
     expect(startAfter).toHaveBeenCalledWith(occurrenceId(2000))
   })
+})
+
+it('requests only the newest occurrence for the implicit view', async () => {
+  vi.mocked(getDocs).mockResolvedValue({ size: 0, docs: [] } as never)
+  await makeRepo().readPage('b1', 1, null, true)
+  expect(orderBy).toHaveBeenLastCalledWith('__name__', 'desc')
+  expect(limit).toHaveBeenLastCalledWith(1)
 })

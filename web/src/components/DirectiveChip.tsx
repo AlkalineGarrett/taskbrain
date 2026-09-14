@@ -38,6 +38,8 @@ interface DirectiveChipProps {
   /** "start:end" source range, stamped as data-directive-range so the editor's custom
    *  caret can snap to this chip's outer edge when the cursor is at a directive boundary. */
   sourceRange?: string
+  isEditing?: boolean
+  readOnly?: boolean
   onClick?: () => void
   onButtonClick?: () => Promise<void> | void
   onLinkClick?: (noteId: string) => void
@@ -47,6 +49,8 @@ export function DirectiveChip({
   sourceText,
   result,
   sourceRange,
+  isEditing = false,
+  readOnly = false,
   onClick,
   onButtonClick,
   onLinkClick,
@@ -110,6 +114,10 @@ export function DirectiveChip({
     }
   }, [isButton, isLink, onButtonClick, onClick, onLinkClick, value, buttonState])
 
+  if (readOnly) {
+    return <span className={`${chipClass} ${styles.selectableError}`} title={sourceText}>{displayText}</span>
+  }
+
   if (value?.kind === 'AlarmVal') {
     return <span data-directive-range={sourceRange}>⏰</span>
   }
@@ -168,8 +176,18 @@ export function DirectiveChip({
     )
   }
 
+  const selectableError = isEditing && !!result?.error
   return (
-    <span className={chipClass} data-directive-range={sourceRange} onMouseDown={stopMouseDown} onClick={handleClick} title={sourceText}>
+    <span
+      className={`${chipClass}${selectableError ? ` ${styles.selectableError}` : ''}`}
+      data-directive-range={sourceRange}
+      data-selectable-error={selectableError || undefined}
+      onMouseDown={stopMouseDown}
+      onClick={(e) => { e.stopPropagation(); if (!selectableError) handleClick() }}
+      onDoubleClick={selectableError ? (e) => e.stopPropagation() : undefined}
+      onContextMenu={selectableError ? (e) => e.stopPropagation() : undefined}
+      title={sourceText}
+    >
       {displayText}
     </span>
   )

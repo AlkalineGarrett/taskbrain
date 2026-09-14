@@ -31,4 +31,30 @@ describe('directive occurrence editing', () => {
     fireEvent.click(screen.getByTitle('Confirm'))
     expect(edit).toHaveBeenCalledWith(directiveKey('b', 4), '{2}')
   })
+  it('keeps an open error fixed and selectable without discarding the edit draft', () => {
+    function Fixture() {
+      const [editingKey, setEditingKey] = useState<string | null>(null)
+      return <DirectiveEditingContext.Provider value={{ editingKey, setEditingKey }}>
+        <DirectiveLineContent content='{.start: "tomorrow"}' lineId="a" results={new Map()} />
+      </DirectiveEditingContext.Provider>
+    }
+    render(<Fixture />)
+    const chip = screen.getByTitle('{.start: "tomorrow"}')
+    expect(chip).not.toHaveAttribute('data-selectable-error')
+    fireEvent.click(chip)
+    const input = screen.getByRole('textbox')
+    fireEvent.change(input, { target: { value: '.start: parse_date("2026-10-01")' } })
+    expect(chip).toHaveAttribute('data-selectable-error', 'true')
+    fireEvent.mouseDown(chip)
+    fireEvent.click(chip)
+    fireEvent.doubleClick(chip)
+    expect(screen.getByRole('textbox')).toBe(input)
+    expect(input).toHaveValue('.start: parse_date("2026-10-01")')
+    fireEvent.click(screen.getByTitle('Cancel'))
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(chip).not.toHaveAttribute('data-selectable-error')
+    fireEvent.click(chip)
+    expect(screen.getByRole('textbox')).toBeInTheDocument()
+  })
+
 })

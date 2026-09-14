@@ -104,6 +104,7 @@ export function useEditorLineMouse({
   // both the chip's handlers and handleMouseDown from also running.
   const handleMouseDownCapture = useCallback(
     (e: MouseEvent<HTMLTextAreaElement | HTMLDivElement>) => {
+      if ((e.target as HTMLElement).closest('[data-selectable-error]')) return
       if (e.shiftKey || e.detail !== 1) return
       const globalOffset = editorState.getContentStartOffset(lineIndex) + getSourceCharIndex(e)
       if (isOffsetOverSelection(globalOffset)) {

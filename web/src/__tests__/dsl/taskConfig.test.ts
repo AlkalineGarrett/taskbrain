@@ -1,3 +1,4 @@
+import { setProperty } from '@/dsl/runtime/NotePropertyHandler'
 import { describe, it, expect } from 'vitest'
 import { extractTaskConfig, extractAttrs } from '../../dsl/taskConfig'
 import { AttentionLevel } from '../../data/AttentionLevel'
@@ -9,7 +10,7 @@ import type { DateVal, DateTimeVal, DayTimeOffsetVal, StringVal } from '../../ds
  * examples are the DSL spec's feature matrix.
  */
 describe('extractTaskConfig', () => {
-  it('① deadline, no nag — a bare .due, prominence stays normal', () => {
+  it('① deadline, no nag — a bare .due has no explicit escalation stages', () => {
     const c = extractTaskConfig('☐ File taxes {.due: parse_datetime("2026-04-15 17:00")}')
     expect(c.glyph).toBe('☐')
     expect(c.recurrence).toEqual({ kind: 'none' })
@@ -113,4 +114,11 @@ describe('extractAttrs (the derived NoteBranch.attrs bag)', () => {
       canceled_at: '2026-04-15T17:00:00',
     })
   })
+})
+
+it('reactivation is an inert occurrence attribute that round-trips through the derived attrs', async () => {
+  const value = { kind: 'DateTimeVal', value: '2026-01-02T12:00:00' } as const
+  await expect(setProperty({} as never, 'reactivated_at', value, {} as never)).resolves.toBeUndefined()
+  const text = '{.reactivated_at: parse_datetime("2026-01-02 12:00:00")}'
+  expect(extractAttrs(text)).toEqual({ reactivated_at: '2026-01-02T12:00:00' })
 })

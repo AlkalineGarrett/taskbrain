@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -122,11 +124,14 @@ internal fun ControlledLineView(
     symbolOverlays: List<SymbolOverlay> = emptyList(),
     /** Called before a tap changes cursor/focus — used by inline editors to track pending focus. */
     onTapStarting: (() -> Unit)? = null,
+    contentAlpha: Float = 1f,
+    onHideScheduled: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val prefix = lineState.prefix
     val content = lineState.content
-    val (prefixWidth, prefixWidthPx) = measurePrefixWidth(prefix, textStyle)
+    val displayPrefix = (controller.state.taskMarkers[lineState.effectiveId] ?: "") + prefix
+    val (prefixWidth, prefixWidthPx) = measurePrefixWidth(displayPrefix, textStyle)
     // leading structural indent, measured as the width `indentLevel` tabs
     // would occupy (the tabs no longer live in the text). Empty string → (0, 0).
     val (indentWidth, indentWidthPx) = measurePrefixWidth("\t".repeat(indentLevel), textStyle)
@@ -197,7 +202,7 @@ internal fun ControlledLineView(
             Box(modifier = Modifier.width(indentWidth))
         }
         // Prefix area: tap a checkbox to toggle, long-press any glyph to choose its style.
-        if (prefix.isNotEmpty()) {
+        if (displayPrefix.isNotEmpty()) {
             Box(
                 modifier = Modifier
                     .width(prefixWidth)
@@ -250,7 +255,8 @@ internal fun ControlledLineView(
                     )
                 }
                 BasicText(
-                    text = prefix,
+                    text = displayPrefix,
+                    modifier = Modifier.alpha(contentAlpha),
                     style = textStyle
                 )
                 if (LinePrefixes.hasAnyPrefix(prefix)) {
@@ -293,7 +299,7 @@ internal fun ControlledLineView(
         }
 
         // Content area - DirectiveAwareLineInput (directive-aware line editor)
-        Box(modifier = Modifier.weight(1f)) {
+        Box(modifier = Modifier.weight(1f).alpha(contentAlpha)) {
             // Selection overlay behind text (including newline visualization)
             // Use display coordinates since contentTextLayout is for display text
             if ((displayContentSelectionRange != null || selectionIncludesNewline) && contentTextLayout != null) {
@@ -335,6 +341,10 @@ internal fun ControlledLineView(
                 modifier = Modifier.fillMaxWidth()
             )
         }
+        if (onHideScheduled != null) Text(
+            stringResource(R.string.scheduled_hide), style = textStyle,
+            modifier = Modifier.clickable(onClick = onHideScheduled).padding(start = 8.dp)
+        )
     }
 }
 

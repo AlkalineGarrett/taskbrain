@@ -2110,3 +2110,43 @@ describe('saveNote - concurrent stray survival + self-heal', () => {
 })
 
 // endregion
+
+describe('occurrence writes share their branch save', () => {
+  it('retries the same branch/history payload after a rejected save without duplicating the occurrence', async () => {
+    vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args.at(-1), path: (args[0] === 'notesCollection' ? ['notes', ...args.slice(1)] : args.slice(1)).join('/') }) as any)
+    const { batch, setSpy } = setupSaveBatch()
+    batch.commit.mockRejectedValueOnce(new Error('offline'))
+    const entry = { branchId: 'task', anchorMs: 1000, glyph: '☑', due: '1970-01-01T00:00:01', resolvedAt: '1970-01-01T00:00:02' }
+    const lines = [
+      { content: 'Title', branchId: 'root' },
+      { content: '☐ Ping {recur(after: "1d")}', branchId: 'task', historyChange: { entry, remove: false } },
+    ]
+    await expect(repository.saveNote('root', lines, null)).rejects.toThrow('offline')
+    await repository.saveNote('root', lines, null)
+    const historyWrites = setSpy.mock.calls.filter(([ref]) => ref.path.startsWith('lineHistory/'))
+    expect(historyWrites).toHaveLength(2)
+    expect(historyWrites[0]![0].path).toBe(historyWrites[1]![0].path)
+    expect(historyWrites[0]![1]).toEqual(historyWrites[1]![1])
+  })
+
+  it.each([false, true])('keeps history mutation (remove=%s) and branch update atomic across the batch limit', async remove => {
+    vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args.at(-1), path: (args[0] === 'notesCollection' ? ['notes', ...args.slice(1)] : args.slice(1)).join('/') }) as any)
+    const batches: { set: ReturnType<typeof vi.fn>; delete: ReturnType<typeof vi.fn>; commit: ReturnType<typeof vi.fn> }[] = []
+    vi.mocked(mockWriteBatch).mockImplementation(() => {
+      const batch = { set: vi.fn(), delete: vi.fn(), commit: vi.fn().mockResolvedValue(undefined) }
+      batches.push(batch)
+      return batch as any
+    })
+    const entry = { branchId: 'recurring', anchorMs: 1000, glyph: '☑', due: '1970-01-01T00:00:01', resolvedAt: '1970-01-01T00:00:02' }
+    await repository.saveNote('root', [
+      { content: 'Title', branchId: 'root' },
+      ...Array.from({ length: 505 }, (_, i) => ({ content: 'Line ' + i, branchId: 'line' + i })),
+      { content: '☐ Ping {recur(after: "1d")}', branchId: 'recurring', historyChange: { entry, remove } },
+    ], null)
+    const mutation = batches.find(batch => (remove ? batch.delete : batch.set).mock.calls.some(([ref]) => ref.path.startsWith('lineHistory/')))
+    expect(mutation).toBeDefined()
+    expect(mutation!.set.mock.calls.some(([ref]) => ref.path === 'notes/recurring')).toBe(true)
+    expect(batches.length).toBeGreaterThan(1)
+    expect(batches.every(batch => batch.set.mock.calls.length + batch.delete.mock.calls.length <= 500)).toBe(true)
+  })
+})

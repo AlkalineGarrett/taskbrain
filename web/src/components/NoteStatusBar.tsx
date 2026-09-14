@@ -6,7 +6,7 @@ import { IC_ADD } from './MaterialIconPaths'
 import { CHECKBOX_CHECKED, CHECKBOX_UNCHECKED } from '@/editor/LinePrefixes'
 import {
   SAVE, SAVING, SAVED, NEEDS_FIX, ADD_NOTE,
-  DELETE_NOTE, RESTORE_NOTE, NOTE_MENU, COPY_REFERENCE, SHOW_COMPLETED,
+  DELETE_NOTE, RESTORE_NOTE, NOTE_MENU, COPY_REFERENCE, SHOW_COMPLETED, SHOW_FUTURE, SHOW_ACTIVE, SHOW_HIDDEN,
 } from '@/strings'
 import styles from './toolbar.module.css'
 
@@ -19,6 +19,10 @@ export type SaveStatus = 'idle' | 'saving' | 'saved' | 'partial-error'
 
 export interface NoteMenuActions {
   isDeleted?: boolean
+  showFuture?: boolean
+  showActive?: boolean
+  showHidden?: boolean
+  onToggleBand?: (band: 'Future' | 'Active' | 'Hidden') => void
   showCompleted: boolean
   onToggleShowCompleted: () => void
   onCopyReference?: () => void
@@ -108,6 +112,13 @@ export function NoteStatusBar({
         </button>
         {menu.open && (
           <DropdownMenuPanel>
+            {menuActions.onToggleBand && (['Future', 'Active', 'Hidden'] as const).map(band => {
+              const shown = band === 'Future' ? menuActions.showFuture : band === 'Active' ? menuActions.showActive : menuActions.showHidden
+              return <MenuItem key={band}
+                icon={(shown ?? true) ? CHECKBOX_CHECKED.trim() : CHECKBOX_UNCHECKED.trim()}
+                label={band === 'Future' ? SHOW_FUTURE : band === 'Active' ? SHOW_ACTIVE : SHOW_HIDDEN}
+                onClick={() => { menu.close(); menuActions.onToggleBand!(band) }} />
+            })}
             <MenuItem
               icon={showCompleted ? CHECKBOX_CHECKED.trim() : CHECKBOX_UNCHECKED.trim()}
               label={SHOW_COMPLETED}

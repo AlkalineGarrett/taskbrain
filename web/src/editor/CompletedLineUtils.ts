@@ -1,3 +1,4 @@
+import { compileTaskAttention, taskBand, VisibilityBand, type TaskAttention } from '@/dsl/taskAttention'
 /**
  * Pure functions for computing visibility and sort order of "closed" lines —
  * task lines in a terminal state, i.e. checked OR cancelled (see
@@ -62,6 +63,9 @@ export interface VisibleLine {
 }
 
 export interface CompletedPlaceholder {
+  scheduled?: boolean
+  future?: boolean
+  active?: boolean
   type: 'placeholder'
   count: number
   indentLevel: number
@@ -86,7 +90,7 @@ export function computeDisplayItems(lines: string[], showCompleted: boolean): Di
  * Computes display items from a pre-computed hidden set.
  * Useful when the caller needs to modify the hidden set (e.g. excluding recently-checked lines).
  */
-export function computeDisplayItemsFromHidden(lines: string[], hidden: Set<number>): DisplayItem[] {
+export function computeDisplayItemsFromHidden(lines: string[], hidden: Set<number>, scheduled: Set<number> = new Set(), future: Set<number> = new Set(), active: Set<number> = new Set()): DisplayItem[] {
   if (hidden.size === 0) return lines.map((_, i) => ({ type: 'visible', realIndex: i }))
   const result: DisplayItem[] = []
   let i = 0
@@ -109,12 +113,13 @@ export function computeDisplayItemsFromHidden(lines: string[], hidden: Set<numbe
         while (
           i < lines.length &&
           hidden.has(i) &&
+          scheduled.has(i) === scheduled.has(startIndex) && future.has(i) === future.has(startIndex) && active.has(i) === active.has(startIndex) &&
           getIndentLevelFromText(lines[i]!) >= placeholderIndent
         ) {
           if (getIndentLevelFromText(lines[i]!) === placeholderIndent) count++
           i++
         }
-        result.push({ type: 'placeholder', count, indentLevel: placeholderIndent, startIndex, endIndex: i - 1 })
+        result.push({ type: 'placeholder', count, indentLevel: placeholderIndent, startIndex, endIndex: i - 1, ...(scheduled.has(startIndex) ? { scheduled: true } : {}), ...(future.has(startIndex) ? { future: true } : {}), ...(active.has(startIndex) ? { active: true } : {}) })
       }
     }
   }
@@ -163,25 +168,25 @@ interface TreeNode {
 }
 
 /**
- * Sorts checked subtrees to the bottom of each sibling group, recursively.
- * Empty lines act as barriers: checked items don't cross them.
+ * Partitions sibling subtrees into FUTURE, ACTIVE, HIDDEN, and COMPLETED recursively.
+ * Empty lines act as barriers; no band crosses them.
  * Index 0 (title) is never moved.
  */
 export function sortCompletedToBottom(lineTexts: string[]): string[] {
   if (lineTexts.length <= 1) return lineTexts
   const roots = parseForest(lineTexts.slice(1))
-  const sorted = partitionNodes(roots)
+  const sorted = partitionNodes(roots, Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone)
   return [lineTexts[0]!, ...flatten(sorted)]
 }
 
 /**
- * Returns the index permutation produced by sorting completed lines to the bottom.
+ * Returns the four-band index permutation, with future anchors sorted descending.
  * `result[i]` is the original line index that should appear at position `i` after sorting.
  */
-export function sortCompletedToBottomIndexed(lineTexts: string[]): number[] {
+export function sortCompletedToBottomIndexed(lineTexts: string[], nowMs = Date.now(), zoneId = Intl.DateTimeFormat().resolvedOptions().timeZone, configs?: TaskAttention[]): number[] {
   if (lineTexts.length <= 1) return lineTexts.map((_, i) => i)
   const roots = parseForest(lineTexts.slice(1))
-  const sorted = partitionNodes(roots)
+  const sorted = partitionNodes(roots, nowMs, zoneId, configs)
   return [0, ...flattenIndices(sorted)]
 }
 
@@ -216,7 +221,7 @@ function isSpacer(node: TreeNode): boolean {
   return node.text.replace(/^\t+/, '') === ''
 }
 
-function partitionNodes(nodes: TreeNode[]): TreeNode[] {
+function partitionNodes(nodes: TreeNode[], nowMs: number, zoneId: string, configs?: TaskAttention[]): TreeNode[] {
   const sections: TreeNode[][] = []
   let currentSection: TreeNode[] = []
 
@@ -243,19 +248,15 @@ function partitionNodes(nodes: TreeNode[]): TreeNode[] {
       const recursed = section.map((node) => ({
         text: node.text,
         originalIndex: node.originalIndex,
-        children: partitionNodes(node.children),
+        children: partitionNodes(node.children, nowMs, zoneId, configs),
       }))
-      // Partition: open (actionable) first, closed (done/cancelled) last
-      const open: TreeNode[] = []
-      const closed: TreeNode[] = []
-      for (const node of recursed) {
-        if (isClosedCheckbox(node.text)) {
-          closed.push(node)
-        } else {
-          open.push(node)
-        }
-      }
-      result.push(...open, ...closed)
+      const classified = recursed.map(node => {
+        const config = configs?.[node.originalIndex] ?? compileTaskAttention(node.text, zoneId)
+        return { node, band: taskBand(config, nowMs), time: config.anchorMs || config.startMs || 0 }
+      })
+      classified.sort((a, b) => a.band - b.band
+        || (a.band === VisibilityBand.Future ? b.time - a.time : 0))
+      result.push(...classified.map(item => item.node))
     }
   }
   return result

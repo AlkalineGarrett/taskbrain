@@ -27,7 +27,7 @@ import org.junit.Test
  * Firestore path the unit tests can't: the `lineHistory` security rule, the deterministic
  * `occurrenceId` dedup, and the save/reload round-trip.
  *
- * Scope: the DATA path the reconcile drives (`reconcileCompletedOccurrence` → history
+ * Scope: the DATA path the reconcile drives (`advanceCompletedOccurrence` → history
  * append → save). The Compose/React load-effect that *triggers* reconcile is out of scope
  * (needs on-device UI verification); it is thin glue over exactly what runs here.
  */
@@ -62,7 +62,7 @@ class RecurrenceReconcileFlowTest {
         val branchId = loadedLine.branchId
 
         val rollover = requireNotNull(
-            RecurrenceBookkeeping.reconcileCompletedOccurrence(loadedLine.content, System.currentTimeMillis(), "UTC"),
+            RecurrenceBookkeeping.advanceCompletedOccurrence(loadedLine.content, System.currentTimeMillis(), "UTC"),
         ) { "expected the completed recurring line to advance" }
 
         // Append the finished occurrence — real Firestore write, gated by the `lineHistory` rule.
