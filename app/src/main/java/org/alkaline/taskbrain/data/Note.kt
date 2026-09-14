@@ -34,6 +34,7 @@ data class Note(
     val text: String,
     val lines: List<NoteLine>?,
     val state: String?,
+    /** Legacy completed preference, retained for first-open display-settings seeding. */
     val showCompleted: Boolean,
     val showActive: Boolean = true,
     val showFuture: Boolean = true,

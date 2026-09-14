@@ -41,6 +41,11 @@ Surfaced across the Phase-6 work and its `/simplify` passes, plus the standing e
 - [ ] **27. Web: time-driven execution of `refresh{...}`.** _(deferred; execution concern)_
   Initial evaluation already matches Android. Add trigger analysis and scheduled invalidation/reevaluation on web, with lifecycle cleanup and catch-up when a suspended tab resumes. Verify clock-threshold crossings with controlled time and browser execution tests. Track this in the execution layer; the shared DSL corpus only checks the initial value. See `docs/cross-platform-non-parity.md`.
 
+## Data migration follow-up
+
+- [ ] **28. Retire legacy band preference fields after complete seeding.** _(deferred until migration is complete; retention approved 2026-09-14)_
+  Keep legacy content fields read-only while first-open migration seeds each applicable user/note context's completed default. Before removing `showCompleted` and the unused `showFuture`, `showActive`, and `showHidden` fields, verify that all applicable contexts have been seeded, including notes not yet opened. Preserve explicit side-store preferences; do not reset unseeded completed preferences. Seeding one viewer does not establish completion for other viewers of a shared note. Remove the migration fallback and legacy model/cache plumbing only after this prerequisite is met. See [band collapse settings](band-collapse-settings.md).
+
 ---
 
 ## Notes

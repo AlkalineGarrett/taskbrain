@@ -1,6 +1,6 @@
 # Visibility bands and task prominence
 
-Main and embedded editors on web and Android group each parent's children into **FUTURE → ACTIVE → HIDDEN → COMPLETED**. All bands are shown by default, with per-note visibility toggles in the note’s three-dot menu alongside Show completed. The title stays visible. Save materializes the stable partition; FUTURE sorts by occurrence time, with the soonest nearest ACTIVE. Blank spacer lines remain ordering barriers.
+Main and embedded editors on web and Android group each parent's children into **FUTURE → ACTIVE → HIDDEN → COMPLETED**. HIDDEN is collapsed by default; FUTURE and COMPLETED are expanded by default. All three support sticky collapse. ACTIVE never collapses. The note’s three-dot menu controls context defaults; band chevrons set parent-specific overrides. Legacy completed preferences are migrated on first open. The title stays visible. Save materializes the stable partition; FUTURE sorts by occurrence time, with the soonest nearest ACTIVE. Blank spacer lines remain ordering barriers.
 
 ## Scheduling and band membership
 
@@ -30,13 +30,15 @@ Checkbox changes stay in place until save. Checking then unchecking before save 
 
 Opening and live clock checks only update time-dependent attention and band placement; they never complete or advance occurrences. FUTURE arrivals drop into ACTIVE with a distinct blue highlight for five seconds. Web catches up on focus/visibility restoration; Android on lifecycle resume. Rechecks are bounded to one minute. Display reordering preserves line identity and focus and does not make an otherwise clean session dirty.
 
-## Collapsing and temporary reveal
+## Persistent band collapse
 
-Each collapsed band has its own summary and Show action. A collapsed parent includes its descendants. The title and hopper's next-N boundary remain protected. Completed and scheduled bands have separate summaries.
+Each collapsed band has a summary with a chevron at the right edge. Expanded groups have no summary row; the rotated chevron sits at the right edge of the first line. A collapsed parent includes its descendants. The title and hopper's next-N boundary remain protected. Completed and scheduled bands have separate summaries. Real completed lines and recurring occurrence views share their parent's completed setting.
 
-Show reveals the entire group for editing; Hide closes it again. An untouched reveal persists across focus changes. After edits it persists while focus remains within the group, ending on group blur, save, reopening, or Hide. Revealed descendants, including inserted children, inherit dimming. Pasted or newly created lines stay visible until save unless explicitly hidden. Directive editor controls remain opaque and errors are selectable while the editor is open.
+A toggle persists across editing, focus changes, saves, and reopening. Expanded HIDDEN descendants, including inserted children, inherit dimming. Draft changes to band membership take effect on save; pasted and newly created lines remain editable until save. Directive editor controls remain opaque and errors are selectable while the editor is open.
 
-If a visibility change hides the focused line, focus moves to a visible line and stale selection is cleared. Moving a visible sibling still swaps with an adjacent collapsed sibling.
+Settings belong to the viewing user and top-level open note, including nested embeds. Resolution walks rendered ancestors to the nearest explicit setting for that band, then the context default, then collapsed for HIDDEN or expanded for FUTURE/COMPLETED. The device key is currently `default`; the per-device fallback seam is implemented without device identity. See [band collapse settings](band-collapse-settings.md) for persistence and migration.
+
+If a collapse hides the focused line, focus moves to a visible line and stale selection is cleared. Moving a visible sibling still swaps with an adjacent collapsed sibling.
 
 ## Recurring occurrence views
 

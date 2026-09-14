@@ -1,5 +1,7 @@
 # Work order — visibility bands & recurring-occurrence views
 
+**Collapse follow-up:** sticky contextual collapse is specified in [the band-collapse work order](work-order-band-collapse-settings.md). Its model supersedes the temporary-reveal and note-level toggle requirements below.
+
 **Status:** implemented (2026-09-13); browser/device verification pending. This revises Phase 7.
 See [current behavior](task-prominence.md), [manual cases](visibility-bands-manual-verification.md), and [verification record](archive/unified-schedule-implementation-history.md#visibility-band-revision--2026-09-13).
 The starting-point section below is retained as work-order context.

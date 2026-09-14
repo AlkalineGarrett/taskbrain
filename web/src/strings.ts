@@ -247,14 +247,11 @@ export const EMPTY_TAB = '(empty)'
 
 export const GLYPH_LABELS = ['Unchecked', 'Checked', 'Implied checked', 'Canceled', 'Bullet', 'Plain text'] as const
 
-export const HIDDEN_COUNT = '%d hidden · Show'
+export const HIDDEN_COUNT = '(%d hidden)'
 
 // Visibility bands (show_future, show_hidden, future_count).
-export const SHOW_FUTURE = "Show future"
-export const SHOW_HIDDEN = "Show hidden"
-export const FUTURE_COUNT = "%d future · Show"
+export const FUTURE_COUNT = "(%d future)"
 
-export const SHOW_ACTIVE = "Show active"
-export const ACTIVE_COUNT = "%d active · Show"
+export const ACTIVE_COUNT = "(%d active)"
 
-export const COMPLETED_REVEAL_COUNT = "%d completed · Show"
+export const COMPLETED_BAND_COUNT = "(%d completed)"

@@ -67,7 +67,6 @@ fun NoteTextField(
     directiveResults: Map<String, DirectiveResult> = emptyMap(),
     directiveCallbacks: DirectiveCallbacks = DirectiveCallbacks.None,
     buttonCallbacks: ButtonCallbacks = ButtonCallbacks.None,
-    showCompleted: Boolean = true,
     symbolOverlaysProvider: ((lineIndex: Int) -> List<SymbolOverlay>)? = null,
     isDirectiveExpanded: () -> Boolean = { false },
     modifier: Modifier = Modifier
@@ -133,7 +132,6 @@ fun NoteTextField(
                     directiveResults = directiveResults,
                     directiveCallbacks = directiveCallbacks,
                     buttonCallbacks = buttonCallbacks,
-                    showCompleted = showCompleted,
                     onSymbolTap = lineSymbolTap,
                     symbolOverlaysProvider = symbolOverlaysProvider,
                     isDirectiveExpanded = isDirectiveExpanded,

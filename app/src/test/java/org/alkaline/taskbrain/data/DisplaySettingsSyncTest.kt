@@ -1,0 +1,84 @@
+package org.alkaline.taskbrain.data
+
+import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.tasks.TaskCompletionSource
+import com.google.firebase.firestore.*
+import io.mockk.*
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.runCurrent
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.Assert.*
+
+class DisplaySettingsSyncTest {
+    private lateinit var db: FirebaseFirestore
+    private lateinit var context: DocumentReference
+    private lateinit var transaction: Transaction
+    private lateinit var snapshot: DocumentSnapshot
+    @Before fun setup() {
+        DisplaySettingsStore.clear()
+        db = mockk(relaxed = true)
+        context = mockk(relaxed = true)
+        val users = mockk<CollectionReference>()
+        val user = mockk<DocumentReference>()
+        val devices = mockk<CollectionReference>()
+        val device = mockk<DocumentReference>()
+        val contexts = mockk<CollectionReference>()
+        every { db.collection("users") } returns users
+        every { users.document("user") } returns user
+        every { user.collection("displaySettings") } returns devices
+        every { devices.document(DEFAULT_DEVICE) } returns device
+        every { device.collection("contexts") } returns contexts
+        every { contexts.document("N") } returns context
+        transaction = mockk(relaxed = true)
+        snapshot = mockk(relaxed = true)
+        every { snapshot.data } returns emptyMap()
+        every { transaction.get(context) } returns snapshot
+        every { db.runTransaction<String>(any()) } answers { Tasks.forResult(firstArg<Transaction.Function<String>>().apply(transaction)) }
+        every { context.set(any(), any<SetOptions>()) } returns Tasks.forResult(null)
+        DisplaySettingsStore.start(db, "user")
+    }
+    @After fun cleanup() { DisplaySettingsStore.clear() }
+    @Test fun seedsFalseOnceAndDoesNotOverwriteAnExplicitValue() = runTest {
+        DisplaySettingsStore.seed("N", false)
+        assertEquals(BandState.Collapsed, DisplaySettingsStore.resolve("N", emptyList(), CollapsibleBand.Completed))
+        verify(exactly = 1) { transaction.set(context, mapOf(DISPLAY_DEFAULT to mapOf("completed" to "collapsed")), any<SetOptions>()) }
+        DisplaySettingsStore.seed("N", true)
+        verify(exactly = 1) { transaction.get(context) }
+        DisplaySettingsStore.clear(); DisplaySettingsStore.start(db, "user")
+        every { snapshot.data } returns mapOf(DISPLAY_DEFAULT to mapOf("completed" to "expanded"))
+        DisplaySettingsStore.seed("N", false)
+        assertEquals(BandState.Expanded, DisplaySettingsStore.resolve("N", emptyList(), CollapsibleBand.Completed))
+        verify(exactly = 1) { transaction.set(any(), any(), any<SetOptions>()) }
+    }
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun optimisticLeafWriteRetainsPeerBandWhenItFails() = runTest {
+        val pending = TaskCompletionSource<Void>()
+        every { context.set(mapOf("parent" to mapOf("hidden" to "expanded")), any<SetOptions>()) } returns pending.task
+        val first = async { runCatching { DisplaySettingsStore.set("N", "parent", CollapsibleBand.Hidden, BandState.Expanded) } }
+        runCurrent()
+        assertEquals(BandState.Expanded, DisplaySettingsStore.resolve("N", listOf("parent"), CollapsibleBand.Hidden))
+        DisplaySettingsStore.set("N", "parent", CollapsibleBand.Future, BandState.Collapsed)
+        pending.setException(IllegalStateException("offline"))
+        assertTrue(first.await().isFailure)
+        assertEquals(BandState.Collapsed, DisplaySettingsStore.resolve("N", listOf("parent"), CollapsibleBand.Hidden))
+        assertEquals(BandState.Collapsed, DisplaySettingsStore.resolve("N", listOf("parent"), CollapsibleBand.Future))
+        assertEquals(BandState.Expanded, DisplaySettingsStore.resolve("A", listOf("parent"), CollapsibleBand.Future))
+    }
+    @Test fun peersShareAContextListenerAndDormantSettingsSurviveUnsubscribe() = runTest {
+        val registration = mockk<ListenerRegistration>(relaxed = true)
+        every { context.addSnapshotListener(MetadataChanges.INCLUDE, any<EventListener<DocumentSnapshot>>()) } returns registration
+        val stop = DisplaySettingsStore.subscribe("N")
+        val stopPeer = DisplaySettingsStore.subscribe("N")
+        DisplaySettingsStore.set("N", "dormant", CollapsibleBand.Completed, BandState.Collapsed)
+        stop()
+        verify(exactly = 0) { registration.remove() }
+        stopPeer()
+        verify(exactly = 1) { registration.remove() }
+        assertEquals(BandState.Expanded, DisplaySettingsStore.resolve("N", listOf("unrelated"), CollapsibleBand.Completed))
+        assertEquals(BandState.Collapsed, DisplaySettingsStore.resolve("N", listOf("dormant"), CollapsibleBand.Completed))
+        verify(exactly = 1) { context.addSnapshotListener(MetadataChanges.INCLUDE, any<EventListener<DocumentSnapshot>>()) }
+    }
+}

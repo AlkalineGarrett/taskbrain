@@ -1,12 +1,13 @@
+import { BandCaret } from './BandCaret'
 import type { MouseEvent } from 'react'
-import { COMPLETED_COUNT, MORE_COUNT, HIDDEN_COUNT, FUTURE_COUNT, ACTIVE_COUNT, COMPLETED_REVEAL_COUNT } from '@/strings'
+import { COMPLETED_COUNT, MORE_COUNT, HIDDEN_COUNT, FUTURE_COUNT, ACTIVE_COUNT, COMPLETED_BAND_COUNT } from '@/strings'
 import styles from './CompletedPlaceholderRow.module.css'
 
 interface CompletedPlaceholderRowProps {
   future?: boolean
   active?: boolean
   scheduled?: boolean
-  onReveal?: () => void
+  onToggle?: () => void
   count: number
   indentLevel: number
   isSelected: boolean
@@ -19,7 +20,7 @@ interface CompletedPlaceholderRowProps {
   onGutterDragUpdate: () => void
 }
 
-export function CompletedPlaceholderRow({ count, indentLevel, isSelected, branchIdText, isHopper, future, active, scheduled, onReveal, onGutterDragStart, onGutterDragUpdate }: CompletedPlaceholderRowProps) {
+export function CompletedPlaceholderRow({ count, indentLevel, isSelected, branchIdText, isHopper, future, active, scheduled, onToggle, onGutterDragStart, onGutterDragUpdate }: CompletedPlaceholderRowProps) {
   const handleMouseDown = (e: MouseEvent) => {
     e.preventDefault()
     onGutterDragStart()
@@ -47,9 +48,9 @@ export function CompletedPlaceholderRow({ count, indentLevel, isSelected, branch
         onMouseEnter={handleMouseEnter}
       />
       <div className={`${styles.content}${isSelected ? ` ${styles.selected}` : ''}`} style={{ paddingLeft: contentPaddingLeft, color: future ? 'var(--color-task-future)' : undefined }}>
-        {onReveal ? <button className={styles.reveal} type="button" onClick={onReveal}>{(future ? FUTURE_COUNT : active ? ACTIVE_COUNT : scheduled === false ? COMPLETED_REVEAL_COUNT : HIDDEN_COUNT).replace('%d', String(count))}</button>
-          : (isHopper ? MORE_COUNT : COMPLETED_COUNT).replace('%d', String(count))}
+        {(onToggle ? (future ? FUTURE_COUNT : active ? ACTIVE_COUNT : scheduled === false ? COMPLETED_BAND_COUNT : HIDDEN_COUNT) : isHopper ? MORE_COUNT : COMPLETED_COUNT).replace('%d', String(count))}
       </div>
+      {onToggle && <BandCaret band={future ? 'future' : scheduled === false ? 'completed' : 'hidden'} expanded={false} onToggle={onToggle} />}
     </div>
   )
 }

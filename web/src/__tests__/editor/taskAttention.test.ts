@@ -62,21 +62,21 @@ describe('scheduled editor display', () => {
   const configs = texts.map(t => compileTaskAttention(t, 'UTC'))
   const base = computeCompletedDisplay(new Set([4]), new Set(), texts, false)
   it('hides the subtree, preserves the title, dims an override, and releases exactly at the gate', () => {
-    const before = applyTaskAttention(base, texts, configs, Date.UTC(2026, 0, 1), new Set(), false, false, false)
-    expect([...before.effectiveHidden]).toEqual([4, 1, 2])
+    const before = applyTaskAttention(base, texts, configs, Date.UTC(2026, 0, 1), () => true)
+    expect([...before.effectiveHidden]).toEqual([1, 2, 4])
     expect(before.fadedIndices.has(3)).toBe(true)
     expect(before.displayItems.some(i => i.type === 'placeholder' && i.scheduled)).toBe(true)
-    expect([...applyTaskAttention(base, texts, configs, Date.UTC(2026, 0, 1, 0, 1), new Set(), false, false, false).effectiveHidden]).toEqual([4])
+    expect([...applyTaskAttention(base, texts, configs, Date.UTC(2026, 0, 1, 0, 1), () => true).effectiveHidden]).toEqual([4])
   })
   it('reveals each explicitly requested band without modifying content', () => {
-    const result = applyTaskAttention(base, texts, configs, Date.UTC(2026, 0, 1), new Set([1, 2, 4]))
+    const result = applyTaskAttention(base, texts, configs, Date.UTC(2026, 0, 1), () => false)
     expect([...result.effectiveHidden]).toEqual([])
     expect(texts[1]).toContain('.start:')
   })
   it('keeps completed/scheduled groups distinct and aligned with the gutter', () => {
     const lines = ['Note', '☑ Done', '☐ Hidden {.prominence: "hidden"}']
     const base = computeCompletedDisplay(new Set([1]), new Set(), lines, false)
-    const result = applyTaskAttention(base, lines, lines.map(t => compileTaskAttention(t, 'UTC')), 0, new Set(), false, false, false)
+    const result = applyTaskAttention(base, lines, lines.map(t => compileTaskAttention(t, 'UTC')), 0, () => true)
     expect(result.displayItems).toEqual([{ type: 'visible', realIndex: 0 }, {
       type: 'placeholder', count: 1, indentLevel: 0, startIndex: 1, endIndex: 1,
     }, { type: 'placeholder', count: 1, indentLevel: 0, startIndex: 2, endIndex: 2, scheduled: true,
@@ -119,8 +119,8 @@ describe('visibility bands', () => {
     const texts = ['Note', '☐ Future {.due: parse_date("2026-09-14")}', '☐ Hidden {.prominence: "hidden"}']
     const configs = texts.map(cfg)
     const base = computeCompletedDisplay(new Set(), new Set(), texts, false)
-    expect(applyTaskAttention(base, texts, configs, now, new Set()).effectiveHidden.size).toBe(0)
-    const collapsed = applyTaskAttention(base, texts, configs, now, new Set(), false, false, false)
+    expect(applyTaskAttention(base, texts, configs, now, () => false).effectiveHidden.size).toBe(0)
+    const collapsed = applyTaskAttention(base, texts, configs, now, () => true)
     expect(collapsed.displayItems).toHaveLength(3)
     expect(collapsed.displayItems[1]).toMatchObject({ future: true, count: 1 })
     expect(collapsed.displayItems[2]).toMatchObject({ scheduled: true, count: 1 })

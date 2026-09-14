@@ -3,8 +3,10 @@ import { occurrenceViewEnd } from '@/editor/OccurrenceView'
 import { TaskActivationState, TaskBandOrderState } from '@/editor/TaskActivationState'
 import { taskMarker, taskBand, VisibilityBand } from '@/dsl/taskAttention'
 import { noteStore } from '@/data/NoteStore'
-import { TaskRevealState } from '@/editor/TaskRevealState'
-import { useEffect, useMemo, useState, useRef } from 'react'
+import { DisplayContext, DisplayAncestorsContext } from '@/editor/DisplayContext'
+import { bandAncestors, collapsibleBand } from '@/editor/BandCollapse'
+import { displaySettingsStore, type CollapsibleBand } from '@/data/DisplaySettingsStore'
+import { useEffect, useMemo, useState, useRef, useContext, useSyncExternalStore, useCallback } from 'react'
 import { compileTaskAttention } from '@/dsl/taskAttention'
 import { applyTaskAttention, type AttentionDisplay } from '@/editor/TaskAttentionDisplay'
 import type { EditorController } from '@/editor/EditorController'
@@ -12,15 +14,38 @@ import { nearestVisibleLine, toTabIndentedTexts } from '@/editor/CompletedLineUt
 import type { LineState } from '@/editor/LineState'
 
 /** Live render-only deadlines: no content mutation, save, or directive reevaluation on clock ticks. */
-export function useTaskAttentionDisplay(base: AttentionDisplay, lines: LineState[], texts: string[], isHopper = false, controller?: EditorController, showCompleted = true) {
+export function useTaskAttentionDisplay(base: AttentionDisplay, lines: LineState[], texts: string[], isHopper = false, controller?: EditorController) {
   const key = texts.join('\n')
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   // Text is mutable in place; the derived key invalidates parsing, cursor-only renders do not.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const configs = useMemo(() => texts.map(text => compileTaskAttention(text, zone)), [key, zone])
   const [now, setNow] = useState(Date.now)
-  const reveal = useMemo(() => new TaskRevealState(), [controller])
-  const [, refreshReveal] = useState(0)
+  const context = useContext(DisplayContext) ?? controller?.state.parentId ?? ''
+  const inherited = useContext(DisplayAncestorsContext)
+  const subscribe = useCallback((cb: () => void) => displaySettingsStore.subscribe(context, cb), [context])
+  const settingsVersion = useSyncExternalStore(subscribe, displaySettingsStore.snapshot)
+  const legacy = noteStore.getBranch(context)?.showCompleted ?? true
+  useEffect(() => {
+    if (noteStore.getBranch(context)) void displaySettingsStore.seed(context, legacy)
+  }, [context, legacy, settingsVersion])
+  const ancestry = new Map<number, string[]>()
+  const ancestors = (index: number) => {
+    if (!ancestry.has(index)) ancestry.set(index, bandAncestors(lines, index, controller?.state.parentId ?? context, inherited))
+    return ancestry.get(index)!
+  }
+  const collapse = (index: number, band: VisibilityBand) => {
+    const type = collapsibleBand(band)
+    return type != null && displaySettingsStore.resolve(context, ancestors(index), type, legacy) === 'collapsed'
+  }
+  const saveVersion = controller?.state.attentionSaveVersion ?? 0
+  // Snapshot persisted placement by identity; new draft lines stay active until save.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const savedConfigs = useMemo(() => controller
+    ? new Map([...controller.state.savedAttentionTexts].map(([id, text]) => [id, compileTaskAttention(text, zone)]))
+    : new Map(lines.map((line, i) => [line.effectiveId, configs[i]!])), [controller, saveVersion, zone])
+  const placementConfigs = lines.map(line => savedConfigs.get(line.effectiveId) ?? compileTaskAttention('', zone))
+  const [, refreshDisplay] = useState(0)
   useEffect(() => {
     if (!configs.some(c => c.startMs != null)) return
     let timer: ReturnType<typeof setTimeout>
@@ -41,20 +66,14 @@ export function useTaskAttentionDisplay(base: AttentionDisplay, lines: LineState
       document.removeEventListener('visibilitychange', check)
     }
   }, [configs])
-  const hiddenDrafts = useRef(new Set<string>())
-  const holdSaveVersion = useRef(controller?.state.attentionSaveVersion)
-  if (holdSaveVersion.current !== controller?.state.attentionSaveVersion) {
-    hiddenDrafts.current.clear()
-    holdSaveVersion.current = controller?.state.attentionSaveVersion
-  }
   const ids = lines.map(l => l.effectiveId)
   const bandOrder = useMemo(() => new TaskBandOrderState(), [controller])
   useEffect(() => {
     if (!controller) return
-    const order = bandOrder.observe(ids, texts, now, zone, controller.state.attentionSaveVersion)
+    const order = bandOrder.observe(ids, texts, now, zone, controller.state.attentionSaveVersion, placementConfigs)
     if (order) {
       controller.applyBandDisplayOrder(order, now, zone)
-      if (order.some((index, i) => index !== i)) refreshReveal(v => v + 1)
+      if (order.some((index, i) => index !== i)) refreshDisplay(v => v + 1)
     }
   }, [controller, bandOrder, now, zone, controller?.state.attentionSaveVersion])
 
@@ -72,7 +91,7 @@ export function useTaskAttentionDisplay(base: AttentionDisplay, lines: LineState
   }, [historyKey, controller?.state.attentionSaveVersion])
   if (controller) {
     controller.state.occurrenceEntries = history
-    controller.state.occurrenceError = historyError
+    controller.state.occurrenceError = historyError ?? displaySettingsStore.error
   }
 
   const activations = useMemo(() => new TaskActivationState(), [controller])
@@ -88,21 +107,29 @@ export function useTaskAttentionDisplay(base: AttentionDisplay, lines: LineState
     controller.state.recentlyActivatedIds = activated
     controller.state.taskMarkers = new Map(ids.map((id, i) => [id, taskMarker(configs[i]!, now)]))
   }
-  const held = new Set(controller?.state.attentionHoldIds)
-  if (controller) for (const line of lines) if (!controller.state.isSavedBranchId(line.effectiveId)) held.add(line.effectiveId)
-  for (const id of hiddenDrafts.current) held.delete(id)
-  const visibleOverrides = reveal.observe(ids, texts, controller?.state.lines[controller.state.focusedLineIndex]?.effectiveId ?? null,
-    controller?.state.attentionSaveVersion ?? 0, held)
-  const stored = controller ? noteStore.getBranch(controller.state.parentId) : null
-  useEffect(() => {
-    if (!controller) return
-    controller.state.showActive = stored?.showActive ?? true
-    controller.state.showFuture = stored?.showFuture ?? true
-    controller.state.showHidden = stored?.showHidden ?? true
-    refreshReveal(v => v + 1)
-  }, [controller, stored?.showFuture, stored?.showActive, stored?.showHidden])
-  const display = applyTaskAttention(base, texts, configs, now, visibleOverrides, isHopper,
-    controller?.state.showFuture ?? true, controller?.state.showHidden ?? true, controller?.state.showActive ?? true)
+  const display = applyTaskAttention(base, texts, placementConfigs, now, collapse, isHopper)
+  const bandHeaders = new Map<number, { band: CollapsibleBand; count: number }>()
+  const seenGroups = new Set<string>()
+  placementConfigs.forEach((config, index) => {
+    const band = collapsibleBand(taskBand(config, now))
+    if (!band || index === 0 || display.effectiveHidden.has(index)) return
+    const group = `${ancestors(index)[0]}/${band}`
+    if (seenGroups.has(group)) return
+    seenGroups.add(group)
+    const count = placementConfigs.filter((other, i) => i > 0 && ancestors(i)[0] === ancestors(index)[0] && collapsibleBand(taskBand(other, now)) === band).length
+    bandHeaders.set(index, { band, count })
+  })
+  const setCollapsed = (index: number, collapsed: boolean, explicitBand?: CollapsibleBand) => {
+    const band = explicitBand ?? collapsibleBand(taskBand(placementConfigs[index]!, now))
+    if (band) void displaySettingsStore.set(context, ancestors(index)[0] ?? context, band, collapsed ? 'collapsed' : 'expanded').catch(() => refreshDisplay(v => v + 1))
+  }
+  if (controller) {
+    controller.state.displayContextId = context
+    controller.state.displayAncestors = inherited
+    controller.state.bandHeaders = bandHeaders
+    controller.state.setBandCollapsed = setCollapsed
+    controller.state.isBandCollapsed = (index, band) => displaySettingsStore.resolve(context, ancestors(index), band, legacy) === 'collapsed'
+  }
   if (controller) {
     const slots = new Map<number, string[]>()
     configs.forEach((config, i) => {
@@ -119,11 +146,11 @@ export function useTaskAttentionDisplay(base: AttentionDisplay, lines: LineState
       slots.set(end, [...(slots.get(end) ?? []), ids[i]!])
     })
     controller.state.occurrenceSlots = slots
-    if (!showCompleted) {
-      display.displayItems = display.displayItems.map(item => item.type === 'placeholder' && !item.scheduled
+    display.displayItems = display.displayItems.map(item => item.type === 'placeholder' && !item.scheduled
         ? { ...item, count: item.count + (slots.get(item.endIndex) ?? []).filter(id => history.has(id) && controller.state.tabDepthsFromStructure()[ids.indexOf(id)] === item.indentLevel).length } : item)
+    for (const [index, header] of bandHeaders) if (header.band === 'completed') {
+      header.count += [...slots.values()].flat().filter(id => history.has(id) && ancestors(ids.indexOf(id))[0] === ancestors(index)[0]).length
     }
-
   }
   if (controller) controller.state.scheduledHiddenLineIds = new Set([...display.scheduledHidden].map(i => ids[i]!))
   const hiddenIds = new Set(lines.filter((_, i) => display.effectiveHidden.has(i)).map(l => l.effectiveId))
@@ -143,17 +170,8 @@ export function useTaskAttentionDisplay(base: AttentionDisplay, lines: LineState
   }, [hiddenKey, controller])
   return {
     ...display,
-    canHideScheduled: visibleOverrides.size > 0 && display.revealedScheduled.size > 0,
-    hideScheduled: (index?: number) => {
-      const group = index == null ? new Set(ids) : reveal.hideGroup(ids, texts, index, visibleOverrides)
-      if (index == null) reveal.hide()
-      hiddenDrafts.current = new Set([...hiddenDrafts.current, ...[...group].filter(id => held.has(id))])
-      refreshReveal(v => v + 1)
-    },
-    revealScheduled: (start: number, end: number) => {
-      for (let i = start; i <= end; i++) hiddenDrafts.current.delete(ids[i]!)
-      reveal.show(ids, texts, start, end)
-      refreshReveal(v => v + 1)
-    },
+    bandHeaders,
+    collapseBand: (index: number) => setCollapsed(index, true),
+    expandBand: (start: number, _end: number) => setCollapsed(start, false),
   }
 }

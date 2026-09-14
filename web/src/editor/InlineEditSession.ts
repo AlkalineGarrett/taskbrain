@@ -4,7 +4,6 @@ import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
 import { EditorState } from './EditorState'
 import { EditorController } from './EditorController'
 import { UndoManager } from './UndoManager'
-import { computeHiddenIndices, toTabIndentedTexts } from './CompletedLineUtils'
 import { EditSession } from './EditSession'
 
 /**
@@ -16,8 +15,7 @@ import { EditSession } from './EditSession'
  * save payload, post-save baseline refresh, external reload) lives on the shared
  * [EditSession] base — the same core the main editor uses, so the two
  * surfaces can't drift. This subclass adds the embedded-only ergonomics:
- * hidden-line computation (the parent's `showCompleted` overrides the embedded
- * note's own setting).
+ * frozen hopper-window computation. Contextual band collapse is applied by the render hook.
  *
  * Caller must pre-resolve [lines] (typically via
  * `NoteRepository.loadNoteAwait`) so the session is always initialized
@@ -137,14 +135,8 @@ export class InlineEditSession extends EditSession {
     this.hopperVisibleIds = hopperVisibleBranchIds(editorLines, this.hopperN)
   }
 
-  /** Recompute hidden indices. When this session is rendered inside a parent
-   * editor's view directive, the parent's `showCompleted` overrides the embedded
-   * note's own setting. Pass `undefined` (the standalone case) to leave nothing
-   * hidden — every line is real and should participate in move operations. */
-  updateHiddenIndices(parentShowCompleted?: boolean): void {
-    // Hopper mode: hide every line NOT in the visible set (the label + first-N-
-    // unchecked subtrees). Supersedes the showCompleted filter — the hopper
-    // already excludes checked items.
+  /** Recompute the frozen hopper window. The render hook adds contextual collapse. */
+  updateHiddenIndices(): void {
     if (this.hopperVisibleIds) {
       // The window is FROZEN here — it advances only at save (via
       // recomputeHopperVisibleIds), so checking a line keeps it visible in place
@@ -164,10 +156,7 @@ export class InlineEditSession extends EditSession {
       this.controller.protectTopLine = true
       return
     }
-    if (parentShowCompleted === false) {
-      this.controller.hiddenIndices = computeHiddenIndices(toTabIndentedTexts(this.editorState.lines), false)
-    } else {
-      this.controller.hiddenIndices = new Set<number>()
-    }
+    this.controller.hiddenIndices = new Set()
+
   }
 }

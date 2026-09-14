@@ -45,12 +45,8 @@ import org.alkaline.taskbrain.ui.currentnote.UnifiedSaveStatus
  */
 data class NoteMenuActions(
     val isDeleted: Boolean = false,
-    val showFuture: Boolean = true,
-    val showActive: Boolean = true,
-    val showHidden: Boolean = true,
-    val onBandToggle: ((String) -> Unit)? = null,
-    val showCompleted: Boolean = true,
-    val onShowCompletedToggle: () -> Unit = {},
+    val collapsedBands: Map<org.alkaline.taskbrain.data.CollapsibleBand, Boolean> = emptyMap(),
+    val onBandToggle: ((org.alkaline.taskbrain.data.CollapsibleBand) -> Unit)? = null,
     val onCopyReferenceClick: (() -> Unit)? = null,
     val onDeleteClick: () -> Unit = {},
     val onUndeleteClick: () -> Unit = {},
@@ -75,8 +71,6 @@ fun StatusBar(
     val isDeleted = menu.isDeleted
     val onDeleteClick = menu.onDeleteClick
     val onUndeleteClick = menu.onUndeleteClick
-    val showCompleted = menu.showCompleted
-    val onShowCompletedToggle = menu.onShowCompletedToggle
     val onCopyReferenceClick = menu.onCopyReferenceClick
     val isSaveEnabled = saveStatus is UnifiedSaveStatus.Dirty ||
         (noteNeedsFix && saveStatus !is UnifiedSaveStatus.Saving)
@@ -227,31 +221,18 @@ fun StatusBar(
                 onDismissRequest = { showMenu = false }
             ) {
                 if (menu.onBandToggle != null) {
-                    for (band in listOf("Future", "Active", "Hidden")) {
-                        val shown = when (band) { "Future" -> menu.showFuture; "Active" -> menu.showActive; else -> menu.showHidden }
+                    for (band in org.alkaline.taskbrain.data.CollapsibleBand.entries) {
                         DropdownMenuItem(
-                            text = { Text(stringResource(when (band) { "Future" -> R.string.show_future; "Active" -> R.string.show_active; else -> R.string.show_hidden })) },
-                            leadingIcon = { Icon(painterResource(if (shown) R.drawable.ic_check_circle else R.drawable.ic_check_box_outline), contentDescription = null, modifier = Modifier.size(20.dp)) },
+                            text = { Text(stringResource(R.string.collapse_band, stringResource(when (band) {
+                                org.alkaline.taskbrain.data.CollapsibleBand.Future -> R.string.band_future
+                                org.alkaline.taskbrain.data.CollapsibleBand.Hidden -> R.string.band_hidden
+                                org.alkaline.taskbrain.data.CollapsibleBand.Completed -> R.string.band_completed
+                            }))) },
+                            leadingIcon = { Icon(painterResource(if (menu.collapsedBands[band] == true) R.drawable.ic_check_circle else R.drawable.ic_check_box_outline), contentDescription = null, modifier = Modifier.size(20.dp)) },
                             onClick = { showMenu = false; menu.onBandToggle.invoke(band) },
                         )
                     }
                 }
-                DropdownMenuItem(
-                    text = { Text(stringResource(id = R.string.action_show_completed)) },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(
-                                id = if (showCompleted) R.drawable.ic_check_circle else R.drawable.ic_check_box_outline
-                            ),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    onClick = {
-                        showMenu = false
-                        onShowCompletedToggle()
-                    }
-                )
                 if (onCopyReferenceClick != null) {
                     DropdownMenuItem(
                         text = { Text(stringResource(id = R.string.action_copy_reference)) },

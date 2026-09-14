@@ -1,5 +1,10 @@
 package org.alkaline.taskbrain.ui.currentnote
 
+import org.alkaline.taskbrain.data.DisplaySettingsStore
+import org.alkaline.taskbrain.data.CollapsibleBand
+import org.alkaline.taskbrain.data.BandState
+import org.alkaline.taskbrain.data.DISPLAY_DEFAULT
+
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -241,7 +246,6 @@ fun CurrentNoteScreen(
     val directiveState = rememberDirectiveResultsAndSessions(
         userContent = editorContent.userContent,
         displayedNoteId = displayedNoteId,
-        showCompleted = editorContent.showCompleted,
         directiveCacheGeneration = directiveCacheGeneration,
         editorState = editorState,
         controller = controller,
@@ -671,7 +675,6 @@ fun CurrentNoteScreen(
             onSyncUserContent = { editorContent.userContent = it },
             onMarkUnsaved = { editorContent.markUnsaved() },
             showCompleted = editorContent.showCompleted,
-            onShowCompletedToggle = { currentNoteViewModel.toggleShowCompleted() },
             onCopyReference = copyReferenceCallback,
             showOfflineIcon = showOfflineIcon,
             onAddNote = {
@@ -1442,7 +1445,6 @@ private fun NoteStatusBar(
     onSyncUserContent: (String) -> Unit,
     onMarkUnsaved: () -> Unit,
     showCompleted: Boolean,
-    onShowCompletedToggle: () -> Unit,
     onDeleteNote: () -> Unit,
     onCopyReference: (() -> Unit)?,
     onAddNote: () -> Unit,
@@ -1450,18 +1452,17 @@ private fun NoteStatusBar(
 ) {
     val bandScope = rememberCoroutineScope()
     val bandContext = LocalContext.current
-    val toggleBand: (String) -> Unit = { band ->
-        val state = controller.state
-        val previous = when (band) { "Future" -> state.showFuture; "Active" -> state.showActive; else -> state.showHidden }
-        fun setShown(value: Boolean) { when (band) { "Future" -> state.showFuture = value; "Active" -> state.showActive = value; else -> state.showHidden = value } }
-        setShown(!previous)
+    val settingsVersion by DisplaySettingsStore.version.collectAsState()
+    val toggleBand: (CollapsibleBand) -> Unit = { band ->
+        val context = controller.state.parentId
+        val previous = DisplaySettingsStore.resolve(context, emptyList(), band, showCompleted)
         bandScope.launch {
-            org.alkaline.taskbrain.data.NoteRepository().updateBandVisibility(state.parentId, band, !previous).onFailure {
-                setShown(previous)
-                Toast.makeText(bandContext, it.message, Toast.LENGTH_LONG).show()
-            }
+            try { DisplaySettingsStore.set(context, DISPLAY_DEFAULT, band, if (previous == BandState.Collapsed) BandState.Expanded else BandState.Collapsed) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { Toast.makeText(bandContext, e.message, Toast.LENGTH_LONG).show() }
         }
     }
+    settingsVersion
     val activeContextId = coordinator.activeSession?.let { inlineContextId(it.noteId) } ?: MAIN_CONTEXT_ID
     val activateEditorByContextId: (String) -> Unit = { contextId ->
         if (contextId == MAIN_CONTEXT_ID) {
@@ -1560,12 +1561,8 @@ private fun NoteStatusBar(
         },
         menu = NoteMenuActions(
             isDeleted = isNoteDeleted,
-            showFuture = editorState.showFuture,
-            showActive = editorState.showActive,
-            showHidden = editorState.showHidden,
+            collapsedBands = CollapsibleBand.entries.associateWith { DisplaySettingsStore.resolve(controller.state.parentId, emptyList(), it, showCompleted) == BandState.Collapsed },
             onBandToggle = toggleBand,
-            showCompleted = showCompleted,
-            onShowCompletedToggle = onShowCompletedToggle,
             onCopyReferenceClick = onCopyReference,
             onDeleteClick = onDeleteNote,
             onUndeleteClick = { currentNoteViewModel.undeleteCurrentNote(onSuccess = {}) },

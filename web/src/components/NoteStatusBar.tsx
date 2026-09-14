@@ -6,7 +6,7 @@ import { IC_ADD } from './MaterialIconPaths'
 import { CHECKBOX_CHECKED, CHECKBOX_UNCHECKED } from '@/editor/LinePrefixes'
 import {
   SAVE, SAVING, SAVED, NEEDS_FIX, ADD_NOTE,
-  DELETE_NOTE, RESTORE_NOTE, NOTE_MENU, COPY_REFERENCE, SHOW_COMPLETED, SHOW_FUTURE, SHOW_ACTIVE, SHOW_HIDDEN,
+  DELETE_NOTE, RESTORE_NOTE, NOTE_MENU, COPY_REFERENCE,
 } from '@/strings'
 import styles from './toolbar.module.css'
 
@@ -19,12 +19,8 @@ export type SaveStatus = 'idle' | 'saving' | 'saved' | 'partial-error'
 
 export interface NoteMenuActions {
   isDeleted?: boolean
-  showFuture?: boolean
-  showActive?: boolean
-  showHidden?: boolean
-  onToggleBand?: (band: 'Future' | 'Active' | 'Hidden') => void
-  showCompleted: boolean
-  onToggleShowCompleted: () => void
+  collapsedBands?: Partial<Record<import('@/data/DisplaySettingsStore').CollapsibleBand, boolean>>
+  onToggleBand?: (band: import('@/data/DisplaySettingsStore').CollapsibleBand) => void
   onCopyReference?: () => void
   onDelete?: () => void
   onRestore?: () => void
@@ -52,7 +48,7 @@ interface NoteStatusBarProps {
 export function NoteStatusBar({
   onSave, onNewNote, onUndo, onRedo, canUndo, canRedo, anyDirty, saveStatus, needsFix, menu: menuActions,
 }: NoteStatusBarProps) {
-  const { isDeleted, showCompleted, onToggleShowCompleted, onCopyReference, onDelete, onRestore } = menuActions
+  const { isDeleted, onCopyReference, onDelete, onRestore } = menuActions
   const menu = useDropdown()
 
   const isSaved = !needsFix && !anyDirty &&
@@ -112,18 +108,10 @@ export function NoteStatusBar({
         </button>
         {menu.open && (
           <DropdownMenuPanel>
-            {menuActions.onToggleBand && (['Future', 'Active', 'Hidden'] as const).map(band => {
-              const shown = band === 'Future' ? menuActions.showFuture : band === 'Active' ? menuActions.showActive : menuActions.showHidden
-              return <MenuItem key={band}
-                icon={(shown ?? true) ? CHECKBOX_CHECKED.trim() : CHECKBOX_UNCHECKED.trim()}
-                label={band === 'Future' ? SHOW_FUTURE : band === 'Active' ? SHOW_ACTIVE : SHOW_HIDDEN}
-                onClick={() => { menu.close(); menuActions.onToggleBand!(band) }} />
-            })}
-            <MenuItem
-              icon={showCompleted ? CHECKBOX_CHECKED.trim() : CHECKBOX_UNCHECKED.trim()}
-              label={SHOW_COMPLETED}
-              onClick={() => { menu.close(); onToggleShowCompleted() }}
-            />
+            {menuActions.onToggleBand && (['future', 'hidden', 'completed'] as const).map(band => <MenuItem key={band}
+              icon={menuActions.collapsedBands?.[band] ? CHECKBOX_CHECKED.trim() : CHECKBOX_UNCHECKED.trim()}
+              label={`Collapse ${band}`}
+              onClick={() => { menu.close(); menuActions.onToggleBand!(band) }} />)}
             {onCopyReference && (
               <MenuItem
                 icon={'\u{1F517}'}

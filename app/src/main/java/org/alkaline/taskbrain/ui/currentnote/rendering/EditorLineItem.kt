@@ -3,6 +3,9 @@ package org.alkaline.taskbrain.ui.currentnote.rendering
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import org.alkaline.taskbrain.ui.currentnote.LocalDisplayAncestors
+import org.alkaline.taskbrain.ui.currentnote.bandAncestors
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -48,7 +51,6 @@ internal fun EditorLineItem(
     focusRequester: FocusRequester,
     cache: LineLayoutCache,
     alpha: Float = 1f,
-    onHideScheduled: (() -> Unit)? = null,
     onLineFocused: () -> Unit = {},
     onTapStarting: (() -> Unit)? = null,
     directiveResults: Map<String, DirectiveResult> = emptyMap(),
@@ -69,10 +71,10 @@ internal fun EditorLineItem(
         state.selection.max > lineEndOffset &&
         index < state.lines.lastIndex
 
+    CompositionLocalProvider(LocalDisplayAncestors provides (listOf(lineState.effectiveId) + bandAncestors(state.lines, index, state.parentId, state.displayAncestors))) {
     ControlledLineView(
         lineIndex = index,
         contentAlpha = alpha,
-        onHideScheduled = onHideScheduled,
         lineState = lineState,
         controller = controller,
         textStyle = if (lineState.effectiveId in state.futureLineIds) textStyle.copy(color = androidx.compose.ui.res.colorResource(org.alkaline.taskbrain.R.color.task_future)) else textStyle,
@@ -116,4 +118,5 @@ internal fun EditorLineItem(
                 }
             }
     )
+    }
 }

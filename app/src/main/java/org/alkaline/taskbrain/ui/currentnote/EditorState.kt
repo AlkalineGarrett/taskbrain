@@ -42,22 +42,23 @@ class EditorState {
     internal val savedBranchIds: MutableSet<String> = mutableSetOf()
     val historyChanges = mutableMapOf<String, org.alkaline.taskbrain.data.HistoryChange>()
     val occurrenceReversals = androidx.compose.runtime.mutableStateMapOf<String, org.alkaline.taskbrain.data.LineHistoryEntry>()
-    var showActive by mutableStateOf(true)
-    var showFuture by mutableStateOf(true)
-    var showHidden by mutableStateOf(true)
+    var displayContextId = ""
+    var displayAncestors: List<String> = emptyList()
+    var bandHeaders: Map<Int, BandHeader> = emptyMap()
+    var setBandCollapsed: (Int, Boolean, org.alkaline.taskbrain.data.CollapsibleBand?) -> Unit = { _, _, _ -> }
+    var isBandCollapsed: (Int, org.alkaline.taskbrain.data.CollapsibleBand) -> Boolean = { _, _ -> false }
     var futureLineIds: Set<String> by mutableStateOf(emptySet())
     var recentlyActivatedIds: Set<String> by mutableStateOf(emptySet())
     val projectionHeights = androidx.compose.runtime.mutableStateMapOf<String, Float>()
     val displayExtraHeights: Map<Int, Float>
         get() = lines.mapIndexedNotNull { i, line -> projectionHeights[line.effectiveId]?.let { i to it } }.toMap()
-    var shownCompletedBand: Boolean = true
     var onBandDisplayOrderChanged: ((Long, String) -> Unit)? = null
     var occurrenceEntries: Map<String, org.alkaline.taskbrain.data.LineHistoryEntry> = emptyMap()
     var occurrenceError: String? by mutableStateOf(null)
     var occurrenceSlots: Map<Int, List<String>> = emptyMap()
     var taskMarkers: Map<String, String> = emptyMap()
+    internal var savedAttentionTexts: Map<String, String> = emptyMap()
     internal var attentionSaveVersion by mutableIntStateOf(0)
-    internal var attentionHoldIds by mutableStateOf<Set<String>>(emptySet())
     internal var activeHiddenIndices: Set<Int> = emptySet()
     internal var futureHiddenIndices: Set<Int> = emptySet()
     internal var scheduledHiddenLineIds: Set<String> = emptySet()
@@ -1017,8 +1018,8 @@ class EditorState {
         // These lines came from the store, so every id they carry is persisted.
         historyChanges.clear()
         occurrenceReversals.clear()
+        savedAttentionTexts = lines.associate { it.effectiveId to it.text }
         attentionSaveVersion++
-        attentionHoldIds = emptySet()
         savedBranchIds.clear()
         noteLines.forEach { (_, branchIds) -> savedBranchIds.addAll(branchIds) }
 
@@ -1048,8 +1049,8 @@ class EditorState {
     internal fun markCurrentLinesSaved() {
         historyChanges.clear()
         occurrenceReversals.clear()
+        savedAttentionTexts = lines.associate { it.effectiveId to it.text }
         attentionSaveVersion++
-        attentionHoldIds = emptySet()
         for (line in lines) savedBranchIds.addAll(line.branchIds)
     }
 

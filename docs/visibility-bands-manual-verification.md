@@ -41,7 +41,7 @@ A task due tomorrow is FUTURE even without `.start`; one due today is ACTIVE. A 
 
 ## 3. Collapse, Show, Hide, and preferences
 
-Open the note’s three-dot menu and toggle Show future, Show active, Show hidden, and Show completed separately. No inline filter checkboxes should appear in the note. For embedded band preferences, open the backing note to change its menu settings, then return to the host. Each sibling group has an appropriately named/count summary; completed and scheduled bands do not merge. Show opens the whole selected group; Hide closes it again. Test a COMPLETED group containing only recurring ghosts and one containing both ghosts and ordinary completed tasks. Reopen and confirm per-note preferences persisted; a different note retains its own preferences. Collapsing a parent subsumes its descendants. Hopper next-N behavior remains intact.
+Use [band-collapse manual verification](band-collapse-manual-verification.md) for collapse, menu, inheritance, and persistence checks. ACTIVE is always expanded; FUTURE, HIDDEN, and COMPLETED use context defaults and parent-specific chevrons.
 
 ## 4. Edit/paste reveal stability
 

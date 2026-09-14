@@ -804,17 +804,6 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         appendLine("=== END UPDATE TRACKED LINES ===")
     }
 
-    fun toggleShowCompleted() {
-        val newValue = !(_showCompleted.value ?: true)
-        _showCompleted.value = newValue
-        val capturedNoteId = currentNoteId
-        viewModelScope.launch {
-            repository.updateShowCompleted(capturedNoteId, newValue).onFailure { e ->
-                Log.e(TAG, "Failed to persist showCompleted", e)
-            }
-        }
-    }
-
     /**
      * Saves the main note from a pre-built list of [NoteLine]s.
      *

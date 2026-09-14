@@ -34,7 +34,7 @@ data class NoteBranch(
     /** Root note ID for tree queries. Null for root notes, set on all descendants. */
     @get:PropertyName("rootNoteId") @set:PropertyName("rootNoteId")
     var rootId: String? = null,
-    /** Whether completed (checked) lines are shown. Per-note toggle, defaults to true. */
+    /** Legacy migration input for per-user display settings; no UI writes this field. */
     val showCompleted: Boolean = true,
     val showActive: Boolean = true,
     val showFuture: Boolean = true,

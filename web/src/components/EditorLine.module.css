@@ -272,14 +272,3 @@
 .noteIdCell, .selectionGutter, .gutter, .inputWrapper {
   opacity: var(--line-opacity, 1);
 }
-.hideScheduled {
-  align-self: flex-start;
-  flex-shrink: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-text);
-  font: inherit;
-  padding: 0 0.4rem;
-  cursor: pointer;
-  text-decoration: underline;
-}

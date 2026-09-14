@@ -476,17 +476,6 @@ export function useEditor(noteId: string | undefined) {
     }
   }, [prepareMainSaveItem])
 
-  const toggleShowCompleted = useCallback(async () => {
-    if (!noteId) return
-    const newValue = !showCompleted
-    setShowCompleted(newValue)
-    try {
-      await new NoteRepository(getDb(), auth).updateShowCompleted(noteId, newValue)
-    } catch (e) {
-      console.error('Failed to persist showCompleted:', e)
-    }
-  }, [noteId, showCompleted])
-
   // Ref for beforeunload — must always point to the latest noteId
   const noteIdRef = useRef(noteId)
   noteIdRef.current = noteId
@@ -562,7 +551,6 @@ export function useEditor(noteId: string | undefined) {
     dirty,
     prepareMainSaveItem,
     showCompleted,
-    toggleShowCompleted,
     needsFix,
     notesNeedingFix,
   }

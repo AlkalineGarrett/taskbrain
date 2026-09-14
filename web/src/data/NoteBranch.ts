@@ -27,7 +27,7 @@ export interface NoteBranch {
   path: string
   /** Root note ID for tree queries. Null for root notes, set on all descendants. */
   rootId: string | null
-  /** Whether completed (checked) lines are shown. Per-note toggle, defaults to true. */
+  /** Legacy migration input for per-user display settings; no UI writes this field. */
   showCompleted: boolean
   showActive?: boolean
   showFuture?: boolean

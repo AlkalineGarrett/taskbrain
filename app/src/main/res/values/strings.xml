@@ -269,12 +269,13 @@
     <string name="glyph_canceled">Canceled</string>
     <string name="glyph_bullet">Bullet</string>
     <string name="glyph_plain">Plain text</string>
-    <string name="scheduled_hidden_count">%d hidden · Show</string>
-    <string name="scheduled_hide">Hide</string>
-    <string name="show_future">Show future</string>
-    <string name="show_hidden">Show hidden</string>
-    <string name="future_count">%d future · Show</string>
-    <string name="show_active">Show active</string>
-    <string name="active_count">%d active · Show</string>
-    <string name="completed_reveal_count">%d completed · Show</string>
+    <string name="scheduled_hidden_count">(%d hidden)</string>
+    <string name="future_count">(%d future)</string>
+    <string name="active_count">(%d active)</string>
+    <string name="completed_band_count">(%d completed)</string>
+    <string name="collapse_band">Collapse %s</string>
+    <string name="expand_band">Expand %s</string>
+    <string name="band_future">future</string>
+    <string name="band_hidden">hidden</string>
+    <string name="band_completed">completed</string>
 </resources>

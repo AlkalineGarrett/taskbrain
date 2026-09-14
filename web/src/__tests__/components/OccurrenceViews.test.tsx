@@ -21,7 +21,7 @@ describe('implicit occurrence views', () => {
   it('renders current prose with historical glyph and dates outside the host lines, and stages reversible checkbox drafts', () => {
     const { state, controller, entry } = fixture()
     const original = state.text
-    const props = { controller, endIndex: 1, shown: true, combinedSummary: null, temporarilyShown: null }
+    const props = { controller, endIndex: 1, combinedSummary: null }
     const { rerender } = render(<OccurrenceViews {...props} />)
     expect(screen.getByRole('checkbox')).toHaveTextContent('↺⊘')
     expect(screen.getByText(/Current prose/)).toBeInTheDocument()
@@ -43,13 +43,22 @@ describe('implicit occurrence views', () => {
     expect(state.lines).toHaveLength(2)
   })
 
-  it('offers Show and Hide for a completed band containing only ghosts', () => {
+  it('uses sticky collapse controls for a completed band containing only ghosts', () => {
     const { controller } = fixture()
-    render(<OccurrenceViews controller={controller} endIndex={1} shown={false} combinedSummary={null} temporarilyShown={null} />)
-    fireEvent.click(screen.getByRole('button', { name: '1 completed · Show' }))
+    let collapsed = true
+    controller.state.isBandCollapsed = () => collapsed
+    controller.state.setBandCollapsed = (_index, value) => { collapsed = value }
+    const view = () => <OccurrenceViews controller={controller} endIndex={1} combinedSummary={null} />
+    const { rerender } = render(view())
+    fireEvent.click(screen.getByRole('button', { name: 'Expand completed band' }))
+    rerender(view())
     expect(screen.getByRole('checkbox')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Hide' }))
+    expect(screen.queryByText('(1 completed)')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Collapse completed band' }).closest('[data-occurrence-branch-id]')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse completed band' }))
+    controller.state.markCurrentLinesSaved()
+    rerender(view())
     expect(screen.queryByRole('checkbox')).toBeNull()
-    expect(screen.getByRole('button', { name: '1 completed · Show' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Expand completed band' })).toBeInTheDocument()
   })
 })

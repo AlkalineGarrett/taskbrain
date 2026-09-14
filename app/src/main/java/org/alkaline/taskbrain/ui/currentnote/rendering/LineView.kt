@@ -125,7 +125,6 @@ internal fun ControlledLineView(
     /** Called before a tap changes cursor/focus — used by inline editors to track pending focus. */
     onTapStarting: (() -> Unit)? = null,
     contentAlpha: Float = 1f,
-    onHideScheduled: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val prefix = lineState.prefix
@@ -341,10 +340,11 @@ internal fun ControlledLineView(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-        if (onHideScheduled != null) Text(
-            stringResource(R.string.scheduled_hide), style = textStyle,
-            modifier = Modifier.clickable(onClick = onHideScheduled).padding(start = 8.dp)
-        )
+        controller.state.bandHeaders[lineIndex]?.let { header ->
+            BandCaret(header.band, expanded = true,
+                onToggle = { controller.state.setBandCollapsed(lineIndex, true, header.band) },
+                modifier = Modifier.align(androidx.compose.ui.Alignment.Top))
+        }
     }
 }
 

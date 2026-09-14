@@ -412,7 +412,6 @@ class EditorController(
      * See docs/paste-requirements.md for the full specification.
      */
     fun paste(plainText: String, html: String? = null) = executeOperation(OperationType.PASTE) {
-        val beforePaste = state.lines.associate { it.effectiveId to it.text }
         val parsed = ClipboardParser.parse(plainText, html)
         val cutLines = sharedCutLines
         sharedCutLines = emptyList()
@@ -449,7 +448,6 @@ class EditorController(
             }
         }
         applyPasteResult(result)
-        state.attentionHoldIds = state.attentionHoldIds + state.lines.filter { beforePaste[it.effectiveId] != it.text }.map { it.effectiveId }
     }
 
     /**

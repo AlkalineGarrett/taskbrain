@@ -41,9 +41,7 @@ internal fun EditorLineList(
     textStyle: TextStyle,
     cache: LineLayoutCache,
     fadedIndices: Set<Int>,
-    onRevealScheduled: (Int, Int) -> Unit,
-    revealedScheduled: Set<Int>,
-    onHideScheduled: (Int) -> Unit,
+    onExpandBand: (Int, Int) -> Unit,
     directiveResults: Map<String, DirectiveResult>,
     directiveCallbacks: DirectiveCallbacks,
     buttonCallbacks: ButtonCallbacks,
@@ -84,8 +82,8 @@ internal fun EditorLineList(
                     val blockEnd = CompletedLineUtils.blockEndExclusive(displayItems, itemIdx, state.lines.size)
                     CompletedPlaceholderRow(
                         future = item.future, active = item.active, scheduled = item.scheduled,
-                        onReveal = if (item.scheduled || !hopper) {
-                            { onRevealScheduled(item.blockStartIndex, blockEnd - 1) }
+                        onToggle = if (item.scheduled || !hopper) {
+                            { onExpandBand(item.blockStartIndex, blockEnd - 1) }
                         } else null,
                         count = item.count,
                         indentLevel = item.indentLevel,
@@ -104,9 +102,10 @@ internal fun EditorLineList(
                 is CompletedLineUtils.DisplayItem.VisibleLine -> {
                     val index = item.realIndex
                     val lineState = state.lines[index] // in-bounds: staleLine guard above
+                    androidx.compose.runtime.CompositionLocalProvider(org.alkaline.taskbrain.ui.currentnote.LocalDisplayAncestors provides
+                        (listOf(lineState.effectiveId) + org.alkaline.taskbrain.ui.currentnote.bandAncestors(state.lines, index, state.parentId, state.displayAncestors))) {
                     EditorLineItem(
                         index = index,
-                        onHideScheduled = if (index in revealedScheduled) { { onHideScheduled(index) } } else null,
                         lineState = lineState,
                         state = state,
                         controller = controller,
@@ -124,6 +123,7 @@ internal fun EditorLineList(
                         rowModifier = rowModifierFor(lineState),
                     )
                     lineExtras(index, lineState)
+                    }
                 }
             }
             val slotEnd = when (item) {
@@ -141,9 +141,9 @@ internal fun EditorLineList(
                     is CompletedLineUtils.DisplayItem.VisibleLine -> item.realIndex
                     is CompletedLineUtils.DisplayItem.CompletedPlaceholder -> CompletedLineUtils.blockEndExclusive(displayItems, itemIdx, state.lines.size) - 1
                 },
-                state.shownCompletedBand,
                 if (item is CompletedLineUtils.DisplayItem.CompletedPlaceholder && !item.scheduled) item.indentLevel else null,
-                if (item is CompletedLineUtils.DisplayItem.VisibleLine && item.realIndex in revealedScheduled) state.tabDepthsFromStructure()[item.realIndex] else null, textStyle)
+                textStyle)
+
             }
         }
     }

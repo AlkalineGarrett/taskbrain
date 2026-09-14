@@ -43,9 +43,11 @@ export class EditorState {
   savedBranchIds: Set<string> = new Set()
   historyChanges = new Map<string, NonNullable<NoteLine['historyChange']>>()
   occurrenceReversals = new Map<string, import('@/data/LineHistoryRepository').LineHistoryEntry>()
-  showActive = true
-  showFuture = true
-  showHidden = true
+  displayContextId = ''
+  displayAncestors: readonly string[] = []
+  bandHeaders = new Map<number, { band: import('@/data/DisplaySettingsStore').CollapsibleBand; count: number }>()
+  setBandCollapsed: (index: number, collapsed: boolean, band?: import('@/data/DisplaySettingsStore').CollapsibleBand) => void = () => {}
+  isBandCollapsed: (index: number, band: import('@/data/DisplaySettingsStore').CollapsibleBand) => boolean = () => false
   futureLineIds = new Set<string>()
   recentlyActivatedIds = new Set<string>()
   onBandDisplayOrderChanged: ((nowMs: number, zone: string) => void) | null = null
@@ -53,8 +55,9 @@ export class EditorState {
   occurrenceError: string | null = null
   occurrenceSlots = new Map<number, string[]>()
   taskMarkers = new Map<string, string>()
+  /** Persisted placement survives an embedded editor unmounting while it has drafts. */
+  savedAttentionTexts = new Map<string, string>()
   attentionSaveVersion = 0
-  attentionHoldIds = new Set<string>()
   scheduledHiddenLineIds = new Set<string>()
   selection: EditorSelection = SELECTION_NONE
   /** Anchor point for shift+click/arrow selection. Global character offset. */
@@ -826,8 +829,8 @@ export class EditorState {
     // These lines came from the store, so every id they carry is persisted.
     this.historyChanges.clear()
     this.occurrenceReversals.clear()
+    this.savedAttentionTexts = new Map(this.lines.map(line => [line.effectiveId, line.text]))
     this.attentionSaveVersion++
-    this.attentionHoldIds.clear()
     this.savedBranchIds = new Set(noteLines.flatMap((nl) => nl.branchIds))
     this.clearSelection()
 
@@ -857,8 +860,8 @@ export class EditorState {
   markCurrentLinesSaved(): void {
     this.historyChanges.clear()
     this.occurrenceReversals.clear()
+    this.savedAttentionTexts = new Map(this.lines.map(line => [line.effectiveId, line.text]))
     this.attentionSaveVersion++
-    this.attentionHoldIds.clear()
     for (const line of this.lines) {
       for (const id of line.branchIds) this.savedBranchIds.add(id)
     }

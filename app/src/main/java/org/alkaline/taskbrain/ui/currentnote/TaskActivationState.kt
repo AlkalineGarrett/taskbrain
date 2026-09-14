@@ -28,10 +28,10 @@ class TaskBandOrderState {
     private var saved = emptyMap<String, TaskAttention>()
     private var bands = emptyMap<String, VisibilityBand>()
     private var version: Int? = null
-    fun observe(ids: List<String>, texts: List<String>, now: Long, zone: String, saveVersion: Int): List<Int>? {
+    fun observe(ids: List<String>, texts: List<String>, now: Long, zone: String, saveVersion: Int, initialConfigs: List<TaskAttention>? = null): List<Int>? {
         val fresh = version != saveVersion
         if (fresh) {
-            saved = ids.mapIndexed { i, id -> id to TaskAttention.compile(texts[i], zone) }.toMap()
+            saved = ids.mapIndexed { i, id -> id to (initialConfigs?.get(i) ?: TaskAttention.compile(texts[i], zone)) }.toMap()
             version = saveVersion
         }
         val configs = ids.map { saved[it] ?: TaskAttention.compile("", zone) }

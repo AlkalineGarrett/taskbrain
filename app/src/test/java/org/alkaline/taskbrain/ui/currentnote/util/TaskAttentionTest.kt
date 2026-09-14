@@ -65,18 +65,18 @@ class TaskAttentionTest {
             "\t• Child", """☐ Dim {.prominence: "dimmed"}""", "☑ Done")
         val configs = texts.map { TaskAttention.compile(it, "UTC") }
         val base = CompletedLineUtils.computeCompletedDisplay(setOf(4), emptySet(), texts, false)
-        val before = applyTaskAttention(base, texts, configs, ms("2026-01-01T00:00:00Z"), emptySet(), showFuture = false, showHidden = false)
+        val before = applyTaskAttention(base, texts, configs, ms("2026-01-01T00:00:00Z"), { _, _ -> true })
         assertEquals(setOf(1, 2, 4), before.effectiveHidden)
         assertTrue(3 in before.fadedIndices)
         assertTrue(before.displayItems.any { it is CompletedLineUtils.DisplayItem.CompletedPlaceholder && it.scheduled })
-        assertEquals(setOf(4), applyTaskAttention(base, texts, configs, ms("2026-01-01T00:01:00Z"), emptySet(), showFuture = false, showHidden = false).effectiveHidden)
-        assertEquals(emptySet<Int>(), applyTaskAttention(base, texts, configs, ms("2026-01-01T00:00:00Z"), setOf(1, 2, 4)).effectiveHidden)
+        assertEquals(setOf(4), applyTaskAttention(base, texts, configs, ms("2026-01-01T00:01:00Z"), { _, _ -> true }).effectiveHidden)
+        assertEquals(emptySet<Int>(), applyTaskAttention(base, texts, configs, ms("2026-01-01T00:00:00Z"), { _, _ -> false }).effectiveHidden)
     }
 
     @Test fun mixedHiddenBlocksMatchGutterGrouping() {
         val texts = listOf("Note", "☑ Done", """☐ Hidden {.prominence: "hidden"}""")
         val base = CompletedLineUtils.computeCompletedDisplay(setOf(1), emptySet(), texts, false)
-        val result = applyTaskAttention(base, texts, texts.map { TaskAttention.compile(it, "UTC") }, 0, emptySet(), showFuture = false, showHidden = false)
+        val result = applyTaskAttention(base, texts, texts.map { TaskAttention.compile(it, "UTC") }, 0, { _, _ -> true })
         assertEquals(listOf(CompletedLineUtils.DisplayItem.VisibleLine(0),
             CompletedLineUtils.DisplayItem.CompletedPlaceholder(1, 0, 1),
             CompletedLineUtils.DisplayItem.CompletedPlaceholder(1, 0, 2, scheduled = true)), result.displayItems)
@@ -106,8 +106,8 @@ class TaskAttentionTest {
         val texts = listOf("Note", """☐ Future {.due: parse_date("2026-09-14")}""", """☐ Hidden {.prominence: "hidden"}""")
         val configs = texts.map { TaskAttention.compile(it, "UTC") }
         val base = CompletedLineUtils.computeCompletedDisplay(emptySet(), emptySet(), texts, false)
-        assertTrue(applyTaskAttention(base, texts, configs, now, emptySet()).effectiveHidden.isEmpty())
-        val collapsed = applyTaskAttention(base, texts, configs, now, emptySet(), showFuture = false, showHidden = false)
+        assertTrue(applyTaskAttention(base, texts, configs, now, { _, _ -> false }).effectiveHidden.isEmpty())
+        val collapsed = applyTaskAttention(base, texts, configs, now, { _, _ -> true })
         assertEquals(3, collapsed.displayItems.size)
         assertEquals("⧖", configs[1].marker(now))
         assertEquals("", configs[1].marker(now + 86400000))

@@ -44,7 +44,7 @@
     [note-id]      var(--note-id-col)
     [gutter]       var(--gutter-col)
     [content]      var(--content-col)
-    [right-margin] minmax(0, 1fr);
+    [right-margin] minmax(2rem, 1fr);
   grid-auto-rows: min-content;
   align-content: start;
 }

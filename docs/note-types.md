@@ -44,10 +44,10 @@ data class NoteBranch(
     val childrenBase: List<String>?,     // 3-way merge anchor
     val state: String?,                  // null / "deleted" / "cut-delete"
     val deletionBatchId: String?,
-    val tags: List<String>,              // only meaningful on a root branch
-    val path: String,                    // only meaningful on a root branch
-    val showCompleted: Boolean,          // only meaningful on a root branch
-    val onceCache: Map<String, …>,       // only meaningful on a root branch
+    val tags: List<String>,              // legacy input for per-user display-settings migration
+    val path: String,                    // legacy input for per-user display-settings migration
+    val showCompleted: Boolean,          // legacy input for per-user display-settings migration
+    val onceCache: Map<String, …>,       // legacy input for per-user display-settings migration
     val createdAt: Timestamp?,
     val updatedAt: Timestamp?,
 )

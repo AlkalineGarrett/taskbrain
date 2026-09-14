@@ -1,5 +1,7 @@
 # Phase 7 manual verification
 
+**Collapse controls superseded:** use [band-collapse manual verification](band-collapse-manual-verification.md) for band controls. References below to Show/Hide or Show completed describe the earlier verification protocol.
+
 > The visibility-band revision supersedes the original in-place collapse and tap/open recurrence timing below. Preserve these recorded findings; use [the revised cases](visibility-bands-manual-verification.md) for new verification.
 
 Verify start gates, prominence overrides, and their interaction with editing and recurrence. The results below preserve the initial web main-note run. Fixes for the reported issues are implemented; the revised cases still need a fresh run on all four surfaces. Implementation semantics: [task prominence](task-prominence.md).

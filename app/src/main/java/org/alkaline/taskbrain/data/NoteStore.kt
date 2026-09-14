@@ -195,6 +195,7 @@ object NoteStore {
      * [DeltaPullEngine]. Re-calling after a successful start is a no-op.
      */
     fun start(db: FirebaseFirestore, userId: String) {
+        DisplaySettingsStore.start(db, userId)
         pullEngine.start(db, userId)
     }
 
@@ -228,6 +229,7 @@ object NoteStore {
 
     /** Stop listening and clear all data (e.g., on logout). */
     fun clear() {
+        DisplaySettingsStore.clear()
         pullEngine.clear()
         rawNotesLock.write { branches.clear() }
         pendingPersistContent.clear()

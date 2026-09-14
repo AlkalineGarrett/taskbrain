@@ -71,9 +71,5 @@ describe('NoteRepository write paths fire UserDocSignal.bump', () => {
     expect(UserDocSignal.bump).toHaveBeenCalledTimes(1)
   })
 
-  it('updateShowCompleted bumps after updateDoc', async () => {
-    await repo.updateShowCompleted('note-1', true)
-    expect(fs.updateDoc).toHaveBeenCalled()
-    expect(UserDocSignal.bump).toHaveBeenCalledTimes(1)
-  })
+
 })

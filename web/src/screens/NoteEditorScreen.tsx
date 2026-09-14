@@ -1,3 +1,6 @@
+import { displaySettingsStore, DISPLAY_DEFAULT, type CollapsibleBand } from '@/data/DisplaySettingsStore'
+import { DisplayAncestorsContext } from '@/editor/DisplayContext'
+import { bandAncestors } from '@/editor/BandCollapse'
 import { OccurrenceViews } from '@/components/OccurrenceViews'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Fragment, useCallback, useEffect, useState, useMemo } from 'react'
@@ -44,7 +47,7 @@ import type { ViewVal } from '@/dsl/runtime/DslValue'
 import { ViewDirectiveRenderer } from '@/components/ViewDirectiveRenderer'
 import { ActiveEditorContext } from '@/editor/ActiveEditorContext'
 import { UndoActionsContext } from '@/editor/UndoActionsContext'
-import { ParentShowCompletedContext } from '@/editor/ParentShowCompletedContext'
+import { DisplayContext } from '@/editor/DisplayContext'
 import { DirectiveEditingContext } from '@/editor/DirectiveEditingContext'
 import { InlineSessionManager } from '@/editor/InlineSessionManager'
 import { UnifiedUndoManager } from '@/editor/UnifiedUndoManager'
@@ -113,20 +116,12 @@ export function NoteEditorScreen() {
   const { noteId: urlNoteId } = useParams<{ noteId: string }>()
   const [searchParams, setSearchParams] = useSearchParams()
   const targetLineId = searchParams.get('target')
-  const { controller, editorState, loading, loadedNoteId, showLoading, saving, error, saveError, clearSaveError, setSaveError, dirty, prepareMainSaveItem, showCompleted, toggleShowCompleted, needsFix, notesNeedingFix } = useEditor(urlNoteId)
-  const toggleBand = async (band: 'Future' | 'Active' | 'Hidden') => {
-    const key = band === 'Future' ? 'showFuture' : band === 'Active' ? 'showActive' : 'showHidden'
-    const state = controller.state
-    const previous = state[key]
-    state[key] = !previous
-    state.requestSilentUpdate()
-    try {
-      await new NoteRepository(getDb(), auth).updateBandVisibility(state.parentId, band, !previous)
-    } catch (error) {
-      state[key] = previous
-      state.requestSilentUpdate()
-      setSaveError(error instanceof Error ? error.message : String(error))
-    }
+  const { controller, editorState, loading, loadedNoteId, showLoading, saving, error, saveError, clearSaveError, setSaveError, dirty, prepareMainSaveItem, showCompleted, needsFix, notesNeedingFix } = useEditor(urlNoteId)
+  const toggleBand = async (band: CollapsibleBand) => {
+    const context = controller.state.parentId
+    const value = displaySettingsStore.resolve(context, [], band, showCompleted)
+    try { await displaySettingsStore.set(context, DISPLAY_DEFAULT, band, value === 'collapsed' ? 'expanded' : 'collapsed') }
+    catch (error) { setSaveError(error instanceof Error ? error.message : String(error)) }
   }
 
 
@@ -383,7 +378,7 @@ export function NoteEditorScreen() {
     })
   }
 
-  const { displayItems, fadedIndices, revealScheduled, hideScheduled, revealedScheduled } = useCompletedLineDisplay(editorState, controller, showCompleted)
+  const { displayItems, fadedIndices, expandBand } = useCompletedLineDisplay(editorState, controller)
 
   const handleDirectiveEdit = (occurrenceKey: string, newSourceText: string) => {
     for (const line of editorState.lines) {
@@ -473,12 +468,8 @@ export function NoteEditorScreen() {
         needsFix={needsFix}
         menu={{
           isDeleted: currentNote?.state === NoteState.DELETED,
-          showFuture: editorState.showFuture,
-          showActive: editorState.showActive,
-          showHidden: editorState.showHidden,
+          collapsedBands: Object.fromEntries((['future', 'hidden', 'completed'] as const).map(band => [band, displaySettingsStore.resolve(controller.state.parentId, [], band, showCompleted) === 'collapsed'])),
           onToggleBand: band => { void toggleBand(band) },
-          showCompleted,
-          onToggleShowCompleted: toggleShowCompleted,
           onCopyReference: handleCopyReference,
           onDelete: () => setShowDeleteConfirm(true),
           onRestore: () => void handleRestoreNote(),
@@ -520,7 +511,7 @@ export function NoteEditorScreen() {
 
       <UndoActionsContext.Provider value={undoActionsValue}>
       <ActiveEditorContext.Provider value={activeEditorCtxValue}>
-      <ParentShowCompletedContext.Provider value={showCompleted}>
+      <DisplayContext.Provider value={controller.state.parentId}>
       <DirectiveEditingContext.Provider value={directiveEditingCtx}>
       <div className={styles.editorArea}>
         <div
@@ -533,7 +524,7 @@ export function NoteEditorScreen() {
           {item.type === 'placeholder' ? (
             <CompletedPlaceholderRow
               future={item.future} active={item.active} scheduled={item.scheduled ?? false}
-              onReveal={() => revealScheduled(item.startIndex, item.endIndex)}
+              onToggle={() => expandBand(item.startIndex, item.endIndex)}
               key={`ph-${i}`}
               count={item.count}
               indentLevel={item.indentLevel}
@@ -572,7 +563,7 @@ export function NoteEditorScreen() {
             // by tempId would remount every moved line (move rebuilds LineState).
             const rowKey = editorState.lines[item.realIndex]?.effectiveId ?? `line-${item.realIndex}`
             return (
-              <Fragment key={rowKey}>
+              <DisplayAncestorsContext.Provider key={rowKey} value={[editorState.lines[item.realIndex]!.effectiveId, ...bandAncestors(editorState.lines, item.realIndex, editorState.parentId)]}>
                 {!hideRow && (
                   <EditorLineRow
                     faded={fadedIndices.has(item.realIndex)}
@@ -580,7 +571,6 @@ export function NoteEditorScreen() {
                     lineIndexAttr="data-line-index"
                     lineProps={{
                       lineIndex: item.realIndex,
-                      onHideScheduled: revealedScheduled.has(item.realIndex) ? () => hideScheduled(item.realIndex) : undefined,
                       controller,
                       editorState,
                       directiveResults,
@@ -608,17 +598,17 @@ export function NoteEditorScreen() {
                     onEditDirective={() => setDirectiveEditingKey(segmentKey)}
                   />
                 ))}
-              </Fragment>
+              </DisplayAncestorsContext.Provider>
             )
           })()}
           <OccurrenceViews controller={controller}
-            endIndex={item.type === 'visible' ? item.realIndex : item.endIndex} shown={showCompleted} combinedSummary={item.type === 'placeholder' && !item.scheduled ? item.indentLevel : null} temporarilyShown={item.type === 'visible' && revealedScheduled.has(item.realIndex) ? controller.state.tabDepthsFromStructure()[item.realIndex]! : null} />
+            endIndex={item.type === 'visible' ? item.realIndex : item.endIndex} combinedSummary={item.type === 'placeholder' && !item.scheduled ? item.indentLevel : null} />
           </Fragment>,
         )}
       </div>
       </div>
       </DirectiveEditingContext.Provider>
-      </ParentShowCompletedContext.Provider>
+      </DisplayContext.Provider>
       </ActiveEditorContext.Provider>
       </UndoActionsContext.Provider>
 

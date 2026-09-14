@@ -9,7 +9,6 @@ import {
   where,
   serverTimestamp,
   writeBatch,
-  updateDoc,
   deleteField,
   type Firestore,
   type DocumentReference,
@@ -1526,32 +1525,6 @@ export class NoteRepository {
 
   // ── Utility operations ──────────────────────────────────────────────
 
-  async updateBandVisibility(noteId: string, band: 'Future' | 'Active' | 'Hidden', shown: boolean): Promise<void> {
-    const userId = this.requireUserId()
-    const field = band === 'Future' ? 'showFuture' : band === 'Active' ? 'showActive' : 'showHidden'
-    await updateDoc(this.noteRef(noteId), { [field]: shown, updatedAt: serverTimestamp() })
-    const branch = noteStore.getBranch(noteId)
-    if (branch) noteStore.applyLocalWrite([{ ...branch, [field]: shown, updatedAt: null }])
-    firestoreUsage.recordWrite('updateBandVisibility', 'UPDATE')
-    void UserDocSignal.bump(this.db, userId, 'NOTES')
-  }
-
-  async updateShowCompleted(noteId: string, showCompleted: boolean): Promise<void> {
-    return this.logged('updateShowCompleted', async () => {
-      const userId = this.requireUserId()
-      await updateDoc(this.noteRef(noteId), {
-        showCompleted,
-        updatedAt: serverTimestamp(),
-      })
-      firestoreUsage.recordWrite('updateShowCompleted', 'UPDATE')
-      // Optimistic: reflect the flag on the store's reconstructed note now, so a
-      // view directive embedding this note (which reads showCompleted from the
-      // store) doesn't lag the acting client's toggle by the echo.
-      const b = noteStore.getBranch(noteId)
-      if (b) noteStore.applyLocalWrite([{ ...b, showCompleted, updatedAt: null }])
-      void UserDocSignal.bump(this.db, userId, 'NOTES')
-    })
-  }
 
 }
 

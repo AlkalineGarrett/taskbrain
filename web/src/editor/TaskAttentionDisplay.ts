@@ -8,48 +8,31 @@ export interface AttentionDisplay {
   displayItems: DisplayItem[]
 }
 
-/** Apply scheduled visibility after completed/hopper filtering, preserving their placeholders. */
+/** Saved placement plus live deadlines and the contextual collapse cascade. */
 export function applyTaskAttention(
-  base: AttentionDisplay, texts: string[], configs: TaskAttention[], nowMs: number, revealed: Set<number>, isHopper = false, showFuture = true, showHidden = true, showActive = true,
-): AttentionDisplay & { scheduledHidden: Set<number>; futureHidden: Set<number>; revealedScheduled: Set<number> } {
-  const hidden = new Set(base.effectiveHidden)
+  base: AttentionDisplay, texts: string[], configs: TaskAttention[], nowMs: number,
+  collapse: (index: number, band: VisibilityBand) => boolean = () => false, isHopper = false,
+): AttentionDisplay & { scheduledHidden: Set<number>; futureHidden: Set<number> } {
+  const hidden = new Set(isHopper ? base.effectiveHidden : [])
   const faded = new Set(base.fadedIndices)
-  const scheduled = new Set<number>()
-  const active = new Set<number>()
-  const future = new Set<number>()
-  const revealedScheduled = new Set<number>()
-  let revealedDepth: number | null = null
-  let hiddenDepth: number | null = null
-  let completedRevealDepth: number | null = null
-  let dimDepth: number | null = null
-  let hiddenBand = VisibilityBand.Hidden
+  const scheduled = new Set<number>(), future = new Set<number>()
+  let collapsedDepth: number | null = null, dimDepth: number | null = null
+  let collapsedBand = VisibilityBand.Hidden
   texts.forEach((text, i) => {
-    const depth = text.length - text.replace(/^\t+/, '').length
-    if (hiddenDepth != null && depth <= hiddenDepth) hiddenDepth = null
-    if (revealedDepth != null && depth <= revealedDepth) revealedDepth = null
-    if (completedRevealDepth != null && depth <= completedRevealDepth) completedRevealDepth = null
-    if (!isHopper && i > 0 && base.effectiveHidden.has(i) && revealed.has(i)) completedRevealDepth = depth
-    if (completedRevealDepth != null) { hidden.delete(i); faded.add(i); revealedScheduled.add(i) }
-    const level = taskProminence(configs[i]!, nowMs)
-    const band = taskBand(configs[i]!, nowMs)
+    const depth = text.match(/^\t*/u)![0].length
+    if (collapsedDepth != null && depth <= collapsedDepth) collapsedDepth = null
     if (dimDepth != null && depth <= dimDepth) dimDepth = null
+    const band = taskBand(configs[i]!, nowMs)
     if (i > 0 && band === VisibilityBand.Hidden && dimDepth == null) dimDepth = depth
-    if (dimDepth != null) faded.add(i)
-    const collapsed = band === VisibilityBand.Future ? !showFuture : (band === VisibilityBand.Hidden && !showHidden) || (band === VisibilityBand.Active && !showActive)
-    if (i > 0 && (hiddenDepth != null || collapsed)) {
-      if (hiddenDepth == null) { hiddenDepth = depth; hiddenBand = band }
-      if (hiddenBand === VisibilityBand.Future) future.add(i)
-      if (hiddenBand === VisibilityBand.Active) active.add(i)
-      if (revealed.has(i) && revealedDepth == null) revealedDepth = depth
-      if (revealedDepth != null) { faded.add(i); revealedScheduled.add(i) }
-      else if (!base.effectiveHidden.has(i)) { scheduled.add(i); hidden.add(i) }
+    if (dimDepth != null || taskProminence(configs[i]!, nowMs) === AttentionLevel.Dimmed) faded.add(i)
+    if (i > 0 && (collapsedDepth != null || (band !== VisibilityBand.Active && collapse(i, band)))) {
+      if (collapsedDepth == null) { collapsedDepth = depth; collapsedBand = band }
+      hidden.add(i)
+      if (collapsedBand !== VisibilityBand.Completed) scheduled.add(i)
+      if (collapsedBand === VisibilityBand.Future) future.add(i)
     }
-    if (level === AttentionLevel.Dimmed || band === VisibilityBand.Hidden) faded.add(i)
   })
-  // Completed groups and deferred groups have distinct reveal behavior.
-  const items = isHopper
-    ? [...computeDisplayItemsFromHidden(texts, hidden, scheduled, future, active).filter(item => item.type === 'visible' || item.scheduled),
-        ...base.displayItems.filter(item => item.type === 'placeholder')]
-    : computeDisplayItemsFromHidden(texts, hidden, scheduled, future, active)
-  return { effectiveHidden: hidden, fadedIndices: faded, displayItems: items, scheduledHidden: scheduled, futureHidden: future, revealedScheduled }
+  const raw = computeDisplayItemsFromHidden(texts, hidden, scheduled, future)
+  const displayItems = isHopper ? [...raw.filter(item => item.type === 'visible' || item.scheduled), ...base.displayItems.filter(item => item.type === 'placeholder')] : raw
+  return { effectiveHidden: hidden, fadedIndices: faded, displayItems, scheduledHidden: scheduled, futureHidden: future }
 }

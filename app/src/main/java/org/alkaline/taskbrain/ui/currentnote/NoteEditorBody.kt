@@ -124,7 +124,6 @@ fun ColumnScope.NoteEditorBody(
                     directiveResults = directiveResults,
                     directiveCallbacks = directiveCallbacks,
                     buttonCallbacks = buttonCallbacks,
-                    showCompleted = editorContent.showCompleted,
                     symbolOverlaysProvider = { lineIndex ->
                         val lineContent = editorContent.editorState.lines.getOrNull(lineIndex)?.content ?: ""
                         symbolOverlaysLookup(lineContent)

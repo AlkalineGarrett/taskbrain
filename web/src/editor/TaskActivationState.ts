@@ -29,10 +29,10 @@ export class TaskBandOrderState {
   private saved = new Map<string, TaskAttention>()
   private bands = new Map<string, VisibilityBand>()
   private version: number | null = null
-  observe(ids: string[], texts: string[], now: number, zone: string, saveVersion: number): number[] | null {
+  observe(ids: string[], texts: string[], now: number, zone: string, saveVersion: number, initialConfigs?: TaskAttention[]): number[] | null {
     const fresh = this.version !== saveVersion
     if (fresh) {
-      this.saved = new Map(ids.map((id, i) => [id, compileTaskAttention(texts[i]!, zone)]))
+      this.saved = new Map(ids.map((id, i) => [id, initialConfigs?.[i] ?? compileTaskAttention(texts[i]!, zone)]))
       this.version = saveVersion
     }
     const configs = ids.map(id => this.saved.get(id) ?? compileTaskAttention('', zone))

@@ -457,7 +457,6 @@ export class EditorController {
 
   paste(plainText: string, html?: string | null): void {
     this.executeOperation(OperationType.PASTE, () => {
-      const beforePaste = new Map(this.state.lines.map(l => [l.effectiveId, l.text]))
       const parsed = parseClipboardContent(plainText, html ?? null)
       const cutLines = sharedCutLines
       sharedCutLines = []
@@ -477,9 +476,6 @@ export class EditorController {
       )
       reclaimRecoveredCutIds(cutLines, result.lines)
       applyPasteResultToState(this.state, result)
-      for (const line of this.state.lines) {
-        if (beforePaste.get(line.effectiveId) !== line.text) this.state.attentionHoldIds.add(line.effectiveId)
-      }
     })
   }
 

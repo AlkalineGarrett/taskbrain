@@ -5,6 +5,8 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -46,7 +48,7 @@ import org.alkaline.taskbrain.ui.currentnote.EditorState
 import org.alkaline.taskbrain.ui.currentnote.InlineEditState
 import org.alkaline.taskbrain.ui.currentnote.LineState
 import org.alkaline.taskbrain.ui.currentnote.LocalInlineEditState
-import org.alkaline.taskbrain.ui.currentnote.LocalParentShowCompleted
+import org.alkaline.taskbrain.ui.currentnote.LocalDisplayContext
 import org.alkaline.taskbrain.ui.currentnote.LocalSelectionCoordinator
 import org.alkaline.taskbrain.ui.currentnote.gestures.EMPTY_LINE_LAYOUT
 import org.alkaline.taskbrain.ui.currentnote.gestures.LineLayoutCache
@@ -136,7 +138,6 @@ fun HangingIndentEditor(
     directiveResults: Map<String, DirectiveResult> = emptyMap(),
     directiveCallbacks: DirectiveCallbacks = DirectiveCallbacks.None,
     buttonCallbacks: ButtonCallbacks = ButtonCallbacks.None,
-    showCompleted: Boolean = true,
     onSymbolTap: ((lineIndex: Int, charOffsetInLine: Int) -> Unit)? = null,
     symbolOverlaysProvider: ((lineIndex: Int) -> List<SymbolOverlay>)? = null,
     isDirectiveExpanded: () -> Boolean = { false },
@@ -175,10 +176,7 @@ fun HangingIndentEditor(
     LaunchedEffect(externalFocusRequester, state.focusVersion) {
         if (state.focusVersion > 0 && state.focusedLineIndex in focusRequesters.indices) {
             val lineTexts = CompletedLineUtils.toTabIndentedTexts(state.lines)
-            val hidden = CompletedLineUtils.computeHiddenIndices(lineTexts, showCompleted)
-            val effectiveHidden = CompletedLineUtils.computeEffectiveHidden(
-                hidden, controller.recentlyCheckedIndices.toSet(), lineTexts
-            ) + controller.hiddenIndices
+            val effectiveHidden = controller.hiddenIndices
             val targetLine = if (state.focusedLineIndex in effectiveHidden) {
                 CompletedLineUtils.nearestVisibleLine(lineTexts, state.focusedLineIndex, effectiveHidden)
             } else {
@@ -292,14 +290,15 @@ fun HangingIndentEditor(
         }
     }
 
-    var prevShowCompleted by remember { mutableStateOf(showCompleted) }
-    LaunchedEffect(showCompleted) {
+    val collapseVersion by org.alkaline.taskbrain.data.DisplaySettingsStore.version.collectAsState()
+    var previousCollapseVersion by remember { mutableIntStateOf(collapseVersion) }
+    LaunchedEffect(collapseVersion) {
         val sc = scrollState
-        if (sc == null || showCompleted == prevShowCompleted) {
-            prevShowCompleted = showCompleted
+        if (sc == null || collapseVersion == previousCollapseVersion) {
+            previousCollapseVersion = collapseVersion
             return@LaunchedEffect
         }
-        prevShowCompleted = showCompleted
+        previousCollapseVersion = collapseVersion
         val anchor = scrollAnchor ?: return@LaunchedEffect
         val anchorId = anchor.first
         val offsetWithinViewport = anchor.second
@@ -326,7 +325,7 @@ fun HangingIndentEditor(
 
     val gutterOffsetPx = if (showGutter) with(density) { EditorConfig.GutterWidth.toPx() } else 0f
 
-    CompositionLocalProvider(LocalParentShowCompleted provides showCompleted) {
+    CompositionLocalProvider(LocalDisplayContext provides state.parentId) {
         EditorSelectionLayer(
             state = state,
             controller = controller,
@@ -344,7 +343,6 @@ fun HangingIndentEditor(
                 viewConfiguration = viewConfiguration,
                 scrollState = scrollState,
                 showGutter = showGutter,
-                showCompleted = showCompleted,
                 gutterSelectionState = gutterSelectionState,
                 contextMenuState = selectionConfig.contextMenuState,
                 onEditorFocusChanged = onEditorFocusChanged,
@@ -369,7 +367,6 @@ private fun EditorRow(
     viewConfiguration: ViewConfiguration,
     scrollState: ScrollState?,
     showGutter: Boolean,
-    showCompleted: Boolean,
     gutterSelectionState: GutterSelectionState,
     contextMenuState: ContextMenuState,
     onEditorFocusChanged: ((Boolean) -> Unit)?,
@@ -388,8 +385,8 @@ private fun EditorRow(
     val recentlyCheckedSnapshot = remember(controller.recentlyCheckedIndices.toSet()) {
         controller.recentlyCheckedIndices.toSet()
     }
-    val hiddenIndices = remember(lineTexts, showCompleted) {
-        CompletedLineUtils.computeHiddenIndices(lineTexts, showCompleted)
+    val hiddenIndices = remember(lineTexts) {
+        CompletedLineUtils.computeHiddenIndices(lineTexts, true)
     }
     // Single arbiter for the completed-line display (effective-hidden + faded +
     // displayItems), shared with the embedded editor via computeCompletedDisplay. The
@@ -400,7 +397,7 @@ private fun EditorRow(
             hiddenIndices, recentlyCheckedSnapshot, lineTexts, isHopper = false,
         )
     }
-    val attention = rememberTaskAttentionDisplay(completed, state.lines, lineTexts, controller, showCompleted = showCompleted)
+    val attention = rememberTaskAttentionDisplay(completed, state.lines, lineTexts, controller)
     val effectiveHidden = attention.display.effectiveHidden
 
     // Find lines with view directives — parent gutter renders per-view-line boxes instead
@@ -500,9 +497,7 @@ private fun EditorRow(
             effectiveHidden = effectiveHidden,
             displayItems = attention.display.displayItems,
             fadedIndices = attention.display.fadedIndices,
-            onRevealScheduled = attention.reveal,
-            revealedScheduled = attention.revealedScheduled,
-            onHideScheduled = attention.hide,
+            onExpandBand = attention.expand,
             onCursorPositioned = controller::setCursorFromGlobalOffset,
             onTapOnSelection = contextMenuState::handleTapOnSelection,
             onSelectionCompleted = { onSelectionCompleted() },
@@ -671,9 +666,7 @@ private fun EditorContent(
     effectiveHidden: Set<Int>,
     displayItems: List<CompletedLineUtils.DisplayItem>,
     fadedIndices: Set<Int>,
-    onRevealScheduled: (Int, Int) -> Unit,
-    revealedScheduled: Set<Int>,
-    onHideScheduled: (Int) -> Unit,
+    onExpandBand: (Int, Int) -> Unit,
     onCursorPositioned: (Int) -> Unit,
     onTapOnSelection: (Offset) -> Unit,
     onSelectionCompleted: () -> Unit,
@@ -722,7 +715,7 @@ private fun EditorContent(
         }
 
         // Snap focus/selection when lines become newly hidden (e.g. toggling
-        // showCompleted, or checking the focused line). Compare by line IDENTITY,
+        // band collapse, or checking the focused line). Compare by line IDENTITY,
         // not index: a move/reorder shifts the completed (hidden) lines to new
         // indices WITHOUT changing which lines are hidden. An index-based diff
         // reads those relocations as "newly hidden" and wrongly clears the
@@ -759,9 +752,7 @@ private fun EditorContent(
             textStyle = textStyle,
             cache = cache,
             fadedIndices = fadedIndices,
-            onRevealScheduled = onRevealScheduled,
-            revealedScheduled = revealedScheduled,
-            onHideScheduled = onHideScheduled,
+            onExpandBand = onExpandBand,
             directiveResults = directiveResults,
             directiveCallbacks = directiveCallbacks,
             buttonCallbacks = buttonCallbacks,

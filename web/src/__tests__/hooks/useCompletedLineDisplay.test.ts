@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest'
+import { displaySettingsStore } from '@/data/DisplaySettingsStore'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { EditorState } from '@/editor/EditorState'
 import { EditorController } from '@/editor/EditorController'
@@ -20,22 +21,29 @@ function makeEditor() {
 }
 
 describe('useCompletedLineDisplay', () => {
+  let collapsed = true
+  beforeEach(() => {
+    collapsed = true
+    vi.spyOn(displaySettingsStore, 'resolve').mockImplementation((_context, _ancestors, band) => band === 'completed' && collapsed ? 'collapsed' : 'expanded')
+  })
+  afterEach(() => vi.restoreAllMocks())
   it('passes through hidden indices to the controller and assigns effectiveHidden', () => {
     const { state, controller } = makeEditor()
-    renderHook(() => useCompletedLineDisplay(state, controller, false))
+    renderHook(() => useCompletedLineDisplay(state, controller))
     expect([...controller.hiddenIndices]).toEqual([3, 4])
 
   })
 
-  it('with showCompleted=true, no lines are hidden', () => {
+  it('expanded completed bands keep all lines visible', () => {
+    collapsed = false
     const { state, controller } = makeEditor()
-    renderHook(() => useCompletedLineDisplay(state, controller, true))
+    renderHook(() => useCompletedLineDisplay(state, controller))
     expect(controller.hiddenIndices.size).toBe(0)
   })
 
   it('produces displayItems that collapse hidden lines into placeholders', () => {
     const { state, controller } = makeEditor()
-    const { result } = renderHook(() => useCompletedLineDisplay(state, controller, false))
+    const { result } = renderHook(() => useCompletedLineDisplay(state, controller))
     const items = result.current.displayItems
     // Loading groups both completed lines into a single band.
     const placeholders = items.filter(i => i.type === 'placeholder')
@@ -51,7 +59,7 @@ describe('useCompletedLineDisplay', () => {
     expect(state.focusedLineIndex).toBe(1)
 
     const { rerender } = renderHook(
-      ({ show }) => useCompletedLineDisplay(state, controller, show),
+      ({ show }) => { collapsed = !show; return useCompletedLineDisplay(state, controller) },
       { initialProps: { show: true } },
     )
 
@@ -69,7 +77,7 @@ describe('useCompletedLineDisplay', () => {
     expect(state.hasSelection).toBe(true)
 
     const { rerender } = renderHook(
-      ({ show }) => useCompletedLineDisplay(state, controller, show),
+      ({ show }) => { collapsed = !show; return useCompletedLineDisplay(state, controller) },
       { initialProps: { show: true } },
     )
     rerender({ show: false })
@@ -83,7 +91,7 @@ describe('useCompletedLineDisplay', () => {
     controller.setCursor(controller.state.lines[2]!.effectiveId, 0)
 
     const { rerender } = renderHook(
-      ({ show }) => useCompletedLineDisplay(state, controller, show),
+      ({ show }) => { collapsed = !show; return useCompletedLineDisplay(state, controller) },
       { initialProps: { show: false } },
     )
     rerender({ show: true })

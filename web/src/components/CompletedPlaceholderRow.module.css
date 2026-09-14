@@ -56,13 +56,3 @@
 .content.selected {
   background: var(--color-selection, rgba(51, 143, 255, 0.3));
 }
-
-.reveal {
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  text-decoration: underline;
-}

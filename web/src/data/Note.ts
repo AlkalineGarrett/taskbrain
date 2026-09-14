@@ -33,6 +33,7 @@ export interface Note {
   text: string
   lines: NoteLine[] | null
   state: string | null
+  /** Legacy completed preference, retained for first-open display-settings seeding. */
   showCompleted: boolean
   showActive?: boolean
   showFuture?: boolean

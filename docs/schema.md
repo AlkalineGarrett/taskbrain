@@ -27,7 +27,7 @@ Path: `/notes/{branchId}` (`{noteId}` is also accurate for root branches — eve
   "showFuture": "Boolean [optional]: Whether the FUTURE band is shown; defaults to true.",
   "showActive": "Boolean [optional]: Whether the ACTIVE band is shown; defaults to true.",
   "showHidden": "Boolean [optional]: Whether the HIDDEN band is shown; defaults to true.",
-  "showCompleted": "Boolean [optional]: Whether completed (checked) lines are visible. Defaults to true. Per-note toggle.",
+  "showCompleted": "Boolean [optional]: Legacy completed preference, read only to seed per-user display settings on first open.",
   "attrs": "Map [optional]: Derived task attributes from content; removed when empty",
   "onceCache": {
     "<normalizedAstKey>": {
@@ -46,7 +46,7 @@ Path: `/notes/{branchId}` (`{noteId}` is also accurate for root branches — eve
 - **containedNotes**: Ordered array of direct child branch IDs; descendants are represented recursively.
   - Notes are composed recursively.
   - Empty lines have their own branch documents and real IDs. Empty-string child entries are corruption: reconstruction logs and drops them.
-- **showCompleted**: Per-note toggle controlling whether checked checkbox lines are visible in the editor. Defaults to `true` (all visible). When `false`, checked lines and their subtrees are hidden behind a "(N completed)" placeholder. Applies to a note when opened as the main or an embedded editor. The parallel `showFuture`, `showActive`, and `showHidden` flags also default to true.
+- **showCompleted**: Legacy migration input. On first open, its value seeds the viewing user's `displaySettings/default/contexts/{noteId}` completed default. It is no longer written by UI toggles. `showFuture`, `showActive`, and `showHidden` are unused legacy fields. The approved plan retains these fields until all applicable note contexts have been seeded; see [band collapse settings](band-collapse-settings.md).
 - **attrs**: Derived from task directives in `content`, written in the same operation as content. Keys are `due`, `start`, `prominence`, `resolved_at`, `canceled_at`, and `reactivated_at` when present. Typed values are flattened by `extractAttrs`; date/time values are ISO strings. Merge writes delete the field when empty; new-document writes omit it. It is a query cache, not the source of truth.
 - **onceCache**: Persistent cache for `once{...}` expression results. Keys are normalized AST strings (from AstNormalizer), values are serialized DslValues. Enables cross-client consistency: the first client to evaluate `once{datetime}` caches the result, and all subsequent evaluations (including on other devices) return the same value.
 - **rootNoteId**: Set on all non-root notes to enable `where('rootNoteId', '==', rootId)` single-query loading. Null for root notes. During tree save, all descendants get this set to the root note's ID. Old-format notes without this field are migrated lazily on save.

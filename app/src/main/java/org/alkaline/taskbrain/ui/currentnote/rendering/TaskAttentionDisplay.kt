@@ -6,7 +6,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import org.alkaline.taskbrain.dsl.TaskAttention
-import org.alkaline.taskbrain.ui.currentnote.TaskRevealState
+import org.alkaline.taskbrain.ui.currentnote.*
+import org.alkaline.taskbrain.data.*
+import kotlinx.coroutines.launch
 import org.alkaline.taskbrain.ui.currentnote.LineState
 import org.alkaline.taskbrain.ui.currentnote.EditorController
 import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
@@ -14,27 +16,32 @@ import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils.CompletedDi
 import org.alkaline.taskbrain.ui.currentnote.util.applyTaskAttention
 import java.time.ZoneId
 
-internal data class LiveAttentionDisplay(val display: CompletedDisplay, val reveal: (Int, Int) -> Unit, val revealedScheduled: Set<Int>, val hide: (Int) -> Unit)
+internal data class LiveAttentionDisplay(val display: CompletedDisplay, val expand: (Int, Int) -> Unit, val collapse: (Int) -> Unit)
 
 /** Render-only deadlines, canceled while inactive and recomputed on resume. */
 @Composable
 internal fun rememberTaskAttentionDisplay(
-    base: CompletedDisplay, lines: List<LineState>, texts: List<String>, controller: EditorController, isHopper: Boolean = false, showCompleted: Boolean = true,
+    base: CompletedDisplay, lines: List<LineState>, texts: List<String>, controller: EditorController, isHopper: Boolean = false,
 ): LiveAttentionDisplay {
     val notes by org.alkaline.taskbrain.data.NoteStore.notes.collectAsState()
-    val note = notes.find { it.id == controller.state.parentId }
-    LaunchedEffect(note?.showFuture, note?.showActive, note?.showHidden, controller.state.parentId) {
-        controller.state.showFuture = note?.showFuture ?: true
-        controller.state.showActive = note?.showActive ?: true
-        controller.state.showHidden = note?.showHidden ?: true
-    }
-    controller.state.shownCompletedBand = showCompleted
+    val context = LocalDisplayContext.current ?: controller.state.parentId
+    val inherited = LocalDisplayAncestors.current
+    val note = notes.find { it.id == context }
+    val version by DisplaySettingsStore.version.collectAsState()
+    val scope = rememberCoroutineScope()
+    DisposableEffect(context) { val stop = DisplaySettingsStore.subscribe(context); onDispose { stop() } }
+    LaunchedEffect(context, note?.showCompleted, version) { if (note != null) DisplaySettingsStore.seed(context, note.showCompleted) }
+    val ancestry = mutableMapOf<Int, List<String>>()
+    fun ancestors(index: Int) = ancestry.getOrPut(index) { bandAncestors(lines, index, controller.state.parentId, inherited) }
+    fun collapsed(index: Int, band: org.alkaline.taskbrain.dsl.VisibilityBand): Boolean = band.collapsible()?.let {
+        DisplaySettingsStore.resolve(context, ancestors(index), it, note?.showCompleted ?: true) == BandState.Collapsed
+    } ?: false
+    version // Subscribe to optimistic settings and remote changes.
     val zone = ZoneId.systemDefault().id
     val configs = remember(texts, zone) { texts.map { TaskAttention.compile(it, zone) } }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val reveal = remember(controller) { TaskRevealState() }
-    var revealVersion by remember { mutableIntStateOf(0) }
-    var hiddenDrafts by remember(controller, controller.state.attentionSaveVersion) { mutableStateOf<Set<String>>(emptySet()) }
+    val savedConfigs = remember(controller, controller.state.attentionSaveVersion, zone) { controller.state.savedAttentionTexts.mapValues { TaskAttention.compile(it.value, zone) } }
+    val placementConfigs = lines.map { savedConfigs[it.effectiveId] ?: TaskAttention.compile("", zone) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(configs, lifecycle) {
         if (configs.none { it.startMs != null }) return@LaunchedEffect
@@ -49,7 +56,7 @@ internal fun rememberTaskAttentionDisplay(
     val ids = lines.map { it.effectiveId }
     val bandOrder = remember(controller) { org.alkaline.taskbrain.ui.currentnote.TaskBandOrderState() }
     LaunchedEffect(controller, now, zone, controller.state.attentionSaveVersion) {
-        bandOrder.observe(ids, texts, now, zone, controller.state.attentionSaveVersion)?.let {
+        bandOrder.observe(ids, texts, now, zone, controller.state.attentionSaveVersion, placementConfigs)?.let {
             controller.applyBandDisplayOrder(it, now, zone)
         }
     }
@@ -74,10 +81,28 @@ internal fun rememberTaskAttentionDisplay(
     LaunchedEffect(activated) {
         if (activated.isNotEmpty()) { delay(5000); now = System.currentTimeMillis() }
     }
-    val held = (controller.state.attentionHoldIds + ids.filter { !controller.state.isSavedBranchId(it) }) - hiddenDrafts
-    revealVersion // Subscribe to explicit reveal/hide actions.
-    val overrides = reveal.observe(ids, texts, controller.state.focusedLineId, controller.state.attentionSaveVersion, held)
-    val attention = applyTaskAttention(base, texts, configs, now, overrides, isHopper, controller.state.showFuture, controller.state.showHidden, controller.state.showActive)
+    val attention = applyTaskAttention(base, texts, placementConfigs, now, ::collapsed, isHopper)
+    val headers = mutableMapOf<Int, BandHeader>()
+    val groups = mutableSetOf<Pair<String, CollapsibleBand>>()
+    placementConfigs.forEachIndexed { index, config ->
+        val band = config.band(now).collapsible()
+        if (band != null && index > 0 && index !in attention.effectiveHidden && groups.add(ancestors(index).first() to band)) {
+            headers[index] = BandHeader(band, placementConfigs.indices.count { it > 0 && ancestors(it).first() == ancestors(index).first() && placementConfigs[it].band(now).collapsible() == band })
+        }
+    }
+    fun setCollapsed(index: Int, value: Boolean, explicit: CollapsibleBand? = null) {
+        val band = explicit ?: placementConfigs.getOrNull(index)?.band(now)?.collapsible() ?: return
+        scope.launch {
+            try { DisplaySettingsStore.set(context, ancestors(index).firstOrNull() ?: context, band, if (value) BandState.Collapsed else BandState.Expanded) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { controller.state.occurrenceError = e.message }
+        }
+    }
+    controller.state.displayContextId = context
+    controller.state.displayAncestors = inherited
+    controller.state.bandHeaders = headers
+    controller.state.setBandCollapsed = ::setCollapsed
+    controller.state.isBandCollapsed = { index, band -> DisplaySettingsStore.resolve(context, ancestors(index), band, note?.showCompleted ?: true) == BandState.Collapsed }
     var display = attention.display
     val slots = mutableMapOf<Int, List<String>>()
     configs.forEachIndexed { i, config ->
@@ -95,15 +120,17 @@ internal fun rememberTaskAttentionDisplay(
         slots[end] = slots.getOrDefault(end, emptyList()) + ids[i]
     }
     controller.state.occurrenceSlots = slots
-    if (!showCompleted) {
-        display = display.copy(displayItems = display.displayItems.mapIndexed { itemIndex, item ->
-            if (item is CompletedLineUtils.DisplayItem.CompletedPlaceholder && !item.scheduled) {
-                val end = CompletedLineUtils.blockEndExclusive(display.displayItems, itemIndex, lines.size) - 1
-                item.copy(count = item.count + slots.getOrDefault(end, emptyList()).count { it in history && controller.state.tabDepthsFromStructure()[ids.indexOf(it)] == item.indentLevel })
-            } else item
-        })
+    display = display.copy(displayItems = display.displayItems.mapIndexed { itemIndex, item ->
+        if (item is CompletedLineUtils.DisplayItem.CompletedPlaceholder && !item.scheduled) {
+            val end = CompletedLineUtils.blockEndExclusive(display.displayItems, itemIndex, lines.size) - 1
+            item.copy(count = item.count + slots.getOrDefault(end, emptyList()).count { it in history && controller.state.tabDepthsFromStructure()[ids.indexOf(it)] == item.indentLevel })
+        } else item
+    })
+    for ((index, header) in headers.toMap()) if (header.band == CollapsibleBand.Completed) {
+        headers[index] = header.copy(count = header.count + slots.values.flatten().count { it in history && ancestors(ids.indexOf(it)).first() == ancestors(index).first() })
     }
-    controller.state.activeHiddenIndices = attention.activeHidden
+    controller.hiddenIndices = display.effectiveHidden
+    controller.state.activeHiddenIndices = emptySet()
     controller.state.futureHiddenIndices = attention.futureHidden
     controller.state.scheduledHiddenLineIds = attention.scheduledHidden.map { ids[it] }.toSet()
     val hiddenIds = display.effectiveHidden.map { lines[it].effectiveId }.toSet()
@@ -121,12 +148,5 @@ internal fun rememberTaskAttentionDisplay(
             if (state.hasSelection) state.clearSelection()
         }
     }
-    return LiveAttentionDisplay(display, reveal = { start, end ->
-        hiddenDrafts = hiddenDrafts - ids.subList(start, end + 1).toSet()
-        reveal.show(ids, texts, start, end)
-        revealVersion++
-    }, revealedScheduled = attention.revealedScheduled, hide = { index ->
-        hiddenDrafts = hiddenDrafts + (reveal.hideGroup(ids, texts, index, overrides) intersect held)
-        revealVersion++
-    })
+    return LiveAttentionDisplay(display, expand = { start, _ -> setCollapsed(start, false) }, collapse = { index -> setCollapsed(index, true) })
 }

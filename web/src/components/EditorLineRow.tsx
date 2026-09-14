@@ -1,3 +1,5 @@
+import { DisplayAncestorsContext } from '@/editor/DisplayContext'
+import { bandAncestors } from '@/editor/BandCollapse'
 import type { CSSProperties } from 'react'
 import { EditorLine, type EditorLineProps } from './EditorLine'
 import { rowOpacityStyle } from '@/editor/CompletedLineUtils'
@@ -41,7 +43,10 @@ export function EditorLineRow({
   extraAttrs,
 }: EditorLineRowProps) {
   const text = lineProps.editorState.lines[lineProps.lineIndex]?.text
-  return (
+  const state = lineProps.editorState
+  const index = lineProps.lineIndex
+  return (<>
+    <DisplayAncestorsContext.Provider value={[state.lines[index]!.effectiveId, ...bandAncestors(state.lines, index, state.parentId, state.displayAncestors)]}>
     <div
       {...{ [lineIndexAttr]: lineProps.lineIndex }}
       {...extraAttrs}
@@ -50,5 +55,6 @@ export function EditorLineRow({
     >
       <EditorLine {...lineProps} />
     </div>
-  )
+    </DisplayAncestorsContext.Provider>
+  </>)
 }

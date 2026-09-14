@@ -1,6 +1,7 @@
 package org.alkaline.taskbrain.ui.currentnote.ime
 
 import org.alkaline.taskbrain.ui.currentnote.rendering.rememberTaskAttentionDisplay
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Column
@@ -36,7 +37,6 @@ import org.alkaline.taskbrain.ui.currentnote.LocalInlineButtonExecutor
 import org.alkaline.taskbrain.ui.currentnote.LocalNavigateToNote
 import org.alkaline.taskbrain.ui.currentnote.LocalInlineEditState
 import org.alkaline.taskbrain.ui.currentnote.LocalParentScrollState
-import org.alkaline.taskbrain.ui.currentnote.LocalParentShowCompleted
 import org.alkaline.taskbrain.ui.currentnote.LocalSelectionCoordinator
 import org.alkaline.taskbrain.ui.currentnote.gestures.EMPTY_LINE_LAYOUT
 import org.alkaline.taskbrain.ui.currentnote.gestures.editorPointerInput
@@ -267,19 +267,15 @@ internal fun InlineNoteEditor(
         }
     }
 
-    // The parent editor's showCompleted overrides this embedded note's own setting.
-    // When opened standalone (no parent context), parentShowCompleted is null and we
-    // leave hidden indices empty.
-    val parentShowCompleted = LocalParentShowCompleted.current
     val lineTexts = CompletedLineUtils.toTabIndentedTexts(editorState.lines)
     // Hopper : hide every line whose head branchId isn't in the
     // visible set (the label + first-N-unchecked subtrees). Supersedes the
-    // showCompleted filter — the hopper already excludes checked items. The window
+    // band collapse — the hopper already excludes checked items. The window
     // is FROZEN here — it advances only at save (CurrentNoteViewModel.saveAll calls
     // recomputeHopperVisibleIds), so checking a line keeps it visible in place
     // until save rather than popping the next item in.
     val hopperVisibleIds = session.hopperVisibleIds
-    val hiddenIndices = remember(lineTexts, parentShowCompleted, hopperVisibleIds) {
+    val hiddenIndices = remember(lineTexts, hopperVisibleIds) {
         when {
             hopperVisibleIds != null -> editorState.lines.indices
                 .filter {
@@ -290,7 +286,6 @@ internal fun InlineNoteEditor(
                     id !in hopperVisibleIds && editorState.isSavedBranchId(id)
                 }
                 .toSet()
-            parentShowCompleted == false -> CompletedLineUtils.computeHiddenIndices(lineTexts, false)
             else -> emptySet()
         }
     }
@@ -306,7 +301,7 @@ internal fun InlineNoteEditor(
             hiddenIndices, recentlyCheckedSnapshot, lineTexts, isHopper = hopperVisibleIds != null,
         )
     }
-    val attention = rememberTaskAttentionDisplay(completed, editorState.lines, lineTexts, controller, hopperVisibleIds != null, showCompleted = parentShowCompleted ?: true)
+    val attention = rememberTaskAttentionDisplay(completed, editorState.lines, lineTexts, controller, hopperVisibleIds != null)
     val effectiveHidden = attention.display.effectiveHidden
     val fadedIndices = attention.display.fadedIndices
     val displayItems = attention.display.displayItems
@@ -382,9 +377,7 @@ internal fun InlineNoteEditor(
                 textStyle = textStyle,
                 cache = lineLayoutCache,
                 fadedIndices = fadedIndices,
-                onRevealScheduled = attention.reveal,
-                revealedScheduled = attention.revealedScheduled,
-                onHideScheduled = attention.hide,
+                onExpandBand = attention.expand,
                 directiveResults = directiveResults,
                 directiveCallbacks = directiveCallbacks,
                 buttonCallbacks = buttonCallbacks,
@@ -440,20 +433,23 @@ internal fun InlineNoteEditor(
 }
 
 /** Read-only occurrence text with ordinary, save-deferred checkbox write-back. */
-internal data class OccurrenceProjection(val text: String, val checked: Boolean, val onCheckedChange: (Boolean) -> Unit)
+internal data class OccurrenceProjection(val text: String, val checked: Boolean, val onCheckedChange: (Boolean) -> Unit, val onCollapse: (() -> Unit)? = null)
 
 /** History data-source overload: projection rows never enter the host's EditorState. */
 @Composable
 internal fun InlineNoteEditor(source: OccurrenceProjection, textStyle: TextStyle) {
-    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+    androidx.compose.foundation.layout.Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.Top) {
         androidx.compose.foundation.text.BasicText(
             "↺" + if (source.checked) source.text.trimStart().take(1) else "☐",
             style = textStyle.copy(color = textStyle.color.copy(alpha = 0.55f)),
             modifier = Modifier.toggleable(value = source.checked, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = source.onCheckedChange))
-        androidx.compose.foundation.text.selection.SelectionContainer {
+        androidx.compose.foundation.text.selection.SelectionContainer(Modifier.weight(1f)) {
             androidx.compose.foundation.text.BasicText(
                 source.text.removePrefix("☑ ").removePrefix("☐ ").removePrefix("⊘ ").removePrefix("▣ "),
                 style = textStyle.copy(color = textStyle.color.copy(alpha = 0.55f)))
         }
+        source.onCollapse?.let { org.alkaline.taskbrain.ui.currentnote.rendering.BandCaret(
+            org.alkaline.taskbrain.data.CollapsibleBand.Completed, expanded = true, onToggle = it) }
+
     }
 }

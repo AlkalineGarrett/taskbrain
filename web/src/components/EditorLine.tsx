@@ -1,3 +1,4 @@
+import { BandCaret } from './BandCaret'
 import { useRef, useEffect, useState, useCallback, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { EditorController } from '@/editor/EditorController'
@@ -25,7 +26,6 @@ import { useEditorLineMouse } from '@/hooks/useEditorLineMouse'
 import styles from './EditorLine.module.css'
 
 export interface EditorLineProps {
-  onHideScheduled?: () => void
   lineIndex: number
   controller: EditorController
   editorState: EditorState
@@ -57,7 +57,6 @@ export interface EditorLineProps {
 
 export function EditorLine({
   lineIndex,
-  onHideScheduled,
   controller,
   editorState,
   directiveResults,
@@ -376,8 +375,9 @@ export function EditorLine({
           </div>
         </div>
       )}
-      {onHideScheduled && <button className={styles.hideScheduled} onMouseDown={e => e.preventDefault()} onClick={onHideScheduled}>Hide</button>}
       </div>
+      {editorState.bandHeaders.get(lineIndex) && <BandCaret band={editorState.bandHeaders.get(lineIndex)!.band} expanded
+        onToggle={() => editorState.setBandCollapsed(lineIndex, true, editorState.bandHeaders.get(lineIndex)!.band)} />}
       {glyphMenuPos && createPortal(
         // Portal to the body: rendered in-place it would sit inside the row's
         // reduced-opacity, stacking-context-creating wrapper (completed/cancelled/

@@ -14,8 +14,8 @@ function defaultProps(menuOverrides: Partial<NoteMenuActions> = {}) {
     anyDirty: false,
     saveStatus: 'idle' as const,
     menu: {
-      showCompleted: true,
-      onToggleShowCompleted: vi.fn(),
+      collapsedBands: {},
+      onToggleBand: vi.fn(),
       ...menuOverrides,
     },
   }
@@ -46,14 +46,14 @@ describe('NoteStatusBar — Copy reference menu item', () => {
 
 it('keeps band toggles in the note menu with current-state glyphs and closes after choosing one', () => {
   const onToggleBand = vi.fn()
-  render(<NoteStatusBar {...defaultProps({ showFuture: false, showActive: true, showHidden: false, onToggleBand })} />)
-  expect(screen.queryByText('Show future')).toBeNull()
+  render(<NoteStatusBar {...defaultProps({ collapsedBands: { future: true, hidden: false, completed: false }, onToggleBand })} />)
+  expect(screen.queryByText('Collapse future')).toBeNull()
   fireEvent.click(screen.getByTitle(NOTE_MENU))
-  expect(screen.getByText('Show future').closest('button')).toHaveTextContent('☐')
-  expect(screen.getByText('Show active').closest('button')).toHaveTextContent('☑')
-  expect(screen.getByText('Show hidden').closest('button')).toHaveTextContent('☐')
-  expect(screen.getByText('Show completed')).toBeInTheDocument()
-  fireEvent.click(screen.getByText('Show future'))
-  expect(onToggleBand).toHaveBeenCalledWith('Future')
+  expect(screen.getByText('Collapse future').closest('button')).toHaveTextContent('☑')
+  expect(screen.queryByText('Collapse active')).toBeNull()
+  expect(screen.getByText('Collapse hidden').closest('button')).toHaveTextContent('☐')
+  expect(screen.getByText('Collapse completed')).toBeInTheDocument()
+  fireEvent.click(screen.getByText('Collapse future'))
+  expect(onToggleBand).toHaveBeenCalledWith('future')
   expect(screen.queryByText('Show active')).toBeNull()
 })

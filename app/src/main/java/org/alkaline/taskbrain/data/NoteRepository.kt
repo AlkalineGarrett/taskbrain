@@ -1189,38 +1189,6 @@ class NoteRepository(
 
     // ── Utility operations ──────────────────────────────────────────────
 
-    suspend fun updateBandVisibility(noteId: String, band: String, shown: Boolean): Result<Unit> = ioLogged("updateBandVisibility") {
-        val userId = requireUserId()
-        require(band in setOf("Future", "Active", "Hidden"))
-        val field = "show$band"
-        noteRef(noteId).update(mapOf(field to shown, "updatedAt" to FieldValue.serverTimestamp())).await()
-        NoteStore.getBranch(noteId)?.let {
-            NoteStore.applyLocalWrite(listOf(when (band) {
-                "Future" -> it.copy(showFuture = shown, updatedAt = null)
-                "Active" -> it.copy(showActive = shown, updatedAt = null)
-                else -> it.copy(showHidden = shown, updatedAt = null) }))
-        }
-        UserDocSignal.bump(db, userId, UserDocSignal.Channel.NOTES)
-    }
-
-    suspend fun updateShowCompleted(noteId: String, showCompleted: Boolean): Result<Unit> = ioLogged("updateShowCompleted") {
-        val userId = requireUserId()
-        noteRef(noteId).update(
-            mapOf(
-                "showCompleted" to showCompleted,
-                "updatedAt" to FieldValue.serverTimestamp(),
-            ),
-        ).await()
-        FirestoreUsage.recordWrite("updateShowCompleted", FirestoreUsage.WriteType.UPDATE)
-        // Optimistic: reflect the flag on the store's reconstructed note now, so a
-        // view directive embedding this note (which reads showCompleted from the
-        // store) doesn't lag the acting client's toggle by the echo.
-        NoteStore.getBranch(noteId)?.let {
-            NoteStore.applyLocalWrite(listOf(it.copy(showCompleted = showCompleted, updatedAt = null)))
-        }
-        UserDocSignal.bump(db, userId, UserDocSignal.Channel.NOTES)
-    }
-
     /**
      * Builds tracked lines from existing lines + new content via the shared
      * [reconcileLineBranchIds] / [enforceParentBranchId] helpers.

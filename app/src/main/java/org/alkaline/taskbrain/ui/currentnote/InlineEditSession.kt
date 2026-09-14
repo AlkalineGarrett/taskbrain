@@ -196,7 +196,8 @@ class InlineEditSession(
  * Read by [InlineNoteEditor] inside a view directive so the parent's setting overrides
  * each embedded note's own setting. Null when not inside a parent editor context.
  */
-val LocalParentShowCompleted = compositionLocalOf<Boolean?> { null }
+val LocalDisplayContext = compositionLocalOf<String?> { null }
+val LocalDisplayAncestors = compositionLocalOf<List<String>> { emptyList() }
 
 /**
  * CompositionLocal carrying "is a save currently in flight?" down the tree.

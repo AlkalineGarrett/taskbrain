@@ -152,7 +152,7 @@ export function useSaveCoordinator({
       // Advance the hopper window now that the just-checked items are sorted:
       // they drop out and the next unchecked rise, in the SAME synchronous pass as
       // the sort (one visible transition, no store round-trip). Hopper-only —
-      // updateHiddenIndices() with no parentShowCompleted would wrongly clear a
+      // updateHiddenIndices() would clear the contextual
       // plain embedded session's completed-collapse set. See docs/hopper.md.
       if (session.hopperVisibleIds != null) {
         session.recomputeHopperVisibleIds()
