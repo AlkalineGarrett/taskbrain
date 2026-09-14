@@ -82,7 +82,7 @@ object TaskConfigExtractor {
             else -> attrs.canceledAt
         } ?: return null
         fun temporal(v: DslValue?) = v is DateVal || v is DateTimeVal
-        if (key == "prominence") return if (value is StringVal && value.value in listOf("hidden", "dimmed", "normal")) null
+        if (key == "prominence") return if (value is StringVal && AttentionLevel.fromSerialized(value.value)?.isRenderTier == true) null
             else "Unrecognized prominence: use hidden, dimmed, or normal."
         if (key == "start" && value is DayTimeOffsetVal) return if (temporal(extractTaskConfig(line).attrs.due)) null
             else "relative .start also needs .due to be set"

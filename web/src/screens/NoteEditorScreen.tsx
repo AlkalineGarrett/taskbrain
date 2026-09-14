@@ -1,6 +1,6 @@
 import { displaySettingsStore, DISPLAY_DEFAULT, type CollapsibleBand } from '@/data/DisplaySettingsStore'
 import { DisplayAncestorsContext } from '@/editor/DisplayContext'
-import { bandAncestors } from '@/editor/BandCollapse'
+import { bandAncestors, bandAncestorsById } from '@/editor/BandCollapse'
 import { OccurrenceViews } from '@/components/OccurrenceViews'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Fragment, useCallback, useEffect, useState, useMemo } from 'react'
@@ -379,6 +379,9 @@ export function NoteEditorScreen() {
   }
 
   const { displayItems, fadedIndices, expandBand } = useCompletedLineDisplay(editorState, controller)
+  // One effectiveId→line map per render, reused by every row's bandAncestors call.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const bandById = useMemo(() => bandAncestorsById(editorState.lines), [editorState.lines, editorState.lines.map(l => l.effectiveId).join(',')])
 
   const handleDirectiveEdit = (occurrenceKey: string, newSourceText: string) => {
     for (const line of editorState.lines) {
@@ -523,7 +526,7 @@ export function NoteEditorScreen() {
       {displayItems.map((item, i) => <Fragment key={item.type === "visible" ? editorState.lines[item.realIndex]!.effectiveId : "ph-" + i}>
           {item.type === 'placeholder' ? (
             <CompletedPlaceholderRow
-              future={item.future} active={item.active} scheduled={item.scheduled ?? false}
+              future={item.future} scheduled={item.scheduled ?? false}
               onToggle={() => expandBand(item.startIndex, item.endIndex)}
               key={`ph-${i}`}
               count={item.count}
@@ -563,7 +566,7 @@ export function NoteEditorScreen() {
             // by tempId would remount every moved line (move rebuilds LineState).
             const rowKey = editorState.lines[item.realIndex]?.effectiveId ?? `line-${item.realIndex}`
             return (
-              <DisplayAncestorsContext.Provider key={rowKey} value={[editorState.lines[item.realIndex]!.effectiveId, ...bandAncestors(editorState.lines, item.realIndex, editorState.parentId)]}>
+              <DisplayAncestorsContext.Provider key={rowKey} value={[editorState.lines[item.realIndex]!.effectiveId, ...bandAncestors(editorState.lines, item.realIndex, editorState.parentId, [], bandById)]}>
                 {!hideRow && (
                   <EditorLineRow
                     faded={fadedIndices.has(item.realIndex)}

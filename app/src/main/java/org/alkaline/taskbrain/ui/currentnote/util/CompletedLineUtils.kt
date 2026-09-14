@@ -67,7 +67,6 @@ object CompletedLineUtils {
             val blockStartIndex: Int,
             val scheduled: Boolean = false,
             val future: Boolean = false,
-            val active: Boolean = false,
         ) : DisplayItem()
     }
 
@@ -96,7 +95,7 @@ object CompletedLineUtils {
      * Computes display items from a pre-computed hidden set.
      * Useful when the caller needs to modify the hidden set (e.g. excluding recently-checked lines).
      */
-    fun computeDisplayItemsFromHidden(lines: List<String>, hidden: Set<Int>, scheduled: Set<Int> = emptySet(), future: Set<Int> = emptySet(), active: Set<Int> = emptySet()): List<DisplayItem> {
+    fun computeDisplayItemsFromHidden(lines: List<String>, hidden: Set<Int>, scheduled: Set<Int> = emptySet(), future: Set<Int> = emptySet()): List<DisplayItem> {
         if (hidden.isEmpty()) return lines.indices.map { DisplayItem.VisibleLine(it) }
         val result = mutableListOf<DisplayItem>()
         var i = 0
@@ -120,13 +119,13 @@ object CompletedLineUtils {
                     while (
                         i < lines.size &&
                         i in hidden &&
-                        (i in scheduled) == (blockStart in scheduled) && (i in future) == (blockStart in future) && (i in active) == (blockStart in active) &&
+                        (i in scheduled) == (blockStart in scheduled) && (i in future) == (blockStart in future) &&
                         IndentationUtils.getIndentLevel(lines[i]) >= placeholderIndent
                     ) {
                         if (IndentationUtils.getIndentLevel(lines[i]) == placeholderIndent) count++
                         i++
                     }
-                    result.add(DisplayItem.CompletedPlaceholder(count, placeholderIndent, blockStart, scheduled = blockStart in scheduled, future = blockStart in future, active = blockStart in active))
+                    result.add(DisplayItem.CompletedPlaceholder(count, placeholderIndent, blockStart, scheduled = blockStart in scheduled, future = blockStart in future))
                 }
             }
         }

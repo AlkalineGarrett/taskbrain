@@ -702,7 +702,6 @@ export class EditorController {
     return changed
   }
 
-  /** Clock-driven band ordering preserves line objects and does not persist content. */
   /** Reorder existing line objects for a clock transition, without a content write or undo step. */
   applyBandDisplayOrder(permutation: number[], nowMs: number, zone: string): void {
     if (permutation.every((value, i) => value === i)) return
@@ -712,8 +711,6 @@ export class EditorController {
     this.state.onBandDisplayOrderChanged?.(nowMs, zone)
     this.state.requestSilentUpdate()
   }
-
-  reconcileOnLoad(_nowMs: number, _zoneId: string): Array<[string, OccurrenceRollover]> { return [] }
 
   advanceRecurringOnSave(nowMs: number, zoneId: string): Array<[string, OccurrenceRollover]> {
     const rollovers: Array<[string, OccurrenceRollover]> = []

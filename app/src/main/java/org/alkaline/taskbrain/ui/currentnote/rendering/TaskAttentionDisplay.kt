@@ -4,6 +4,9 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import org.alkaline.taskbrain.dsl.TaskAttention
 import org.alkaline.taskbrain.ui.currentnote.*
@@ -13,6 +16,7 @@ import org.alkaline.taskbrain.ui.currentnote.LineState
 import org.alkaline.taskbrain.ui.currentnote.EditorController
 import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils
 import org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils.CompletedDisplay
+import org.alkaline.taskbrain.ui.currentnote.util.IndentationUtils
 import org.alkaline.taskbrain.ui.currentnote.util.applyTaskAttention
 import java.time.ZoneId
 
@@ -31,8 +35,9 @@ internal fun rememberTaskAttentionDisplay(
     val scope = rememberCoroutineScope()
     DisposableEffect(context) { val stop = DisplaySettingsStore.subscribe(context); onDispose { stop() } }
     LaunchedEffect(context, note?.showCompleted, version) { if (note != null) DisplaySettingsStore.seed(context, note.showCompleted) }
+    val byId = remember(lines, lines.map { it.effectiveId }) { bandAncestorsById(lines) }
     val ancestry = mutableMapOf<Int, List<String>>()
-    fun ancestors(index: Int) = ancestry.getOrPut(index) { bandAncestors(lines, index, controller.state.parentId, inherited) }
+    fun ancestors(index: Int) = ancestry.getOrPut(index) { bandAncestors(lines, index, controller.state.parentId, inherited, byId) }
     fun collapsed(index: Int, band: org.alkaline.taskbrain.dsl.VisibilityBand): Boolean = band.collapsible()?.let {
         DisplaySettingsStore.resolve(context, ancestors(index), it, note?.showCompleted ?: true) == BandState.Collapsed
     } ?: false
@@ -41,7 +46,8 @@ internal fun rememberTaskAttentionDisplay(
     val configs = remember(texts, zone) { texts.map { TaskAttention.compile(it, zone) } }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val savedConfigs = remember(controller, controller.state.attentionSaveVersion, zone) { controller.state.savedAttentionTexts.mapValues { TaskAttention.compile(it.value, zone) } }
-    val placementConfigs = lines.map { savedConfigs[it.effectiveId] ?: TaskAttention.compile("", zone) }
+    val emptyConfig = remember(zone) { TaskAttention.compile("", zone) }
+    val placementConfigs = remember(savedConfigs, emptyConfig, lines.map { it.effectiveId }) { lines.map { savedConfigs[it.effectiveId] ?: emptyConfig } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(configs, lifecycle) {
         if (configs.none { it.startMs != null }) return@LaunchedEffect
@@ -66,7 +72,8 @@ internal fun rememberTaskAttentionDisplay(
         if (historyIds.isEmpty()) { history = emptyMap(); controller.state.occurrenceError = null; return@LaunchedEffect }
         try {
             val repo = org.alkaline.taskbrain.data.LineHistoryRepository()
-            history = historyIds.flatMap { repo.readPage(it, 1, newestFirst = true) }.associateBy { it.branchId }
+            history = coroutineScope { historyIds.map { async { repo.readPage(it, 1, newestFirst = true) } }.awaitAll() }
+                .flatten().associateBy { it.branchId }
             controller.state.occurrenceError = null
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { controller.state.occurrenceError = e.message }
@@ -84,10 +91,18 @@ internal fun rememberTaskAttentionDisplay(
     val attention = applyTaskAttention(base, texts, placementConfigs, now, ::collapsed, isHopper)
     val headers = mutableMapOf<Int, BandHeader>()
     val groups = mutableSetOf<Pair<String, CollapsibleBand>>()
+    // Single pass: bucket eligible line counts by (group root, band); each header reads its bucket.
+    val groupCounts = mutableMapOf<Pair<String, CollapsibleBand>, Int>()
+    placementConfigs.forEachIndexed { i, config ->
+        if (i == 0) return@forEachIndexed
+        val band = config.band(now).collapsible() ?: return@forEachIndexed
+        val group = ancestors(i).first() to band
+        groupCounts[group] = (groupCounts[group] ?: 0) + 1
+    }
     placementConfigs.forEachIndexed { index, config ->
         val band = config.band(now).collapsible()
         if (band != null && index > 0 && index !in attention.effectiveHidden && groups.add(ancestors(index).first() to band)) {
-            headers[index] = BandHeader(band, placementConfigs.indices.count { it > 0 && ancestors(it).first() == ancestors(index).first() && placementConfigs[it].band(now).collapsible() == band })
+            headers[index] = BandHeader(band, groupCounts[ancestors(index).first() to band] ?: 0)
         }
     }
     fun setCollapsed(index: Int, value: Boolean, explicit: CollapsibleBand? = null) {
@@ -107,10 +122,10 @@ internal fun rememberTaskAttentionDisplay(
     val slots = mutableMapOf<Int, List<String>>()
     configs.forEachIndexed { i, config ->
         if (!config.recurring || (isHopper && i in base.effectiveHidden)) return@forEachIndexed
-        var depth = texts[i].takeWhile { it == '\t' }.length
+        var depth = IndentationUtils.getIndentLevel(texts[i])
         for (ancestor in i - 1 downTo 0) {
             if (depth == 0) break
-            val parentDepth = texts[ancestor].takeWhile { it == '\t' }.length
+            val parentDepth = IndentationUtils.getIndentLevel(texts[ancestor])
             if (parentDepth < depth) {
                 if (ancestor in display.effectiveHidden) return@forEachIndexed
                 depth = parentDepth
@@ -130,7 +145,6 @@ internal fun rememberTaskAttentionDisplay(
         headers[index] = header.copy(count = header.count + slots.values.flatten().count { it in history && ancestors(ids.indexOf(it)).first() == ancestors(index).first() })
     }
     controller.hiddenIndices = display.effectiveHidden
-    controller.state.activeHiddenIndices = emptySet()
     controller.state.futureHiddenIndices = attention.futureHidden
     controller.state.scheduledHiddenLineIds = attention.scheduledHidden.map { ids[it] }.toSet()
     val hiddenIds = display.effectiveHidden.map { lines[it].effectiveId }.toSet()

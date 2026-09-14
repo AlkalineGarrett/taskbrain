@@ -20,7 +20,6 @@ import org.alkaline.taskbrain.ui.currentnote.EditorConfig
 fun CompletedPlaceholderRow(
     count: Int,
     future: Boolean = false,
-    active: Boolean = false,
     scheduled: Boolean = true,
     onToggle: (() -> Unit)? = null,
     indentLevel: Int,
@@ -31,7 +30,6 @@ fun CompletedPlaceholderRow(
 ) {
     val label = when {
         future -> R.string.future_count
-        active -> R.string.active_count
         onToggle != null -> if (scheduled) R.string.scheduled_hidden_count else R.string.completed_band_count
         hopper -> R.string.hopper_more_count
         else -> R.string.completed_count

@@ -63,6 +63,9 @@ internal fun EditorLineItem(
      *  bubbles scroll-into-view to the parent's verticalScroll); the main editor, which
      *  scrolls its own state, passes the default. */
     rowModifier: Modifier = Modifier,
+    /** Per-render effectiveId→line map, built once by the caller and threaded into
+     *  [bandAncestors] to avoid the O(n) `.find` walk. Null falls back to building it here. */
+    bandById: Map<String, LineState>? = null,
 ) {
     val lineSelection = state.getLineSelection(index)
     val lineEndOffset = state.getLineStartOffset(index) + lineState.text.length
@@ -71,7 +74,7 @@ internal fun EditorLineItem(
         state.selection.max > lineEndOffset &&
         index < state.lines.lastIndex
 
-    CompositionLocalProvider(LocalDisplayAncestors provides (listOf(lineState.effectiveId) + bandAncestors(state.lines, index, state.parentId, state.displayAncestors))) {
+    CompositionLocalProvider(LocalDisplayAncestors provides (listOf(lineState.effectiveId) + bandAncestors(state.lines, index, state.parentId, state.displayAncestors, bandById))) {
     ControlledLineView(
         lineIndex = index,
         contentAlpha = alpha,

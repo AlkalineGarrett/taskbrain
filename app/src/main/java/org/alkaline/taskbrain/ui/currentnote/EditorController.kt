@@ -939,8 +939,6 @@ class EditorController(
         state.requestSilentUpdate()
     }
 
-    fun reconcileOnLoad(nowMs: Long, zoneId: String): List<Pair<String, RecurrenceBookkeeping.OccurrenceRollover>> = emptyList()
-
     fun advanceRecurringOnSave(nowMs: Long, zoneId: String): List<Pair<String, RecurrenceBookkeeping.OccurrenceRollover>> {
         val rollovers = mutableListOf<Pair<String, RecurrenceBookkeeping.OccurrenceRollover>>()
         for (line in state.lines) {

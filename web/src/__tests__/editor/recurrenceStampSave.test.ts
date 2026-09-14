@@ -70,7 +70,6 @@ describe('save-only recurring completion', () => {
     const before = state.text
     controller.toggleCheckboxOnLine('seed0')
     expect(state.text).not.toContain('.resolved_at')
-    expect(controller.reconcileOnLoad(999999, 'UTC')).toEqual([])
     controller.toggleCheckboxOnLine('seed0')
     controller.prepareForSave(0, 'UTC')
     expect(state.text).toBe(before)
@@ -87,12 +86,6 @@ describe('save-only recurring completion', () => {
     controller.prepareForSave(30000, 'UTC')
     expect(state.text).toBe(after)
     expect(state.historyChanges.size).toBe(1)
-  })
-  it('reopening never advances a completed recurring task', () => {
-    const { controller, state } = controllerWith('☑ Ping {recur(after: "1m")} {.due: parse_datetime("2026-01-01 10:00")} {.resolved_at: parse_datetime("2026-01-01 10:00")}')
-    const before = state.text
-    expect(controller.reconcileOnLoad(Date.UTC(2026, 8, 1), 'UTC')).toEqual([])
-    expect(state.text).toBe(before)
   })
   it('a ghost toggle is reversible before save and pops only its occurrence on save', () => {
     const { controller, state } = controllerWith('☐ Ping {recur(after: "1d")} {.due: parse_datetime("2026-01-03 10:00")}')

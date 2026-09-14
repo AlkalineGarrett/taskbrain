@@ -4,13 +4,14 @@ import { TaskActivationState, TaskBandOrderState } from '@/editor/TaskActivation
 import { taskMarker, taskBand, VisibilityBand } from '@/dsl/taskAttention'
 import { noteStore } from '@/data/NoteStore'
 import { DisplayContext, DisplayAncestorsContext } from '@/editor/DisplayContext'
-import { bandAncestors, collapsibleBand } from '@/editor/BandCollapse'
+import { bandAncestors, bandAncestorsById, collapsibleBand } from '@/editor/BandCollapse'
 import { displaySettingsStore, type CollapsibleBand } from '@/data/DisplaySettingsStore'
 import { useEffect, useMemo, useState, useRef, useContext, useSyncExternalStore, useCallback } from 'react'
 import { compileTaskAttention } from '@/dsl/taskAttention'
 import { applyTaskAttention, type AttentionDisplay } from '@/editor/TaskAttentionDisplay'
 import type { EditorController } from '@/editor/EditorController'
 import { nearestVisibleLine, toTabIndentedTexts } from '@/editor/CompletedLineUtils'
+import { getIndentLevelFromText } from '@/editor/IndentationUtils'
 import type { LineState } from '@/editor/LineState'
 
 /** Live render-only deadlines: no content mutation, save, or directive reevaluation on clock ticks. */
@@ -29,9 +30,13 @@ export function useTaskAttentionDisplay(base: AttentionDisplay, lines: LineState
   useEffect(() => {
     if (noteStore.getBranch(context)) void displaySettingsStore.seed(context, legacy)
   }, [context, legacy, settingsVersion])
+  const ids = lines.map(l => l.effectiveId)
+  const idsKey = ids.join(',')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const byId = useMemo(() => bandAncestorsById(lines), [lines, idsKey])
   const ancestry = new Map<number, string[]>()
   const ancestors = (index: number) => {
-    if (!ancestry.has(index)) ancestry.set(index, bandAncestors(lines, index, controller?.state.parentId ?? context, inherited))
+    if (!ancestry.has(index)) ancestry.set(index, bandAncestors(lines, index, controller?.state.parentId ?? context, inherited, byId))
     return ancestry.get(index)!
   }
   const collapse = (index: number, band: VisibilityBand) => {
@@ -44,7 +49,9 @@ export function useTaskAttentionDisplay(base: AttentionDisplay, lines: LineState
   const savedConfigs = useMemo(() => controller
     ? new Map([...controller.state.savedAttentionTexts].map(([id, text]) => [id, compileTaskAttention(text, zone)]))
     : new Map(lines.map((line, i) => [line.effectiveId, configs[i]!])), [controller, saveVersion, zone])
-  const placementConfigs = lines.map(line => savedConfigs.get(line.effectiveId) ?? compileTaskAttention('', zone))
+  const emptyConfig = useMemo(() => compileTaskAttention('', zone), [zone])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const placementConfigs = useMemo(() => lines.map(line => savedConfigs.get(line.effectiveId) ?? emptyConfig), [savedConfigs, emptyConfig, idsKey])
   const [, refreshDisplay] = useState(0)
   useEffect(() => {
     if (!configs.some(c => c.startMs != null)) return
@@ -66,7 +73,6 @@ export function useTaskAttentionDisplay(base: AttentionDisplay, lines: LineState
       document.removeEventListener('visibilitychange', check)
     }
   }, [configs])
-  const ids = lines.map(l => l.effectiveId)
   const bandOrder = useMemo(() => new TaskBandOrderState(), [controller])
   useEffect(() => {
     if (!controller) return
@@ -110,14 +116,22 @@ export function useTaskAttentionDisplay(base: AttentionDisplay, lines: LineState
   const display = applyTaskAttention(base, texts, placementConfigs, now, collapse, isHopper)
   const bandHeaders = new Map<number, { band: CollapsibleBand; count: number }>()
   const seenGroups = new Set<string>()
+  // Single pass: bucket eligible line counts by (group root, band); each header reads its bucket.
+  const groupCounts = new Map<string, number>()
+  placementConfigs.forEach((config, i) => {
+    if (i === 0) return
+    const band = collapsibleBand(taskBand(config, now))
+    if (!band) return
+    const group = `${ancestors(i)[0]}/${band}`
+    groupCounts.set(group, (groupCounts.get(group) ?? 0) + 1)
+  })
   placementConfigs.forEach((config, index) => {
     const band = collapsibleBand(taskBand(config, now))
     if (!band || index === 0 || display.effectiveHidden.has(index)) return
     const group = `${ancestors(index)[0]}/${band}`
     if (seenGroups.has(group)) return
     seenGroups.add(group)
-    const count = placementConfigs.filter((other, i) => i > 0 && ancestors(i)[0] === ancestors(index)[0] && collapsibleBand(taskBand(other, now)) === band).length
-    bandHeaders.set(index, { band, count })
+    bandHeaders.set(index, { band, count: groupCounts.get(group) ?? 0 })
   })
   const setCollapsed = (index: number, collapsed: boolean, explicitBand?: CollapsibleBand) => {
     const band = explicitBand ?? collapsibleBand(taskBand(placementConfigs[index]!, now))
@@ -134,9 +148,9 @@ export function useTaskAttentionDisplay(base: AttentionDisplay, lines: LineState
     const slots = new Map<number, string[]>()
     configs.forEach((config, i) => {
       if (!config.recurring || (isHopper && base.effectiveHidden.has(i))) return
-      let depth = texts[i]!.match(/^\t*/u)![0].length
+      let depth = getIndentLevelFromText(texts[i]!)
       for (let ancestor = i - 1; ancestor >= 0 && depth > 0; ancestor--) {
-        const parentDepth = texts[ancestor]!.match(/^\t*/u)![0].length
+        const parentDepth = getIndentLevelFromText(texts[ancestor]!)
         if (parentDepth < depth) {
           if (display.effectiveHidden.has(ancestor)) return
           depth = parentDepth

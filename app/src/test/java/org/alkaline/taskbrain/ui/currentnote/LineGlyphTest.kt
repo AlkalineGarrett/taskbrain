@@ -28,8 +28,6 @@ class LineGlyphTest {
         state.initFromTabbedText("""• Ping {recur(after: "1m")}""")
         val controller = EditorController(state)
         controller.setLineGlyph(state.lines[0].effectiveId, LinePrefixes.CHECKBOX_CHECKED, 0, "UTC")
-        assertEquals(0, controller.reconcileOnLoad(59_999, "UTC").size)
-        assertEquals(0, controller.reconcileOnLoad(60_000, "UTC").size)
         controller.prepareForSave(0, "UTC")
         assertEquals(1, controller.state.historyChanges.size)
     }

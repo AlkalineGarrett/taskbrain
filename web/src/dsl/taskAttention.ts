@@ -1,6 +1,7 @@
 import { LocalDate, LocalDateTime, ZoneId } from '@js-joda/core'
 import '@js-joda/timezone'
 import { AttentionLevel, attentionLevelFromSerialized } from '@/data/AttentionLevel'
+import { CLOSED_GLYPHS } from '@/data/checkbox'
 import { prominenceAt, type Stage } from '@/data/AttentionSchedule'
 import { extractTaskConfig } from './taskConfig'
 import type { DslValue } from './runtime/DslValue'
@@ -46,7 +47,7 @@ export function compileTaskAttention(text: string, zoneId: string): TaskAttentio
     override: reactivated ? AttentionLevel.Normal : override,
     stages,
     recurring: config.recurrence.kind !== 'none',
-    resolved: config.glyph === '☑' || config.glyph === '▣' || config.glyph === '⊘',
+    resolved: CLOSED_GLYPHS.has(config.glyph ?? ''),
   }
 }
 

@@ -1,6 +1,7 @@
 package org.alkaline.taskbrain.dsl
 
 import org.alkaline.taskbrain.data.AttentionLevel
+import org.alkaline.taskbrain.data.CLOSED_GLYPHS
 import org.alkaline.taskbrain.data.Stage
 import org.alkaline.taskbrain.data.prominenceAt
 import org.alkaline.taskbrain.dsl.runtime.values.*
@@ -63,7 +64,7 @@ data class TaskAttention(
                 reactivated?.toInstant()?.toEpochMilli() ?: revealMs,
                 if (reactivated != null) AttentionLevel.NORMAL else override,
                 stages,
-                config.glyph in listOf('☑', '▣', '⊘'),
+                config.glyph in CLOSED_GLYPHS,
                 config.recurrence !is org.alkaline.taskbrain.data.Recurrence.None,
             )
         }

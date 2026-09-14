@@ -58,6 +58,8 @@ internal fun EditorLineList(
     rowModifierFor: (lineState: LineState) -> Modifier = { Modifier },
     lineExtras: @Composable (index: Int, lineState: LineState) -> Unit = { _, _ -> },
 ) {
+    // One effectiveId→line map per render, reused by every row's bandAncestors call.
+    val bandById = org.alkaline.taskbrain.ui.currentnote.bandAncestorsById(state.lines)
     for ((itemIdx, item) in displayItems.withIndex()) {
         // Key by `tempId` (NOT effectiveId): the LineState instance survives a move AND the
         // save (same instance), changing only on a full reconcile;
@@ -81,7 +83,7 @@ internal fun EditorLineList(
                     // [blockStart, blockEnd) is gutter-selected — same range the gutter box uses.
                     val blockEnd = CompletedLineUtils.blockEndExclusive(displayItems, itemIdx, state.lines.size)
                     CompletedPlaceholderRow(
-                        future = item.future, active = item.active, scheduled = item.scheduled,
+                        future = item.future, scheduled = item.scheduled,
                         onToggle = if (item.scheduled || !hopper) {
                             { onExpandBand(item.blockStartIndex, blockEnd - 1) }
                         } else null,
@@ -103,7 +105,7 @@ internal fun EditorLineList(
                     val index = item.realIndex
                     val lineState = state.lines[index] // in-bounds: staleLine guard above
                     androidx.compose.runtime.CompositionLocalProvider(org.alkaline.taskbrain.ui.currentnote.LocalDisplayAncestors provides
-                        (listOf(lineState.effectiveId) + org.alkaline.taskbrain.ui.currentnote.bandAncestors(state.lines, index, state.parentId, state.displayAncestors))) {
+                        (listOf(lineState.effectiveId) + org.alkaline.taskbrain.ui.currentnote.bandAncestors(state.lines, index, state.parentId, state.displayAncestors, bandById))) {
                     EditorLineItem(
                         index = index,
                         lineState = lineState,
@@ -121,6 +123,7 @@ internal fun EditorLineList(
                         onSymbolTap = onSymbolTap,
                         symbolOverlays = symbolOverlaysFor(index, lineState),
                         rowModifier = rowModifierFor(lineState),
+                        bandById = bandById,
                     )
                     lineExtras(index, lineState)
                     }

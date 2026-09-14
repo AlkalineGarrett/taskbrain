@@ -28,6 +28,9 @@ export const IMPLIED_PREFIX_RE = /^\t*▣ /
  */
 export const CLOSED_PREFIX_RE = /^\t*[☑⊘▣] /
 
+/** The terminal glyph chars behind CLOSED_PREFIX_RE, for call sites testing a bare glyph char (not line text). */
+export const CLOSED_GLYPHS: ReadonlySet<string> = new Set(['☑', '⊘', '▣'])
+
 export function isCheckedLine(text: string): boolean {
   return CHECKED_PREFIX_RE.test(text)
 }

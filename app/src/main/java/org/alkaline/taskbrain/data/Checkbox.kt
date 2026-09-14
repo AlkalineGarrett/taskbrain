@@ -30,6 +30,9 @@ val IMPLIED_PREFIX_PATTERN = Regex("""^\t*▣ """)
  */
 val CLOSED_PREFIX_PATTERN = Regex("""^\t*[☑⊘▣] """)
 
+/** The terminal glyph chars behind [CLOSED_PREFIX_PATTERN], for call sites testing a bare glyph char (not line text). */
+val CLOSED_GLYPHS: Set<Char> = setOf('☑', '⊘', '▣')
+
 fun isCheckedLine(text: String): Boolean = CHECKED_PREFIX_PATTERN.containsMatchIn(text)
 
 fun isCancelledLine(text: String): Boolean = CANCELLED_PREFIX_PATTERN.containsMatchIn(text)

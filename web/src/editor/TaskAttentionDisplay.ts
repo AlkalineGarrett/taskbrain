@@ -1,6 +1,7 @@
 import { AttentionLevel } from '@/data/AttentionLevel'
 import { taskProminence, taskBand, VisibilityBand, type TaskAttention } from '@/dsl/taskAttention'
 import { computeDisplayItemsFromHidden, type DisplayItem } from './CompletedLineUtils'
+import { getIndentLevelFromText } from './IndentationUtils'
 
 export interface AttentionDisplay {
   effectiveHidden: Set<number>
@@ -19,7 +20,7 @@ export function applyTaskAttention(
   let collapsedDepth: number | null = null, dimDepth: number | null = null
   let collapsedBand = VisibilityBand.Hidden
   texts.forEach((text, i) => {
-    const depth = text.match(/^\t*/u)![0].length
+    const depth = getIndentLevelFromText(text)
     if (collapsedDepth != null && depth <= collapsedDepth) collapsedDepth = null
     if (dimDepth != null && depth <= dimDepth) dimDepth = null
     const band = taskBand(configs[i]!, nowMs)

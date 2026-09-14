@@ -65,7 +65,6 @@ export interface VisibleLine {
 export interface CompletedPlaceholder {
   scheduled?: boolean
   future?: boolean
-  active?: boolean
   type: 'placeholder'
   count: number
   indentLevel: number
@@ -90,7 +89,7 @@ export function computeDisplayItems(lines: string[], showCompleted: boolean): Di
  * Computes display items from a pre-computed hidden set.
  * Useful when the caller needs to modify the hidden set (e.g. excluding recently-checked lines).
  */
-export function computeDisplayItemsFromHidden(lines: string[], hidden: Set<number>, scheduled: Set<number> = new Set(), future: Set<number> = new Set(), active: Set<number> = new Set()): DisplayItem[] {
+export function computeDisplayItemsFromHidden(lines: string[], hidden: Set<number>, scheduled: Set<number> = new Set(), future: Set<number> = new Set()): DisplayItem[] {
   if (hidden.size === 0) return lines.map((_, i) => ({ type: 'visible', realIndex: i }))
   const result: DisplayItem[] = []
   let i = 0
@@ -113,13 +112,13 @@ export function computeDisplayItemsFromHidden(lines: string[], hidden: Set<numbe
         while (
           i < lines.length &&
           hidden.has(i) &&
-          scheduled.has(i) === scheduled.has(startIndex) && future.has(i) === future.has(startIndex) && active.has(i) === active.has(startIndex) &&
+          scheduled.has(i) === scheduled.has(startIndex) && future.has(i) === future.has(startIndex) &&
           getIndentLevelFromText(lines[i]!) >= placeholderIndent
         ) {
           if (getIndentLevelFromText(lines[i]!) === placeholderIndent) count++
           i++
         }
-        result.push({ type: 'placeholder', count, indentLevel: placeholderIndent, startIndex, endIndex: i - 1, ...(scheduled.has(startIndex) ? { scheduled: true } : {}), ...(future.has(startIndex) ? { future: true } : {}), ...(active.has(startIndex) ? { active: true } : {}) })
+        result.push({ type: 'placeholder', count, indentLevel: placeholderIndent, startIndex, endIndex: i - 1, ...(scheduled.has(startIndex) ? { scheduled: true } : {}), ...(future.has(startIndex) ? { future: true } : {}) })
       }
     }
   }

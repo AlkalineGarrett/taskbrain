@@ -435,7 +435,7 @@ function ViewNoteSection({
             count={item.count}
             indentLevel={item.indentLevel}
             isHopper={isHopper}
-            future={item.future} active={item.active} scheduled={item.scheduled ?? false}
+            future={item.future} scheduled={item.scheduled ?? false}
               onToggle={isHopper && !item.scheduled ? undefined : () => expandBand(item.startIndex, item.endIndex)}
             branchIdText={Array.from({ length: item.count }, (_, j) => displayLines[item.startIndex + j]?.branchIds ?? []).flat().join(', ')}
             isSelected={displayState.hasSelection && (() => {

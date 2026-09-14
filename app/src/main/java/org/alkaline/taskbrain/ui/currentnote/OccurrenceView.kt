@@ -3,6 +3,7 @@ package org.alkaline.taskbrain.ui.currentnote
 import org.alkaline.taskbrain.data.LineHistoryEntry
 import org.alkaline.taskbrain.dsl.RecurrenceBookkeeping
 import org.alkaline.taskbrain.data.LinePrefixes
+import org.alkaline.taskbrain.ui.currentnote.util.IndentationUtils
 
 fun occurrenceViewText(currentText: String, entry: LineHistoryEntry, checked: Boolean = true): String {
     var text = RecurrenceBookkeeping.removeDirective(RecurrenceBookkeeping.removeDirective(currentText, "due"), "resolved_at")
@@ -12,8 +13,8 @@ fun occurrenceViewText(currentText: String, entry: LineHistoryEntry, checked: Bo
 }
 
 fun occurrenceViewEnd(texts: List<String>, index: Int): Int {
-    val depth = texts[index].takeWhile { it == '\t' }.length
+    val depth = IndentationUtils.getIndentLevel(texts[index])
     var end = index
-    while (end + 1 < texts.size && texts[end + 1].isNotBlank() && texts[end + 1].takeWhile { it == '\t' }.length >= depth) end++
+    while (end + 1 < texts.size && texts[end + 1].isNotBlank() && IndentationUtils.getIndentLevel(texts[end + 1]) >= depth) end++
     return end
 }

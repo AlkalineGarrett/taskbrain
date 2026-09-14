@@ -252,6 +252,5 @@ export const HIDDEN_COUNT = '(%d hidden)'
 // Visibility bands (show_future, show_hidden, future_count).
 export const FUTURE_COUNT = "(%d future)"
 
-export const ACTIVE_COUNT = "(%d active)"
 
 export const COMPLETED_BAND_COUNT = "(%d completed)"

@@ -293,9 +293,9 @@ internal fun computeGutterRows(
     lineLayouts: List<LineLayoutInfo>,
     hiddenIndices: Set<Int>,
     defaultLineHeight: Float,
-    scheduledHidden: Set<Int> = emptySet(), futureHidden: Set<Int> = emptySet(), activeHidden: Set<Int> = emptySet(), extraHeights: Map<Int, Float> = emptyMap(),
+    scheduledHidden: Set<Int> = emptySet(), futureHidden: Set<Int> = emptySet(), extraHeights: Map<Int, Float> = emptyMap(),
 ): List<GutterRow> {
-    val items = CompletedLineUtils.computeDisplayItemsFromHidden(lineTexts, hiddenIndices, scheduledHidden, futureHidden, activeHidden)
+    val items = CompletedLineUtils.computeDisplayItemsFromHidden(lineTexts, hiddenIndices, scheduledHidden, futureHidden)
     fun startOf(item: CompletedLineUtils.DisplayItem): Int = when (item) {
         is CompletedLineUtils.DisplayItem.VisibleLine -> item.realIndex
         is CompletedLineUtils.DisplayItem.CompletedPlaceholder -> item.blockStartIndex
@@ -352,7 +352,7 @@ private fun computeGutterLineLayouts(
 ): List<GutterLineLayout> {
     val result = mutableListOf<GutterLineLayout>()
     var currentY = 0f
-    for (row in computeGutterRows(CompletedLineUtils.toTabIndentedTexts(state.lines), lineLayouts, hiddenIndices, defaultLineHeight, state.scheduledHiddenIndices, state.futureHiddenIndices, state.activeHiddenIndices, state.displayExtraHeights)) {
+    for (row in computeGutterRows(CompletedLineUtils.toTabIndentedTexts(state.lines), lineLayouts, hiddenIndices, defaultLineHeight, state.scheduledHiddenIndices, state.futureHiddenIndices, state.displayExtraHeights)) {
         result.add(GutterLineLayout(row.startIndex, currentY, row.height))
         currentY += row.height + row.gapHeight +
             directiveGapHeight(state, row.startIndex, directiveResults, directiveEditHeights, fallbackGapHeight)
@@ -444,7 +444,7 @@ private fun GutterContent(
     density: androidx.compose.ui.unit.Density
 ) {
     val lineTexts = CompletedLineUtils.toTabIndentedTexts(state.lines)
-    for (row in computeGutterRows(lineTexts, lineLayouts, hiddenIndices, defaultLineHeight, state.scheduledHiddenIndices, state.futureHiddenIndices, state.activeHiddenIndices, state.displayExtraHeights)) {
+    for (row in computeGutterRows(lineTexts, lineLayouts, hiddenIndices, defaultLineHeight, state.scheduledHiddenIndices, state.futureHiddenIndices, state.displayExtraHeights)) {
         val index = row.startIndex
         val lineHeight = row.height
 
@@ -571,7 +571,7 @@ internal fun computeNoteViewHeight(
     return if (layouts != null && layouts.isNotEmpty() && noteState != null) {
         // Exactly the rows the gutter draws for this note (shared [computeGutterRows],
         // which now matches the rendered content row-for-row).
-        sumGutterBoxHeights(CompletedLineUtils.toTabIndentedTexts(noteState.lines), layouts, session.controller.hiddenIndices, defaultLineHeight, noteState.scheduledHiddenIndices, noteState.futureHiddenIndices, noteState.activeHiddenIndices, noteState.displayExtraHeights)
+        sumGutterBoxHeights(CompletedLineUtils.toTabIndentedTexts(noteState.lines), layouts, session.controller.hiddenIndices, defaultLineHeight, noteState.scheduledHiddenIndices, noteState.futureHiddenIndices, noteState.displayExtraHeights)
     } else {
         val lineCountForNote = note.text.count { ch -> ch == '\n' } + 1
         lineCountForNote * defaultLineHeight
@@ -655,9 +655,8 @@ private fun sumGutterBoxHeights(
     defaultLineHeight: Float,
     scheduledHidden: Set<Int>,
     futureHidden: Set<Int>,
-    activeHidden: Set<Int>,
     extraHeights: Map<Int, Float>,
-): Float = computeGutterRows(lineTexts, lineLayouts, hiddenIndices, defaultLineHeight, scheduledHidden, futureHidden, activeHidden, extraHeights)
+): Float = computeGutterRows(lineTexts, lineLayouts, hiddenIndices, defaultLineHeight, scheduledHidden, futureHidden, extraHeights)
     .fold(0f) { acc, row -> acc + row.height + row.gapHeight }
 
 /**
@@ -676,7 +675,7 @@ private fun GutterLineBoxes(
     gutterWidthPx: Float,
     density: androidx.compose.ui.unit.Density
 ) {
-    for (row in computeGutterRows(lineTexts, lineLayouts, hiddenIndices, defaultLineHeight, state.scheduledHiddenIndices, state.futureHiddenIndices, state.activeHiddenIndices, state.displayExtraHeights)) {
+    for (row in computeGutterRows(lineTexts, lineLayouts, hiddenIndices, defaultLineHeight, state.scheduledHiddenIndices, state.futureHiddenIndices, state.displayExtraHeights)) {
         GutterBox(
             height = with(density) { row.height.toDp() },
             width = EditorConfig.GutterWidth,

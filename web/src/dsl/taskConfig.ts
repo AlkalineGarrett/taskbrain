@@ -1,4 +1,4 @@
-import { AttentionLevel } from '../data/AttentionLevel'
+import { AttentionLevel, attentionLevelFromSerialized, isRenderTier } from '../data/AttentionLevel'
 import type { Recurrence, Stage } from '../data/AttentionSchedule'
 import { findDirectives } from './directives/DirectiveFinder'
 import type { Expression } from './language/Expression'
@@ -183,7 +183,8 @@ export function taskAttributeDisplayError(source: string, line: string): string 
   if (!value) return null // Existing parse/execution diagnostics handle malformed expressions.
   const temporal = (v: DslValue | null) => v?.kind === 'DateVal' || v?.kind === 'DateTimeVal'
   if (key === 'prominence') {
-    return value.kind === 'StringVal' && ['hidden', 'dimmed', 'normal'].includes(value.value)
+    const level = value.kind === 'StringVal' ? attentionLevelFromSerialized(value.value) : undefined
+    return level != null && isRenderTier(level)
       ? null : 'Unrecognized prominence: use "hidden", "dimmed", or "normal".'
   }
   if (key === 'start' && value.kind === 'DayTimeOffsetVal') {

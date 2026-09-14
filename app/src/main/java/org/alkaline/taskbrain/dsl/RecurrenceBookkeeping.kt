@@ -1,5 +1,6 @@
 package org.alkaline.taskbrain.dsl
 
+import org.alkaline.taskbrain.data.CLOSED_GLYPHS
 import org.alkaline.taskbrain.data.Recurrence
 import org.alkaline.taskbrain.data.RecurrenceEngine
 import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
@@ -32,10 +33,10 @@ object RecurrenceBookkeeping {
 
     /** Next due anchor for a stamped terminal recurring occurrence, or null if it cannot advance. */
     fun nextCompletedOccurrenceAt(lineText: String, zoneId: String): Long? {
-        if (lineText.trimStart().firstOrNull() !in listOf('☑', '▣', '⊘')) return null
+        if (lineText.trimStart().firstOrNull() !in CLOSED_GLYPHS) return null
         val config = TaskConfigExtractor.extractTaskConfig(lineText)
         if (config.recurrence == Recurrence.None) return null
-        if (config.glyph !in listOf('☑', '▣', '⊘')) return null
+        if (config.glyph !in CLOSED_GLYPHS) return null
         val resolvedIso = (config.attrs.resolvedAt as? DateTimeVal)?.value ?: return null
         val dueIso = when (val due = config.attrs.due) { is DateTimeVal -> due.value; is DateVal -> due.value; else -> return null } // stamp guarantees a due
         val dueMs = wallClockToMs(dueIso, zoneId)
@@ -129,7 +130,7 @@ object RecurrenceBookkeeping {
     /** Replace the leading `☑` glyph (after any tabs) with `☐`. No-op if the head isn't `☑`. */
     private fun resetGlyphToUnchecked(lineText: String): String {
         val i = lineText.indexOfFirst { it != '\t' }
-        if (i < 0 || lineText[i] !in listOf('☑', '▣', '⊘')) return lineText
+        if (i < 0 || lineText[i] !in CLOSED_GLYPHS) return lineText
         return lineText.substring(0, i) + '☐' + lineText.substring(i + 1)
     }
 

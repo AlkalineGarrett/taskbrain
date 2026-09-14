@@ -25,7 +25,7 @@ fun applyTaskAttention(
     var dimDepth: Int? = null
     var collapsedBand = VisibilityBand.Hidden
     texts.forEachIndexed { i, text ->
-        val depth = text.takeWhile { it == '\t' }.length
+        val depth = IndentationUtils.getIndentLevel(text)
         if (collapsedDepth != null && depth <= collapsedDepth!!) collapsedDepth = null
         if (dimDepth != null && depth <= dimDepth!!) dimDepth = null
         val band = configs[i].band(nowMs)

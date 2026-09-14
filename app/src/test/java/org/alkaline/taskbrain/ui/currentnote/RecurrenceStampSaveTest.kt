@@ -29,7 +29,6 @@ class RecurrenceStampSaveTest {
         val before = state.text
         controller.toggleCheckboxOnLine(id)
         assertFalse(state.text.contains(".resolved_at"))
-        assertTrue(controller.reconcileOnLoad(999999, "UTC").isEmpty())
         controller.toggleCheckboxOnLine(id)
         controller.prepareForSave(0, "UTC")
         assertEquals(before, state.text)
@@ -115,8 +114,6 @@ class RecurrenceStampSaveTest {
         assertEquals(1, state.historyChanges.size)
     }
 
-    // ─────────────────────────── reconcileOnLoad ───────────────────────────
-
     private fun utcMs(year: Int, month: Int, day: Int, hour: Int = 0, minute: Int = 0): Long =
         ZonedDateTime.of(year, month, day, hour, minute, 0, 0, ZoneOffset.UTC).toInstant().toEpochMilli()
 
@@ -137,28 +134,13 @@ class RecurrenceStampSaveTest {
     }
 
     @Test
-    fun `reconcileOnLoad returns nothing and leaves lines untouched when nothing is due`() {
-        val (controller, state) = controllerWith(stamped)
-        state.lines[0].branchIds = listOf("seed0")
-        val before = state.lines[0].text
-        assertTrue(controller.reconcileOnLoad(utcMs(2026, 1, 2), "UTC").isEmpty()) // before Jan 4
-        assertEquals(before, state.lines[0].text)
-    }
-
-    @Test
-    fun `reconcileOnLoad is idempotent — a second reconcile after advancing does nothing`() {
+    fun `save advance is idempotent — a second advance after advancing does nothing`() {
         val (controller, state) = controllerWith(stamped)
         state.lines[0].branchIds = listOf("seed0")
         controller.advanceRecurringOnSave(utcMs(2026, 1, 5), "UTC")
         assertTrue(controller.advanceRecurringOnSave(utcMs(2026, 1, 6), "UTC").isEmpty())
     }
 
-    @Test
-    fun `reconcileOnLoad skips a line with no branchId`() {
-        val (controller, state) = controllerWith(stamped)
-        state.lines[0].branchIds = emptyList() // history is keyed by branchId — no id, no roll
-        assertTrue(controller.reconcileOnLoad(utcMs(2026, 1, 5), "UTC").isEmpty())
-    }
     @Test fun `reversal activates an early occurrence and preserves its authored start for the next one`() {
         val start = """{.start: parse_day_time_offset("-1h")}"""
         val (controller, state) = controllerWith("""☐ Ping {recur(after: "1d")} {.due: parse_datetime("2026-01-03 12:00")} $start""")

@@ -17,7 +17,8 @@ internal fun OccurrenceViews(controller: EditorController, endIndex: Int, combin
     val state = controller.state
     val candidates = state.occurrenceSlots[endIndex] ?: emptyList()
     val depths = state.tabDepthsFromStructure()
-    val groups = candidates.groupBy { id -> depths.getOrNull(state.lines.indexOfFirst { it.effectiveId == id }) ?: 0 }
+    val idToIndex = HashMap<String, Int>().apply { state.lines.forEachIndexed { i, l -> putIfAbsent(l.effectiveId, i) } }
+    val groups = candidates.groupBy { id -> depths.getOrNull(idToIndex[id] ?: -1) ?: 0 }
     for ((depth, ids) in groups.toSortedMap(reverseOrder())) key(depth) {
         OccurrenceGroup(controller, ids, depth, combinedSummary == depth, textStyle)
     }
@@ -27,10 +28,11 @@ internal fun OccurrenceViews(controller: EditorController, endIndex: Int, combin
 private fun OccurrenceGroup(controller: EditorController, candidates: List<String>, depth: Int, combinedSummary: Boolean, textStyle: TextStyle) {
     val state = controller.state
     val entries = candidates.mapNotNull { state.occurrenceEntries[it] }
+    val byId = org.alkaline.taskbrain.ui.currentnote.bandAncestorsById(state.lines)
     val index = state.lines.indexOfFirst { it.effectiveId == candidates.firstOrNull() }
     val band = org.alkaline.taskbrain.data.CollapsibleBand.Completed
-    val parent = org.alkaline.taskbrain.ui.currentnote.bandAncestors(state.lines, index, state.parentId, state.displayAncestors).firstOrNull()
-    val sharedHeader = state.bandHeaders.any { (i, header) -> header.band == band && org.alkaline.taskbrain.ui.currentnote.bandAncestors(state.lines, i, state.parentId, state.displayAncestors).firstOrNull() == parent }
+    val parent = org.alkaline.taskbrain.ui.currentnote.bandAncestors(state.lines, index, state.parentId, state.displayAncestors, byId).firstOrNull()
+    val sharedHeader = state.bandHeaders.any { (i, header) -> header.band == band && org.alkaline.taskbrain.ui.currentnote.bandAncestors(state.lines, i, state.parentId, state.displayAncestors, byId).firstOrNull() == parent }
     val collapsed = state.isBandCollapsed(index, band)
     if (entries.isEmpty()) return
     val toggle = { state.setBandCollapsed(index, !collapsed, band) }
@@ -40,7 +42,7 @@ private fun OccurrenceGroup(controller: EditorController, candidates: List<Strin
     }
     Column(Modifier.padding(start = (depth * 10).dp)) {
     for (entry in entries.filter { it.branchId in candidates }) {
-        val line = state.lines.find { it.effectiveId == entry.branchId } ?: continue
+        val line = byId[entry.branchId] ?: continue
         val checked = entry.branchId !in state.occurrenceReversals
         key(entry.branchId) {
             InlineNoteEditor(OccurrenceProjection(

@@ -59,7 +59,6 @@ class EditorState {
     var taskMarkers: Map<String, String> = emptyMap()
     internal var savedAttentionTexts: Map<String, String> = emptyMap()
     internal var attentionSaveVersion by mutableIntStateOf(0)
-    internal var activeHiddenIndices: Set<Int> = emptySet()
     internal var futureHiddenIndices: Set<Int> = emptySet()
     internal var scheduledHiddenLineIds: Set<String> = emptySet()
     internal val scheduledHiddenIndices: Set<Int>

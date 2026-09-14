@@ -1,5 +1,6 @@
 import { DateTimeFormatter, Instant, LocalDate, LocalDateTime, ZoneId } from '@js-joda/core'
 import '@js-joda/timezone'
+import { CLOSED_GLYPHS } from '../data/checkbox'
 import { extractTaskConfig } from './taskConfig'
 import { findDirectives } from './directives/DirectiveFinder'
 import { nextOccurrence } from '../data/RecurrenceEngine'
@@ -26,10 +27,10 @@ export function wallClock(nowMs: number, zoneId: string): string {
 
 /** Next due anchor for a stamped terminal recurring occurrence, or null if it cannot advance. */
 export function nextCompletedOccurrenceAt(lineText: string, zoneId: string): number | null {
-  if (!['☑', '▣', '⊘'].includes(lineText.trimStart().charAt(0))) return null
+  if (!CLOSED_GLYPHS.has(lineText.trimStart().charAt(0))) return null
   const config = extractTaskConfig(lineText)
   if (config.recurrence.kind === 'none') return null
-  if (!['☑', '▣', '⊘'].includes(config.glyph ?? '')) return null
+  if (!CLOSED_GLYPHS.has(config.glyph ?? '')) return null
   const resolvedIso = config.attrs.resolvedAt?.kind === 'DateTimeVal' ? config.attrs.resolvedAt.value : null
   const dueIso = config.attrs.due?.kind === 'DateTimeVal' || config.attrs.due?.kind === 'DateVal' ? config.attrs.due.value : null
   if (resolvedIso == null || dueIso == null) return null // stamp guarantees a due + resolved_at
@@ -125,7 +126,7 @@ export function advanceCompletedOccurrence(lineText: string, _nowMs: number, zon
 function resetGlyphToUnchecked(lineText: string): string {
   let i = 0
   while (i < lineText.length && lineText[i] === '\t') i++
-  if (i >= lineText.length || !['☑', '▣', '⊘'].includes(lineText[i]!)) return lineText
+  if (i >= lineText.length || !CLOSED_GLYPHS.has(lineText[i]!)) return lineText
   return lineText.slice(0, i) + '☐' + lineText.slice(i + 1)
 }
 

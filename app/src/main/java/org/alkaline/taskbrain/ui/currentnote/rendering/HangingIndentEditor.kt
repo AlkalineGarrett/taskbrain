@@ -471,7 +471,7 @@ private fun EditorRow(
                             res.sessionGutter.extendSelectionToLine(res.viewLineIndex, res.sessionState)
                         }
                     } else if (lineIndex in effectiveHidden) {
-                        val blockEnd = findHiddenBlockEnd(lineIndex, effectiveHidden, state.lines.size, state.scheduledHiddenIndices, state.futureHiddenIndices, state.activeHiddenIndices)
+                        val blockEnd = findHiddenBlockEnd(lineIndex, effectiveHidden, state.lines.size, state.scheduledHiddenIndices, state.futureHiddenIndices)
                         gutterSelectionState.extendSelectionToLine(blockEnd, state)
                     } else {
                         gutterSelectionState.extendSelectionToLine(lineIndex, state)
@@ -521,9 +521,9 @@ private fun EditorRow(
 /**
  * Finds the end of a contiguous hidden block starting at (or containing) lineIndex.
  */
-private fun findHiddenBlockEnd(lineIndex: Int, hiddenIndices: Set<Int>, lineCount: Int, scheduled: Set<Int>, future: Set<Int>, active: Set<Int>): Int {
+private fun findHiddenBlockEnd(lineIndex: Int, hiddenIndices: Set<Int>, lineCount: Int, scheduled: Set<Int>, future: Set<Int>): Int {
     var end = lineIndex
-    while (end + 1 < lineCount && (end + 1) in hiddenIndices && ((end + 1) in scheduled) == (lineIndex in scheduled) && ((end + 1) in future) == (lineIndex in future) && ((end + 1) in active) == (lineIndex in active)) {
+    while (end + 1 < lineCount && (end + 1) in hiddenIndices && ((end + 1) in scheduled) == (lineIndex in scheduled) && ((end + 1) in future) == (lineIndex in future)) {
         end++
     }
     return end
@@ -543,10 +543,10 @@ private fun selectHiddenBlock(
 ) {
     // Find full contiguous hidden block
     var blockStart = lineIndex
-    while (blockStart - 1 >= 0 && (blockStart - 1) in hiddenIndices && ((blockStart - 1) in state.scheduledHiddenIndices) == (lineIndex in state.scheduledHiddenIndices) && ((blockStart - 1) in state.futureHiddenIndices) == (lineIndex in state.futureHiddenIndices) && ((blockStart - 1) in state.activeHiddenIndices) == (lineIndex in state.activeHiddenIndices)) {
+    while (blockStart - 1 >= 0 && (blockStart - 1) in hiddenIndices && ((blockStart - 1) in state.scheduledHiddenIndices) == (lineIndex in state.scheduledHiddenIndices) && ((blockStart - 1) in state.futureHiddenIndices) == (lineIndex in state.futureHiddenIndices)) {
         blockStart--
     }
-    val blockEnd = findHiddenBlockEnd(lineIndex, hiddenIndices, state.lines.size, state.scheduledHiddenIndices, state.futureHiddenIndices, state.activeHiddenIndices)
+    val blockEnd = findHiddenBlockEnd(lineIndex, hiddenIndices, state.lines.size, state.scheduledHiddenIndices, state.futureHiddenIndices)
 
     state.selectLineRange(blockStart..blockEnd)
     // Set drag anchor so extending works correctly
@@ -861,7 +861,7 @@ private fun resolveViewLineAtY(
             // note (shared computeGutterRows) — collapsed hidden blocks and measured
             // heights identical to display, so a tap can't resolve to the wrong line.
             val rows = computeGutterRows(
-                CompletedLineUtils.toTabIndentedTexts(noteState.lines), layouts ?: emptyList(), session.controller.hiddenIndices, defaultLineHeight, noteState.scheduledHiddenIndices, noteState.futureHiddenIndices, noteState.activeHiddenIndices, noteState.displayExtraHeights
+                CompletedLineUtils.toTabIndentedTexts(noteState.lines), layouts ?: emptyList(), session.controller.hiddenIndices, defaultLineHeight, noteState.scheduledHiddenIndices, noteState.futureHiddenIndices, noteState.displayExtraHeights
             )
             var accumulatedY = 0f
             for (row in rows) {
