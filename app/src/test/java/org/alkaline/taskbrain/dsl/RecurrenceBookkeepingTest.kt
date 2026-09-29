@@ -80,9 +80,10 @@ class RecurrenceBookkeepingTest {
     }
 
     @Test
-    fun `stamps all terminal recurring occurrences`() {
+    fun `stamps a recurring cancelled occurrence but NOT a standalone implied one`() {
         assertNotNull(RecurrenceBookkeeping.stampResolvedAt("⊘ Water plants {recur(after: \"3d\")}", 0, "UTC"))
-        assertNotNull(RecurrenceBookkeeping.stampResolvedAt("▣ Water plants {recur(after: \"3d\")}", 0, "UTC"))
+        // A ▣ never gains resolved_at on its own — it advances only when its parent advances.
+        assertNull(RecurrenceBookkeeping.stampResolvedAt("▣ Water plants {recur(after: \"3d\")}", 0, "UTC"))
     }
 
     @Test

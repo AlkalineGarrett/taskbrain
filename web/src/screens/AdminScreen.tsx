@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import { firestoreUsage } from '@/data/FirestoreUsage'
 import { flattenGuardStore } from '@/data/FlattenGuardStore'
+import { AccountStorageStats } from '@/components/AccountStorageStats'
 import { ActionButton } from '@/components/ActionButton'
 import {
   FIRESTORE_USAGE, FIRESTORE_USAGE_TITLE, FIRESTORE_USAGE_CLOSE, FIRESTORE_USAGE_RESET,
@@ -23,6 +24,7 @@ export function AdminScreen() {
 
   return (
     <div className={styles.container}>
+      <AccountStorageStats />
       <div className={styles.actions}>
         <ActionButton icon={IC_ASSESSMENT} label={FIRESTORE_USAGE} onClick={openUsageReport} />
         <ActionButton

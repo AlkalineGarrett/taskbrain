@@ -82,6 +82,15 @@ service cloud.firestore {
       allow get, update, delete: if isAuthenticated() && existingDataBelongsToUser();
     }
 
+    // Account inventory includes owned records whose parent branch was deleted.
+    // These list-only grants support userId-filtered collection-group queries.
+    match /{path=**}/occurrences/{occurrenceId} {
+      allow list: if isAuthenticated() && existingDataBelongsToUser();
+    }
+    match /{path=**}/directiveResults/{directiveHash} {
+      allow list: if isAuthenticated() && existingDataBelongsToUser();
+    }
+
     // ==================== User-scoped subcollections ====================
 
     // The bare /users/{userId} document. Every notes-collection write is followed by a setDoc(merge=true) on this

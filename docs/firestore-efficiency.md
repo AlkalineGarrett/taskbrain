@@ -74,3 +74,7 @@ In every other case, prefer the listener.
 ## Display settings
 
 Band collapse uses one context document at `users/{uid}/displaySettings/{deviceId}/contexts/{contextNoteId}`. Main and nested embedded editors share the top-level context's listener. A distinct device also reads the default-device baseline; production currently uses only `default`. Reference-count open contexts, release listeners when unused, merge individual parent/band fields, and retain dormant entries. Instrument snapshot delivery (including local echoes), leaf writes, and migration transaction reads/writes. See [band collapse settings](band-collapse-settings.md).
+
+## Account storage diagnostics
+
+Admin's explicit **Calculate** action performs a paginated server scan to estimate document data bytes and count saved documents. It does not run on render or poll. Reads, including empty-query minimums, are recorded under `accountStats.*`. See [account statistics](firestore-account-stats.md) for scope, costs, and required collection-group rules/indexes.

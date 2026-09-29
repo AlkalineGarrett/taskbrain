@@ -2,7 +2,7 @@
 
 > **Status: COMPLETE (all seven phases, 2026-05-12 → 2026-08-08). Archived.** This is the historical planning record for the sequence that culminated in the hopper directive — retained for scope and rationale, not a to-do list. The live design/reference doc for the headline feature is `docs/hopper.md`.
 
-Seven-phase sequence culminating in the **hopper directive** — a focused-view feature for ADHD-friendly task management. Each phase delivers independent user-visible or developer-experience value; together they build the foundation hopper needs without bundling unrelated work into the headline feature.
+Seven-phase sequence culminating in the **hopper directive** — a focused-view feature for task management. Each phase delivers independent user-visible or developer-experience value; together they build the foundation hopper needs without bundling unrelated work into the headline feature.
 
 Individual phase plans:
 - `docs/archive/recycle-primitive.md`

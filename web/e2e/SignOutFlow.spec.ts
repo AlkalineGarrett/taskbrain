@@ -23,7 +23,7 @@ test.describe('SignOutFlow', () => {
 
     // LoginScreen renders APP_NAME, LOGIN_SUBTITLE, and the Google button.
     await expect(page.getByRole('heading', { name: 'TaskBrain' })).toBeVisible()
-    await expect(page.getByText('ADHD-friendly task management')).toBeVisible()
+    await expect(page.getByText('Task management')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible()
   })
 })

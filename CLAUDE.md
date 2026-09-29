@@ -25,7 +25,7 @@ This file is loaded on every turn — keep it lean. Subsystem-specific guidance 
 
 ## Project layout
 
-TaskBrain is a cross-platform ADHD task manager. Android (`app/`), web (`web/`), Firebase backend.
+TaskBrain is a cross-platform task manager. Android (`app/`), web (`web/`), Firebase backend.
 
 **Key directories:**
 - `app/src/main/java/org/alkaline/taskbrain/data/` — Android data layer (models, repository, NoteStore)

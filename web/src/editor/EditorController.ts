@@ -3,7 +3,7 @@ import { EditorState } from './EditorState'
 import { CommandType, UndoManager, type UndoSnapshot } from './UndoManager'
 import * as LP from './LinePrefixes'
 import { isCheckedLine, isClosedLine, isExplicitlyClosedLine } from '@/data/checkbox'
-import { removeDirective, setTemporalDirective, wallClock, stampResolvedAt, stampCanceledAt, advanceCompletedOccurrence, type OccurrenceRollover } from '@/dsl/recurrenceBookkeeping'
+import { removeDirective, setTemporalDirective, wallClock, stampResolvedAt, stampCanceledAt, advanceCompletedOccurrence, advanceImpliedDescendant, type OccurrenceRollover } from '@/dsl/recurrenceBookkeeping'
 import { parseClipboardContent } from './ClipboardParser'
 import { sortCompletedToBottomIndexed, toTabIndentedTexts } from './CompletedLineUtils'
 import { executePaste } from './PasteHandler'
@@ -714,17 +714,43 @@ export class EditorController {
 
   advanceRecurringOnSave(nowMs: number, zoneId: string): Array<[string, OccurrenceRollover]> {
     const rollovers: Array<[string, OccurrenceRollover]> = []
-    for (const line of this.state.lines) {
-      if (!isClosedLine(line.text)) continue
+    // Only explicitly-closed (☑/⊘) lines advance on their own; a standalone ▣ never advances
+    // independently. When a parent advances, its governed ▣ descendants advance with it.
+    for (let i = 0; i < this.state.lines.length; i++) {
+      const line = this.state.lines[i]!
+      if (!isExplicitlyClosedLine(line.text)) continue
       const rollover = advanceCompletedOccurrence(line.text, nowMs, zoneId)
       if (rollover == null) continue
       const branchId = line.branchIds[0]
       if (branchId == null) continue
       line.updateFull(rollover.newLineText, Math.min(line.cursorPosition, rollover.newLineText.length))
       rollovers.push([branchId, rollover])
+      this.advanceImpliedDescendants(i, nowMs, zoneId, rollovers)
     }
     if (rollovers.length > 0) this.state.notifyChange()
     return rollovers
+  }
+
+  /**
+   * When the parent at `parentIndex` advances, cascade to its governed ▣ descendants:
+   * a recurring ▣ rolls to its next occurrence (logging history via a pushed rollover);
+   * a non-recurring ▣ reverts to ☐ (no history). Uses `cascadeOverGovernedDescendants`,
+   * which already skips explicitly-closed (☑/⊘) subtrees and recurses through ▣/☐, so
+   * one call covers all governed ▣ descendants at all depths.
+   */
+  private advanceImpliedDescendants(parentIndex: number, nowMs: number, zoneId: string, rollovers: Array<[string, OccurrenceRollover]>): void {
+    this.cascadeOverGovernedDescendants(parentIndex, (d) => {
+      if (!d.prefix.includes(LP.CHECKBOX_IMPLIED)) return false
+      const rollover = advanceImpliedDescendant(d.text, nowMs, zoneId)
+      if (rollover != null) {
+        d.updateFull(rollover.newLineText, Math.min(d.cursorPosition, rollover.newLineText.length))
+        const branchId = d.branchIds[0]
+        if (branchId != null) rollovers.push([branchId, rollover])
+      } else {
+        d.setCheckedState(false) // non-recurring ▣ → revert to ☐
+      }
+      return true
+    })
   }
 
   /**

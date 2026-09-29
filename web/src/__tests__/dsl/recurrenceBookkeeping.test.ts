@@ -64,9 +64,10 @@ describe('stampResolvedAt', () => {
     expect(stampResolvedAt('☐ Water plants {recur(after: "3d")}', 0, 'UTC')).toBeNull()
   })
 
-  it('stamps terminal recurring occurrences, including cancelled and implied', () => {
+  it('stamps a recurring cancelled occurrence but NOT a standalone implied one', () => {
     expect(stampResolvedAt('⊘ Water plants {recur(after: "3d")}', 0, 'UTC')).not.toBeNull()
-    expect(stampResolvedAt('▣ Water plants {recur(after: "3d")}', 0, 'UTC')).not.toBeNull()
+    // A ▣ never gains resolved_at on its own — it advances only when its parent advances.
+    expect(stampResolvedAt('▣ Water plants {recur(after: "3d")}', 0, 'UTC')).toBeNull()
   })
 
   it('is idempotent — already-stamped line returns null', () => {

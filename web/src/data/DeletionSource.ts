@@ -1,3 +1,5 @@
+import { randomUuid } from './Uuid'
+
 /**
  * What caused a note to be soft-deleted. Stamped (with a per-batch UUID)
  * onto every note transitioning to `state: "deleted"` so reconstruction,
@@ -39,7 +41,7 @@ export type DeletionSource = typeof DeletionSource[keyof typeof DeletionSource]
  * reuse the id across every doc in that batch).
  */
 export function newDeletionBatchId(source: DeletionSource): string {
-  return `${source}_${crypto.randomUUID()}`
+  return `${source}_${randomUuid()}`
 }
 
 /** Extract the source label from a batchId, or null if malformed. */

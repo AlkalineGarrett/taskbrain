@@ -5,6 +5,15 @@ import path from 'path'
 
 export default defineConfig({
   plugins: [react()],
+  server: {
+    // Reachable on the home LAN as http://taskbrain.home (Caddy reverse-proxies :80 -> :5173).
+    // See ~/workspace/quinta-networking/home-lan-servers.md. Two things are needed:
+    //   host: bind IPv4 loopback. Vite's default 'localhost' resolves to ::1 first on macOS and
+    //     binds IPv6-only, but Caddy dials 127.0.0.1 — the mismatch gives a 502. Pin to 127.0.0.1.
+    //   allowedHosts: Vite otherwise rejects a non-localhost Host ("Invalid Host header").
+    host: '127.0.0.1',
+    allowedHosts: ['taskbrain.home'],
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),

@@ -1,6 +1,6 @@
 # TaskBrain
 
-TaskBrain is a cross-platform task management app designed to be particularly helpful for people with ADHD. Notes are more than text — they can contain executable directives, scheduled actions, alarms, and inline views of other notes, all powered by a custom DSL called **Mindl**.
+TaskBrain is a cross-platform task management app. Notes are more than text — they can contain executable directives, scheduled actions, alarms, and inline views of other notes, all powered by a custom DSL called **Mindl**.
 
 Both clients share a Firebase backend (Firestore, Auth) and stay in sync in real time.
 

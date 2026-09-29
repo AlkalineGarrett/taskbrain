@@ -17,7 +17,7 @@ export const NAV_SCHEDULES = 'Schedules'
 export const SIGN_IN_WITH_GOOGLE = 'Sign in with Google'
 export const SIGNING_IN = 'Signing in...'
 export const SIGN_OUT = 'Sign out'
-export const LOGIN_SUBTITLE = 'ADHD-friendly task management'
+export const LOGIN_SUBTITLE = 'Task management'
 
 // Common actions (Android: action_ok, action_cancel, action_close, etc.)
 export const OK = 'OK'

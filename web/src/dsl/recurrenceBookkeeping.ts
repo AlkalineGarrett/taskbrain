@@ -42,10 +42,10 @@ export function nextCompletedOccurrenceAt(lineText: string, zoneId: string): num
   return nextDueMs
 }
 
-/** Stamp the save-time resolution audit. Checked tasks and all terminal recurring glyphs qualify; recurring tasks also need a due anchor. Idempotent once resolved_at exists. */
+/** Stamp the save-time resolution audit. Any checked task, or a recurring cancelled task, qualifies; recurring tasks also need a due anchor. A standalone `▣` is deliberately excluded — it never gains `resolved_at`, so it never advances on its own (it advances only when its parent advances, via `advanceImpliedDescendant`). Idempotent once resolved_at exists. */
 export function stampResolvedAt(lineText: string, nowMs: number, zoneId: string): string | null {
   const config = extractTaskConfig(lineText)
-  if (config.glyph !== '☑' && !(config.recurrence.kind !== 'none' && ['▣', '⊘'].includes(config.glyph ?? ''))) return null
+  if (config.glyph !== '☑' && !(config.recurrence.kind !== 'none' && config.glyph === '⊘')) return null
   if (config.attrs.resolvedAt != null) return null
   const stamp = wallClock(nowMs, zoneId)
   // Recurring lines need a {.due} occurrence anchor (insert if missing); a plain completed task
@@ -120,6 +120,22 @@ export function advanceCompletedOccurrence(lineText: string, _nowMs: number, zon
   out = removeDirective(out, 'prominence')
   out = resetGlyphToUnchecked(out)
   return { newLineText: out, anchorMs: dueMs, glyph: config.glyph!, dueIso, resolvedAtIso: resolvedIso }
+}
+
+/**
+ * Advance a `▣` descendant whose parent just advanced: finalize its implied completion now,
+ * then roll. If the line is not recurring, returns null (a non-recurring `▣` descendant is
+ * reverted to `☐` by the caller instead). Otherwise stamps it as resolved *now* — a `.due`
+ * anchor if it has none, then `resolved_at` — and rolls it via `advanceCompletedOccurrence`
+ * (which advances even a `▣`, since the `▣` gating lives in `stampResolvedAt`, not here).
+ */
+export function advanceImpliedDescendant(lineText: string, nowMs: number, zoneId: string): OccurrenceRollover | null {
+  const config = extractTaskConfig(lineText)
+  if (config.recurrence.kind === 'none') return null
+  const stamp = wallClock(nowMs, zoneId)
+  let stampedText = config.attrs.due == null ? setTemporalDirective(lineText, 'due', stamp) : lineText
+  stampedText = setTemporalDirective(stampedText, 'resolved_at', stamp)
+  return advanceCompletedOccurrence(stampedText, nowMs, zoneId)
 }
 
 /** Reset a terminal recurring glyph to unchecked, preserving indentation. */

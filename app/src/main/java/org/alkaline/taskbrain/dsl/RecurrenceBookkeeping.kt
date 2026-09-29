@@ -48,10 +48,10 @@ object RecurrenceBookkeeping {
         return nextDueMs
     }
 
-    /** Stamp the save-time resolution audit. Checked tasks and all terminal recurring glyphs qualify; recurring tasks also need a due anchor. Idempotent once resolved_at exists. */
+    /** Stamp the save-time resolution audit. Any checked task, or a recurring cancelled task, qualifies; recurring tasks also need a due anchor. A standalone `▣` is deliberately excluded — it never gains `resolved_at`, so it never advances on its own (it advances only when its parent advances, via [advanceImpliedDescendant]). Idempotent once resolved_at exists. */
     fun stampResolvedAt(lineText: String, nowMs: Long, zoneId: String): String? {
         val config = TaskConfigExtractor.extractTaskConfig(lineText)
-        if (config.glyph != '☑' && !(config.recurrence != Recurrence.None && config.glyph in listOf('▣', '⊘'))) return null
+        if (config.glyph != '☑' && !(config.recurrence != Recurrence.None && config.glyph == '⊘')) return null
         if (config.attrs.resolvedAt != null) return null
         val stamp = wallClock(nowMs, zoneId)
         // Recurring lines need a {.due} occurrence anchor (insert if missing); a plain completed
@@ -125,6 +125,22 @@ object RecurrenceBookkeeping {
         out = removeDirective(out, "prominence")
         out = resetGlyphToUnchecked(out)
         return OccurrenceRollover(out, anchorMs = dueMs, glyph = config.glyph.toString(), dueIso = dueIso, resolvedAtIso = resolvedIso)
+    }
+
+    /**
+     * Advance a `▣` descendant whose parent just advanced: finalize its implied completion now,
+     * then roll. If the line is not recurring, returns null (a non-recurring `▣` descendant is
+     * reverted to `☐` by the caller instead). Otherwise stamps it as resolved *now* — a `.due`
+     * anchor if it has none, then `resolved_at` — and rolls it via [advanceCompletedOccurrence]
+     * (which advances even a `▣`, since the `▣` gating lives in [stampResolvedAt], not here).
+     */
+    fun advanceImpliedDescendant(lineText: String, nowMs: Long, zoneId: String): OccurrenceRollover? {
+        val config = TaskConfigExtractor.extractTaskConfig(lineText)
+        if (config.recurrence == Recurrence.None) return null
+        val stamp = wallClock(nowMs, zoneId)
+        var stampedText = if (config.attrs.due == null) setTemporalDirective(lineText, "due", stamp) else lineText
+        stampedText = setTemporalDirective(stampedText, "resolved_at", stamp)
+        return advanceCompletedOccurrence(stampedText, nowMs, zoneId)
     }
 
     /** Replace the leading `☑` glyph (after any tabs) with `☐`. No-op if the head isn't `☑`. */

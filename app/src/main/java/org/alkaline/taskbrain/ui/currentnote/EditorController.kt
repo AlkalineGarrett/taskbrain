@@ -941,15 +941,46 @@ class EditorController(
 
     fun advanceRecurringOnSave(nowMs: Long, zoneId: String): List<Pair<String, RecurrenceBookkeeping.OccurrenceRollover>> {
         val rollovers = mutableListOf<Pair<String, RecurrenceBookkeeping.OccurrenceRollover>>()
-        for (line in state.lines) {
-            if (!isClosedLine(line.text)) continue
+        // Only explicitly-closed (☑/⊘) lines advance on their own; a standalone ▣ never advances
+        // independently. When a parent advances, its governed ▣ descendants advance with it.
+        for (i in state.lines.indices) {
+            val line = state.lines[i]
+            if (!isExplicitlyClosedLine(line.text)) continue
             val rollover = RecurrenceBookkeeping.advanceCompletedOccurrence(line.text, nowMs, zoneId) ?: continue
             val branchId = line.branchIds.firstOrNull() ?: continue
             line.updateFull(rollover.newLineText, line.cursorPosition.coerceIn(0, rollover.newLineText.length))
             rollovers.add(branchId to rollover)
+            advanceImpliedDescendants(i, nowMs, zoneId, rollovers)
         }
         if (rollovers.isNotEmpty()) state.notifyChange()
         return rollovers
+    }
+
+    /**
+     * When the parent at [parentIndex] advances, cascade to its governed `▣` descendants:
+     * a recurring `▣` rolls to its next occurrence (logging history via a pushed rollover);
+     * a non-recurring `▣` reverts to `☐` (no history). Uses [cascadeOverGovernedDescendants],
+     * which already skips explicitly-closed (`☑`/`⊘`) subtrees and recurses through `▣`/`☐`,
+     * so one call covers all governed `▣` descendants at all depths.
+     */
+    private fun advanceImpliedDescendants(
+        parentIndex: Int,
+        nowMs: Long,
+        zoneId: String,
+        rollovers: MutableList<Pair<String, RecurrenceBookkeeping.OccurrenceRollover>>,
+    ) {
+        cascadeOverGovernedDescendants(parentIndex) { d ->
+            if (!d.prefix.contains(LinePrefixes.CHECKBOX_IMPLIED)) return@cascadeOverGovernedDescendants false
+            val rollover = RecurrenceBookkeeping.advanceImpliedDescendant(d.text, nowMs, zoneId)
+            if (rollover != null) {
+                d.updateFull(rollover.newLineText, d.cursorPosition.coerceIn(0, rollover.newLineText.length))
+                val branchId = d.branchIds.firstOrNull()
+                if (branchId != null) rollovers.add(branchId to rollover)
+            } else {
+                d.setCheckedState(false) // non-recurring ▣ → revert to ☐
+            }
+            true
+        }
     }
 
     /**

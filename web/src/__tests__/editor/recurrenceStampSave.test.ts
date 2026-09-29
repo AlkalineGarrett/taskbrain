@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { EditorState } from '../../editor/EditorState'
 import { EditorController } from '../../editor/EditorController'
 import { LineState } from '../../editor/LineState'
+import { deriveParentsFromDepths, tabDepth } from '../../editor/deriveParentBranchIds'
 
 /**
  * Parity companion: app/src/test/java/org/alkaline/taskbrain/ui/currentnote/RecurrenceStampSaveTest.kt.
@@ -119,12 +120,67 @@ describe('restored occurrence attention', () => {
     expect(state.text).not.toContain('reactivated_at')
     expect(taskBand(compileTaskAttention(state.text, 'UTC'), now)).toBe(VisibilityBand.Future)
   })
-  it.each(['☑', '▣', '⊘'])('advances terminal recurring glyph %s only at save and records its glyph', glyph => {
+  // Standalone ▣ is excluded — it no longer advances on its own (see the parent-cascade test).
+  it.each(['☑', '⊘'])('advances explicitly-closed recurring glyph %s only at save and records its glyph', glyph => {
     const { controller, state } = controllerWith(glyph + ' Ping {recur(after: "1d")} {.due: parse_datetime("2026-01-02 12:00")}')
     controller.prepareForSave(Date.UTC(2026, 0, 1), 'UTC')
     expect(state.text).toContain('2026-01-03 12:00:00')
     expect(state.text.startsWith('☐')).toBe(true)
     expect(state.historyChanges.get('seed0')?.entry.glyph).toBe(glyph)
+  })
+})
+
+describe('parent advance cascades to implied descendants', () => {
+  // Structure seeded from leading tabs (like CancelBulkLogic): line 0 is the note title
+  // (non-task root); the recurring parent and standalone line are top-level; the two ▣
+  // children are nested under the parent.
+  function nestedController(...texts: string[]): { controller: EditorController; state: EditorState } {
+    const state = new EditorState()
+    const lines = texts.map((t) => new LineState(t))
+    lines.forEach((l, i) => { l.branchIds = [`seed${i}`] })
+    const parents = deriveParentsFromDepths(lines, lines.map((l) => tabDepth(l.text)))
+    lines.forEach((l, i) => { l.parentBranchId = parents[i]! })
+    lines.forEach((l) => l.updateFull(l.text.replace(/^\t+/, ''), 0))
+    state.lines = lines
+    state.focusedLineIndex = 0
+    return { controller: new EditorController(state), state }
+  }
+  const byContent = (state: EditorState, needle: string): LineState =>
+    state.lines.find((l) => l.text.includes(needle))!
+
+  it('rolls recurring implied descendants, reverts non-recurring ones, and leaves a standalone implied line alone', () => {
+    const { controller, state } = nestedController(
+      'My note',
+      '☑ Parent {recur(after: "1d")} {.due: parse_datetime("2026-01-02 12:00")}',
+      '\t▣ Recurring child {recur(after: "1d")} {.due: parse_datetime("2026-01-02 12:00")}',
+      '\t▣ Non-recurring child',
+      '▣ Standalone {recur(after: "1d")} {.due: parse_datetime("2026-01-02 12:00")}',
+    )
+    controller.prepareForSave(Date.UTC(2026, 0, 1), 'UTC')
+
+    // Parent (☑ recurring) advanced.
+    const parent = byContent(state, 'Parent')
+    expect(parent.text.startsWith('☐')).toBe(true)
+    expect(parent.text).toContain('2026-01-03 12:00:00')
+    expect(state.historyChanges.get('seed1')?.entry.glyph).toBe('☑')
+
+    // Recurring ▣ child advanced (→ ☐, due moved) and logged history.
+    const recurChild = byContent(state, 'Recurring child')
+    expect(recurChild.text.startsWith('☐')).toBe(true)
+    expect(recurChild.text).toContain('2026-01-03 12:00:00')
+    expect(recurChild.text).not.toContain('resolved_at')
+    expect(state.historyChanges.get('seed2')?.entry.glyph).toBe('▣')
+
+    // Non-recurring ▣ child reverted to ☐ (no history, no resolved_at).
+    const nonRecurChild = byContent(state, 'Non-recurring child')
+    expect(nonRecurChild.text.startsWith('☐')).toBe(true)
+    expect(nonRecurChild.text).not.toContain('resolved_at')
+
+    // Standalone recurring ▣ (no advancing parent) is left untouched.
+    const standalone = byContent(state, 'Standalone')
+    expect(standalone.text.startsWith('▣')).toBe(true)
+    expect(standalone.text).toContain('2026-01-02 12:00')
+    expect(standalone.text).not.toContain('resolved_at')
   })
 })
 

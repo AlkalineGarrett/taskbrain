@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useWallClockDeadline } from '@/hooks/useWallClockDeadline'
-import { nextCompletedOccurrenceAt, advanceCompletedOccurrence } from '@/dsl/recurrenceBookkeeping'
+import { nextCompletedOccurrenceAt, advanceCompletedOccurrence, stampResolvedAt } from '@/dsl/recurrenceBookkeeping'
 
 describe('live recurring-task deadlines', () => {
   const start = Date.UTC(2026, 0, 1)
@@ -50,5 +50,16 @@ describe('live recurring-task deadlines', () => {
     for (const glyph of ['☐']) {
       expect(nextCompletedOccurrenceAt(completed.replace('☑', glyph), 'UTC')).toBeNull()
     }
+  })
+
+  // A recurring line with a due but no resolved_at yet: stampResolvedAt decides which glyphs
+  // qualify to resolve (and thus can later advance). ☑ and a recurring ⊘ do; a standalone ▣
+  // does NOT (it advances only when its parent advances); an unstamped ☐ has no next occurrence.
+  const unstamped = '☑ Ping {recur(after: "1m")} {.due: parse_datetime("2026-01-01 00:00:00")}'
+  it('stampResolvedAt qualifies checked and recurring-cancelled, excludes implied', () => {
+    expect(stampResolvedAt(unstamped, start, 'UTC')).not.toBeNull()
+    expect(stampResolvedAt(unstamped.replace('☑', '⊘'), start, 'UTC')).not.toBeNull()
+    expect(stampResolvedAt(unstamped.replace('☑', '▣'), start, 'UTC')).toBeNull()
+    expect(nextCompletedOccurrenceAt(unstamped.replace('☑', '☐'), 'UTC')).toBeNull()
   })
 })

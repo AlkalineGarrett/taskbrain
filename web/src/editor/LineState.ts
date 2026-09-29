@@ -1,3 +1,4 @@
+import { randomUuid } from '../data/Uuid'
 import * as LP from './LinePrefixes'
 
 /**
@@ -33,7 +34,7 @@ export class LineState {
     this.text = text
     this.cursorPosition = clamp(cursorPosition ?? text.length, 0, text.length)
     this.branchIds = branchIds
-    this.tempId = crypto.randomUUID()
+    this.tempId = randomUuid()
   }
 
   /** The effective ID for directive keys: branchId if available, otherwise tempId. */

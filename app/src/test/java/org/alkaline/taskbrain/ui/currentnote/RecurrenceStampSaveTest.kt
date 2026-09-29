@@ -157,8 +157,9 @@ class RecurrenceStampSaveTest {
         assertEquals(org.alkaline.taskbrain.dsl.VisibilityBand.Future, org.alkaline.taskbrain.dsl.TaskAttention.compile(state.text, "UTC").band(now))
     }
 
-    @Test fun `all terminal recurring glyphs advance at save preserving the historical glyph`() {
-        for (glyph in listOf("☑", "▣", "⊘")) {
+    @Test fun `explicitly-closed recurring glyphs advance at save preserving the historical glyph`() {
+        // Standalone ▣ is excluded — it no longer advances on its own (see the parent-cascade test).
+        for (glyph in listOf("☑", "⊘")) {
             val (controller, state) = controllerWith("""$glyph Ping {recur(after: "1d")} {.due: parse_datetime("2026-01-02 12:00")}""")
             val id = state.lines[0].effectiveId
             controller.prepareForSave(utcMs(2026, 1, 1, 0), "UTC")
@@ -166,6 +167,45 @@ class RecurrenceStampSaveTest {
             assertTrue(state.text.startsWith("☐"))
             assertEquals(glyph, state.historyChanges[id]?.entry?.glyph)
         }
+    }
+
+    @Test fun `advancing a parent rolls recurring implied descendants, reverts non-recurring ones, and leaves a standalone implied line alone`() {
+        // Structure seeded from leading tabs: line 0 is the note title (non-task root); the
+        // recurring parent and standalone line are top-level; the two ▣ children nest under
+        // the parent. initFromTabbedText assigns seed0..seedN and stores tab-free text.
+        val (controller, state) = controllerWith(
+            "My note",
+            """☑ Parent {recur(after: "1d")} {.due: parse_datetime("2026-01-02 12:00")}""",
+            "\t" + """▣ Recurring child {recur(after: "1d")} {.due: parse_datetime("2026-01-02 12:00")}""",
+            "\t" + """▣ Non-recurring child""",
+            """▣ Standalone {recur(after: "1d")} {.due: parse_datetime("2026-01-02 12:00")}""",
+        )
+        controller.prepareForSave(utcMs(2026, 1, 1, 0), "UTC")
+        fun line(needle: String) = state.lines.first { it.text.contains(needle) }
+
+        // Parent (☑ recurring) advanced.
+        val parent = line("Parent")
+        assertTrue(parent.text.startsWith("☐"))
+        assertTrue(parent.text.contains("2026-01-03 12:00:00"))
+        assertEquals("☑", state.historyChanges["seed1"]?.entry?.glyph)
+
+        // Recurring ▣ child advanced (→ ☐, due moved) and logged history.
+        val recurChild = line("Recurring child")
+        assertTrue(recurChild.text.startsWith("☐"))
+        assertTrue(recurChild.text.contains("2026-01-03 12:00:00"))
+        assertFalse(recurChild.text.contains("resolved_at"))
+        assertEquals("▣", state.historyChanges["seed2"]?.entry?.glyph)
+
+        // Non-recurring ▣ child reverted to ☐ (no history, no resolved_at).
+        val nonRecurChild = line("Non-recurring child")
+        assertTrue(nonRecurChild.text.startsWith("☐"))
+        assertFalse(nonRecurChild.text.contains("resolved_at"))
+
+        // Standalone recurring ▣ (no advancing parent) is left untouched.
+        val standalone = line("Standalone")
+        assertTrue(standalone.text.startsWith("▣"))
+        assertTrue(standalone.text.contains("2026-01-02 12:00"))
+        assertFalse(standalone.text.contains("resolved_at"))
     }
 
     @Test fun `restores a date-only historical due as a valid date directive`() {

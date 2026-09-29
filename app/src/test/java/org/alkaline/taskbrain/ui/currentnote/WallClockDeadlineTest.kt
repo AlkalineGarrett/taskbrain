@@ -46,9 +46,15 @@ class WallClockDeadlineTest {
         assertEquals(1, fired)
     }
 
-    @Test fun `unchecked cancelled and implied complete tasks have no deadline`() {
-        for (glyph in listOf("☐", "⊘", "▣")) {
-            assertNull(RecurrenceBookkeeping.nextCompletedOccurrenceAt(completed.replace("☑", glyph), "UTC"))
-        }
+    // A recurring line with a due but no resolved_at yet: stampResolvedAt decides which glyphs
+    // qualify to resolve (and thus can later advance). ☑ and a recurring ⊘ do; a standalone ▣
+    // does NOT (it advances only when its parent advances); an unstamped ☐ has no next occurrence.
+    private val unstamped = """☑ Ping {recur(after: "1m")} {.due: parse_datetime("2026-01-01 00:00:00")}"""
+
+    @Test fun `stampResolvedAt qualifies checked and recurring-cancelled, excludes implied`() {
+        assertNotNull(RecurrenceBookkeeping.stampResolvedAt(unstamped, start, "UTC"))
+        assertNotNull(RecurrenceBookkeeping.stampResolvedAt(unstamped.replace("☑", "⊘"), start, "UTC"))
+        assertNull(RecurrenceBookkeeping.stampResolvedAt(unstamped.replace("☑", "▣"), start, "UTC"))
+        assertNull(RecurrenceBookkeeping.nextCompletedOccurrenceAt(unstamped.replace("☑", "☐"), "UTC"))
     }
 }

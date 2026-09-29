@@ -78,9 +78,10 @@ fun AdminScreen() {
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth().padding(8.dp),
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        AccountStorageStats()
         ActionButton(
             text = stringResource(R.string.action_firestore_usage),
             icon = Icons.Filled.Assessment,
