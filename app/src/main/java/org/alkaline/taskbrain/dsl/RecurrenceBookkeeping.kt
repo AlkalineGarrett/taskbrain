@@ -112,7 +112,7 @@ object RecurrenceBookkeeping {
     )
 
     /** Advance a stamped terminal recurring occurrence at save: preserve its history fields, move due forward, and clear occurrence overrides. No time-arrival guard; opening never calls this transform. */
-    fun advanceCompletedOccurrence(lineText: String, nowMs: Long, zoneId: String): OccurrenceRollover? {
+    fun advanceCompletedOccurrence(lineText: String, zoneId: String): OccurrenceRollover? {
         val nextDueMs = nextCompletedOccurrenceAt(lineText, zoneId) ?: return null
         val config = TaskConfigExtractor.extractTaskConfig(lineText)
         val dueIso = when (val due = config.attrs.due) { is DateTimeVal -> due.value; is DateVal -> due.value; else -> return null }
@@ -140,7 +140,7 @@ object RecurrenceBookkeeping {
         val stamp = wallClock(nowMs, zoneId)
         var stampedText = if (config.attrs.due == null) setTemporalDirective(lineText, "due", stamp) else lineText
         stampedText = setTemporalDirective(stampedText, "resolved_at", stamp)
-        return advanceCompletedOccurrence(stampedText, nowMs, zoneId)
+        return advanceCompletedOccurrence(stampedText, zoneId)
     }
 
     /** Replace the leading `☑` glyph (after any tabs) with `☐`. No-op if the head isn't `☑`. */

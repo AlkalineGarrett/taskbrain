@@ -17,23 +17,24 @@ export function applyTaskAttention(
   const hidden = new Set(isHopper ? base.effectiveHidden : [])
   const faded = new Set(base.fadedIndices)
   const scheduled = new Set<number>(), future = new Set<number>()
+  const band = new Map<number, 'scheduled' | 'future'>()
   let collapsedDepth: number | null = null, dimDepth: number | null = null
   let collapsedBand = VisibilityBand.Hidden
   texts.forEach((text, i) => {
     const depth = getIndentLevelFromText(text)
     if (collapsedDepth != null && depth <= collapsedDepth) collapsedDepth = null
     if (dimDepth != null && depth <= dimDepth) dimDepth = null
-    const band = taskBand(configs[i]!, nowMs)
-    if (i > 0 && band === VisibilityBand.Hidden && dimDepth == null) dimDepth = depth
+    const lineBand = taskBand(configs[i]!, nowMs)
+    if (i > 0 && lineBand === VisibilityBand.Hidden && dimDepth == null) dimDepth = depth
     if (dimDepth != null || taskProminence(configs[i]!, nowMs) === AttentionLevel.Dimmed) faded.add(i)
-    if (i > 0 && (collapsedDepth != null || (band !== VisibilityBand.Active && collapse(i, band)))) {
-      if (collapsedDepth == null) { collapsedDepth = depth; collapsedBand = band }
+    if (i > 0 && (collapsedDepth != null || (lineBand !== VisibilityBand.Active && collapse(i, lineBand)))) {
+      if (collapsedDepth == null) { collapsedDepth = depth; collapsedBand = lineBand }
       hidden.add(i)
-      if (collapsedBand !== VisibilityBand.Completed) scheduled.add(i)
+      if (collapsedBand !== VisibilityBand.Completed) { scheduled.add(i); band.set(i, collapsedBand === VisibilityBand.Future ? 'future' : 'scheduled') }
       if (collapsedBand === VisibilityBand.Future) future.add(i)
     }
   })
-  const raw = computeDisplayItemsFromHidden(texts, hidden, scheduled, future)
+  const raw = computeDisplayItemsFromHidden(texts, hidden, band)
   const displayItems = isHopper ? [...raw.filter(item => item.type === 'visible' || item.scheduled), ...base.displayItems.filter(item => item.type === 'placeholder')] : raw
   return { effectiveHidden: hidden, fadedIndices: faded, displayItems, scheduledHidden: scheduled, futureHidden: future }
 }

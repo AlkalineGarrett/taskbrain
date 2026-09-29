@@ -26,7 +26,7 @@ describe('glyph switching', () => {
     const state = new EditorState()
     state.lines = [new LineState('• Ping {recur(after: "1m")}', undefined, ['task'])]
     const controller = new EditorController(state)
-    controller.setLineGlyph(state.lines[0]!.effectiveId, '☑ ', 0, 'UTC')
+    controller.setLineGlyph(state.lines[0]!.effectiveId, '☑ ')
     controller.prepareForSave(0, 'UTC')
     expect(controller.state.historyChanges.size).toBe(1)
   })

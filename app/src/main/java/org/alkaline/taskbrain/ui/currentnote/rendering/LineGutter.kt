@@ -295,7 +295,8 @@ internal fun computeGutterRows(
     defaultLineHeight: Float,
     scheduledHidden: Set<Int> = emptySet(), futureHidden: Set<Int> = emptySet(), extraHeights: Map<Int, Float> = emptyMap(),
 ): List<GutterRow> {
-    val items = CompletedLineUtils.computeDisplayItemsFromHidden(lineTexts, hiddenIndices, scheduledHidden, futureHidden)
+    val band = scheduledHidden.associateWith { if (it in futureHidden) "future" else "scheduled" }
+    val items = CompletedLineUtils.computeDisplayItemsFromHidden(lineTexts, hiddenIndices, band)
     fun startOf(item: CompletedLineUtils.DisplayItem): Int = when (item) {
         is CompletedLineUtils.DisplayItem.VisibleLine -> item.realIndex
         is CompletedLineUtils.DisplayItem.CompletedPlaceholder -> item.blockStartIndex

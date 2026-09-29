@@ -52,8 +52,8 @@ class TaskAttentionTest {
 
     @Test fun rolloverClearsOverrideAndKeepsStartRule() {
         val text = """☑ Ping {recur(after: "1m")} {.due: parse_datetime("2026-01-01 00:00:00")} {.resolved_at: parse_datetime("2026-01-01 00:00:00")} {.prominence: "dimmed"} {.prominence: "hidden"} {.start: parse_day_time_offset("-10s")}"""
-        assertNotNull(RecurrenceBookkeeping.advanceCompletedOccurrence(text, ms("2026-01-01T00:00:59Z"), "UTC"))
-        val result = RecurrenceBookkeeping.advanceCompletedOccurrence(text, ms("2026-01-01T00:01:00Z"), "UTC")!!
+        assertNotNull(RecurrenceBookkeeping.advanceCompletedOccurrence(text, "UTC"))
+        val result = RecurrenceBookkeeping.advanceCompletedOccurrence(text, "UTC")!!
         assertFalse(result.newLineText.contains(".prominence"))
         assertTrue(result.newLineText.contains(".start:"))
         assertTrue(result.newLineText.startsWith("☐ Ping"))

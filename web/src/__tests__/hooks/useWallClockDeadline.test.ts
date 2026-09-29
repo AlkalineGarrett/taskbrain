@@ -11,7 +11,7 @@ describe('live recurring-task deadlines', () => {
 
   it('rolls a completed task at one minute without navigation and only once', () => {
     let text = completed
-    const transition = vi.fn(() => { text = advanceCompletedOccurrence(text, Date.now(), 'UTC')!.newLineText })
+    const transition = vi.fn(() => { text = advanceCompletedOccurrence(text, 'UTC')!.newLineText })
     const { rerender } = renderHook(() => useWallClockDeadline(nextCompletedOccurrenceAt(text, 'UTC'), 'note', transition))
     act(() => vi.advanceTimersByTime(59_999))
     expect(text).toBe(completed)

@@ -48,8 +48,8 @@ describe('task prominence', () => {
   })
   it('clears a manual prominence override on rollover while retaining the start rule and prose', () => {
     const text = '☑ Ping {recur(after: "1m")} {.due: parse_datetime("2026-01-01 00:00:00")} {.resolved_at: parse_datetime("2026-01-01 00:00:00")} {.prominence: "dimmed"} {.prominence: "hidden"} {.start: parse_day_time_offset("-10s")}'
-    expect(advanceCompletedOccurrence(text, Date.UTC(2026, 0, 1, 0, 0, 59), 'UTC')).not.toBeNull()
-    const result = advanceCompletedOccurrence(text, Date.UTC(2026, 0, 1, 0, 1), 'UTC')!
+    expect(advanceCompletedOccurrence(text, 'UTC')).not.toBeNull()
+    const result = advanceCompletedOccurrence(text, 'UTC')!
     expect(result.newLineText).not.toContain('.prominence')
     expect(result.newLineText).toContain('.start:')
     expect(result.newLineText).toContain('☐ Ping')

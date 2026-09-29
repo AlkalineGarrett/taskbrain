@@ -946,7 +946,7 @@ class EditorController(
         for (i in state.lines.indices) {
             val line = state.lines[i]
             if (!isExplicitlyClosedLine(line.text)) continue
-            val rollover = RecurrenceBookkeeping.advanceCompletedOccurrence(line.text, nowMs, zoneId) ?: continue
+            val rollover = RecurrenceBookkeeping.advanceCompletedOccurrence(line.text, zoneId) ?: continue
             val branchId = line.branchIds.firstOrNull() ?: continue
             line.updateFull(rollover.newLineText, line.cursorPosition.coerceIn(0, rollover.newLineText.length))
             rollovers.add(branchId to rollover)
@@ -1984,7 +1984,7 @@ class EditorController(
         }
     }
 
-    fun toggleCheckboxOnLine(lineId: String, nowMs: Long = System.currentTimeMillis(), zoneId: String = ZoneId.systemDefault().id) {
+    fun toggleCheckboxOnLine(lineId: String) {
         val lineIndex = indexOf(lineId) ?: return
         val line = state.lines.getOrNull(lineIndex) ?: return
         val wasUnchecked = line.prefix.contains(LinePrefixes.CHECKBOX_UNCHECKED)
@@ -2099,7 +2099,7 @@ class EditorController(
     }
 
     /** Set the clicked line's glyph, including the normal task descendant cascades. */
-    fun setLineGlyph(lineId: String, prefix: String, nowMs: Long = System.currentTimeMillis(), zoneId: String = ZoneId.systemDefault().id) {
+    fun setLineGlyph(lineId: String, prefix: String) {
         if (prefix.isNotEmpty() && prefix !in LinePrefixes.LINE_PREFIXES) return
         val index = indexOf(lineId) ?: return
         val line = state.lines[index]

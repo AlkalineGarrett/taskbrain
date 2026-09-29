@@ -17,7 +17,7 @@ class WallClockDeadlineTest {
         val at = RecurrenceBookkeeping.nextCompletedOccurrenceAt(text, "UTC")!!
         launch {
             awaitWallClockDeadline(at) { start + testScheduler.currentTime }
-            text = RecurrenceBookkeeping.advanceCompletedOccurrence(text, start + testScheduler.currentTime, "UTC")!!.newLineText
+            text = RecurrenceBookkeeping.advanceCompletedOccurrence(text, "UTC")!!.newLineText
         }
         advanceTimeBy(59_999)
         runCurrent()

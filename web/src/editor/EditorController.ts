@@ -719,7 +719,7 @@ export class EditorController {
     for (let i = 0; i < this.state.lines.length; i++) {
       const line = this.state.lines[i]!
       if (!isExplicitlyClosedLine(line.text)) continue
-      const rollover = advanceCompletedOccurrence(line.text, nowMs, zoneId)
+      const rollover = advanceCompletedOccurrence(line.text, zoneId)
       if (rollover == null) continue
       const branchId = line.branchIds[0]
       if (branchId == null) continue
@@ -1486,7 +1486,7 @@ export class EditorController {
 
   // --- Line Prefix Operations ---
 
-  toggleCheckboxOnLine(lineId: string, _nowMs = Date.now(), _zoneId = Intl.DateTimeFormat().resolvedOptions().timeZone): void {
+  toggleCheckboxOnLine(lineId: string): void {
     const lineIndex = this.indexOf(lineId)
     if (lineIndex == null) return
     const line = this.state.lines[lineIndex]!
@@ -1601,7 +1601,7 @@ export class EditorController {
   }
 
   /** Set the clicked line's glyph, including the normal task descendant cascades. */
-  setLineGlyph(lineId: string, prefix: string, _nowMs = Date.now(), _zoneId = Intl.DateTimeFormat().resolvedOptions().timeZone): void {
+  setLineGlyph(lineId: string, prefix: string): void {
     if (prefix !== '' && !LP.LINE_PREFIXES.includes(prefix)) return
     const index = this.indexOf(lineId)
     if (index == null) return

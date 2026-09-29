@@ -106,7 +106,7 @@ export interface OccurrenceRollover {
 }
 
 /** Advance a stamped terminal recurring occurrence at save: preserve its history fields, move due forward, and clear occurrence overrides. No time-arrival guard; opening never calls this transform. */
-export function advanceCompletedOccurrence(lineText: string, _nowMs: number, zoneId: string): OccurrenceRollover | null {
+export function advanceCompletedOccurrence(lineText: string, zoneId: string): OccurrenceRollover | null {
   const nextDueMs = nextCompletedOccurrenceAt(lineText, zoneId)
   if (nextDueMs == null) return null
   const config = extractTaskConfig(lineText)
@@ -135,7 +135,7 @@ export function advanceImpliedDescendant(lineText: string, nowMs: number, zoneId
   const stamp = wallClock(nowMs, zoneId)
   let stampedText = config.attrs.due == null ? setTemporalDirective(lineText, 'due', stamp) : lineText
   stampedText = setTemporalDirective(stampedText, 'resolved_at', stamp)
-  return advanceCompletedOccurrence(stampedText, nowMs, zoneId)
+  return advanceCompletedOccurrence(stampedText, zoneId)
 }
 
 /** Reset a terminal recurring glyph to unchecked, preserving indentation. */

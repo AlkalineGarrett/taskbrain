@@ -62,7 +62,7 @@ class RecurrenceReconcileFlowTest {
         val branchId = loadedLine.branchId
 
         val rollover = requireNotNull(
-            RecurrenceBookkeeping.advanceCompletedOccurrence(loadedLine.content, System.currentTimeMillis(), "UTC"),
+            RecurrenceBookkeeping.advanceCompletedOccurrence(loadedLine.content, "UTC"),
         ) { "expected the completed recurring line to advance" }
 
         // Append the finished occurrence — real Firestore write, gated by the `lineHistory` rule.

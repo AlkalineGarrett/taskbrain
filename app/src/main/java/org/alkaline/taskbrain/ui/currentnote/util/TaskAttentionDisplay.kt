@@ -21,6 +21,7 @@ fun applyTaskAttention(
     val faded = base.fadedIndices.toMutableSet()
     val scheduled = mutableSetOf<Int>()
     val future = mutableSetOf<Int>()
+    val band = mutableMapOf<Int, String>()
     var collapsedDepth: Int? = null
     var dimDepth: Int? = null
     var collapsedBand = VisibilityBand.Hidden
@@ -28,17 +29,17 @@ fun applyTaskAttention(
         val depth = IndentationUtils.getIndentLevel(text)
         if (collapsedDepth != null && depth <= collapsedDepth!!) collapsedDepth = null
         if (dimDepth != null && depth <= dimDepth!!) dimDepth = null
-        val band = configs[i].band(nowMs)
-        if (i > 0 && band == VisibilityBand.Hidden && dimDepth == null) dimDepth = depth
+        val lineBand = configs[i].band(nowMs)
+        if (i > 0 && lineBand == VisibilityBand.Hidden && dimDepth == null) dimDepth = depth
         if (dimDepth != null || configs[i].prominence(nowMs) == AttentionLevel.DIMMED) faded.add(i)
-        if (i > 0 && (collapsedDepth != null || (band != VisibilityBand.Active && collapse(i, band)))) {
-            if (collapsedDepth == null) { collapsedDepth = depth; collapsedBand = band }
+        if (i > 0 && (collapsedDepth != null || (lineBand != VisibilityBand.Active && collapse(i, lineBand)))) {
+            if (collapsedDepth == null) { collapsedDepth = depth; collapsedBand = lineBand }
             hidden.add(i)
-            if (collapsedBand != VisibilityBand.Completed) scheduled.add(i)
+            if (collapsedBand != VisibilityBand.Completed) { scheduled.add(i); band[i] = if (collapsedBand == VisibilityBand.Future) "future" else "scheduled" }
             if (collapsedBand == VisibilityBand.Future) future.add(i)
         }
     }
-    val raw = CompletedLineUtils.computeDisplayItemsFromHidden(texts, hidden, scheduled, future)
+    val raw = CompletedLineUtils.computeDisplayItemsFromHidden(texts, hidden, band)
     val items = if (isHopper) raw.filter { it is DisplayItem.VisibleLine || (it is DisplayItem.CompletedPlaceholder && it.scheduled) } +
         base.displayItems.filterIsInstance<DisplayItem.CompletedPlaceholder>() else raw
     return AttentionDisplay(CompletedDisplay(hidden, faded, items), scheduled, future)

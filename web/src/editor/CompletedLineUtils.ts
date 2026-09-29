@@ -89,7 +89,7 @@ export function computeDisplayItems(lines: string[], showCompleted: boolean): Di
  * Computes display items from a pre-computed hidden set.
  * Useful when the caller needs to modify the hidden set (e.g. excluding recently-checked lines).
  */
-export function computeDisplayItemsFromHidden(lines: string[], hidden: Set<number>, scheduled: Set<number> = new Set(), future: Set<number> = new Set()): DisplayItem[] {
+export function computeDisplayItemsFromHidden(lines: string[], hidden: Set<number>, band: Map<number, 'scheduled' | 'future'> = new Map()): DisplayItem[] {
   if (hidden.size === 0) return lines.map((_, i) => ({ type: 'visible', realIndex: i }))
   const result: DisplayItem[] = []
   let i = 0
@@ -107,18 +107,19 @@ export function computeDisplayItemsFromHidden(lines: string[], hidden: Set<numbe
       // into the current group (they're the collapsed subtrees of its items).
       while (i < lines.length && hidden.has(i)) {
         const startIndex = i
+        const startBand = band.get(startIndex)
         const placeholderIndent = getIndentLevelFromText(lines[i]!)
         let count = 0
         while (
           i < lines.length &&
           hidden.has(i) &&
-          scheduled.has(i) === scheduled.has(startIndex) && future.has(i) === future.has(startIndex) &&
+          band.get(i) === startBand &&
           getIndentLevelFromText(lines[i]!) >= placeholderIndent
         ) {
           if (getIndentLevelFromText(lines[i]!) === placeholderIndent) count++
           i++
         }
-        result.push({ type: 'placeholder', count, indentLevel: placeholderIndent, startIndex, endIndex: i - 1, ...(scheduled.has(startIndex) ? { scheduled: true } : {}), ...(future.has(startIndex) ? { future: true } : {}) })
+        result.push({ type: 'placeholder', count, indentLevel: placeholderIndent, startIndex, endIndex: i - 1, ...(startBand !== undefined ? { scheduled: true } : {}), ...(startBand === 'future' ? { future: true } : {}) })
       }
     }
   }

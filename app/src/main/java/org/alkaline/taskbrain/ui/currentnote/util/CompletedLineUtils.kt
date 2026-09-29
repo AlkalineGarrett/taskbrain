@@ -95,7 +95,7 @@ object CompletedLineUtils {
      * Computes display items from a pre-computed hidden set.
      * Useful when the caller needs to modify the hidden set (e.g. excluding recently-checked lines).
      */
-    fun computeDisplayItemsFromHidden(lines: List<String>, hidden: Set<Int>, scheduled: Set<Int> = emptySet(), future: Set<Int> = emptySet()): List<DisplayItem> {
+    fun computeDisplayItemsFromHidden(lines: List<String>, hidden: Set<Int>, band: Map<Int, String> = emptyMap()): List<DisplayItem> {
         if (hidden.isEmpty()) return lines.indices.map { DisplayItem.VisibleLine(it) }
         val result = mutableListOf<DisplayItem>()
         var i = 0
@@ -114,18 +114,19 @@ object CompletedLineUtils {
                 // (they're the collapsed subtrees of its items).
                 while (i < lines.size && i in hidden) {
                     val blockStart = i
+                    val startBand = band[blockStart]
                     val placeholderIndent = IndentationUtils.getIndentLevel(lines[i])
                     var count = 0
                     while (
                         i < lines.size &&
                         i in hidden &&
-                        (i in scheduled) == (blockStart in scheduled) && (i in future) == (blockStart in future) &&
+                        band[i] == startBand &&
                         IndentationUtils.getIndentLevel(lines[i]) >= placeholderIndent
                     ) {
                         if (IndentationUtils.getIndentLevel(lines[i]) == placeholderIndent) count++
                         i++
                     }
-                    result.add(DisplayItem.CompletedPlaceholder(count, placeholderIndent, blockStart, scheduled = blockStart in scheduled, future = blockStart in future))
+                    result.add(DisplayItem.CompletedPlaceholder(count, placeholderIndent, blockStart, scheduled = startBand != null, future = startBand == "future"))
                 }
             }
         }

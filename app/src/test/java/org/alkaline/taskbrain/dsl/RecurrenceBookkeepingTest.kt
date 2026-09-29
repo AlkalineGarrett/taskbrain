@@ -156,8 +156,7 @@ class RecurrenceBookkeepingTest {
 
     @Test
     fun `advances an after line to resolved_at plus interval once that time arrives`() {
-        val now = utcMs(2026, 1, 5) // past nextDue = Jan 1 10:00 + 3d = Jan 4 10:00
-        val r = RecurrenceBookkeeping.advanceCompletedOccurrence(after, now, "UTC")!!
+        val r = RecurrenceBookkeeping.advanceCompletedOccurrence(after, "UTC")!!
         assertTrue(r.newLineText.startsWith("☐ "))
         assertTrue(r.newLineText.contains("{.due: parse_datetime(\"2026-01-04 10:00:00\")}"))
         assertFalse(r.newLineText.contains("resolved_at"))
@@ -168,13 +167,13 @@ class RecurrenceBookkeepingTest {
 
     @Test
     fun `save advances before the next occurrence is due`() {
-        assertNotNull(RecurrenceBookkeeping.advanceCompletedOccurrence(after, utcMs(2026, 1, 2), "UTC"))
+        assertNotNull(RecurrenceBookkeeping.advanceCompletedOccurrence(after, "UTC"))
     }
 
     @Test
     fun `advances a calendar rrule line to the next occurrence of the rule`() {
         val line = "☑ Standup {recur(\"FREQ=DAILY\")} {.due: parse_datetime(\"2026-01-01 09:00\")} {.resolved_at: parse_datetime(\"2026-01-01 09:30\")}"
-        val r = RecurrenceBookkeeping.advanceCompletedOccurrence(line, utcMs(2026, 1, 3), "UTC")!!
+        val r = RecurrenceBookkeeping.advanceCompletedOccurrence(line, "UTC")!!
         assertTrue(r.newLineText.contains("{.due: parse_datetime(\"2026-01-02 09:00:00\")}"))
         assertTrue(r.newLineText.startsWith("☐ "))
         assertEquals(utcMs(2026, 1, 1, 9, 0), r.anchorMs)
@@ -182,13 +181,13 @@ class RecurrenceBookkeepingTest {
 
     @Test
     fun `returns null for a non-completed or non-recurring line`() {
-        assertNull(RecurrenceBookkeeping.advanceCompletedOccurrence(after.replaceFirst("☑", "☐"), utcMs(2026, 1, 5), "UTC"))
-        assertNull(RecurrenceBookkeeping.advanceCompletedOccurrence("☑ File taxes {.due: parse_datetime(\"2026-01-01 09:00\")}", utcMs(2026, 1, 5), "UTC"))
+        assertNull(RecurrenceBookkeeping.advanceCompletedOccurrence(after.replaceFirst("☑", "☐"), "UTC"))
+        assertNull(RecurrenceBookkeeping.advanceCompletedOccurrence("☑ File taxes {.due: parse_datetime(\"2026-01-01 09:00\")}", "UTC"))
     }
 
     @Test
     fun `returns null when a completed recurring line was never stamped`() {
         val line = "☑ Water {recur(after: \"3d\")} {.due: parse_datetime(\"2026-01-01 09:00\")}"
-        assertNull(RecurrenceBookkeeping.advanceCompletedOccurrence(line, utcMs(2030, 1, 1), "UTC"))
+        assertNull(RecurrenceBookkeeping.advanceCompletedOccurrence(line, "UTC"))
     }
 }
