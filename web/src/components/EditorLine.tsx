@@ -188,17 +188,12 @@ export function EditorLine({
       longPressFired.current = false
       return
     }
-    // [cbx] debug: which line's gutter was actually clicked.
-    console.log(
-      `[cbx] gutter click → lineIndex=${lineIndex} id=${line.effectiveId.slice(0, 8)} ` +
-        `parent=${line.parentBranchId?.slice(0, 8) ?? 'null'} text=${JSON.stringify(line.text)}`,
-    )
     if (hasCheckbox(line.text)) {
       controller.toggleCheckboxOnLine(line.effectiveId)
     } else {
       controller.focusLine(line.effectiveId)
     }
-  }, [controller, line.text, line.effectiveId, line.parentBranchId, lineIndex])
+  }, [controller, line.text, line.effectiveId])
 
   const handleGutterContextMenu = useCallback((e: MouseEvent<HTMLDivElement>) => {
     if (!hasAnyPrefix(line.text)) return

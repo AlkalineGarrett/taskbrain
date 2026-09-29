@@ -1488,12 +1488,8 @@ export class EditorController {
 
   toggleCheckboxOnLine(lineId: string, _nowMs = Date.now(), _zoneId = Intl.DateTimeFormat().resolvedOptions().timeZone): void {
     const lineIndex = this.indexOf(lineId)
-    if (lineIndex == null) {
-      console.warn(`[cbx] toggleCheckboxOnLine: NO line resolves to id=${lineId.slice(0, 8)}`)
-      return
-    }
+    if (lineIndex == null) return
     const line = this.state.lines[lineIndex]!
-    console.log(`[cbx] toggle id=${lineId.slice(0, 8)} → indexOf=${lineIndex} text=${JSON.stringify(line.text)}`)
     const wasUnchecked = line.prefix.includes(LP.CHECKBOX_UNCHECKED)
     this.undoManager.recordCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
     line.toggleCheckboxState()
@@ -1511,9 +1507,6 @@ export class EditorController {
     // the same rule from their own handlers. See docs/unified-schedule.md.
     const implied = wasUnchecked && nowChecked ? roots.flatMap((i) => this.cascadeImpliedToDescendants(i)) : []
     const reverted = !wasUnchecked && !nowChecked ? roots.flatMap((i) => this.cascadeRevertImpliedToDescendants(i)) : []
-    console.log(
-      `[cbx]   nowChecked=${nowChecked} roots=[${roots}] propagated=[${propagated}] implied=[${implied}] reverted=[${reverted}]`,
-    )
     this.undoManager.commitAfterCommand(this.state.lines, this.state.focusedLineIndex, CommandType.CHECKBOX)
     this.state.requestFocusUpdate()
     this.state.notifyChange()
@@ -1555,22 +1548,16 @@ export class EditorController {
    */
   private cascadeOverGovernedDescendants(parentIndex: number, flip: (d: LineState) => boolean): number[] {
     const [, last] = this.state.getLogicalBlock(parentIndex)
-    console.log(`[cbx]   cascade from index=${parentIndex} block=[${parentIndex + 1}..${last}]`)
     const changed: number[] = []
     let i = parentIndex + 1
     while (i <= last) {
       const d = this.state.lines[i]
       if (!d) break
       if (isExplicitlyClosedLine(d.text)) {
-        const sub = this.state.getLogicalBlock(i)[1]
-        console.log(`[cbx]     skip closed subtree ${i}..${sub} ${JSON.stringify(d.text)}`)
-        i = sub + 1 // skip this closed child's whole subtree
+        i = this.state.getLogicalBlock(i)[1] + 1 // skip this closed child's whole subtree
         continue
       }
-      if (flip(d)) {
-        changed.push(i)
-        console.log(`[cbx]     flipped ${i} → ${JSON.stringify(d.text)}`)
-      }
+      if (flip(d)) changed.push(i)
       i++
     }
     return changed
