@@ -11,7 +11,10 @@ export default defineConfig({
     //   host: bind IPv4 loopback. Vite's default 'localhost' resolves to ::1 first on macOS and
     //     binds IPv6-only, but Caddy dials 127.0.0.1 — the mismatch gives a 502. Pin to 127.0.0.1.
     //   allowedHosts: Vite otherwise rejects a non-localhost Host ("Invalid Host header").
+    //   port + strictPort: Caddy proxies to 5173 only; fail loudly instead of drifting to 5174.
     host: '127.0.0.1',
+    port: 5173,
+    strictPort: true,
     allowedHosts: ['taskbrain.home'],
   },
   resolve: {
