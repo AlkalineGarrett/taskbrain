@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
 import java.util.UUID
 
 /**
- * Embedded-editor analogue of [ShowCompletedToggleTest].
+ * Embedded-editor analogue of [CollapseCompletedMenuTest].
  *
  * Note: the recently-checked *fade opacity* the embedded editor also gained is not
  * asserted here — Compose's test API can't query `Modifier.alpha`; that remains a
@@ -31,7 +31,7 @@ import java.util.UUID
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
-class EmbeddedShowCompletedCollapseTest {
+class EmbeddedCollapseCompletedTest {
 
     @get:Rule
     val composeTestRule = createAndroidComposeRule<MainActivity>()
@@ -43,7 +43,7 @@ class EmbeddedShowCompletedCollapseTest {
     }
 
     @Test
-    fun togglingShowCompletedCollapsesAndReturnsCheckedLineInEmbeddedNote() {
+    fun collapseCompletedCollapsesAndReturnsCheckedLineInEmbeddedNote() {
         val ts = System.currentTimeMillis()
         val title = "embed-sc-host-$ts"
         val marker = "embed-sc-marker-$ts"
@@ -81,8 +81,8 @@ class EmbeddedShowCompletedCollapseTest {
         val activity = composeTestRule.activity
         val allNotesLabel = activity.getString(R.string.title_note_list)
         val moreOptionsLabel = activity.getString(R.string.action_more_options)
-        val showCompletedLabel = activity.getString(R.string.action_show_completed)
-        val placeholder = activity.getString(R.string.completed_count, 1)
+        val collapseCompletedLabel = activity.getString(R.string.collapse_band, activity.getString(R.string.band_completed))
+        val placeholder = activity.getString(R.string.completed_band_count, 1)
 
         // Open the host — the view directive renders the child inline. Both lines show.
         composeTestRule.waitAndClickText(allNotesLabel)
@@ -90,12 +90,12 @@ class EmbeddedShowCompletedCollapseTest {
         composeTestRule.waitUntilAtLeastOneExists(hasText(active, substring = true), 10_000)
         composeTestRule.waitUntilAtLeastOneExists(hasText(done, substring = true), 10_000)
 
-        // Toggle "Show completed" OFF via the StatusBar overflow (index 0 is unambiguous
-        // — only the CurrentNote screen shows it). The parent's setting propagates to the
+        // Toggle "Collapse completed" ON via the StatusBar overflow (index 0 is unambiguous
+        // — only the CurrentNote screen shows it). The host's context default governs to the
         // embedded view, which collapses its checked line into the placeholder.
         composeTestRule.waitUntilAtLeastOneExists(hasContentDescription(moreOptionsLabel), 5_000)
         composeTestRule.onAllNodesWithContentDescription(moreOptionsLabel)[0].performClick()
-        composeTestRule.waitAndClickText(showCompletedLabel, timeoutMillis = 5_000)
+        composeTestRule.waitAndClickText(collapseCompletedLabel, timeoutMillis = 5_000)
 
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
             composeTestRule.onAllNodesWithText(done, substring = true).fetchSemanticsNodes().isEmpty() &&
@@ -105,9 +105,9 @@ class EmbeddedShowCompletedCollapseTest {
         // The active line stays visible in the embedded view.
         composeTestRule.onNodeWithText(active, substring = true).assertIsDisplayed()
 
-        // Toggle back ON — the checked line returns in the embedded view.
+        // Toggle back OFF — the checked line returns in the embedded view.
         composeTestRule.onAllNodesWithContentDescription(moreOptionsLabel)[0].performClick()
-        composeTestRule.waitAndClickText(showCompletedLabel, timeoutMillis = 5_000)
+        composeTestRule.waitAndClickText(collapseCompletedLabel, timeoutMillis = 5_000)
         composeTestRule.waitUntilAtLeastOneExists(hasText(done, substring = true), 10_000)
         composeTestRule.onNodeWithText(done, substring = true).assertIsDisplayed()
     }

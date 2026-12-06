@@ -7,7 +7,6 @@ import {
   orderBy,
   limit as fsLimit,
   startAfter,
-  documentId,
   type Firestore,
   type QueryConstraint,
 } from 'firebase/firestore'
@@ -34,10 +33,11 @@ export interface LineHistoryEntry {
 const ANCHOR_PAD = 16
 
 /**
- * The occurrence doc id: the anchor epoch-ms, zero-padded so it is BOTH
- * deterministic — same `(branchId, anchor)` → same id → an idempotent append
- * that dedups a re-run — AND lexicographically anchor-sortable, so a page is a
- * plain `orderBy(__name__)` with no composite index.
+ * The occurrence doc id: the anchor epoch-ms, zero-padded so it is deterministic —
+ * same `(branchId, anchor)` → same id → an idempotent append that dedups a re-run.
+ * Pages order by the stored `anchorMs` field (automatic single-field index), not by
+ * `__name__`: the Firestore emulator rejects descending key scans, which the
+ * newest-first ghost read needs.
  */
 export function occurrenceId(anchorMs: number): string {
   if (!Number.isInteger(anchorMs) || anchorMs < 0) {
@@ -105,8 +105,8 @@ export class LineHistoryRepository {
    */
   async readPage(branchId: string, pageSize: number, afterAnchorMs: number | null = null, newestFirst = false): Promise<LineHistoryEntry[]> {
     const col = this.occurrencesCollection(branchId)
-    const constraints: QueryConstraint[] = [orderBy(documentId(), newestFirst ? 'desc' : 'asc'), fsLimit(pageSize)]
-    if (afterAnchorMs !== null) constraints.push(startAfter(occurrenceId(afterAnchorMs)))
+    const constraints: QueryConstraint[] = [orderBy('anchorMs', newestFirst ? 'desc' : 'asc'), fsLimit(pageSize)]
+    if (afterAnchorMs !== null) constraints.push(startAfter(afterAnchorMs))
     const snap = await getDocs(query(col, ...constraints))
     firestoreUsage.recordRead('LineHistoryRepo.readPage', 'GET_DOCS', snap.size)
     return snap.docs.map((d) => {

@@ -25,7 +25,7 @@ function textareaValues(page: Page): Promise<string[]> {
 test.describe('CancelledTaskFlow', () => {
   test.beforeEach(async () => { await clearFirestore() })
 
-  test('a cancelled line hides/re-shows with "Show completed" (uniform with checked)', async ({ page }) => {
+  test('a cancelled line collapses/re-expands with "Collapse completed" (uniform with checked)', async ({ page }) => {
     await gotoApp(page)
 
     const title = unique('title')
@@ -36,15 +36,15 @@ test.describe('CancelledTaskFlow', () => {
     await page.getByRole('button', { name: 'All notes' }).click()
     await page.getByRole('button', { name: title }).click()
 
-    // Editor open — cancelled line visible (showCompleted defaults on).
+    // Editor open — cancelled line visible (COMPLETED is expanded by default).
     await expect.poll(() => textareaValues(page)).toEqual(
       expect.arrayContaining([expect.stringContaining(cancelledTail)]),
     )
 
-    // Toggle "Show completed" off via the StatusBar overflow (⋮ / "Note menu").
+    // Collapse the COMPLETED band via the StatusBar overflow (⋮ / "Note menu").
     const commandBarMenu = page.getByTitle('Note menu').first()
     await commandBarMenu.click()
-    await page.getByRole('button', { name: 'Show completed' }).click()
+    await page.getByRole('button', { name: /Collapse completed$/ }).click()
 
     // Cancelled line is hidden and collapses into the SAME "(N completed)"
     // placeholder as a checked line — proving isClosedLine uniformity.
@@ -55,7 +55,7 @@ test.describe('CancelledTaskFlow', () => {
 
     // Toggle back — the cancelled line returns.
     await commandBarMenu.click()
-    await page.getByRole('button', { name: 'Show completed' }).click()
+    await page.getByRole('button', { name: /Collapse completed$/ }).click()
     await expect.poll(() => textareaValues(page)).toEqual(
       expect.arrayContaining([expect.stringContaining(cancelledTail)]),
     )

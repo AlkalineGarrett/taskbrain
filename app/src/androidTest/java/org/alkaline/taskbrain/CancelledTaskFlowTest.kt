@@ -41,12 +41,12 @@ class CancelledTaskFlowTest {
     }
 
     /**
-     * A cancelled line hides and re-shows with "Show completed" exactly like a
+     * A cancelled line hides and re-shows with "Collapse completed" exactly like a
      * checked line — collapsing into the same "(N completed)" placeholder. Mirrors
-     * ShowCompletedToggleTest but seeded with the ⊘ (cancelled) glyph.
+     * CollapseCompletedMenuTest but seeded with the ⊘ (cancelled) glyph.
      */
     @Test
-    fun cancelledLineHidesAndReturnsWithShowCompleted() {
+    fun cancelledLineHidesAndReturnsWithCollapseCompleted() {
         val ts = System.currentTimeMillis()
         val title = "cancelled-title-$ts"
         val cancelledTail = "cancelled-$ts"
@@ -56,8 +56,8 @@ class CancelledTaskFlowTest {
         val activity = composeTestRule.activity
         val allNotesLabel = activity.getString(R.string.title_note_list)
         val moreOptionsLabel = activity.getString(R.string.action_more_options)
-        val showCompletedLabel = activity.getString(R.string.action_show_completed)
-        val placeholder = activity.getString(R.string.completed_count, 1)
+        val collapseCompletedLabel = activity.getString(R.string.collapse_band, activity.getString(R.string.band_completed))
+        val placeholder = activity.getString(R.string.completed_band_count, 1)
 
         composeTestRule.waitAndClickText(allNotesLabel)
         composeTestRule.waitAndClickText(title)
@@ -65,7 +65,7 @@ class CancelledTaskFlowTest {
 
         composeTestRule.waitUntilAtLeastOneExists(hasContentDescription(moreOptionsLabel), 5_000)
         composeTestRule.onAllNodesWithContentDescription(moreOptionsLabel)[0].performClick()
-        composeTestRule.waitAndClickText(showCompletedLabel, timeoutMillis = 5_000)
+        composeTestRule.waitAndClickText(collapseCompletedLabel, timeoutMillis = 5_000)
 
         // Cancelled line hidden, "(1 completed)" placeholder shown (uniform with checked).
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
@@ -76,7 +76,7 @@ class CancelledTaskFlowTest {
 
         // Toggle back — cancelled line returns.
         composeTestRule.onAllNodesWithContentDescription(moreOptionsLabel)[0].performClick()
-        composeTestRule.waitAndClickText(showCompletedLabel, timeoutMillis = 5_000)
+        composeTestRule.waitAndClickText(collapseCompletedLabel, timeoutMillis = 5_000)
         composeTestRule.waitUntilAtLeastOneExists(hasText(cancelledTail), 10_000)
         composeTestRule.onNodeWithText(cancelledTail).assertIsDisplayed()
     }

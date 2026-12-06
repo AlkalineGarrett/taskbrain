@@ -20,8 +20,8 @@ test.describe('RowAlignmentFlow', () => {
 
     // Embedded note: one visible line + one checked line. The visible line
     // gives us a view-line; the checked line collapses to a view-
-    // placeholder once the parent's "Show completed" is off (the parent's
-    // setting cascades to embedded notes via ParentShowCompletedContext).
+    // placeholder once the parent's COMPLETED band is collapsed (the open
+    // note's context default governs embedded notes via DisplayContext).
     const embeddedTag = unique('embedded-target')
     const embeddedChecked = unique('embedded-checked')
     await seedMultiLineNote(page, `${embeddedTag}\n☑ ${embeddedChecked}`)
@@ -40,9 +40,9 @@ test.describe('RowAlignmentFlow', () => {
     await page.getByRole('button', { name: parentTitle }).click()
     await expect(page.getByText(embeddedTag).first()).toBeVisible({ timeout: 10_000 })
 
-    // Toggle "Show completed" off → both checked lines collapse to placeholders.
+    // Collapse COMPLETED → both checked lines collapse to placeholders.
     await page.getByTitle('Note menu').first().click()
-    await page.getByRole('button', { name: 'Show completed' }).click()
+    await page.getByRole('button', { name: /Collapse completed$/ }).click()
     await expect(page.getByText('(1 completed)').nth(1)).toBeVisible()
 
     // Locate the four rows and measure where their gutter, noteId, and

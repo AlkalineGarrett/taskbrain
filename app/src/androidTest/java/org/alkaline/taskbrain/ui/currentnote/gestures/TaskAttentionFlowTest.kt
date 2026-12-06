@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.alkaline.taskbrain.dsl.RecurrenceBookkeeping
 import org.alkaline.taskbrain.ui.currentnote.EditorController
@@ -17,47 +16,49 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.ZoneId
 
-/** Real editor checks: deadline visibility and reveal must not rewrite schedule text. */
+/**
+ * Real editor checks for visibility bands with default collapse settings (no Firestore:
+ * FUTURE and COMPLETED expanded, HIDDEN collapsed). Clock-driven placement must never
+ * rewrite task text or dirty the session.
+ */
 @RunWith(AndroidJUnit4::class)
 class TaskAttentionFlowTest {
     @get:Rule val rule = createComposeRule()
 
-    private fun render(task: String): EditorController {
-        val text = "Note\n$task"
+    private fun render(vararg tasks: String): EditorController {
+        val lines = listOf("Note") + tasks
         val state = EditorState()
         state.initFromNoteLines(
-            listOf("Note" to listOf("root"), task to listOf("task")),
+            lines.mapIndexed { i, text -> text to listOf(if (i == 0) "root" else "t$i") },
             preserveCursor = false,
-            parentBranchIds = listOf(null, "root"),
+            parentBranchIds = lines.indices.map { if (it == 0) null else "root" },
         )
         val controller = EditorController(state)
         rule.setContent {
             Box(Modifier.fillMaxWidth()) {
-                HangingIndentEditor(text = text, onTextChange = {}, state = state, controller = controller)
+                HangingIndentEditor(text = lines.joinToString("\n"), onTextChange = {}, state = state, controller = controller)
             }
         }
-        rule.waitForIdle()
-        rule.runOnIdle { state.showFuture = false; state.showHidden = false }
         rule.waitForIdle()
         return controller
     }
 
-    @Test fun startGateReleasesInTheOpenEditor() {
+    private fun EditorController.texts() = state.lines.map { it.text }
+
+    @Test fun futureTaskMovesIntoActiveAtItsStartWithoutRewritingText() {
         val deadline = RecurrenceBookkeeping.wallClock(System.currentTimeMillis() + 8_000, ZoneId.systemDefault().id)
-        val task = """☐ Future {.start: parse_datetime("$deadline")}"""
-        val controller = render(task)
-        rule.onNodeWithText("1 future · Show").assertExists()
-        assertTrue(1 in controller.hiddenIndices)
-        rule.waitUntil(15_000) { 1 !in controller.hiddenIndices }
-        assertEquals(task, controller.state.lines[1].text)
+        val future = """☐ Future {.start: parse_datetime("$deadline")}"""
+        val controller = render(future, "☐ Active")
+        assertEquals(listOf("Note", future, "☐ Active"), controller.texts())
+        rule.waitUntil(15_000) { controller.texts() == listOf("Note", "☐ Active", future) }
+        assertTrue(1 !in controller.hiddenIndices && 2 !in controller.hiddenIndices)
     }
 
-    @Test fun hiddenOverrideCanBeRevealedWithoutEditingTheTask() {
-        val task = """☐ Hidden {.prominence: "hidden"}"""
-        val controller = render(task)
-        rule.onNodeWithText("1 hidden · Show").performClick()
-        rule.waitForIdle()
-        assertFalse(1 in controller.hiddenIndices)
-        assertEquals(task, controller.state.lines[1].text)
+    @Test fun hiddenTaskCollapsesToSummaryByDefaultWithoutEditingIt() {
+        val hidden = """☐ Hidden {.prominence: "hidden"}"""
+        val controller = render("☐ Active", hidden)
+        rule.onNodeWithText("(1 hidden)").assertExists()
+        assertTrue(2 in controller.hiddenIndices)
+        assertEquals(hidden, controller.state.lines[2].text)
     }
 }

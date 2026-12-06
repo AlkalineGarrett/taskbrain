@@ -20,13 +20,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Toggles "Show completed" on the StatusBar overflow menu and verifies a
- * checked checkbox line is replaced by an "(N completed)" placeholder
- * when hidden, and reappears when shown.
+ * Toggles "Collapse completed" (the note's context default) on the StatusBar
+ * overflow menu and verifies a checked checkbox line is replaced by an
+ * "(N completed)" placeholder when collapsed, and reappears when expanded.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
-class ShowCompletedToggleTest {
+class CollapseCompletedMenuTest {
 
     @get:Rule
     val composeTestRule = createAndroidComposeRule<MainActivity>()
@@ -38,7 +38,7 @@ class ShowCompletedToggleTest {
     }
 
     @Test
-    fun togglingShowCompletedHidesAndReturnsCheckedLine() {
+    fun collapseCompletedHidesAndReturnsCheckedLine() {
         val ts = System.currentTimeMillis()
         val title = "show-completed-title-$ts"
         // The editor renders the "☑ " checkbox prefix as a separate Text
@@ -51,8 +51,8 @@ class ShowCompletedToggleTest {
         val activity = composeTestRule.activity
         val allNotesLabel = activity.getString(R.string.title_note_list)
         val moreOptionsLabel = activity.getString(R.string.action_more_options)
-        val showCompletedLabel = activity.getString(R.string.action_show_completed)
-        val placeholder = activity.getString(R.string.completed_count, 1)
+        val collapseCompletedLabel = activity.getString(R.string.collapse_band, activity.getString(R.string.band_completed))
+        val placeholder = activity.getString(R.string.completed_band_count, 1)
 
         composeTestRule.waitAndClickText(allNotesLabel)
         composeTestRule.waitAndClickText(title)
@@ -62,7 +62,7 @@ class ShowCompletedToggleTest {
         // overflow, so index 0 is unambiguous.
         composeTestRule.waitUntilAtLeastOneExists(hasContentDescription(moreOptionsLabel), 5_000)
         composeTestRule.onAllNodesWithContentDescription(moreOptionsLabel)[0].performClick()
-        composeTestRule.waitAndClickText(showCompletedLabel, timeoutMillis = 5_000)
+        composeTestRule.waitAndClickText(collapseCompletedLabel, timeoutMillis = 5_000)
 
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
             composeTestRule.onAllNodesWithText(checkedTail).fetchSemanticsNodes().isEmpty() &&
@@ -71,7 +71,7 @@ class ShowCompletedToggleTest {
         composeTestRule.onNodeWithText(placeholder).assertIsDisplayed()
 
         composeTestRule.onAllNodesWithContentDescription(moreOptionsLabel)[0].performClick()
-        composeTestRule.waitAndClickText(showCompletedLabel, timeoutMillis = 5_000)
+        composeTestRule.waitAndClickText(collapseCompletedLabel, timeoutMillis = 5_000)
         composeTestRule.waitUntilAtLeastOneExists(hasText(checkedTail), 10_000)
         composeTestRule.onNodeWithText(checkedTail).assertIsDisplayed()
     }

@@ -112,8 +112,7 @@ export const COMMAND_MOVE_DOWN = 'Move lines down'
 export const COMMAND_RECYCLE = 'Recycle: defer past same-state siblings'
 export const COMMAND_ADD_ALARM = 'Add alarm'
 
-// Show completed (Android: action_show_completed, completed_count)
-export const SHOW_COMPLETED = 'Show completed'
+// Completed summary (Android: completed_count)
 export const COMPLETED_COUNT = '(%d completed)'
 export const MORE_COUNT = '(%d more)'
 

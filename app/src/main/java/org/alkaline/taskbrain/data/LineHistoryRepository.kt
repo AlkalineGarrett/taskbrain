@@ -1,7 +1,6 @@
 package org.alkaline.taskbrain.data
 
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.tasks.await
@@ -68,8 +67,8 @@ class LineHistoryRepository(
      * page's final [anchorMs][LineHistoryEntry.anchorMs] as [afterAnchorMs] to fetch the next page.
      */
     suspend fun readPage(branchId: String, pageSize: Int, afterAnchorMs: Long? = null, newestFirst: Boolean = false): List<LineHistoryEntry> {
-        var q: Query = occurrencesCollection(branchId).orderBy(FieldPath.documentId(), if (newestFirst) Query.Direction.DESCENDING else Query.Direction.ASCENDING).limit(pageSize.toLong())
-        if (afterAnchorMs != null) q = q.startAfter(occurrenceId(afterAnchorMs))
+        var q: Query = occurrencesCollection(branchId).orderBy("anchorMs", if (newestFirst) Query.Direction.DESCENDING else Query.Direction.ASCENDING).limit(pageSize.toLong())
+        if (afterAnchorMs != null) q = q.startAfter(afterAnchorMs)
         val snap = q.get().await()
         FirestoreUsage.recordRead("LineHistoryRepo.readPage", FirestoreUsage.ReadType.GET_DOCS, snap.size())
         return snap.documents.map { it.toObject(LineHistoryEntry::class.java) ?: LineHistoryEntry(branchId = branchId) }
@@ -79,10 +78,11 @@ class LineHistoryRepository(
         private const val ANCHOR_PAD = 16
 
         /**
-         * The occurrence doc id: the anchor epoch-ms, zero-padded so it is BOTH
-         * deterministic — same `(branchId, anchor)` → same id → an idempotent append
-         * that dedups a re-run — AND lexicographically anchor-sortable, so a page is
-         * a plain `orderBy(__name__)` with no composite index.
+         * The occurrence doc id: the anchor epoch-ms, zero-padded so it is deterministic —
+         * same `(branchId, anchor)` → same id → an idempotent append that dedups a re-run.
+         * Pages order by the stored `anchorMs` field (automatic single-field index), not by
+         * `__name__`: the Firestore emulator rejects descending key scans, which the
+         * newest-first ghost read needs.
          */
         fun occurrenceId(anchorMs: Long): String {
             require(anchorMs >= 0) { "anchorMs must be non-negative, got $anchorMs" }
