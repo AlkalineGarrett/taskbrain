@@ -6,7 +6,7 @@ Places where data had to be kept in sync with logic (or other data) by hand, and
 |---|---|---|---|
 | 1 | Cursor moves wipe merge history (`branchIdContentLengths`), so a later split loses a doc id | bug, both | done: merge history is cleared only when the text changes |
 | 2 | Selection is stored as global offsets; a save-time reorder makes it cover other text. One `permuteLines` primitive owns reordering (objects, selection remap, atomic swap, notify) | bug + structure, both | done: `EditorState.permuteLines` (save sort + band reorder) and `preservingSelection` around `prepareForSave` |
-| 3 | Directive error classification differs by platform (case, rules, fallback) | bug, Android | |
+| 3 | Directive error classification differs by platform (case, rules, fallback) | bug, Android | done: Android matches web (case-insensitive, same rules); shared corpus `dsl-conformance/error-classification.json` |
 | 4 | `.created` / `.modified` are UTC on web, local on Android | bug, web | |
 | 5 | Moves rebuild line objects (B2 shape): route through `permuteLines` | structure, both | |
 | 6 | React handlers close over `LineState`; resolve the line by id when they fire | structure, web | |

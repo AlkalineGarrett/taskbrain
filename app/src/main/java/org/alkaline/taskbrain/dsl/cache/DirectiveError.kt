@@ -282,18 +282,26 @@ object DirectiveErrorFactory {
      * Analyzes the message to determine the error category.
      */
     fun fromExecutionException(message: String, position: Int? = null): DirectiveError {
+        // Case-insensitive, same rules and order as web classifyError; pinned by the shared
+        // corpus dsl-conformance/error-classification.json. Classification decides cache vs retry.
+        val msg = message.lowercase()
         return when {
-            message.contains("Unknown function or variable") -> UnknownIdentifierError(message, position)
+            "unknown function or variable" in msg -> UnknownIdentifierError(message, position)
             // Check ArgumentError before TypeError since "requires X arguments, got Y" is an argument error
-            message.contains("requires") && message.contains("argument") -> ArgumentError(message, position)
-            message.contains("must be a") || message.contains("got ") -> TypeError(message, position)
-            message.contains("missing") -> ArgumentError(message, position)
-            message.contains("Unknown property") || message.contains("Unknown method") -> FieldAccessError(message, position)
-            message.contains("Circular") -> CircularDependencyError(message, position)
-            message.contains("Division by zero") || message.contains("Modulo by zero") -> ArithmeticError(message, position)
-            message.contains("Note not found") || message.contains("does not exist") -> ResourceUnavailableError(message, position)
-            message.contains("Failed to create note") -> ExternalServiceError(message, position)
-            else -> TypeError(message, position)  // Default to deterministic
+            "requires" in msg && "argument" in msg -> ArgumentError(message, position)
+            "must be a" in msg || "got " in msg -> TypeError(message, position)
+            "missing" in msg -> ArgumentError(message, position)
+            "unknown property" in msg || "unknown method" in msg -> FieldAccessError(message, position)
+            "circular" in msg -> CircularDependencyError(message, position)
+            "division by zero" in msg || "modulo by zero" in msg -> ArithmeticError(message, position)
+            "note not found" in msg || "does not exist" in msg -> ResourceUnavailableError(message, position)
+            "failed to create note" in msg -> ExternalServiceError(message, position)
+            "syntax" in msg || "parse" in msg || "unexpected" in msg -> SyntaxError(message, position)
+            "network" in msg || "connection" in msg -> NetworkError(message, position)
+            "timeout" in msg -> TimeoutError(message, position)
+            "permission" in msg || "access denied" in msg -> PermissionError(message, position)
+            "validation" in msg || "bare time" in msg || "requires button" in msg -> ValidationError(message, position)
+            else -> TypeError(message, position)  // Default to deterministic (conservative: caches)
         }
     }
 }

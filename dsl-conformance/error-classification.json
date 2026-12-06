@@ -1,0 +1,28 @@
+{
+  "description": "Directive error message -> classification, run by both platforms (web DirectiveErrorClassification.test.ts, Android DirectiveErrorClassificationTest.kt). The classifier decides whether a failed directive is cached as permanent (deterministic) or retried. Matching is case-insensitive.",
+  "cases": [
+    { "message": "Unknown function or variable: foo", "kind": "UnknownIdentifierError", "deterministic": true },
+    { "message": "unknown function or variable: foo", "kind": "UnknownIdentifierError", "deterministic": true },
+    { "message": "'note' requires 1 argument, got 0", "kind": "ArgumentError", "deterministic": true },
+    { "message": "Value must be a number", "kind": "TypeError", "deterministic": true },
+    { "message": "Missing value", "kind": "ArgumentError", "deterministic": true },
+    { "message": "Unknown property 'x'", "kind": "FieldAccessError", "deterministic": true },
+    { "message": "Unknown method 'y'", "kind": "FieldAccessError", "deterministic": true },
+    { "message": "Circular dependency detected", "kind": "CircularDependencyError", "deterministic": true },
+    { "message": "circular reference", "kind": "CircularDependencyError", "deterministic": true },
+    { "message": "Division by zero", "kind": "ArithmeticError", "deterministic": true },
+    { "message": "Modulo by zero", "kind": "ArithmeticError", "deterministic": true },
+    { "message": "Note not found: abc", "kind": "ResourceUnavailableError", "deterministic": false },
+    { "message": "Failed to create note", "kind": "ExternalServiceError", "deterministic": false },
+    { "message": "Unexpected token", "kind": "SyntaxError", "deterministic": true },
+    { "message": "Parse error at 3", "kind": "SyntaxError", "deterministic": true },
+    { "message": "Network unavailable", "kind": "NetworkError", "deterministic": false },
+    { "message": "Connection reset", "kind": "NetworkError", "deterministic": false },
+    { "message": "Request timeout", "kind": "TimeoutError", "deterministic": false },
+    { "message": "Permission denied", "kind": "PermissionError", "deterministic": false },
+    { "message": "Access denied", "kind": "PermissionError", "deterministic": false },
+    { "message": "Validation failed", "kind": "ValidationError", "deterministic": true },
+    { "message": "A bare time is not allowed here", "kind": "ValidationError", "deterministic": true },
+    { "message": "Something odd happened", "kind": "TypeError", "deterministic": true }
+  ]
+}
