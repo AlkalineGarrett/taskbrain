@@ -1,5 +1,7 @@
 # Band collapse manual verification
 
+> **Superseded (2026-12-06)** by automated tests and a short manual list — see [visibility-bands test plan](visibility-bands-test-plan.md). Kept for reference only.
+
 Run on web and Android. Save fixtures before checking collapse; draft band changes take effect at save.
 
 ```text

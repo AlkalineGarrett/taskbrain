@@ -1,5 +1,7 @@
 # Visibility bands — manual verification
 
+> **Superseded (2026-12-06)** by automated tests and a short manual list — see [visibility-bands test plan](visibility-bands-test-plan.md). Kept for reference only.
+
 Status: pending browser/device verification. Run each case in web main, web embedded, Android main, and Android embedded editors. Use a disposable note. Record failures with platform, surface, exact text, and save/focus actions. The earlier [Phase 7 findings](phase-7-manual-verification.md) remain preserved.
 
 | Case | Web main | Web embedded | Android main | Android embedded |

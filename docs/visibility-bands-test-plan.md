@@ -12,31 +12,38 @@ Replaces the per-scenario manual checklists (`visibility-bands-manual-verificati
 
 ## Work list
 
-### 1. Repair broken and stale suites
-- [ ] Android instrumented sources compile; `TaskAttentionFlowTest` rewritten for band collapse.
-- [ ] Rewrite stale Playwright specs for the current UI (band menu, chevrons, save-time recurrence).
-- [ ] Rewrite or remove stale Android instrumented flows (`ShowCompletedToggleTest`, `EmbeddedShowCompletedCollapseTest`, `RecurrenceReconcileFlowTest`).
-- [ ] Remove dead wall-clock deadline helpers and their tests.
+### 1. Repair broken and stale suites — done (`9d0e8ad`)
+- [x] Android instrumented sources compile; `TaskAttentionFlowTest` rewritten for band collapse.
+- [x] Stale Playwright specs rewritten: `BandCollapse` (replaces `ShowCompletedToggle`), `TaskAttention` (live arrival, no write), `RecurrenceSave` (replaces `LiveRecurrence`), `CancelledTaskFlow`, `RowAlignmentFlow`.
+- [x] Stale Android flows rewritten: `CollapseCompletedMenuTest`, `EmbeddedCollapseCompletedTest`, `CancelledTaskFlowTest`, `RecurrenceSaveFlowTest` (replaces `RecurrenceReconcileFlowTest`).
+- [x] Dead wall-clock deadline helpers and their tests removed.
+- [x] Found by the new `RecurrenceSave` e2e: the newest-first history read failed on the emulator ("descending key scans"); `LineHistoryRepository` now orders by `anchorMs` on both platforms.
 
-### 2. Unit tests (both platforms)
-- [ ] Whole-note save (`prepareForSave`): stamps + band order together for the band, nested, spacer, edit-test and save-only fixtures (vb 1.1, 1.5, 1.7, 3.1, 4.11, 4.13, 5.1, 5.7).
-- [ ] Before-save invariants after checkbox toggles: only glyph changes, no history, no reorder (vb 5.3); recheck-then-save is a no-op (vb 7.2).
-- [ ] Due curve gaps: date-only due equals midnight datetime (vb 2.3), future start beats today's due (vb 2.4), escalation reveal before a same-day due (vb 2.6).
-- [ ] Diagnostic strings, exact text, both platforms (vb 2.8, 2.9); fix Android quoting.
-- [ ] Move up past a collapsed HIDDEN group swaps with the group (vb 4.2).
-- [ ] Reversal writes `.reactivated_at` (vb 7.7); catch-up with `savedAt` (vb 8.11).
-- [ ] Ghost grouping deepest-first; ghosts carry no branch id text (vb 9.2, 9.3).
-- [ ] Display settings write/read usage recording (bc 8.5).
-- [ ] Android mirrors of web-only tests: newly hidden/unhidden order, child-local sort, collapse focus snap, account-switch isolation, pending-write refusal, uid-scoped listener.
+### 2. Unit tests (both platforms) — done (`50f908c`)
+- [x] `wholeNoteSave` / `WholeNoteSaveTest`: stamps + band order + advance + cascade on full notes; before-save invariants and the unchecked round trip.
+- [x] Due-curve edge cases; arrival catch-up with `savedAt`.
+- [x] Exact diagnostic strings; Android prominence message now quotes values like web.
+- [x] Move up past a collapsed HIDDEN group.
+- [x] Reversal writes `.reactivated_at`; recheck-before-save is a no-op.
+- [x] Ghost rows: child groups first, no branch id (web component test).
+- [x] Display-settings usage recording; Android account switch; Android pending-write refusal.
 
-### 3. End-to-end (Playwright; Android instrumented where the wiring differs)
-- [ ] Band menu defaults and parent chevron overrides (vb 3.4–3.11); toggles don't dirty the note or enter undo (vb 3.12–3.13).
-- [ ] Collapse persistence across save, reopen and reload (bc 1.x).
-- [ ] Embedded context: override inside an embed persists in N and is independent in A (bc 3.3).
-- [ ] Recurring complete → save → ghost with historical glyph; reversal restores previous ghost (vb 5.9, 7.5).
-- [ ] Live arrival from FUTURE to ACTIVE without a write (vb 8.1, 8.4).
-- [ ] Directive editor error stays selectable without closing (vb 4.9).
-- [ ] Account stats recalculation against the emulator (as 1.4).
+### 3. End-to-end — done except where noted (`9d0e8ad`, `f36bbb5`)
+- [x] Band menu defaults, chevron overrides, clean note / no undo, reload persistence, sticky expansion through edit/save/reopen, embed context (`BandCollapse`).
+- [x] Recurring complete → save → ghost → reversal (`RecurrenceSave`, web; `RecurrenceSaveFlowTest`, Android data path).
+- [x] Live arrival without a write (`TaskAttention`).
+- [x] Directive editor error selectable without closing (`DirectiveErrorSelection`).
+- [x] Account stats recount against the emulator (`AccountStats`).
+- [ ] Not automated: two-session sync of band toggles (anonymous e2e sessions are different users); legacy `showCompleted=false` note opening collapsed (unit-covered); gutter click/drag beside chevrons and ghosts; Android UI for ghosts, focus snap on collapse, lifecycle catch-up, account stats screen.
 
 ### 4. Manual, once
-Color and dimming, chevron placement, gutter alignment visuals, cross-platform agreement, Firebase console setup (as 0.x). Track in the checklist artifact, reduced to these.
+The checklist artifact holds only these: visual results, the not-automated items above, cross-platform agreement, and Firebase console setup.
+
+## Fixed along the way
+
+- **Endless recomposition with an out-of-band-order embedded/hopper note (Android)** — `a630845`. The view-session external-change sync compared store vs session text and reloaded on any difference, keyed on `savedBaseline`; the live band partition reorders the session (and its baseline) for display, so a backing note stored out of band order reloaded and re-sorted every frame. Surfaced as `ComposeNotIdleException` across the instrumented suite once it compiled again. Both platforms now compare via `CompletedLineUtils.sameInBandOrder`.
+- **History read on the emulator** — `9d0e8ad`. `orderBy(__name__, desc)` is rejected by the Firestore emulator; history pages order by `anchorMs`.
+
+## Instrumented suite status (2026-12-06, after `a630845`)
+
+69/79 pass. The 10 failures also fail at the branch base `c40b750`, so they predate this branch: duplicate-title assertions (`OpenNoteFromListTest`, `EmbeddedNotePasteUndoFlowTest`, `ViewDirectiveLocalCreatePropagationTest`), edits/pastes never appearing (`EditExistingLineFlowTest`, `IndentEnterUnindentSaveFlowTest`, `PasteUndoFlowTest`, `ConsecutiveSavesNoOrphansFlowTest`), and `FlattenGuardAbortException` in structural save tests (`EditorPipelineSaveTest`, `NonLeafDeleteBehaviorTest`, `StructuralChangesTest`).
