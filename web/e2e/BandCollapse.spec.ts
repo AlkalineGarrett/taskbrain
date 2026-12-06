@@ -102,6 +102,30 @@ test.describe('BandCollapse', () => {
     expect(await noteText()).toBe(before)
   })
 
+  test('an expanded band stays expanded through editing, save and reopen', async ({ page }) => {
+    await gotoApp(page)
+    const title = unique('sticky')
+    const id = await seedMultiLineNote(page, fixture(title))
+    await waitForNoteInStore(page, id)
+    await openNote(page, title)
+    await toggleFromMenu(page, 'hidden')
+    await shown(page, 'Hidden task')
+
+    const active = page.locator('[data-line-index="2"] textarea')
+    await active.click()
+    await active.press('End')
+    await active.pressSequentially(' edited')
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await waitForSaved(page)
+    await shown(page, 'Hidden task')
+
+    await page.getByRole('button', { name: 'All notes' }).click()
+    await openNote(page, title)
+    await shown(page, 'Active task edited')
+    await shown(page, 'Hidden task')
+    await shown(page, 'Child hidden')
+  })
+
   test('a parent chevron overrides the note default for that parent only', async ({ page }) => {
     await gotoApp(page)
     const title = unique('chevron')
