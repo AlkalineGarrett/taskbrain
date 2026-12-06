@@ -119,10 +119,7 @@ object RecurrenceBookkeeping {
         val resolvedIso = (config.attrs.resolvedAt as DateTimeVal).value
         val dueMs = wallClockToMs(dueIso, zoneId)
         var out = setTemporalDirective(lineText, "due", wallClock(nextDueMs, zoneId))
-        out = removeDirective(out, "resolved_at")
-        out = removeDirective(out, "canceled_at")
-        out = removeDirective(out, "reactivated_at")
-        out = removeDirective(out, "prominence")
+        for (attribute in TaskAttribute.entries) if (attribute.perOccurrence) out = removeDirective(out, attribute.key)
         out = resetGlyphToUnchecked(out)
         return OccurrenceRollover(out, anchorMs = dueMs, glyph = config.glyph.toString(), dueIso = dueIso, resolvedAtIso = resolvedIso)
     }

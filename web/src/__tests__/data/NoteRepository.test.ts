@@ -578,6 +578,28 @@ describe('NoteRepository', () => {
       expect(mergeCalls(setSpy).length).toBe(0)
     })
 
+    // The derived attrs bag is part of what a save writes: a doc whose stored attrs are stale
+    // (written before a key existed, or by older extraction) is rewritten even though its text
+    // is unchanged, and one whose attrs match is still skipped.
+    it('writes an unchanged-text line whose stored attrs are stale; skips one whose attrs match', async () => {
+      const due = '☐ Task {.due: parse_date("2026-12-10")}'
+      const rootNote = branch({ id: 'note_1', selfLine: 'Parent', children: ['c1', 'c2'] })
+      const stale = branch({ id: 'c1', selfLine: due, parentId: 'note_1', rootId: 'note_1' })
+      const fresh = { ...branch({ id: 'c2', selfLine: due, parentId: 'note_1', rootId: 'note_1' }), attrs: { due: '2026-12-10' } }
+      setupStore([rootNote, stale, fresh], { note_1: ['c1', 'c2'] })
+      const { setSpy } = captureWrites()
+
+      await repository.saveNote('note_1', [
+        { content: 'Parent', branchId: 'note_1' },
+        { content: `\t${due}`, branchId: 'c1' },
+        { content: `\t${due}`, branchId: 'c2' },
+      ], null)
+
+      const writes = mergeCalls(setSpy)
+      expect(writes.length).toBe(1)
+      expect(writes[0]![1]).toMatchObject({ attrs: { due: '2026-12-10' } })
+    })
+
     it('writes only the changed child when one of many is edited', async () => {
       const rootNote = branch({
         id: 'note_1', selfLine: 'Parent', children: ['c1', 'c2', 'c3'],

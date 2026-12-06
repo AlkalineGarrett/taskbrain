@@ -71,7 +71,7 @@ describe('extractTaskConfig', () => {
     expect(c.glyph).toBeNull()
     expect(c.recurrence).toEqual({ kind: 'none' })
     expect(c.stages).toEqual([])
-    expect(c.attrs).toEqual({ due: null, start: null, prominence: null, resolvedAt: null, canceledAt: null })
+    expect(c.attrs).toEqual({ due: null, start: null, prominence: null, resolvedAt: null, canceledAt: null, reactivatedAt: null })
   })
 
   it('ignores unrelated / malformed directives without throwing', () => {

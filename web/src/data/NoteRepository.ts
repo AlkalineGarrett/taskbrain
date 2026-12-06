@@ -337,6 +337,18 @@ function pointerParentIndices(linesToSave: NoteLine[]): number[] | null {
  *
  * Indentation is derived from tree depth (no tabs stored in Firestore content).
  */
+
+/**
+ * Whether a doc's stored `attrs` bag equals the one derived from [content] — part of the
+ * unchanged-doc skip, so a doc whose stored attrs are stale (written before a key existed, or by
+ * older extraction) is rewritten even when its text is unchanged.
+ */
+function storedAttrsMatch(stored: Record<string, unknown>, content: string): boolean {
+  const derived = extractAttrs(content)
+  const keys = Object.keys(derived)
+  return keys.length === Object.keys(stored).length && keys.every((k) => stored[k] === derived[k])
+}
+
 export class NoteRepository {
   private readonly notesRef
 
@@ -940,6 +952,7 @@ export class NoteRepository {
       !hasCycle &&
       existingRoot != null &&
       existingRoot.selfLine === rootContent &&
+      storedAttrsMatch(existingRoot.attrs, rootContent) &&
       stringArraysEqual(existingRoot.children, mergedContained[0]!) &&
       existingRoot.state == null
     const descendantSkipped = new Set<number>()
@@ -950,6 +963,7 @@ export class NoteRepository {
       if (
         existing != null &&
         existing.selfLine === newContent &&
+        storedAttrsMatch(existing.attrs, newContent) &&
         existing.parentId === newParentId &&
         existing.rootId === effectiveRootId &&
         stringArraysEqual(existing.children, mergedContained[i]!) &&

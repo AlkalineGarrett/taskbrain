@@ -644,6 +644,29 @@ class NoteRepositoryTest {
         verify(exactly = 0) { batch.set(any(), any<Map<String, Any?>>(), any<SetOptions>()) }
     }
 
+    // Parity: web NoteRepository.test 'writes an unchanged-text line whose stored attrs are
+    // stale; skips one whose attrs match'.
+    @Test
+    fun `saveNote writes an unchanged-text line whose stored attrs are stale and skips one whose attrs match`() = runTest {
+        val due = """☐ Task {.due: parse_date("2026-12-10")}"""
+        val rootNote = NoteBranch(id = "note_1", selfLine = "Parent", children = listOf("c1", "c2"))
+        val stale = NoteBranch(id = "c1", selfLine = due, parentId = "note_1", rootId = "note_1")
+        val fresh = NoteBranch(id = "c2", selfLine = due, parentId = "note_1", rootId = "note_1", attrs = mapOf("due" to "2026-12-10"))
+        setupStore(rootNote, stale, fresh)
+        val batch = mockBatch()
+        val written = mutableListOf<Map<String, Any?>>()
+
+        val result = repository.saveNote(
+            "note_1",
+            listOf(NoteLine("Parent", "note_1"), NoteLine("\t$due", "c1"), NoteLine("\t$due", "c2")),
+            extraOpsBuilder = null, childrenBases = null,
+        )
+
+        assertTrue(result.isSuccess)
+        verify(exactly = 1) { batch.set(any(), capture(written), any<SetOptions>()) }
+        assertEquals(mapOf("due" to "2026-12-10"), written.single()["attrs"])
+    }
+
     @Test
     fun `saveNote writes only the changed child when one of many is edited`() = runTest {
         val rootNote = NoteBranch(id = "note_1", selfLine = "Parent", children = listOf("c1", "c2", "c3"))

@@ -8,6 +8,7 @@ import { Environment } from './runtime/Environment'
 import { Executor } from './runtime/Executor'
 import type { DayTimeOffsetVal, DslValue, EscalateVal, RecurVal } from './runtime/DslValue'
 import { toDisplayString } from './runtime/DslValue'
+import { TASK_ATTRIBUTES, taskAttribute } from './taskAttributes'
 
 /**
  * The occurrence-state attributes read off a task line's text — the parsed
@@ -21,7 +22,7 @@ export interface TaskAttrs {
   prominence: DslValue | null
   resolvedAt: DslValue | null
   canceledAt: DslValue | null
-  reactivatedAt?: DslValue
+  reactivatedAt: DslValue | null
 }
 
 /**
@@ -37,7 +38,6 @@ export interface TaskConfig {
 }
 
 const TASK_GLYPHS = new Set(['☐', '☑', '▣', '⊘'])
-const ATTR_KEYS = new Set(['due', 'start', 'prominence', 'resolved_at', 'canceled_at', 'reactivated_at'])
 
 /**
  * Parse a task line's text into a TaskConfig.
@@ -60,18 +60,13 @@ export function extractTaskConfig(lineText: string): TaskConfig {
   // would return empty anyway, but only after we'd allocated an Executor + Environment
   // per line — and this runs per line on every save (via extractAttrs). Skip it.
   if (!lineText.includes('{')) {
-    return { recurrence: { kind: 'none' }, stages: [], attrs: { due: null, start: null, prominence: null, resolvedAt: null, canceledAt: null }, glyph }
+    return { recurrence: { kind: 'none' }, stages: [], attrs: emptyAttrs(), glyph }
   }
 
   let recurrence: Recurrence = { kind: 'none' }
   let stages: Stage[] = []
   let hasEscalation = false
-  let reactivatedAt: DslValue | undefined
-  let due: DslValue | null = null
-  let start: DslValue | null = null
-  let prominence: DslValue | null = null
-  let resolvedAt: DslValue | null = null
-  let canceledAt: DslValue | null = null
+  const attrs = emptyAttrs()
   const executor = new Executor()
   const env = Environment.create()
 
@@ -86,22 +81,20 @@ export function extractTaskConfig(lineText: string): TaskConfig {
       if (v && v.kind === 'EscalateVal') { stages = toStages(v); hasEscalation = true }
     } else if (expr.kind === 'Assignment') {
       const target = expr.target
-      if (target.kind === 'PropertyAccess' && target.target.kind === 'CurrentNoteRef' && ATTR_KEYS.has(target.property)) {
+      const attribute = target.kind === 'PropertyAccess' && target.target.kind === 'CurrentNoteRef'
+        ? taskAttribute(target.property) : undefined
+      if (attribute) {
         const v = evalExpr(executor, env, expr.value)
-        if (!v) continue
-        switch (target.property) {
-          case 'due': due = v; break
-          case 'start': start = v; break
-          case 'prominence': prominence = v; break
-          case 'resolved_at': resolvedAt = v; break
-          case 'canceled_at': canceledAt = v; break
-          case 'reactivated_at': reactivatedAt = v; break
-        }
+        if (v) attrs[attribute.field] = v
       }
     }
   }
 
-  return { recurrence, stages, hasEscalation, attrs: { due, start, prominence, resolvedAt, canceledAt, ...(reactivatedAt ? { reactivatedAt } : {}) }, glyph }
+  return { recurrence, stages, hasEscalation, attrs, glyph }
+}
+
+function emptyAttrs(): TaskAttrs {
+  return { due: null, start: null, prominence: null, resolvedAt: null, canceledAt: null, reactivatedAt: null }
 }
 
 /**
@@ -115,12 +108,10 @@ export function extractTaskConfig(lineText: string): TaskConfig {
 export function extractAttrs(lineText: string): Record<string, unknown> {
   const a = extractTaskConfig(lineText).attrs
   const out: Record<string, unknown> = {}
-  if (a.due) out.due = flattenAttr(a.due)
-  if (a.start) out.start = flattenAttr(a.start)
-  if (a.prominence) out.prominence = flattenAttr(a.prominence)
-  if (a.resolvedAt) out.resolved_at = flattenAttr(a.resolvedAt)
-  if (a.canceledAt) out.canceled_at = flattenAttr(a.canceledAt)
-  if (a.reactivatedAt) out.reactivated_at = flattenAttr(a.reactivatedAt)
+  for (const { key, field } of TASK_ATTRIBUTES) {
+    const v = a[field]
+    if (v) out[key] = flattenAttr(v)
+  }
   return out
 }
 
@@ -176,10 +167,10 @@ function toStages(e: EscalateVal): Stage[] {
 
 /** Contextual scheduling diagnostics override cached success when a value cannot be used. */
 export function taskAttributeDisplayError(source: string, line: string): string | null {
-  const key = /^\{\s*\.(due|start|prominence|resolved_at|canceled_at|reactivated_at)\s*:/.exec(source)?.[1]
-  if (!key) return null
-  const attrs = extractTaskConfig(source).attrs
-  const value = key === 'resolved_at' ? attrs.resolvedAt : key === 'canceled_at' ? attrs.canceledAt : key === 'reactivated_at' ? attrs.reactivatedAt : attrs[key as 'due' | 'start' | 'prominence']
+  const attribute = taskAttribute(/^\{\s*\.(\w+)\s*:/.exec(source)?.[1] ?? '')
+  if (!attribute) return null
+  const key = attribute.key
+  const value = extractTaskConfig(source).attrs[attribute.field]
   if (!value) return null // Existing parse/execution diagnostics handle malformed expressions.
   const temporal = (v: DslValue | null) => v?.kind === 'DateVal' || v?.kind === 'DateTimeVal'
   if (key === 'prominence') {

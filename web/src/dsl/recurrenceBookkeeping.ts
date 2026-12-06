@@ -1,4 +1,5 @@
 import { DateTimeFormatter, Instant, LocalDate, LocalDateTime, ZoneId } from '@js-joda/core'
+import { TASK_ATTRIBUTES } from './taskAttributes'
 import '@js-joda/timezone'
 import { CLOSED_GLYPHS } from '../data/checkbox'
 import { extractTaskConfig } from './taskConfig'
@@ -114,10 +115,7 @@ export function advanceCompletedOccurrence(lineText: string, zoneId: string): Oc
   const resolvedIso = (config.attrs.resolvedAt as DateTimeVal).value
   const dueMs = wallClockToMs(dueIso, zoneId)
   let out = setTemporalDirective(lineText, 'due', wallClock(nextDueMs, zoneId))
-  out = removeDirective(out, 'resolved_at')
-  out = removeDirective(out, 'canceled_at')
-  out = removeDirective(out, 'reactivated_at')
-  out = removeDirective(out, 'prominence')
+  for (const attribute of TASK_ATTRIBUTES) if (attribute.perOccurrence) out = removeDirective(out, attribute.key)
   out = resetGlyphToUnchecked(out)
   return { newLineText: out, anchorMs: dueMs, glyph: config.glyph!, dueIso, resolvedAtIso: resolvedIso }
 }

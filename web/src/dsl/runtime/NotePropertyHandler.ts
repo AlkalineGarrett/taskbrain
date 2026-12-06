@@ -1,4 +1,5 @@
 import type { Note } from "@/data/Note"
+import { taskAttribute } from '../taskAttributes'
 import type { DslValue, NoteVal } from './DslValue'
 import { dateTimeVal, noteVal, stringVal, UNDEFINED } from './DslValue'
 import type { Environment } from './Environment'
@@ -34,14 +35,13 @@ export function getProperty(nv: NoteVal, property: string, env: Environment): Ds
  * Recognized so `{.due: …}` / `{.start: …}` / `{.prominence: …}` / `{.resolved_at: …}` / `{.canceled_at: …}`
  * parse and render without error, but inert — executing the assignment does nothing.
  * `extractTaskConfig` reads them structurally from the text,
- * so the no-op never loses the value. Kept in lockstep with Android NotePropertyHandler.
+ * so the no-op never loses the value. The attribute list is `TASK_ATTRIBUTES`.
  */
-const TASK_SCHEDULE_ATTRS = new Set(['due', 'start', 'prominence', 'resolved_at', 'canceled_at', 'reactivated_at'])
 
 export async function setProperty(nv: NoteVal, property: string, value: DslValue, env: Environment): Promise<void> {
   // Inert task-scheduling attributes — no-op, and (unlike path/name) require no note
   // operations, so a task line renders even without a mutation context.
-  if (TASK_SCHEDULE_ATTRS.has(property)) return
+  if (taskAttribute(property)) return
 
   const note = nv.note
   const ops = env.getNoteOperations()

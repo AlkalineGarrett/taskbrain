@@ -110,6 +110,18 @@ class NoteRepository(
      * sentinel when the line has no task attributes, so removing a `{.due}` clears
      * the stale cache and non-task lines never carry an empty map.
      */
+    /**
+     * Whether a doc's stored `attrs` bag equals the one derived from [content] — part of the
+     * unchanged-doc skip, so a doc whose stored attrs are stale (written before a key existed, or
+     * by older extraction) is rewritten even when its text is unchanged. Numbers compare by value
+     * (Firestore reads integers back as Long).
+     */
+    private fun storedAttrsMatch(stored: Map<String, Any>, content: String): Boolean {
+        val derived = TaskConfigExtractor.extractAttrs(content)
+        fun norm(v: Any?): Any? = if (v is Number) v.toDouble() else v
+        return derived.size == stored.size && derived.all { (k, v) -> norm(stored[k]) == norm(v) }
+    }
+
     private fun attrsField(content: String): Any {
         val attrs = TaskConfigExtractor.extractAttrs(content)
         return if (attrs.isEmpty()) FieldValue.delete() else attrs
@@ -751,6 +763,7 @@ class NoteRepository(
         val rootUnchanged = !hasCycle &&
             existingRoot != null &&
             existingRoot.selfLine == rootContent &&
+            storedAttrsMatch(existingRoot.attrs, rootContent) &&
             existingRoot.children == mergedContained[0] &&
             existingRoot.state == null
         if (rootUnchanged) {
@@ -781,6 +794,7 @@ class NoteRepository(
             val existingDescendant = NoteStore.getBranch(descId)
             val unchanged = existingDescendant != null &&
                 existingDescendant.selfLine == content &&
+                storedAttrsMatch(existingDescendant.attrs, content) &&
                 existingDescendant.parentId == parentId &&
                 existingDescendant.rootId == effectiveRootId &&
                 existingDescendant.children == mergedContained[i] &&

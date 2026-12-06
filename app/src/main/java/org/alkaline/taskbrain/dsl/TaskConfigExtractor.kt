@@ -67,20 +67,12 @@ data class TaskConfig(
 object TaskConfigExtractor {
 
     private val TASK_GLYPHS = setOf('☐', '☑', '▣', '⊘')
-    private val ATTR_KEYS = setOf("due", "start", "prominence", "resolved_at", "canceled_at", "reactivated_at")
 
     /** Diagnose attributes in line context, even when the cached directive result is successful. */
     fun attributeDisplayError(source: String, line: String): String? {
-        val key = Regex("""^\{\s*\.(due|start|prominence|resolved_at|canceled_at|reactivated_at)\s*:""").find(source)?.groupValues?.get(1) ?: return null
-        val attrs = extractTaskConfig(source).attrs
-        val value = when (key) {
-            "due" -> attrs.due
-            "start" -> attrs.start
-            "prominence" -> attrs.prominence
-            "resolved_at" -> attrs.resolvedAt
-            "reactivated_at" -> attrs.reactivatedAt
-            else -> attrs.canceledAt
-        } ?: return null
+        val attribute = Regex("""^\{\s*\.(\w+)\s*:""").find(source)?.groupValues?.get(1)?.let { TaskAttribute.of(it) } ?: return null
+        val key = attribute.key
+        val value = attribute.get(extractTaskConfig(source).attrs) ?: return null
         fun temporal(v: DslValue?) = v is DateVal || v is DateTimeVal
         if (key == "prominence") return if (value is StringVal && AttentionLevel.fromSerialized(value.value)?.isRenderTier == true) null
             else "Unrecognized prominence: use \"hidden\", \"dimmed\", or \"normal\"."
@@ -100,12 +92,7 @@ object TaskConfigExtractor {
         var recurrence: Recurrence = Recurrence.None
         var stages: List<Stage> = emptyList()
         var hasEscalation = false
-        var reactivatedAt: DslValue? = null
-        var due: DslValue? = null
-        var start: DslValue? = null
-        var prominence: DslValue? = null
-        var resolvedAt: DslValue? = null
-        var canceledAt: DslValue? = null
+        var attrs = TaskAttrs()
         val executor = Executor()
         val env = Environment()
 
@@ -118,21 +105,15 @@ object TaskConfigExtractor {
                     (eval(executor, env, expr) as? EscalateVal)?.let { stages = toStages(it); hasEscalation = true }
                 expr is Assignment -> {
                     val target = expr.target
-                    if (target is PropertyAccess && target.target is CurrentNoteRef && target.property in ATTR_KEYS) {
+                    val attribute = (target as? PropertyAccess)?.takeIf { it.target is CurrentNoteRef }?.let { TaskAttribute.of(it.property) }
+                    if (attribute != null) {
                         val v = eval(executor, env, expr.value) ?: continue
-                        when (target.property) {
-                            "due" -> due = v
-                            "start" -> start = v
-                            "prominence" -> prominence = v
-                            "resolved_at" -> resolvedAt = v
-                            "canceled_at" -> canceledAt = v
-                            "reactivated_at" -> reactivatedAt = v
-                        }
+                        attrs = attribute.with(attrs, v)
                     }
                 }
             }
         }
-        return TaskConfig(recurrence, stages, TaskAttrs(due, start, prominence, resolvedAt, canceledAt, reactivatedAt), glyph, hasEscalation)
+        return TaskConfig(recurrence, stages, attrs, glyph, hasEscalation)
     }
 
     /**
@@ -146,12 +127,7 @@ object TaskConfigExtractor {
     fun extractAttrs(lineText: String): Map<String, Any> {
         val a = extractTaskConfig(lineText).attrs
         return buildMap {
-            a.due?.let { put("due", flattenAttr(it)) }
-            a.start?.let { put("start", flattenAttr(it)) }
-            a.prominence?.let { put("prominence", flattenAttr(it)) }
-            a.resolvedAt?.let { put("resolved_at", flattenAttr(it)) }
-            a.canceledAt?.let { put("canceled_at", flattenAttr(it)) }
-            a.reactivatedAt?.let { put("reactivated_at", flattenAttr(it)) }
+            for (attribute in TaskAttribute.entries) attribute.get(a)?.let { put(attribute.key, flattenAttr(it)) }
         }
     }
 
