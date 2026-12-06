@@ -807,6 +807,8 @@ class NoteDirectiveManager(
         session.controller.prepareForSave()
         val trackedLines = session.getTrackedLines()
         val newContent = trackedLines.joinToString("\n") { it.content }
+        // Capture what this save persists before its await (edits made meanwhile stay dirty).
+        val saveSnapshot = session.beginSave()
         val deletionSources = session.controller.consumePendingSoftDeletes()
         launchInlineSave(
             noteId = session.noteId,
@@ -821,7 +823,7 @@ class NoteDirectiveManager(
                         bypassFlattenGuard = bypassFlattenGuard,
                     ).onSuccess { saveResult ->
                         // Mirrors saveInlineEditSessionWithExtras / saveAll.
-                        session.markSaved(newContent)
+                        session.markSaved(saveSnapshot)
                         // Refresh the merge base to the post-write children so a
                         // SECOND save in this same session doesn't 3-way-merge
                         // against a stale base (which would re-add removed items).
@@ -881,6 +883,8 @@ class NoteDirectiveManager(
         session.controller.prepareForSave()
         val trackedLines = session.getTrackedLines()
         val newContent = trackedLines.joinToString("\n") { it.content }
+        // Capture what this save persists before its await (edits made meanwhile stay dirty).
+        val saveSnapshot = session.beginSave()
         val deletionSources = session.controller.consumePendingSoftDeletes()
 
         val existing = NoteStore.getNote(session.noteId)
@@ -904,7 +908,7 @@ class NoteDirectiveManager(
             // Reset the dirty baseline like every other completed session save (saveAll,
             // the DirectiveCallbacks save) — otherwise an embedded alarm-create leaves the
             // session dirty and the containing note's Save button stuck active.
-            session.markSaved(newContent)
+            session.markSaved(saveSnapshot)
             // Refresh from the save's own post-write state — see InlineEditSession.refreshChildrenBase.
             session.refreshChildrenBase(saveResult.postSaveChildren)
             // Embedded-only save path — persist the note's staged once{} here (won't

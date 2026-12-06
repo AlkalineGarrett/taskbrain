@@ -1,7 +1,7 @@
 import { sortCompletedToBottomIndexed, toTabIndentedTexts } from './CompletedLineUtils'
 import { toEditorLines, type NoteLine } from '@/data/Note'
 import { noteStore } from '@/data/NoteStore'
-import type { EditorState } from './EditorState'
+import type { EditorState, SavedLinesSnapshot } from './EditorState'
 import type { EditorController } from './EditorController'
 
 /**
@@ -31,6 +31,15 @@ export interface BaselineSnapshot {
  * `InlineEditSession` extends this, adding directive-expansion + hidden-index
  * ergonomics. The main editor holds a plain `EditSession`.
  */
+
+/** See `EditSession.beginSave`. */
+export interface SaveSnapshot {
+  readonly text: string
+  readonly parents: readonly (string | null)[]
+  readonly ids: readonly string[]
+  readonly saved: SavedLinesSnapshot
+}
+
 export class EditSession {
   readonly noteId: string
   readonly editorState: EditorState
@@ -113,15 +122,29 @@ export class EditSession {
     return this.savedBaseline
   }
 
-  /** Update the baseline content after a successful save.
-   *  Accepts optional pre-computed content to avoid redundant getText() calls. */
-  markSaved(savedContent?: string): void {
-    this.savedBaseline = savedContent ?? this.getText()
-    this.savedBaselineParents = this.currentParents()
-    this.savedBaselineIds = this.editorState.lines.map(line => line.effectiveId)
-    // Every current line was just persisted — record its ids so identity logic
-    // (merge head-selection, hopper, cut-reclaim) treats them as saved.
-    this.editorState.markCurrentLinesSaved()
+  /**
+   * Everything a save persists, captured in one synchronous step BEFORE the save's await. Edits
+   * made while the save is in flight are not in it, so `markSaved` leaves them dirty instead of
+   * recording them as saved.
+   */
+  beginSave(): SaveSnapshot {
+    return {
+      text: this.getText(),
+      parents: this.currentParents(),
+      ids: this.editorState.lines.map(line => line.effectiveId),
+      saved: this.editorState.captureSavedLines(),
+    }
+  }
+
+  /** Record `snapshot` (taken by `beginSave` before the save's await) as saved. Default: the
+   *  current state, for synchronous callers that just wrote it. */
+  markSaved(snapshot: SaveSnapshot = this.beginSave()): void {
+    this.savedBaseline = snapshot.text
+    this.savedBaselineParents = [...snapshot.parents]
+    this.savedBaselineIds = [...snapshot.ids]
+    // Every saved line now has a doc — record its ids so identity logic (merge
+    // head-selection, hopper, cut-reclaim) treats them as saved.
+    this.editorState.markLinesSaved(snapshot.saved)
   }
 
   /** Update the baseline content after an external change was applied to the EditorState. */

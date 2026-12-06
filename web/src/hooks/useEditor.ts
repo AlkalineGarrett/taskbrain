@@ -439,13 +439,15 @@ export function useEditor(noteId: string | undefined) {
     const childrenBases = session?.getChildrenBases() ?? null
     const deletionSources = controller.consumePendingSoftDeletes()
     const text = editorState.text
+    // Capture what this save persists before its await (edits made meanwhile stay dirty).
+    const saveSnapshot = session?.beginSave()
 
     const applyResult = (result: SaveResult) => {
       if (currentNoteIdRef.current !== targetNoteId) return
       // Lines carry real doc ids from creation, so there's no post-save id remap;
       // the baseline the editor holds already matches what was written.
       session?.refreshChildrenBase(result.postSaveChildren)
-      session?.markSaved(text)
+      if (saveSnapshot) session?.markSaved(saveSnapshot)
       setRenderVersion((v) => v + 1)
     }
 

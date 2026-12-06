@@ -1082,12 +1082,27 @@ class EditorState {
      * save, when all current lines have just been written. (A line inserted during
      * the async save window is also marked; it re-saves harmlessly next time.)
      */
-    internal fun markCurrentLinesSaved() {
-        historyChanges.clear()
-        occurrenceReversals.clear()
-        savedAttentionTexts = lines.associate { it.effectiveId to it.text }
+    internal fun markCurrentLinesSaved() = markLinesSaved(
+        lines.associate { it.effectiveId to it.text }, lines.flatMap { it.branchIds },
+        historyChanges.toMap(), occurrenceReversals.toMap(),
+    )
+
+    /**
+     * Record what a save persisted (captured before its await, see EditSession.beginSave): only
+     * the history changes and reversals that were in it are consumed, so ones staged while the
+     * save was in flight survive for the next save.
+     */
+    internal fun markLinesSaved(
+        lineTexts: Map<String, String>,
+        branchIds: List<String>,
+        savedHistory: Map<String, org.alkaline.taskbrain.data.HistoryChange>,
+        savedReversals: Map<String, org.alkaline.taskbrain.data.LineHistoryEntry>,
+    ) {
+        savedHistory.forEach { (id, change) -> if (historyChanges[id] === change) historyChanges.remove(id) }
+        savedReversals.forEach { (id, entry) -> if (occurrenceReversals[id] === entry) occurrenceReversals.remove(id) }
+        savedAttentionTexts = lineTexts
         attentionSaveVersion++
-        for (line in lines) savedBranchIds.addAll(line.branchIds)
+        savedBranchIds.addAll(branchIds)
     }
 
     /**

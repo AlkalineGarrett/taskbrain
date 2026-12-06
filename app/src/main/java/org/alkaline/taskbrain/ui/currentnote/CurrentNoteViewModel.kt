@@ -315,6 +315,8 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         bypassFlattenGuard: Boolean = false,
     ): Result<NoteRepository.SaveResult> {
         Log.d(TAG, "persistCurrentNote($noteId): start (${trackedLines.size} lines)")
+        // Capture what this save persists before its await (edits made meanwhile stay dirty).
+        val saveSnapshot = mainSession?.beginSave()
         val result = NoteStore.enqueueSave {
             repository.saveNote(
                 noteId, trackedLines, extraOpsBuilder, mainSession?.getChildrenBases(),
@@ -332,7 +334,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 if (stillCurrent) {
                     // See EditSession.refreshChildrenBase.
                     mainSession?.refreshChildrenBase(saveResult.postSaveChildren)
-                    mainSession?.markSaved()
+                    saveSnapshot?.let { mainSession?.markSaved(it) }
                     _saveStatus.value = UnifiedSaveStatus.Saved(noteId)
                     _saveCompleted.tryEmit(Unit)
                     markAsSaved()
@@ -1195,6 +1197,8 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         val savedNoteId = currentNoteId
         val content = trackedLines.joinToString("\n") { it.content }
         currentNoteLines = trackedLines
+        // Capture what this save persists before its await (edits made meanwhile stay dirty).
+        val mainSaveSnapshot = mainSession?.beginSave()
 
         // Falls back to text-only if structured lines are unavailable; new lines already have real IDs.
         pushOptimisticLines(savedNoteId, mainSession?.editorState, content)
@@ -1232,9 +1236,9 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                 // Inline-session tracked lines come from session.getTrackedLines() — structural path via resolveNoteIds,
 // mirroring the main editor.
                 val inlinePairs = dirtySessions.map { session ->
-                    session to session.getTrackedLines()
+                    Triple(session, session.getTrackedLines(), session.beginSave())
                 }
-                for ((session, tracked) in inlinePairs) {
+                for ((session, tracked, _) in inlinePairs) {
                     items.add(NoteRepository.SaveItem(
                         session.noteId, tracked, session.getChildrenBases(),
                         session.controller.consumePendingSoftDeletes(),
@@ -1254,8 +1258,8 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                         alarmManager.syncAlarmLineContent(trackedLines)
                         alarmManager.syncAlarmBranchIds(trackedLines)
 
-                        for ((session, _) in inlinePairs) {
-                            session.markSaved()
+                        for ((session, _, snapshot) in inlinePairs) {
+                            session.markSaved(snapshot)
                             resultsByNote[session.noteId]?.let {
                                 session.refreshChildrenBase(it.postSaveChildren)
                             }
@@ -1272,7 +1276,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                             // re-anchors the session baseline so isDirty (the
                             // reload guard) is false post-save.
                             mainResult?.let { mainSession?.refreshChildrenBase(it.postSaveChildren) }
-                            mainSession?.markSaved(content)
+                            mainSaveSnapshot?.let { mainSession?.markSaved(it) }
                             directiveManager.onSaveCompleted(content)
                             persistSnapshotIfLoaded(savedNoteId)
                             _saveStatus.value = UnifiedSaveStatus.Saved(savedNoteId)

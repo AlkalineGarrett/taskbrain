@@ -88,4 +88,17 @@ class EditSessionTest {
         assertEquals("root\nfirst\nremote-second", session.text)
         assertFalse(session.isDirty)
     }
+
+    // A save captures what it persists before its await; edits made while it is in flight must
+    // stay dirty (they were not saved), and history staged during the window must survive.
+    @Test fun `edits made while a save is in flight stay dirty`() {
+        val session = buildSession()
+        val secondId = session.editorState.lines[2].effectiveId
+        session.controller.updateLineContent(secondId, "saved", 5)
+        val snapshot = session.beginSave()
+        session.controller.updateLineContent(secondId, "typed during save", 17)
+        session.markSaved(snapshot)
+        assertTrue(session.isDirty)
+        assertEquals("saved", session.editorState.savedAttentionTexts[secondId])
+    }
 }

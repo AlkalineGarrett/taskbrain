@@ -21,6 +21,15 @@ import {
 
 const DOUBLE_SPACE_THRESHOLD_MS = 250
 
+
+/** The saved-line record a save captures before its await; see EditSession.beginSave. */
+export interface SavedLinesSnapshot {
+  readonly lineTexts: ReadonlyMap<string, string>
+  readonly branchIds: readonly string[]
+  readonly historyChanges: ReadonlyMap<string, NonNullable<NoteLine['historyChange']>>
+  readonly occurrenceReversals: ReadonlyMap<string, import('@/data/LineHistoryRepository').LineHistoryEntry>
+}
+
 export class EditorState {
   lines: LineState[] = [new LineState('')]
   /**
@@ -909,13 +918,34 @@ export class EditorState {
    * the async save window is also marked; it re-saves harmlessly next time.)
    */
   markCurrentLinesSaved(): void {
-    this.historyChanges.clear()
-    this.occurrenceReversals.clear()
-    this.savedAttentionTexts = new Map(this.lines.map(line => [line.effectiveId, line.text]))
-    this.attentionSaveVersion++
-    for (const line of this.lines) {
-      for (const id of line.branchIds) this.savedBranchIds.add(id)
+    this.markLinesSaved(this.captureSavedLines())
+  }
+
+  /** What a save of the current lines persists; see EditSession.beginSave. */
+  captureSavedLines(): SavedLinesSnapshot {
+    return {
+      lineTexts: new Map(this.lines.map(line => [line.effectiveId, line.text])),
+      branchIds: this.lines.flatMap(line => line.branchIds),
+      historyChanges: new Map(this.historyChanges),
+      occurrenceReversals: new Map(this.occurrenceReversals),
     }
+  }
+
+  /**
+   * Record what a save persisted (captured before its await): only the history changes and
+   * reversals that were in it are consumed, so ones staged while the save was in flight survive
+   * for the next save.
+   */
+  markLinesSaved(saved: SavedLinesSnapshot): void {
+    for (const [id, change] of saved.historyChanges) {
+      if (this.historyChanges.get(id) === change) this.historyChanges.delete(id)
+    }
+    for (const [id, entry] of saved.occurrenceReversals) {
+      if (this.occurrenceReversals.get(id) === entry) this.occurrenceReversals.delete(id)
+    }
+    this.savedAttentionTexts = new Map(saved.lineTexts)
+    this.attentionSaveVersion++
+    for (const id of saved.branchIds) this.savedBranchIds.add(id)
   }
 
   /** Updates branchIds on existing lines without disturbing editor state. */

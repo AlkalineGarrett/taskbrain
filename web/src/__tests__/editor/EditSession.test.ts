@@ -115,4 +115,20 @@ describe('EditSession — shared main/inline session core', () => {
     expect(session.getText()).toBe('root\nfirst\nremote-second')
     expect(session.isDirty).toBe(false)
   })
+
+  // A save captures what it persists before its await; edits made while it is in flight must
+  // stay dirty (they were not saved), and the saved-line record must be the saved text.
+  it('edits made while a save is in flight stay dirty', () => {
+    seedFlatNote()
+    const session = buildSession()
+    session.controller.updateLineContent('c2', 'saved', 5)
+    const snapshot = session.beginSave()
+    session.controller.updateLineContent('c2', 'typed during save', 17)
+    session.editorState.focusedLineIndex = 2
+    session.controller.indent()
+    session.markSaved(snapshot)
+    expect(session.isDirty).toBe(true)
+    expect(session.editorState.savedAttentionTexts.get('c2')).toBe('saved')
+  })
+
 })

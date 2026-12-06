@@ -89,18 +89,41 @@ open class EditSession(
     val text: String get() = editorState.text
 
     /**
-     * Mark the current content as saved, resetting the dirty state. Accepts
-     * optional pre-computed content to avoid a redundant `editorState.text` read
-     * and to anchor the baseline to the save's prepare-time text (matching the
-     * web coordinator).
+     * Everything a save persists, captured in one synchronous step BEFORE the save's await. Edits
+     * made while the save is in flight are not in it, so [markSaved] leaves them dirty instead of
+     * recording them as saved.
      */
-    fun markSaved(savedContent: String? = null) {
-        savedBaseline = savedContent ?: editorState.text
-        savedBaselineParents = currentParents()
-        savedBaselineIds = editorState.lines.map { it.effectiveId }
-        // Every current line was just persisted — record its ids so identity logic
-        // (merge head-selection, hopper, cut-reclaim) treats them as saved.
-        editorState.markCurrentLinesSaved()
+    class SaveSnapshot internal constructor(
+        internal val text: String,
+        internal val parents: List<String?>,
+        internal val ids: List<String>,
+        internal val lineTexts: Map<String, String>,
+        internal val branchIds: List<String>,
+        internal val historyChanges: Map<String, org.alkaline.taskbrain.data.HistoryChange>,
+        internal val occurrenceReversals: Map<String, org.alkaline.taskbrain.data.LineHistoryEntry>,
+    )
+
+    fun beginSave(): SaveSnapshot = SaveSnapshot(
+        text = editorState.text,
+        parents = currentParents(),
+        ids = editorState.lines.map { it.effectiveId },
+        lineTexts = editorState.lines.associate { it.effectiveId to it.text },
+        branchIds = editorState.lines.flatMap { it.branchIds },
+        historyChanges = editorState.historyChanges.toMap(),
+        occurrenceReversals = editorState.occurrenceReversals.toMap(),
+    )
+
+    /**
+     * Record [snapshot] (taken by [beginSave] before the save's await) as saved. Default: the
+     * current state, for synchronous callers that just wrote it.
+     */
+    fun markSaved(snapshot: SaveSnapshot = beginSave()) {
+        savedBaseline = snapshot.text
+        savedBaselineParents = snapshot.parents
+        savedBaselineIds = snapshot.ids
+        // Every saved line now has a doc — record its ids so identity logic (merge
+        // head-selection, hopper, cut-reclaim) treats them as saved.
+        editorState.markLinesSaved(snapshot.lineTexts, snapshot.branchIds, snapshot.historyChanges, snapshot.occurrenceReversals)
     }
 
     /** Update the baseline content after an external change was applied to the EditorState. */

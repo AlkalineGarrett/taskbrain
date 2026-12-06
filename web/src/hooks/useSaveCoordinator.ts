@@ -83,6 +83,8 @@ export function useSaveCoordinator({
     console.debug(`[useSaveCoordinator] saveInlineSession(${session.noteId}): start`)
     session.controller.prepareForSave()
     const content = session.getText()
+    // Capture what this save persists before its await (edits made meanwhile stay dirty).
+    const saveSnapshot = session.beginSave()
     pushOptimistic(session.noteId, session, content)
     // Unmount/beforeunload path. Uses the structural save (NoteLine[] from
     // the session's own LineStates) rather than the content-matching legacy
@@ -98,7 +100,7 @@ export function useSaveCoordinator({
     noteStore.trackSave(session.noteId, savePromise)
     try {
       await savePromise
-      session.markSaved(content)
+      session.markSaved(saveSnapshot)
       invalidateAndRecompute()
       console.debug(`[useSaveCoordinator] saveInlineSession(${session.noteId}): success`)
       return true
@@ -180,7 +182,8 @@ export function useSaveCoordinator({
 // mirroring the main editor's prepareMainSaveItem.
       const noteRepo = new NoteRepository(getDb(), auth)
       const inlineSlots = dirtySessions.map((session): SaveSlot => {
-        const content = session.getText()
+        // Capture what this save persists before its await (edits made meanwhile stay dirty).
+        const saveSnapshot = session.beginSave()
         const tracked = session.getTrackedLines()
         return {
           noteId: session.noteId,
@@ -188,7 +191,7 @@ export function useSaveCoordinator({
           childrenBases: session.getChildrenBases(),
           deletionSources: session.controller.consumePendingSoftDeletes(),
           applyResult: (result) => {
-            session.markSaved(content)
+            session.markSaved(saveSnapshot)
             session.refreshChildrenBase(result.postSaveChildren)
           },
         }

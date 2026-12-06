@@ -245,8 +245,9 @@ private fun EditableViewNoteSection(
             val sessionTabBearing = CompletedLineUtils.toTabIndentedTexts(session.editorState.lines)
             if (CompletedLineUtils.sameInBandOrder(storeTabBearing, sessionTabBearing) && newVisibleIds == currentVisible) return@LaunchedEffect
             session.setHopperVisibleIds(newVisibleIds, storeLines)
-            session.editorState.initFromNoteLines(storeLines, preserveCursor = true)
-            session.resetBaseline(session.editorState.text)
+            // reloadFrom also re-snapshots childrenBases and drops pending soft-deletes; a
+            // hand-rolled reload skipped those, so a line deleted after the reload came back.
+            session.reloadFrom(storeLines, preserveCursor = true)
             return@LaunchedEffect
         }
 
@@ -269,11 +270,9 @@ private fun EditableViewNoteSection(
             )
             return@LaunchedEffect
         }
-        session.editorState.initFromNoteLines(storeLines, preserveCursor = true)
-        // (the flip): baseline from the editor's own tab-free joined text
-        // (not the tab-bearing reconstructed `noteText`) so the resynced session
-        // isn't spuriously dirty. See buildViewSession.
-        session.resetBaseline(session.editorState.text)
+        // The shared reload (baseline from the editor's own tab-free text, childrenBases,
+        // pending soft-deletes) — see EditSession.reloadFrom.
+        session.reloadFrom(storeLines, preserveCursor = true)
     }
 
     // When editing starts, register the SAME session as active (no new session).
