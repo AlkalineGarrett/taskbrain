@@ -217,6 +217,45 @@ class EditorState {
     }
 
     /**
+     * The single primitive for reordering lines: moves the line OBJECTS atomically (each keeps its
+     * own text, ids, cursor and merge history, so anything holding a line still means that line)
+     * and keeps the selection on the same lines. Cleared if the selected lines are no longer
+     * contiguous and in order. Mirror: web EditorState.permuteLines.
+     */
+    fun permuteLines(order: List<Int>) {
+        require(order.size == lines.size) { "permuteLines: order has ${order.size} entries for ${lines.size} lines" }
+        preservingSelection {
+            val original = lines.toList()
+            androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+                lines.clear()
+                lines.addAll(order.map { original[it] })
+            }
+        }
+    }
+
+    /**
+     * Run [block] (which may rewrite or reorder lines) and keep the selection on the same lines and
+     * local offsets afterwards; global offsets otherwise shift onto other text whenever a line above
+     * changes length (save-time stamps) or moves.
+     */
+    fun <T> preservingSelection(block: () -> T): T {
+        if (!hasSelection) return block()
+        fun at(offset: Int): Pair<LineState, Int> = getLineAndLocalOffset(offset).let { (i, local) -> lines[i] to local }
+        val start = at(selection.start)
+        val end = at(selection.end)
+        val covered = lines.subList(lines.indexOf(start.first), lines.indexOf(end.first) + 1).toList()
+        val result = block()
+        val indices = covered.map { lines.indexOf(it) }
+        if (indices.any { it < 0 } || indices.zipWithNext().any { (a, b) -> b != a + 1 }) {
+            clearSelection()
+        } else {
+            fun back(p: Pair<LineState, Int>) = getLineStartOffset(lines.indexOf(p.first)) + p.second.coerceAtMost(p.first.text.length)
+            selection = EditorSelection(back(start), back(end))
+        }
+        return result
+    }
+
+    /**
      * Returns the effective selection range, possibly extended to include a trailing newline.
      *
      * When full lines are selected (selection starts at beginning of a line and ends at

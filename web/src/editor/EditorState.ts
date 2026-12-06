@@ -159,6 +159,63 @@ export class EditorState {
     this.requestFocusUpdate()
   }
 
+  /**
+   * The single primitive for reordering lines: moves the line OBJECTS (each keeps its own text,
+   * ids, cursor and merge history, so anything holding a line still means that line) and keeps
+   * the selection on the same lines. Global-offset selection would otherwise cover different text
+   * after a reorder. If the selected lines are no longer contiguous and in order, the selection is
+   * cleared. Focus is id-based and needs nothing.
+   */
+  permuteLines(order: readonly number[]): void {
+    if (order.length !== this.lines.length) {
+      throw new Error(`permuteLines: order has ${order.length} entries for ${this.lines.length} lines`)
+    }
+    const restoreSelection = this.captureSelectionByLine()
+    const original = this.lines
+    this.lines = order.map((i) => original[i]!)
+    restoreSelection()
+  }
+
+  /**
+   * Run [fn] (which may rewrite or reorder lines) and keep the selection on the same lines and
+   * local offsets afterwards. Global-offset selection otherwise shifts onto other text whenever a
+   * line above it changes length (save-time stamps) or moves.
+   */
+  preservingSelection<T>(fn: () => T): T {
+    const restore = this.captureSelectionByLine()
+    const result = fn()
+    restore()
+    return result
+  }
+
+  /** Snapshot the selection as (line object, local offset) pairs; the returned function re-applies it. */
+  private captureSelectionByLine(): () => void {
+    if (!this.hasSelection) return () => {}
+    const at = (offset: number) => {
+      const [index, local] = this.getLineAndLocalOffset(offset)
+      return { line: this.lines[index]!, local }
+    }
+    const start = at(this.selection.start)
+    const end = at(this.selection.end)
+    const anchor = this.selectionAnchor >= 0 ? at(this.selectionAnchor) : null
+    const covered = this.lines.slice(this.lines.indexOf(start.line), this.lines.indexOf(end.line) + 1)
+    return () => {
+      const indices = covered.map((line) => this.lines.indexOf(line))
+      if (indices.some((index, k) => k > 0 && index !== indices[k - 1]! + 1)) {
+        this.clearSelection()
+        return
+      }
+      if (indices.some((index) => index < 0)) {
+        this.clearSelection()
+        return
+      }
+      const back = (p: { line: LineState; local: number }) =>
+        this.getLineStartOffset(this.lines.indexOf(p.line)) + Math.min(p.local, p.line.text.length)
+      this.selection = { start: back(start), end: back(end) }
+      if (anchor) this.selectionAnchor = back(anchor)
+    }
+  }
+
   clearSelection(): void {
     const hadSelection = hasSel(this.selection)
     this.selection = SELECTION_NONE

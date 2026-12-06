@@ -667,6 +667,12 @@ export class EditorController {
    * Applies occurrence reversals, resolution stamps, recurrence advance, and band ordering.
    */
   prepareForSave(nowMs = Date.now(), zoneId = Intl.DateTimeFormat().resolvedOptions().timeZone): void {
+    // Save transforms rewrite lines (stamps, advances) and reorder them; keep the selection on
+    // its lines rather than letting its global offsets land on other text.
+    this.state.preservingSelection(() => this.applySaveTransforms(nowMs, zoneId))
+  }
+
+  private applySaveTransforms(nowMs: number, zoneId: string): void {
     for (const [id, entry] of this.state.occurrenceReversals) {
       const line = this.state.lines.find(l => l.effectiveId === id)
       if (!line) continue
@@ -705,9 +711,7 @@ export class EditorController {
   /** Reorder existing line objects for a clock transition, without a content write or undo step. */
   applyBandDisplayOrder(permutation: number[], nowMs: number, zone: string): void {
     if (permutation.every((value, i) => value === i)) return
-    const original = [...this.state.lines]
-    this.state.lines = permutation.map(i => original[i]!)
-    this.state.clearSelection()
+    this.state.permuteLines(permutation)
     this.state.onBandDisplayOrderChanged?.(nowMs, zone)
     this.state.requestSilentUpdate()
   }
@@ -766,14 +770,12 @@ export class EditorController {
     const permutation = sortCompletedToBottomIndexed(toTabIndentedTexts(this.state.lines), nowMs, zoneId)
     const sorted = permutation.map((origIdx) => currentTexts[origIdx]!)
     if (sorted.every((t, i) => t === currentTexts[i])) return false
-    // Reorder the line OBJECTS: each keeps its own text, ids and cursor, so anything holding a
-    // line (a row's memoized handler, a cache) still refers to the same line afterwards. Moving
-    // content between objects instead made a click on one checkbox toggle another (B2).
-    // Depth travels with the line, so permute the pre-sort structural depths the same way.
-    const original = [...this.state.lines]
+    // permuteLines moves the line objects (moving content between them made a click on one
+    // checkbox toggle another, B2) and keeps the selection on its lines. Depth travels with the
+    // line, so permute the pre-sort structural depths the same way.
     const oldDepths = this.state.tabDepthsFromStructure()
     this.executeOperation(OperationType.SORT_COMPLETED, () => {
-      this.state.lines = permutation.map((origIdx) => original[origIdx]!)
+      this.state.permuteLines(permutation)
       this.state.reassignParentsFromDepths(permutation.map((origIdx) => oldDepths[origIdx] ?? 0), 'sort-completed')
       this.state.notifyChange()
     })

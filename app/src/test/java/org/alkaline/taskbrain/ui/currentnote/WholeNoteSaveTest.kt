@@ -189,6 +189,14 @@ class WholeNoteSaveTest {
         for (line in state.lines) org.junit.Assert.assertSame(before[line.effectiveId], line)
     }
 
+    @Test fun `keeps a selection on the same text when a save reorders lines`() {
+        val (controller, state) = editor(lines("Note", "☑ Done", "☐ Keep me", "☐ Other"))
+        val start = state.text.indexOf("Keep me")
+        state.setSelection(start, start + "Keep me".length)
+        controller.prepareForSave(at(0), "UTC")
+        assertEquals("Keep me", state.getSelectedText())
+    }
+
     private val daily = """{recur("FREQ=DAILY")} {.due: parse_datetime("2026-01-01 09:00")}"""
     private val saveOnlyFixture get() = lines(
         "Save-only test",

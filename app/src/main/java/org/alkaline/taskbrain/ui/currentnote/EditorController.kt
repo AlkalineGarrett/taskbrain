@@ -892,6 +892,12 @@ class EditorController(
      * blur-trim already ran, or saveAll re-runs it per session — is a no-op.
      */
     fun prepareForSave(nowMs: Long = System.currentTimeMillis(), zoneId: String = ZoneId.systemDefault().id) {
+        // Save transforms rewrite lines (stamps, advances) and reorder them; keep the selection on
+        // its lines rather than letting its global offsets land on other text.
+        state.preservingSelection { applySaveTransforms(nowMs, zoneId) }
+    }
+
+    private fun applySaveTransforms(nowMs: Long, zoneId: String) {
         finalizeAutoTrailingSpaces()
         for ((id, entry) in state.occurrenceReversals) {
             val line = state.lines.find { it.effectiveId == id } ?: continue
@@ -931,10 +937,7 @@ class EditorController(
     /** Clock-driven band ordering preserves line objects and does not persist content. */
     fun applyBandDisplayOrder(permutation: List<Int>, nowMs: Long, zone: String) {
         if (permutation.indices.all { permutation[it] == it }) return
-        val original = state.lines.toList()
-        state.lines.clear()
-        state.lines.addAll(permutation.map { original[it] })
-        state.clearSelection()
+        state.permuteLines(permutation)
         state.onBandDisplayOrderChanged?.invoke(nowMs, zone)
         state.requestSilentUpdate()
     }
@@ -998,17 +1001,12 @@ class EditorController(
         )
         val sorted = permutation.map { currentTexts[it] }
         if (sorted == currentTexts) return false
-        // Reorder the line OBJECTS: each keeps its own text, ids and cursor, so anything holding a
-        // line still refers to the same line afterwards. Moving content between objects instead
-        // made a tap on one checkbox toggle another (B2). Depth travels with the line, so permute
-        // the pre-sort structural depths the same way.
-        val original = state.lines.toList()
+        // permuteLines moves the line objects (moving content between them made a tap on one
+        // checkbox toggle another, B2) and keeps the selection on its lines. Depth travels with
+        // the line, so permute the pre-sort structural depths the same way.
         val oldDepths = state.tabDepthsFromStructure()
         executeOperation(OperationType.SORT_COMPLETED) {
-            Snapshot.withMutableSnapshot {
-                state.lines.clear()
-                state.lines.addAll(permutation.map { original[it] })
-            }
+            state.permuteLines(permutation)
             state.reassignParentsFromDepths(permutation.map { oldDepths[it] }, "sort-completed")
             state.notifyChange()
         }

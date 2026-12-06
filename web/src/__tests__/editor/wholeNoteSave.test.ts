@@ -196,6 +196,14 @@ describe('whole-note save', () => {
     for (const line of state.lines) expect(before.get(line.effectiveId)).toBe(line)
   })
 
+  it('keeps a selection on the same text when a save reorders lines', () => {
+    const { controller, state } = editor(lines('Note', '☑ Done', '☐ Keep me', '☐ Other'))
+    const start = state.text.indexOf('Keep me')
+    state.setSelection(start, start + 'Keep me'.length)
+    controller.prepareForSave(at(0), ZONE)
+    expect(state.getSelectedText()).toBe('Keep me')
+  })
+
   describe('save-only completion', () => {
     const DAILY = '{recur("FREQ=DAILY")} {.due: parse_datetime("2026-01-01 09:00")}'
     const fixture = lines(
