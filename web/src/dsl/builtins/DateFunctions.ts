@@ -1,3 +1,4 @@
+import { localDateTimeIso } from '../runtime/localTime'
 import type { DateVal, NumberVal, StringVal, TimeVal } from '../runtime/DslValue'
 import { booleanVal, dateVal, dateTimeVal, dayTimeOffsetVal, numberVal, parseDayTimeOffset, timeVal } from '../runtime/DslValue'
 import type { BuiltinFunction } from '../runtime/BuiltinRegistry'
@@ -18,8 +19,7 @@ function currentTime(env: { getMockedTime(): Date | undefined }): string {
 }
 
 function currentDateTime(env: { getMockedTime(): Date | undefined }): string {
-  const d = env.getMockedTime() ?? new Date()
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
+  return localDateTimeIso(env.getMockedTime() ?? new Date())
 }
 
 function parseIsoDate(value: string): Date {

@@ -4,6 +4,7 @@ import { dateTimeVal, noteVal, stringVal, UNDEFINED } from './DslValue'
 import type { Environment } from './Environment'
 import { ExecutionException } from './ExecutionException'
 import { MutationType } from './NoteMutation'
+import { localDateTimeIso } from './localTime'
 
 /**
  * Handles property access and assignment for NoteVal.
@@ -16,11 +17,11 @@ export function getProperty(nv: NoteVal, property: string, env: Environment): Ds
     case 'name': return stringVal(note.text.split('\n')[0] ?? '')
     case 'created': {
       if (!note.createdAt) throw new ExecutionException('Note has no created date')
-      return dateTimeVal(note.createdAt.toDate().toISOString().slice(0, 19))
+      return dateTimeVal(localDateTimeIso(note.createdAt.toDate()))
     }
     case 'modified': {
       if (!note.updatedAt) throw new ExecutionException('Note has no modified date')
-      return dateTimeVal(note.updatedAt.toDate().toISOString().slice(0, 19))
+      return dateTimeVal(localDateTimeIso(note.updatedAt.toDate()))
     }
     case 'up': return getUp(note, 1, env)
     case 'root': return getRoot(nv, env)
