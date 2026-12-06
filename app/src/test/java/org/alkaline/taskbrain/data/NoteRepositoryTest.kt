@@ -88,6 +88,8 @@ class NoteRepositoryTest {
         val ref = mockk<DocumentReference>()
         val snapshot = mockk<DocumentSnapshot>()
         every { mockCollection.document(noteId) } returns ref
+        every { ref.path } returns "notes/$noteId"
+        every { ref.id } returns noteId
         every { ref.get() } returns Tasks.forResult(snapshot)
         every { snapshot.exists() } returns (note != null)
         every { snapshot.toObject(NoteBranch::class.java) } returns note
@@ -642,6 +644,30 @@ class NoteRepositoryTest {
 
         assertTrue(result.isSuccess)
         verify(exactly = 0) { batch.set(any(), any<Map<String, Any?>>(), any<SetOptions>()) }
+    }
+
+    // Parity: web NoteRepository.test 'writes the occurrence doc through the shared codec'.
+    @Test
+    fun `saveNote writes the occurrence doc through the shared codec`() = runTest {
+        val rootNote = NoteBranch(id = "note_1", selfLine = "Title", children = listOf("task"))
+        val task = NoteBranch(id = "task", selfLine = "old", parentId = "note_1", rootId = "note_1")
+        setupStore(rootNote, task)
+        val occurrenceRef = mockk<DocumentReference>(relaxed = true)
+        every { mockFirestore.collection("lineHistory").document("task").collection("occurrences")
+            .document(LineHistoryRepository.occurrenceId(1000L)) } returns occurrenceRef
+        val batch = mockBatch()
+        val written = mutableListOf<Map<String, Any?>>()
+        every { batch.set(occurrenceRef, capture(written)) } returns batch
+        val entry = LineHistoryEntry("task", 1000L, glyph = "⊘", due = "1970-01-01T00:00:01", resolvedAt = null)
+
+        val result = repository.saveNote("note_1", listOf(
+            NoteLine("Title", "note_1"),
+            NoteLine("\t☐ Ping {recur(after: \"1d\")}", "task", historyChange = HistoryChange(entry, remove = false)),
+        ), extraOpsBuilder = null, childrenBases = null)
+
+        assertTrue(result.exceptionOrNull()?.stackTraceToString(), result.isSuccess)
+        assertEquals(LineHistoryRepository.toDoc(entry, written.single()["userId"] as String), written.single())
+        assertFalse(written.single().containsKey("resolvedAt"))
     }
 
     // Parity: web NoteRepository.test 'breaks a parent cycle by writing explicit null parent and

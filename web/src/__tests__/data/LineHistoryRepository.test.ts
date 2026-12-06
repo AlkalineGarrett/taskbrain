@@ -3,23 +3,22 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // Capture the collection path + doc id in the returned handles so we can assert on them.
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn((_db, ...path: string[]) => ({ __path: path })),
-  doc: vi.fn((col: unknown, id: string) => ({ __col: col, __id: id })),
+  doc: vi.fn((...args: unknown[]) => ({ __id: args.at(-1) })),
   getDocs: vi.fn(),
-  setDoc: vi.fn().mockResolvedValue(undefined),
   query: vi.fn((col: unknown, ...constraints: unknown[]) => ({ __col: col, __constraints: constraints })),
   orderBy: vi.fn((f: unknown) => ({ __orderBy: f })),
   limit: vi.fn((n: number) => ({ __limit: n })),
   startAfter: vi.fn((v: unknown) => ({ __startAfter: v })),
 }))
 
-import { LineHistoryRepository, occurrenceId, type LineHistoryEntry } from '../../data/LineHistoryRepository'
-import { setDoc, getDocs, collection, startAfter, orderBy, limit } from 'firebase/firestore'
+import { LineHistoryRepository, occurrenceFromDoc, occurrenceId, occurrenceRef, occurrenceToDoc, type LineHistoryEntry } from '../../data/LineHistoryRepository'
+import { doc, getDocs, startAfter, orderBy, limit } from 'firebase/firestore'
 
 const USER_ID = 'u1'
 
 function makeRepo(): LineHistoryRepository {
   const repo = new LineHistoryRepository()
-  repo.attach({} as never, { currentUser: { uid: USER_ID } } as never)
+  repo.attach({} as never)
   return repo
 }
 
@@ -36,28 +35,20 @@ describe('occurrenceId', () => {
   })
 })
 
-describe('LineHistoryRepository.append', () => {
+describe('occurrence codec', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('writes under top-level lineHistory/{branchId}/occurrences/{occurrenceId} with a userId, omitting null fields', async () => {
-    await makeRepo().append({ branchId: 'b1', anchorMs: 1_700_000_000_000, glyph: '☐', due: '2026-04-15T17:00:00', resolvedAt: null })
-
-    expect(collection).toHaveBeenCalledWith(expect.anything(), 'lineHistory', 'b1', 'occurrences')
-    const [ref, data] = vi.mocked(setDoc).mock.calls[0]!
-    expect((ref as unknown as { __id: string }).__id).toBe(occurrenceId(1_700_000_000_000))
-    // userId is stamped for the ownership rule; the null resolvedAt is omitted.
-    expect(data).toEqual({ userId: USER_ID, branchId: 'b1', anchorMs: 1_700_000_000_000, glyph: '☐', due: '2026-04-15T17:00:00' })
-    expect((data as Record<string, unknown>).resolvedAt).toBeUndefined()
+  it('locates the doc at top-level lineHistory/{branchId}/occurrences/{occurrenceId}', () => {
+    const ref = occurrenceRef({} as never, 'b1', 1_700_000_000_000) as unknown as { __id: string }
+    expect(doc).toHaveBeenCalledWith(expect.anything(), 'lineHistory', 'b1', 'occurrences', occurrenceId(1_700_000_000_000))
+    expect(ref).toBeDefined()
   })
 
-  it('re-appending the same (branch, anchor) targets the same doc id → idempotent (set overwrites)', async () => {
-    const repo = makeRepo()
-    const entry: LineHistoryEntry = { branchId: 'b1', anchorMs: 5000, glyph: '☑', due: null, resolvedAt: null }
-    await repo.append(entry)
-    await repo.append(entry)
-    const id1 = (vi.mocked(setDoc).mock.calls[0]![0] as unknown as { __id: string }).__id
-    const id2 = (vi.mocked(setDoc).mock.calls[1]![0] as unknown as { __id: string }).__id
-    expect(id1).toBe(id2)
+  it('stamps userId and omits null fields; decoding restores the entry', () => {
+    const entry: LineHistoryEntry = { branchId: 'b1', anchorMs: 1_700_000_000_000, glyph: '☐', due: '2026-04-15T17:00:00', resolvedAt: null }
+    const data = occurrenceToDoc(entry, USER_ID)
+    expect(data).toEqual({ userId: USER_ID, branchId: 'b1', anchorMs: 1_700_000_000_000, glyph: '☐', due: '2026-04-15T17:00:00' })
+    expect(occurrenceFromDoc(data as Partial<LineHistoryEntry>, 'b1')).toEqual(entry)
   })
 })
 

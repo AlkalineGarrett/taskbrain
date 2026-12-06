@@ -711,10 +711,8 @@ class NoteRepository(
             val entry = change.entry
             require(entry.branchId == line.branchId) { "Occurrence history branch mismatch" }
             ops.add(BatchOp(
-                db.collection("lineHistory").document(entry.branchId).collection("occurrences")
-                    .document(LineHistoryRepository.occurrenceId(entry.anchorMs)),
-                mapOf("branchId" to entry.branchId, "anchorMs" to entry.anchorMs,
-                    "glyph" to entry.glyph, "due" to entry.due, "resolvedAt" to entry.resolvedAt, "userId" to ctx.userId),
+                LineHistoryRepository.occurrenceRef(db, entry.branchId, entry.anchorMs),
+                LineHistoryRepository.toDoc(entry, ctx.userId),
                 merge = false, remove = change.remove, occurrenceBranchId = entry.branchId))
         }
 

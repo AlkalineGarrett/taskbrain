@@ -2,7 +2,6 @@ import {
   collection,
   doc,
   getDocs,
-  setDoc,
   query,
   orderBy,
   limit as fsLimit,
@@ -10,7 +9,6 @@ import {
   type Firestore,
   type QueryConstraint,
 } from 'firebase/firestore'
-import type { Auth } from 'firebase/auth'
 import { firestoreUsage } from './FirestoreUsage'
 
 /**
@@ -47,6 +45,34 @@ export function occurrenceId(anchorMs: number): string {
 }
 
 /**
+ * The occurrence codec — the ONE definition of where an occurrence doc lives and what it holds.
+ * The save batch writes through it and `readPage` reads through it. `userId` is a security field
+ * (the ownership rule), not part of the domain entry; null fields are omitted.
+ * Mirrors Android `LineHistoryRepository.occurrenceRef` / `toDoc` / `fromDoc`.
+ */
+export function occurrenceRef(db: Firestore, branchId: string, anchorMs: number) {
+  return doc(db, 'lineHistory', branchId, 'occurrences', occurrenceId(anchorMs))
+}
+
+export function occurrenceToDoc(entry: LineHistoryEntry, userId: string): Record<string, unknown> {
+  const data: Record<string, unknown> = { userId, branchId: entry.branchId, anchorMs: entry.anchorMs }
+  if (entry.glyph !== null) data.glyph = entry.glyph
+  if (entry.due !== null) data.due = entry.due
+  if (entry.resolvedAt !== null) data.resolvedAt = entry.resolvedAt
+  return data
+}
+
+export function occurrenceFromDoc(data: Partial<LineHistoryEntry>, branchId: string): LineHistoryEntry {
+  return {
+    branchId: data.branchId ?? branchId,
+    anchorMs: data.anchorMs ?? 0,
+    glyph: data.glyph ?? null,
+    due: data.due ?? null,
+    resolvedAt: data.resolvedAt ?? null,
+  }
+}
+
+/**
  * Out-of-tree, per-`branchId`, line-occurrence history. **Never
  * hydrated with the note** — fetched only branch-by-branch, paged. Stored at the
  * TOP LEVEL, keyed by branchId (`lineHistory/{branchId}/occurrences/{occurrenceId}`),
@@ -55,21 +81,18 @@ export function occurrenceId(anchorMs: number): string {
  * ownership against the doc (no billed `get()` of the parent note) — see the
  * `lineHistory` rule in `firestore.rules`.
  *
- * Save batches append history with the branch advance; reversing completion deletes the newest record in the same branch save.
+ * Only save batches write history (with the branch advance, through `occurrenceToDoc`); reversing completion deletes the newest record in the same branch save. This class only reads.
  * Mirrors Android `LineHistoryRepository`.
  */
 export class LineHistoryRepository {
   private db: Firestore | null = null
-  private auth: Auth | null = null
 
-  attach(db: Firestore, auth: Auth): void {
+  attach(db: Firestore): void {
     this.db = db
-    this.auth = auth
   }
 
   detach(): void {
     this.db = null
-    this.auth = null
   }
 
   private requireDb(): Firestore {
@@ -77,26 +100,8 @@ export class LineHistoryRepository {
     return this.db
   }
 
-  private requireUserId(): string {
-    const uid = this.auth?.currentUser?.uid
-    if (!uid) throw new Error('User not signed in')
-    return uid
-  }
-
   private occurrencesCollection(branchId: string) {
     return collection(this.requireDb(), 'lineHistory', branchId, 'occurrences')
-  }
-
-  /** Idempotent append — re-appending the same `(branchId, anchor)` overwrites the same doc. */
-  async append(entry: LineHistoryEntry): Promise<void> {
-    const ref = doc(this.occurrencesCollection(entry.branchId), occurrenceId(entry.anchorMs))
-    // `userId` is a security field (ownership check in the rule), not part of the domain entry.
-    const data: Record<string, unknown> = { userId: this.requireUserId(), branchId: entry.branchId, anchorMs: entry.anchorMs }
-    if (entry.glyph !== null) data.glyph = entry.glyph
-    if (entry.due !== null) data.due = entry.due
-    if (entry.resolvedAt !== null) data.resolvedAt = entry.resolvedAt
-    await setDoc(ref, data)
-    firestoreUsage.recordWrite('LineHistoryRepo.append', 'SET', 1)
   }
 
   /**
@@ -109,20 +114,11 @@ export class LineHistoryRepository {
     if (afterAnchorMs !== null) constraints.push(startAfter(afterAnchorMs))
     const snap = await getDocs(query(col, ...constraints))
     firestoreUsage.recordRead('LineHistoryRepo.readPage', 'GET_DOCS', snap.size)
-    return snap.docs.map((d) => {
-      const x = d.data() as Partial<LineHistoryEntry>
-      return {
-        branchId: x.branchId ?? branchId,
-        anchorMs: x.anchorMs ?? 0,
-        glyph: x.glyph ?? null,
-        due: x.due ?? null,
-        resolvedAt: x.resolvedAt ?? null,
-      }
-    })
+    return snap.docs.map((d) => occurrenceFromDoc(d.data() as Partial<LineHistoryEntry>, branchId))
   }
 }
 
 /**
- * Singleton; `attach(db, auth)` on Firestore-lifecycle bootstrap (wired in, alongside the writer).
+ * Singleton; `attach(db)` on Firestore-lifecycle bootstrap (wired in, alongside the writer).
  */
 export const lineHistoryRepo = new LineHistoryRepository()

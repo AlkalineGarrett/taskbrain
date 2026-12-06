@@ -7,6 +7,7 @@ import type { NoteLine } from '../../data/Note'
 import type { NoteBranch } from '../../data/NoteBranch'
 import { branch } from "../factories"
 import { NoteState } from '../../data/NoteState'
+import { occurrenceId, occurrenceToDoc } from '../../data/LineHistoryRepository'
 
 // Mock firebase/firestore
 vi.mock('firebase/firestore', () => {
@@ -2163,6 +2164,22 @@ describe('occurrence writes share their branch save', () => {
     expect(historyWrites).toHaveLength(2)
     expect(historyWrites[0]![0].path).toBe(historyWrites[1]![0].path)
     expect(historyWrites[0]![1]).toEqual(historyWrites[1]![1])
+  })
+
+  // One occurrence doc shape: the save batch writes exactly what occurrenceToDoc produces (null
+  // fields omitted), the shape readPage decodes.
+  it('writes the occurrence doc through the shared codec', async () => {
+    vi.mocked(mockDoc).mockImplementation((...args: any[]) => ({ id: args.at(-1), path: (args[0] === 'notesCollection' ? ['notes', ...args.slice(1)] : args.slice(1)).join('/') }) as any)
+    const { setSpy } = setupSaveBatch()
+    const entry = { branchId: 'task', anchorMs: 1000, glyph: '⊘', due: '1970-01-01T00:00:01', resolvedAt: null }
+    await repository.saveNote('root', [
+      { content: 'Title', branchId: 'root' },
+      { content: '☐ Ping {recur(after: "1d")}', branchId: 'task', historyChange: { entry, remove: false } },
+    ], null)
+    const [ref, data] = setSpy.mock.calls.find(([r]) => r.path.startsWith('lineHistory/'))!
+    expect(ref.path).toBe(`lineHistory/task/occurrences/${occurrenceId(1000)}`)
+    expect(data).toEqual(occurrenceToDoc(entry, data.userId))
+    expect('resolvedAt' in data).toBe(false)
   })
 
   it.each([false, true])('keeps history mutation (remove=%s) and branch update atomic across the batch limit', async remove => {

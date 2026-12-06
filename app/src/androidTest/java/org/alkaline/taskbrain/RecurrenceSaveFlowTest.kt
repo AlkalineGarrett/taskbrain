@@ -1,6 +1,5 @@
 package org.alkaline.taskbrain
 
-import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import org.alkaline.taskbrain.data.HistoryChange
@@ -42,7 +41,7 @@ class RecurrenceSaveFlowTest {
     fun resetStore() = runBlocking { SaveRefactorTestSupport.resetNoteStoreAndAwaitLoaded() }
 
     private fun lineHistoryRepo() =
-        LineHistoryRepository(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance())
+        LineHistoryRepository(FirebaseFirestore.getInstance())
 
     private val seed = "☑ Water {recur(after: \"3d\")} {.due: parse_datetime(\"2020-01-01 09:00\")}"
 

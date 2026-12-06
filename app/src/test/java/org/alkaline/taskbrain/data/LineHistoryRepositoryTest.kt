@@ -1,7 +1,6 @@
 package org.alkaline.taskbrain.data
 
 import com.google.android.gms.tasks.Tasks
-import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
@@ -22,16 +21,13 @@ class LineHistoryRepositoryTest {
 
     private val userId = "u1"
     private lateinit var db: FirebaseFirestore
-    private lateinit var auth: FirebaseAuth
     private lateinit var occurrences: CollectionReference
     private lateinit var repo: LineHistoryRepository
 
     @Before
     fun setUp() {
         db = mockk(relaxed = true)
-        auth = mockk(relaxed = true)
         occurrences = mockk(relaxed = true)
-        every { auth.currentUser } returns mockk { every { uid } returns userId }
 
         // Top-level: lineHistory/{branchId}/occurrences
         val historyCol = mockk<CollectionReference>(relaxed = true)
@@ -40,7 +36,7 @@ class LineHistoryRepositoryTest {
         every { historyCol.document(any()) } returns branchDoc
         every { branchDoc.collection("occurrences") } returns occurrences
 
-        repo = LineHistoryRepository(db, auth)
+        repo = LineHistoryRepository(db)
     }
 
     @Test
@@ -56,36 +52,16 @@ class LineHistoryRepositoryTest {
         LineHistoryRepository.occurrenceId(-1)
     }
 
+    // Parity: web LineHistoryRepository.test 'occurrence codec'.
     @Test
-    fun `append writes to the anchor-encoded doc id, omitting null fields`() = runTest {
-        val ref = mockk<DocumentReference>(relaxed = true)
-        val idSlot = slot<String>()
-        val dataSlot = slot<Map<String, Any>>()
-        every { occurrences.document(capture(idSlot)) } returns ref
-        every { ref.set(capture(dataSlot)) } returns Tasks.forResult(null)
-
-        repo.append(LineHistoryEntry("b1", 1_700_000_000_000L, glyph = "☐", due = "2026-04-15T17:00:00", resolvedAt = null))
-
-        assertEquals(LineHistoryRepository.occurrenceId(1_700_000_000_000L), idSlot.captured)
-        // userId is stamped for the ownership rule; the null resolvedAt is omitted.
+    fun `codec stamps userId and omits null fields, and decoding restores the entry`() {
+        val entry = LineHistoryEntry("b1", 1_700_000_000_000L, glyph = "☐", due = "2026-04-15T17:00:00", resolvedAt = null)
+        val data = LineHistoryRepository.toDoc(entry, userId)
         assertEquals(
             mapOf("userId" to userId, "branchId" to "b1", "anchorMs" to 1_700_000_000_000L, "glyph" to "☐", "due" to "2026-04-15T17:00:00"),
-            dataSlot.captured,
+            data,
         )
-    }
-
-    @Test
-    fun `re-appending the same anchor targets the same doc id (idempotent)`() = runTest {
-        val ref = mockk<DocumentReference>(relaxed = true)
-        val ids = mutableListOf<String>()
-        every { occurrences.document(capture(ids)) } returns ref
-        every { ref.set(any()) } returns Tasks.forResult(null)
-
-        val entry = LineHistoryEntry("b1", 5000L, glyph = "☑")
-        repo.append(entry)
-        repo.append(entry)
-
-        assertEquals(ids[0], ids[1]) // same id → set() overwrites, no duplicate
+        assertEquals(entry, LineHistoryRepository.fromDoc(data, "b1"))
     }
 
     @Test
@@ -96,8 +72,8 @@ class LineHistoryRepositoryTest {
         every { q.limit(any()) } returns q
         every { q.startAfter(*anyVararg()) } returns q
         every { q.get() } returns Tasks.forResult(snap)
-        val d1 = mockk<DocumentSnapshot> { every { toObject(LineHistoryEntry::class.java) } returns LineHistoryEntry("b1", 1000L, "☑", "D1", "R1") }
-        val d2 = mockk<DocumentSnapshot> { every { toObject(LineHistoryEntry::class.java) } returns LineHistoryEntry("b1", 2000L, "☐", "D2", null) }
+        val d1 = mockk<DocumentSnapshot> { every { data } returns LineHistoryRepository.toDoc(LineHistoryEntry("b1", 1000L, "☑", "D1", "R1"), userId) }
+        val d2 = mockk<DocumentSnapshot> { every { data } returns LineHistoryRepository.toDoc(LineHistoryEntry("b1", 2000L, "☐", "D2", null), userId) }
         every { snap.documents } returns listOf(d1, d2)
         every { snap.size() } returns 2
 

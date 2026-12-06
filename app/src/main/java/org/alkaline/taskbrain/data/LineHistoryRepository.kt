@@ -1,6 +1,6 @@
 package org.alkaline.taskbrain.data
 
-import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.tasks.await
@@ -9,8 +9,6 @@ import kotlinx.coroutines.tasks.await
  * One occurrence's history record — the minimal, out-of-tree snapshot a task
  * line writes when it rolls to its next occurrence (of
  * `docs/unified-schedule.md`). Only the queryable essentials are stored.
- *
- * Defaults on every field so Firestore's POJO mapper can deserialize it.
  */
 data class LineHistoryEntry(
     val branchId: String = "",
@@ -33,34 +31,14 @@ data class LineHistoryEntry(
  * ownership against the doc (no billed `get()` of the parent note) — see the
  * `lineHistory` rule in `firestore.rules`.
  *
- * Save batches append history with the branch advance; reversing completion deletes the newest record in the same branch save.
+ * Only save batches write history (with the branch advance, through [toDoc]); reversing completion deletes the newest record in the same branch save. This class only reads.
  * Mirrors web `LineHistoryRepository`.
  */
 class LineHistoryRepository(
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
 ) {
-    private fun requireUserId(): String =
-        auth.currentUser?.uid ?: throw IllegalStateException("User not signed in")
-
     private fun occurrencesCollection(branchId: String) =
         db.collection("lineHistory").document(branchId).collection("occurrences")
-
-    /** Idempotent append — re-appending the same `(branchId, anchor)` overwrites the same doc. */
-    suspend fun append(entry: LineHistoryEntry) {
-        val ref = occurrencesCollection(entry.branchId).document(occurrenceId(entry.anchorMs))
-        // `userId` is a security field (ownership check in the rule), not part of the domain entry.
-        val data = hashMapOf<String, Any>(
-            "userId" to requireUserId(),
-            "branchId" to entry.branchId,
-            "anchorMs" to entry.anchorMs,
-        )
-        entry.glyph?.let { data["glyph"] = it }
-        entry.due?.let { data["due"] = it }
-        entry.resolvedAt?.let { data["resolvedAt"] = it }
-        ref.set(data).await()
-        FirestoreUsage.recordWrite("LineHistoryRepo.append", FirestoreUsage.WriteType.SET, 1)
-    }
 
     /**
      * One page of a branch's history, ordered by anchor ascending. Pass the last
@@ -71,7 +49,7 @@ class LineHistoryRepository(
         if (afterAnchorMs != null) q = q.startAfter(afterAnchorMs)
         val snap = q.get().await()
         FirestoreUsage.recordRead("LineHistoryRepo.readPage", FirestoreUsage.ReadType.GET_DOCS, snap.size())
-        return snap.documents.map { it.toObject(LineHistoryEntry::class.java) ?: LineHistoryEntry(branchId = branchId) }
+        return snap.documents.map { fromDoc(it.data.orEmpty(), branchId) }
     }
 
     companion object {
@@ -88,5 +66,31 @@ class LineHistoryRepository(
             require(anchorMs >= 0) { "anchorMs must be non-negative, got $anchorMs" }
             return anchorMs.toString().padStart(ANCHOR_PAD, '0')
         }
+
+        /*
+         * The occurrence codec — the ONE definition of where an occurrence doc lives and what it
+         * holds. The save batch writes through it and readPage reads through it. `userId` is a
+         * security field (the ownership rule), not part of the domain entry; null fields are
+         * omitted. Mirrors web occurrenceRef / occurrenceToDoc / occurrenceFromDoc.
+         */
+        fun occurrenceRef(db: FirebaseFirestore, branchId: String, anchorMs: Long): DocumentReference =
+            db.collection("lineHistory").document(branchId).collection("occurrences").document(occurrenceId(anchorMs))
+
+        fun toDoc(entry: LineHistoryEntry, userId: String): Map<String, Any> = buildMap {
+            put("userId", userId)
+            put("branchId", entry.branchId)
+            put("anchorMs", entry.anchorMs)
+            entry.glyph?.let { put("glyph", it) }
+            entry.due?.let { put("due", it) }
+            entry.resolvedAt?.let { put("resolvedAt", it) }
+        }
+
+        fun fromDoc(data: Map<String, Any?>, branchId: String) = LineHistoryEntry(
+            branchId = data["branchId"] as? String ?: branchId,
+            anchorMs = (data["anchorMs"] as? Number)?.toLong() ?: 0L,
+            glyph = data["glyph"] as? String,
+            due = data["due"] as? String,
+            resolvedAt = data["resolvedAt"] as? String,
+        )
     }
 }

@@ -1,4 +1,4 @@
-import { occurrenceId } from './LineHistoryRepository'
+import { occurrenceRef, occurrenceToDoc } from './LineHistoryRepository'
 import {
   addDoc,
   collection,
@@ -1007,8 +1007,8 @@ export class NoteRepository {
       if (!change) continue
       const entry = change.entry
       if (entry.branchId !== line.branchId) throw new Error('Occurrence history branch mismatch')
-      ops.push({ ref: doc(this.db, 'lineHistory', entry.branchId, 'occurrences', occurrenceId(entry.anchorMs)),
-        data: { ...entry, userId: ctx.userId }, merge: false, remove: change.remove, occurrenceBranchId: entry.branchId })
+      ops.push({ ref: occurrenceRef(this.db, entry.branchId, entry.anchorMs),
+        data: occurrenceToDoc(entry, ctx.userId), merge: false, remove: change.remove, occurrenceBranchId: entry.branchId })
     }
 
 
