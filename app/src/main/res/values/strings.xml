@@ -18,7 +18,6 @@
     <!-- Google Sign In Strings -->
     <string name="signed_out">Signed Out</string>
     <string name="sign_in_google">Sign in with Google</string>
-    <string name="sign_out">Sign Out</string>
     <string name="google_status_fmt">Google User: %s</string>
     <string name="firebase_status_fmt">Firebase UID: %s</string>
     <string name="google_title_text">Sign In</string>
@@ -259,7 +258,7 @@
     <string name="warning_sync_error">Note sync interrupted — changes from other devices may not appear</string>
 
     <!-- Offline indicators -->
-    <string name="offline_banner_message">You\'re offline — changes will sync when reconnected</string>
+    <string name="offline_banner_message">You’re offline — changes will sync when reconnected</string>
     <string name="synced_banner_message">Changes synced</string>
     <string name="ai_unavailable_offline">AI unavailable offline</string>
     <string name="glyph_unchecked">Unchecked</string>
