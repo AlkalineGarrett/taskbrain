@@ -32,3 +32,21 @@ describe('merge history survives cursor moves', () => {
     expect(line.branchIdContentLengths).toEqual([])
   })
 })
+
+describe('moving lines keeps each line object', () => {
+  it('moves the objects themselves, with their cursor and merge history', () => {
+    const state = new EditorState()
+    state.lines = ['Title', 'A', 'B', 'C'].map((t, i) => { const l = new LineState(t); l.branchIds = [`m${i}`]; l.parentBranchId = i ? 'm0' : null; return l })
+    const controller = new EditorController(state)
+    const c = state.lines[3]!
+    c.branchIds = ['m3', 'mx']
+    c.branchIdContentLengths = [1, 0]
+    c.updateFull('C', 1)
+    state.focusedLineIndex = 3
+    expect(controller.moveUp()).toBe(true)
+    expect(state.lines.map(l => l.text)).toEqual(['Title', 'A', 'C', 'B'])
+    expect(state.lines[2]).toBe(c)
+    expect(c.branchIdContentLengths).toEqual([1, 0])
+    expect(c.cursorPosition).toBe(1)
+  })
+})

@@ -8,7 +8,7 @@ Places where data had to be kept in sync with logic (or other data) by hand, and
 | 2 | Selection is stored as global offsets; a save-time reorder makes it cover other text. One `permuteLines` primitive owns reordering (objects, selection remap, atomic swap, notify) | bug + structure, both | done: `EditorState.permuteLines` (save sort + band reorder) and `preservingSelection` around `prepareForSave` |
 | 3 | Directive error classification differs by platform (case, rules, fallback) | bug, Android | done: Android matches web (case-insensitive, same rules); shared corpus `dsl-conformance/error-classification.json` |
 | 4 | `.created` / `.modified` are UTC on web, local on Android | bug, web | done: one `localDateTimeIso` formatter for all instants entering the DSL |
-| 5 | Moves rebuild line objects (B2 shape): route through `permuteLines` | structure, both | |
+| 5 | Moves rebuild line objects (B2 shape): route through `permuteLines` | structure, both | done: moves go through `permuteLines` (web rebuilt objects; Android swapped non-atomically). Undo restore still rebuilds objects by design (snapshot content) |
 | 6 | React handlers close over `LineState`; resolve the line by id when they fire | structure, web | |
 | 7 | Live band reorder vs reload/baseline/panic-save: Android `applyBandDisplayOrder` bypasses notify/atomic swap; main reload compares in order | structure, both | |
 | 8 | Save bookkeeping: `markSaved` reads live state after the await; embedded reload bypasses `reloadFrom` (Android) | bug (verify first), Android | |

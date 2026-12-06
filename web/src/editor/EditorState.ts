@@ -678,9 +678,7 @@ export class EditorState {
     coverageLabel = 'move',
   ): [number, number] | null {
     const selectionForCalc = this.hasSelection ? this.selection : null
-    // Capture branchIds + structural depth before the move; both get permuted
-    // onto the new order below.
-    const oldBranchIds = this.lines.map((l) => l.branchIds)
+    // Capture structural depth before the move; it is permuted onto the new order below.
     const oldDepths = this.tabDepthsFromStructure()
     const result = ME.calculateMove(
       this.lines, sourceFirst, sourceLast, targetIndex,
@@ -688,27 +686,23 @@ export class EditorState {
     )
     if (!result) return null
 
-    // Reorder branchIds in parallel with text. D2: per the audit a
-    // missing oldBranchIds[oldIdx] entry is a permutation bug in calculateMove,
-    // not a legitimate state we should paper over by stamping a fresh
-    // branch ID — that would silently re-allocate a Firestore doc for a line
-    // that already has one. Fail loud (per `feedback_surface_errors`) so the
-    // upstream bug is surfaced.
-    const reorderedBranchIds = result.newLineOrder.map((oldIdx) => {
-      const ids = oldBranchIds[oldIdx]
-      if (ids === undefined) {
-        throw new Error(
-          `moveLinesInternal: calculateMove returned a permutation referencing ` +
-          `oldIdx=${oldIdx} but oldBranchIds has only ${oldBranchIds.length} entries. ` +
-          `newLineOrder=${JSON.stringify(result.newLineOrder)}`,
-        )
-      }
-      return ids
+    // Move the line OBJECTS (permuteLines), so each line keeps its ids, cursor and merge history
+    // and anything holding a line still means that line. D2: an out-of-range entry in
+    // newLineOrder is a calculateMove bug; fail loud rather than allocate a fresh doc id.
+    const outOfRange = result.newLineOrder.find((oldIdx) => oldIdx < 0 || oldIdx >= this.lines.length)
+    if (outOfRange !== undefined || result.newLineOrder.length !== this.lines.length) {
+      throw new Error(
+        `moveLinesInternal: calculateMove returned a permutation referencing oldIdx=${outOfRange} ` +
+        `for ${this.lines.length} lines. newLineOrder=${JSON.stringify(result.newLineOrder)}`,
+      )
+    }
+    this.permuteLines(result.newLineOrder)
+    // calculateMove's texts are the permuted texts; apply any it changed without replacing objects.
+    this.lines.forEach((line, i) => {
+      const text = result.newLines[i]!
+      if (line.text !== text) line.updateFull(text, line.cursorPosition)
     })
-    // Re-derive parentBranchId from the destination (decision F: recompute parent
-    // from destination). Permute the pre-move structural depths onto the new order
-    // — with no tabs in text, the depth travels with the line via `newLineOrder`.
-    this.lines = result.newLines.map((t, i) => new LineState(t, undefined, reorderedBranchIds[i]))
+    // Re-derive parentBranchId from the destination (decision F): depth travels with the line.
     const newDepths = result.newLineOrder.map((oldIdx) => oldDepths[oldIdx] ?? 0)
     this.reassignParentsFromDepths(newDepths, coverageLabel)
     this.focusedLineIndex = result.newFocusedLineIndex

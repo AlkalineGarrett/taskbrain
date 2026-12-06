@@ -851,16 +851,14 @@ class EditorState {
         val oldDepthByLine = java.util.IdentityHashMap<LineState, Int>()
         tabDepthsFromStructure().forEachIndexed { i, d -> oldDepthByLine[lines[i]] = d }
 
-        // Rearrange the existing LineState instances rather than rebuilding the
-        // list with new instances. Cheap, and avoids the noteId-bookkeeping
-        // round-trip we'd otherwise need on every move.
+        // Rearrange the existing LineState instances (one atomic permuteLines swap) rather than
+        // rebuilding them: each line keeps its ids, cursor and merge history.
         val moveCount = sourceRange.last - sourceRange.first + 1
-        val movedItems = (0 until moveCount).map { lines[sourceRange.first + it] }
-        repeat(moveCount) { lines.removeAt(sourceRange.first) }
+        val order = lines.indices.toMutableList()
+        val moved = (0 until moveCount).map { order.removeAt(sourceRange.first) }
         val adjustedTarget = if (targetIndex > sourceRange.first) targetIndex - moveCount else targetIndex
-        movedItems.forEachIndexed { i, item ->
-            lines.add(adjustedTarget + i, item)
-        }
+        order.addAll(adjustedTarget, moved)
+        permuteLines(order)
 
         // Re-derive parentBranchId from the destination (decision F: recompute
         // parent from destination). Depth travels with each instance via the

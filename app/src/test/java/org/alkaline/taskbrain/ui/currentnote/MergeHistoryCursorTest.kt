@@ -33,4 +33,21 @@ class MergeHistoryCursorTest {
         line.updateFull("AxB", 2)
         assertEquals(emptyList<Int>(), line.branchIdContentLengths)
     }
+
+    // Parity: web "moving lines keeps each line object".
+    @Test fun `moving a line moves the object itself, with its merge history`() {
+        val state = EditorState()
+        val controller = EditorController(state)
+        state.initFromTabbedText("Title\nA\nB\nC")
+        val c = state.lines[3]
+        c.branchIds = listOf(c.branchIds.first(), "mx")
+        c.branchIdContentLengths = listOf(1, 0)
+        c.moveCursor(1)
+        state.focusedLineIndex = 3
+        org.junit.Assert.assertTrue(controller.moveUp())
+        assertEquals(listOf("Title", "A", "C", "B"), state.lines.map { it.text })
+        org.junit.Assert.assertSame(c, state.lines[2])
+        assertEquals(listOf(1, 0), c.branchIdContentLengths)
+        // (No cursor assertion: Android selects the moved range after a move, by design.)
+    }
 }
