@@ -31,8 +31,8 @@ Surfaced across the Phase-6 work and its `/simplify` passes, plus the standing e
 - [ ] **25. Web: preserve gutter drag direction for `CompletedPlaceholderRow`.** _(gutter drag)_
   Dragging across the collapsed-completed placeholder row loses the drag direction, so the gutter selection resolves the wrong way. Thread the direction through the placeholder row's gutter handling.
 
-- [ ] **26. Strip the `[cbx]` debug logging (web-only).** _(instrumentation; blocked on B2)_
-  `web/src/editor/EditorController.ts` (`toggleCheckboxOnLine`, `cascadeOverGovernedDescendants`, the id-resolution `console.warn`) and `web/src/components/EditorLine.tsx` (`handleGutterClick`) carry `[cbx]` `console.log`/`console.warn` scaffolding — a cross-platform divergence (Android has none) flagged by all four `/simplify` agents. **Deliberately retained** to trap the intermittent B2 checkbox-routing bug (tapping one box toggles a sibling); remove once B2 is caught or ruled out. Removing them also lets `EditorLine.tsx`'s `handleGutterClick` `useCallback` drop the `line.parentBranchId` + `lineIndex` deps added only to feed the log.
+- [x] **26. Strip the `[cbx]` debug logging (web-only).** _(done 2026-09-29, `c599bf7`)_
+  The `[cbx]` scaffolding in `EditorController.ts` and `EditorLine.tsx` has been removed. It was retained to trap the intermittent B2 checkbox-routing bug (tapping one box toggles a sibling); B2 was not recorded as caught before removal, so it remains open and is now uninstrumented. Re-add targeted logging if it recurs.
 
 > **Duplicate note:** the task-list item "Android: typing lag on large notes — virtualize the non-lazy editor" is the same work as **backlog #18** (Column+verticalScroll → LazyColumn). Track it there, not as a new item.
 
