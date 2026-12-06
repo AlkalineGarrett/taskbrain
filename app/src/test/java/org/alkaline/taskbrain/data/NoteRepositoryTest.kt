@@ -106,6 +106,8 @@ class NoteRepositoryTest {
             every { documents } returns emptyList()
             every { isEmpty } returns true
             every { iterator() } returns mutableListOf<QueryDocumentSnapshot>().iterator()
+
+            every { size() } returns 0
         }
 
         val rootQuery = mockk<Query> {
@@ -261,6 +263,8 @@ class NoteRepositoryTest {
         every { mockCollection.whereEqualTo("userId", USER_ID) } returns mockQuery
         every { mockQuery.get() } returns Tasks.forResult(mockk {
             every { iterator() } returns docs.toMutableList().iterator()
+
+            every { size() } returns docs.size
         })
 
         val notes = repository.loadUserNotes().getOrThrow()
@@ -303,6 +307,8 @@ class NoteRepositoryTest {
         every { mockCollection.whereEqualTo("userId", USER_ID) } returns mockQuery
         every { mockQuery.get() } returns Tasks.forResult(mockk {
             every { iterator() } returns docs.toMutableList().iterator()
+
+            every { size() } returns docs.size
         })
 
         val notes = repository.loadNotesWithFullContent().getOrThrow()
@@ -328,6 +334,8 @@ class NoteRepositoryTest {
         every { mockCollection.whereEqualTo("userId", USER_ID) } returns mockQuery
         every { mockQuery.get() } returns Tasks.forResult(mockk {
             every { iterator() } returns docs.toMutableList().iterator()
+
+            every { size() } returns docs.size
         })
 
         val notes = repository.loadNotesWithFullContent().getOrThrow()
@@ -1449,6 +1457,8 @@ class NoteRepositoryTest {
             every { documents } returns docSnapshots.map { it as DocumentSnapshot }
             every { isEmpty } returns docSnapshots.isEmpty()
             every { iterator() } returns docSnapshots.toMutableList().iterator()
+
+            every { size() } returns docSnapshots.size
         }
         val rootQuery = mockk<Query> {
             every { whereEqualTo("userId", any()) } returns mockk<Query> {
@@ -1575,6 +1585,8 @@ class NoteRepositoryTest {
         every { mockCollection.whereEqualTo("userId", USER_ID) } returns mockQuery
         every { mockQuery.get() } returns Tasks.forResult(mockk {
             every { iterator() } returns docs.toMutableList().iterator()
+
+            every { size() } returns docs.size
         })
 
         val notes = repository.loadNotesWithFullContent().getOrThrow()
@@ -1708,6 +1720,8 @@ class NoteRepositoryTest {
             every { documents } returns docs
             every { size() } returns docs.size
             every { iterator() } returns docs.toMutableList().iterator()
+
+            every { size() } returns docs.size
         }
         val byBatch = mockk<Query> { every { get() } returns Tasks.forResult(snap) }
         val byRoot = mockk<Query> { every { whereEqualTo("deletionBatchId", any()) } returns byBatch }

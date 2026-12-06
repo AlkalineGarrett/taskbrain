@@ -9,7 +9,6 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -158,7 +157,7 @@ class NoteRepository(
      *
      * Orphan-bearing notes pay one extra `DOC_GET` per session-init
      * until the next save heals `children`. Tag:
-     * `FirestoreUsage.recordRead("loadNoteFullyAwait.firestoreOneShot")`.
+     * the `loadNoteFullyAwait.firestoreOneShot` usage read.
      */
     private suspend fun loadNoteFullyAwait(noteId: String): Note {
         // NB: requireUserId() is deferred to the Firestore fallback below, not
@@ -193,8 +192,7 @@ class NoteRepository(
         // The note isn't in the local cache — the only path that needs the
         // network, and thus a real authenticated uid.
         val userId = requireUserId()
-        val document = noteRef(noteId).get().await()
-        FirestoreUsage.recordRead("loadNoteFullyAwait.firestoreOneShot", FirestoreUsage.ReadType.DOC_GET)
+        val document = noteRef(noteId).getRecorded("loadNoteFullyAwait.firestoreOneShot")
         val branch = if (document.exists()) document.toObject(NoteBranch::class.java)?.copy(id = noteId) else null
         return if (branch == null) {
             Note(
@@ -252,7 +250,7 @@ class NoteRepository(
         val descendantDocs = notesCollection
             .whereEqualTo("rootNoteId", note.id)
             .whereEqualTo("userId", userId)
-            .get().await()
+            .getRecorded("loadNoteLines")
 
         val parsed = descendantDocs.mapNotNull { doc ->
             try {
@@ -275,7 +273,6 @@ class NoteRepository(
                     it.deletionBatchId == noteBatchId
             )
         }
-        FirestoreUsage.recordRead("loadNoteLines", FirestoreUsage.ReadType.GET_DOCS, descendants.size)
 
         if (descendants.isEmpty()) {
             return listOf(NoteLine(note.selfLine, note.id))
@@ -298,7 +295,7 @@ class NoteRepository(
      */
     suspend fun loadNotesWithFullContent(): Result<List<Note>> = ioLogged("loadNotesWithFullContent") {
         val userId = requireUserId()
-        val result = notesCollection.whereEqualTo("userId", userId).get().await()
+        val result = notesCollection.whereEqualTo("userId", userId).getRecorded("loadNotesWithFullContent")
 
         val parsed = result.mapNotNull { doc ->
             try {
@@ -308,7 +305,6 @@ class NoteRepository(
                 null
             }
         }
-        FirestoreUsage.recordRead("loadNotesWithFullContent", FirestoreUsage.ReadType.GET_DOCS, parsed.size)
         val allBranches = parsed.filter { isLive(it.state) }
 
         val topLevelBranches = allBranches.filter { it.parentId == null }
@@ -326,7 +322,7 @@ class NoteRepository(
 
     suspend fun loadUserNotes(): Result<List<NoteBranch>> = ioLogged("loadUserNotes") {
         val userId = requireUserId()
-        val result = notesCollection.whereEqualTo("userId", userId).get().await()
+        val result = notesCollection.whereEqualTo("userId", userId).getRecorded("loadUserNotes")
 
         val parsed = result.mapNotNull { doc ->
             try {
@@ -336,13 +332,12 @@ class NoteRepository(
                 null
             }
         }
-        FirestoreUsage.recordRead("loadUserNotes", FirestoreUsage.ReadType.GET_DOCS, parsed.size)
         parsed.filter { it.parentId == null && isLive(it.state) }
     }
 
     suspend fun loadAllUserNotes(): Result<List<NoteBranch>> = ioLogged("loadAllUserNotes") {
         val userId = requireUserId()
-        val result = notesCollection.whereEqualTo("userId", userId).get().await()
+        val result = notesCollection.whereEqualTo("userId", userId).getRecorded("loadAllUserNotes")
 
         val parsed = result.mapNotNull { doc ->
             try {
@@ -352,21 +347,18 @@ class NoteRepository(
                 null
             }
         }
-        FirestoreUsage.recordRead("loadAllUserNotes", FirestoreUsage.ReadType.GET_DOCS, parsed.size)
         parsed.filter { it.parentId == null }
     }
 
     suspend fun loadNoteById(noteId: String): Result<NoteBranch?> = ioLogged("loadNoteById") {
         requireUserId()
-        val document = noteRef(noteId).get().await()
-        FirestoreUsage.recordRead("loadNoteById", FirestoreUsage.ReadType.DOC_GET)
+        val document = noteRef(noteId).getRecorded("loadNoteById")
         if (document.exists()) document.toObject(NoteBranch::class.java)?.copy(id = document.id) else null
     }
 
     suspend fun isNoteDeleted(noteId: String): Result<Boolean> = ioLogged("isNoteDeleted") {
         requireUserId()
-        val document = noteRef(noteId).get().await()
-        FirestoreUsage.recordRead("isNoteDeleted", FirestoreUsage.ReadType.DOC_GET)
+        val document = noteRef(noteId).getRecorded("isNoteDeleted")
         document.exists() && document.toObject(NoteBranch::class.java)?.state == NoteState.DELETED
     }
 
@@ -1019,8 +1011,7 @@ class NoteRepository(
     suspend fun createNote(): Result<String> = ioLogged("createNote") {
         val userId = requireUserId()
         val data = newNoteData(userId, "")
-        val ref = notesCollection.add(data).await()
-        FirestoreUsage.recordWrite("createNote", FirestoreUsage.WriteType.SET)
+        val ref = notesCollection.addRecorded("createNote", data)
         NoteStore.applyLocalWrite(listOf(optimisticBranch(ref.id, userId, "", null, null, emptyList())))
         UserDocSignal.bump(db, userId, UserDocSignal.Channel.NOTES)
         Log.d(TAG, "Note created with ID: ${ref.id}")
@@ -1045,8 +1036,7 @@ class NoteRepository(
 
         if (childLines.isEmpty() || childLines.all { it.trimStart('\t').isEmpty() }) {
             val data = newNoteData(userId, firstLine)
-            val ref = notesCollection.add(data).await()
-            FirestoreUsage.recordWrite("createMultiLineNote", FirestoreUsage.WriteType.SET)
+            val ref = notesCollection.addRecorded("createMultiLineNote", data)
             NoteStore.applyLocalWrite(listOf(optimisticBranch(ref.id, userId, firstLine, null, null, emptyList())))
             UserDocSignal.bump(db, userId, UserDocSignal.Channel.NOTES)
             return ref.id
@@ -1109,9 +1099,8 @@ class NoteRepository(
             })
         }
 
-        batch.commit().await()
+        batch.commitRecorded("createMultiLineNote", nodes.size + 1)
         // Root note + N descendants written in a single batch.
-        FirestoreUsage.recordWrite("createMultiLineNote", FirestoreUsage.WriteType.BATCH_COMMIT, nodes.size + 1)
         NoteStore.applyLocalWrite(
             listOf(optimisticBranch(parentRef.id, userId, firstLine, null, null, rootChildren.toList())) +
                 nodes.map { optimisticBranch(it.ref.id, userId, it.content, it.parentId, parentRef.id, it.children.toList()) },
@@ -1160,8 +1149,7 @@ class NoteRepository(
         // path and resurrecting older-deleted descendants. One extra doc
         // read + one descendant query per restore is a fine cost to pay
         // for race-free correctness.
-        val rootSnap = noteRef(noteId).get().await()
-        FirestoreUsage.recordRead("undeleteNote", FirestoreUsage.ReadType.DOC_GET)
+        val rootSnap = noteRef(noteId).getRecorded("undeleteNote")
         val rootBatchId = rootSnap.getString("deletionBatchId")
         val idsToRestore: Set<String> = if (rootBatchId != null) {
             // Scope the restore to descendants from the same delete batch.
@@ -1172,10 +1160,7 @@ class NoteRepository(
                 .whereEqualTo("userId", userId)
                 .whereEqualTo("rootNoteId", noteId)
                 .whereEqualTo("deletionBatchId", rootBatchId)
-                .get().await()
-            FirestoreUsage.recordRead(
-                "undeleteNote", FirestoreUsage.ReadType.GET_DOCS, descendantsSnap.size(),
-            )
+                .getRecorded("undeleteNote")
             descendantsSnap.documents.map { it.id }.toSet() + noteId
         } else {
             // Legacy deletes pre-batchId have no `deletionBatchId`. Restore
@@ -1459,8 +1444,7 @@ class NoteRepository(
                     batch.set(op.ref, op.data)
                 }
             }
-            batch.commit().await()
-            FirestoreUsage.recordWrite(operation, FirestoreUsage.WriteType.BATCH_COMMIT, chunk.size)
+            batch.commitRecorded(operation, chunk.size)
         }
         // Bump every channel touched by this batch in one merged write.
         // NOTES is always bumped; extras (e.g., alarms inside a save)

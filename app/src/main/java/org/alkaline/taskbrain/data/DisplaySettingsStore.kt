@@ -1,14 +1,11 @@
 package org.alkaline.taskbrain.data
 
-import org.alkaline.taskbrain.data.FirestoreUsage.ReadType
-import org.alkaline.taskbrain.data.FirestoreUsage.WriteType
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.tasks.await
 
 const val DEFAULT_DEVICE = "default"
 const val DISPLAY_DEFAULT = "_defaults"
@@ -70,17 +67,11 @@ object DisplaySettingsStore {
             val key = device to context
             if (key in listeners) continue
             val generation = epoch
-            var initial = true
-            listeners[key] = ref(context, device).addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, failure ->
-                if (failure != null) { if (generation == epoch) { error = failure.message; emit() }; return@addSnapshotListener }
-                if (snapshot == null) return@addSnapshotListener
+            listeners[key] = ref(context, device).addSnapshotListenerRecorded("displaySettings.listen", MetadataChanges.INCLUDE) { snapshot, failure ->
+                if (failure != null) { if (generation == epoch) { error = failure.message; emit() }; return@addSnapshotListenerRecorded }
+                if (snapshot == null) return@addSnapshotListenerRecorded
                 val local = snapshot.metadata.hasPendingWrites()
-                val type = if (local) ReadType.LISTENER_LOCAL_ECHO else if (snapshot.metadata.isFromCache) {
-                    if (initial) ReadType.LISTENER_INITIAL_CACHED else ReadType.LISTENER_UPDATE_CACHED
-                } else if (initial) ReadType.LISTENER_INITIAL_FRESH else ReadType.LISTENER_UPDATE_FRESH
-                FirestoreUsage.recordRead("displaySettings.listen", type)
                 if (!local && generation == epoch) {
-                    initial = false
                     slices[key] = snapshot.data.orEmpty().mapNotNull { (id, fields) ->
                         (fields as? Map<*, *>)?.let { id to it.entries.mapNotNull { field ->
                             val name = field.key as? String; val value = field.value as? String
@@ -109,8 +100,7 @@ object DisplaySettingsStore {
         val token = Any()
         pending[key] = token to value.key; error = null; emit()
         try {
-            FirestoreUsage.recordWrite("displaySettings.set", WriteType.SET)
-            ref.set(mapOf(parent to mapOf(band.key to value.key)), SetOptions.merge()).await()
+            ref.setRecorded("displaySettings.set", mapOf(parent to mapOf(band.key to value.key)), SetOptions.merge())
             if (generation != epoch) return
             val sliceKey = device to context
             val old = slices[sliceKey].orEmpty()
@@ -124,16 +114,14 @@ object DisplaySettingsStore {
         val generation = epoch
         val ref = ref(context, DEFAULT_DEVICE)
         try {
-            val completed = requireNotNull(db).runTransaction { transaction ->
+            val completed = requireNotNull(db).runTransactionRecorded("displaySettings.seed") { transaction ->
                 val snapshot = transaction.get(ref)
-                FirestoreUsage.recordRead("displaySettings.seed", ReadType.DOC_GET)
                 val existing = (snapshot.data?.get(DISPLAY_DEFAULT) as? Map<*, *>)?.get("completed") as? String
                 if (existing == null) {
-                    FirestoreUsage.recordWrite("displaySettings.seed", WriteType.TRANSACTION)
                     transaction.set(ref, mapOf(DISPLAY_DEFAULT to mapOf("completed" to if (legacy) "expanded" else "collapsed")), SetOptions.merge())
                 }
                 existing ?: if (legacy) "expanded" else "collapsed"
-            }.await()
+            }
             if (generation == epoch) {
                 val key = DEFAULT_DEVICE to context
                 val old = slices[key].orEmpty()

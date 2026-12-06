@@ -5,7 +5,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.google.firebase.Timestamp
-import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
@@ -18,7 +17,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.tasks.await
 
 /**
  * Generic signal+pull engine shared by per-channel subsystems (NoteStore,
@@ -166,7 +164,7 @@ class DeltaPullEngine<T>(
         if (sink.localCount() > 0L) return
         val fetchStart = System.nanoTime()
         val snapshot = try {
-            collectionRef(db, uid).get(Source.CACHE).await()
+            collectionRef(db, uid).getRecorded("$tag.hydrate", Source.CACHE)
         } catch (e: Exception) {
             Log.d(tag, "hydrateFromCache skipped: ${e.message}")
             return
@@ -179,11 +177,6 @@ class DeltaPullEngine<T>(
         Log.i(
             tag,
             "hydrateTiming: fetch(Source.CACHE)=${fetchMs}ms parse(toObject x${snapshot.size()})=${parseMs}ms docs=${snapshot.size()}",
-        )
-        FirestoreUsage.recordRead(
-            "$tag.hydrate",
-            FirestoreUsage.ReadType.HYDRATE_CACHED,
-            items.size,
         )
         sink.applyFullPull(items)
         // Mark loaded off the cache hydrate, not just the network pull: the
@@ -218,19 +211,13 @@ class DeltaPullEngine<T>(
                 .orderBy("updatedAt")
         }
         val snapshot = try {
-            query.get().await()
+            query.getRecorded("$tag.pull.$reason", type = if (isFullPull) FirestoreUsage.ReadType.PULL_FULL_REPAIR else FirestoreUsage.ReadType.PULL_DELTA)
         } catch (e: Exception) {
             Log.e(tag, "pullDelta(reason=$reason, full=$isFullPull) failed", e)
             sink.raiseSyncWarning(e.message ?: "Sync failed")
             markLoaded()
             return@withLock
         }
-        FirestoreUsage.recordRead(
-            "$tag.pull.$reason",
-            if (isFullPull) FirestoreUsage.ReadType.PULL_FULL_REPAIR
-            else FirestoreUsage.ReadType.PULL_DELTA,
-            snapshot.size(),
-        )
         val items = snapshot.documents.mapNotNull { parse(it) }
         if (isFullPull) sink.applyFullPull(items) else sink.applyDelta(items)
         // Advance lastSync to max(updatedAt) of returned docs. Persist only
@@ -252,17 +239,12 @@ class DeltaPullEngine<T>(
         val db = this.db ?: return
         val uid = this.userId ?: return
         val serverCount = try {
-            collectionRef(db, uid).count().get(AggregateSource.SERVER).await().count
+            collectionRef(db, uid).count().getRecorded("$tag.detection").count
         } catch (e: Exception) {
             Log.e(tag, "detection count() failed", e)
             detectionRanThisSession = false // allow retry next foreground
             return
         }
-        FirestoreUsage.recordRead(
-            "$tag.detection",
-            FirestoreUsage.ReadType.COUNT_AGGREGATION,
-            1,
-        )
         val localCount = sink.localCount()
         if (serverCount == localCount) return
         Log.w(

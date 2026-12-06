@@ -3,7 +3,6 @@ package org.alkaline.taskbrain.data
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
-import kotlinx.coroutines.tasks.await
 
 /**
  * One occurrence's history record — the minimal, out-of-tree snapshot a task
@@ -47,8 +46,7 @@ class LineHistoryRepository(
     suspend fun readPage(branchId: String, pageSize: Int, afterAnchorMs: Long? = null, newestFirst: Boolean = false): List<LineHistoryEntry> {
         var q: Query = occurrencesCollection(branchId).orderBy("anchorMs", if (newestFirst) Query.Direction.DESCENDING else Query.Direction.ASCENDING).limit(pageSize.toLong())
         if (afterAnchorMs != null) q = q.startAfter(afterAnchorMs)
-        val snap = q.get().await()
-        FirestoreUsage.recordRead("LineHistoryRepo.readPage", FirestoreUsage.ReadType.GET_DOCS, snap.size())
+        val snap = q.getRecorded("LineHistoryRepo.readPage")
         return snap.documents.map { fromDoc(it.data.orEmpty(), branchId) }
     }
 

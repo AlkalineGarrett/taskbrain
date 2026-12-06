@@ -3,7 +3,6 @@ package org.alkaline.taskbrain.dsl.runtime
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
-import kotlinx.coroutines.tasks.await
 import org.alkaline.taskbrain.data.BranchId
 import org.alkaline.taskbrain.data.FirestoreUsage
 import org.alkaline.taskbrain.data.Note
@@ -13,6 +12,8 @@ import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.data.UserDocSignal
 import org.alkaline.taskbrain.data.toNote
+import org.alkaline.taskbrain.data.getRecorded
+import org.alkaline.taskbrain.data.updateRecorded
 
 /**
  * Implementation of NoteOperations that uses Firebase Firestore directly.
@@ -54,8 +55,7 @@ class NoteRepositoryOperations(
             path?.let { put("path", it) }
             put("updatedAt", FieldValue.serverTimestamp())
         }
-        notesCollection.document(noteId).update(updates).await()
-        FirestoreUsage.recordWrite("dsl.updateNote", FirestoreUsage.WriteType.UPDATE)
+        notesCollection.document(noteId).updateRecorded("dsl.updateNote", updates)
         UserDocSignal.bump(db, userId, UserDocSignal.Channel.NOTES)
 
         val base = NoteStore.getBranch(noteId)
@@ -78,9 +78,7 @@ class NoteRepositoryOperations(
         // safe as a single-doc update).
         val noteId = noteRepository.createMultiLineNote(content).getOrThrow()
         notesCollection.document(noteId)
-            .update(mapOf("path" to path, "updatedAt" to FieldValue.serverTimestamp()))
-            .await()
-        FirestoreUsage.recordWrite("dsl.createNote.setPath", FirestoreUsage.WriteType.UPDATE)
+            .updateRecorded("dsl.createNote.setPath", mapOf("path" to path, "updatedAt" to FieldValue.serverTimestamp()))
         UserDocSignal.bump(db, userId, UserDocSignal.Channel.NOTES)
 
         // Return a first-line projection (lossy — lines = null); reconstruction of
@@ -112,8 +110,7 @@ class NoteRepositoryOperations(
 
     override suspend fun getNoteById(noteId: String): Note? {
         NoteStore.getNote(noteId)?.let { return it }
-        val doc = notesCollection.document(noteId).get().await()
-        FirestoreUsage.recordRead("dsl.getNoteById", FirestoreUsage.ReadType.DOC_GET)
+        val doc = notesCollection.document(noteId).getRecorded("dsl.getNoteById")
         return if (doc.exists()) doc.toNoteFromDoc() else null
     }
 
@@ -123,9 +120,7 @@ class NoteRepositoryOperations(
             .whereEqualTo("userId", userId)
             .whereEqualTo("path", path)
             .limit(1)
-            .get()
-            .await()
-        FirestoreUsage.recordRead("dsl.findByPath", FirestoreUsage.ReadType.GET_DOCS, query.documents.size)
+            .getRecorded("dsl.findByPath")
 
         return query.documents.firstOrNull()?.toNoteFromDoc()
     }

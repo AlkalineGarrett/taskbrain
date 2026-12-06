@@ -5,6 +5,7 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import org.alkaline.taskbrain.data.updateRecorded
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -13,7 +14,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 import org.alkaline.taskbrain.data.FlattenDetection
 import org.alkaline.taskbrain.data.FlattenGuardAbortException
 import org.alkaline.taskbrain.data.Note
@@ -1142,8 +1142,8 @@ class NoteDirectiveManager(
                 FirebaseFirestore.getInstance()
                     .collection("notes")
                     .document(noteId)
-                    .update(updates)
-                    .await()
+                    // Same usage label as web (useSaveCoordinator); this write was unrecorded.
+                    .updateRecorded("flushOnceCacheEntries", updates)
                 // Optimistic: merge the once{...} results into the local note now,
                 // so a re-eval before the echo hits the cache instead of re-running.
                 NoteStore.getBranch(noteId)?.let { branch ->

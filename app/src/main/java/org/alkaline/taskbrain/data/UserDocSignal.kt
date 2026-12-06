@@ -9,7 +9,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 
 /**
  * Per-user signal fields under `users/{uid}` that subsystem listeners watch
@@ -54,9 +53,7 @@ object UserDocSignal {
     ): Job = scope.launch {
         try {
             db.collection("users").document(userId)
-                .set(fields, SetOptions.merge())
-                .await()
-            FirestoreUsage.recordWrite(operation, FirestoreUsage.WriteType.SET)
+                .setRecorded(operation, fields, SetOptions.merge())
         } catch (e: Exception) {
             Log.w(TAG, "$operation(userId=$userId) failed", e)
         }

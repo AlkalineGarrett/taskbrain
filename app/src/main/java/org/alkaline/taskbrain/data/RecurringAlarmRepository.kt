@@ -13,7 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 /**
@@ -45,7 +44,7 @@ class RecurringAlarmRepository(
             val deferred = loadDeferred ?: CompletableDeferred<Unit>().also { loadDeferred = it }
 
             listener = collection(userId)
-                .addSnapshotListener { snapshot, error ->
+                .addSnapshotListenerRecorded("RecurringAlarmRepo.listener") { snapshot, error ->
                     if (error != null) {
                         Log.e(
                             TAG,
@@ -57,21 +56,9 @@ class RecurringAlarmRepository(
                                 "until you restart the app. Check logcat tag '$TAG'."
                         )
                         if (!deferred.isCompleted) deferred.complete(Unit)
-                        return@addSnapshotListener
+                        return@addSnapshotListenerRecorded
                     }
-                    if (snapshot == null) return@addSnapshotListener
-                    val firstAlreadyDelivered = deferred.isCompleted
-                    val isLocalEcho = firstAlreadyDelivered && snapshot.metadata.hasPendingWrites()
-                    val fromCache = snapshot.metadata.isFromCache
-                    val type = when {
-                        !firstAlreadyDelivered && fromCache -> FirestoreUsage.ReadType.LISTENER_INITIAL_CACHED
-                        !firstAlreadyDelivered -> FirestoreUsage.ReadType.LISTENER_INITIAL_FRESH
-                        isLocalEcho -> FirestoreUsage.ReadType.LISTENER_LOCAL_ECHO
-                        fromCache -> FirestoreUsage.ReadType.LISTENER_UPDATE_CACHED
-                        else -> FirestoreUsage.ReadType.LISTENER_UPDATE_FRESH
-                    }
-                    val docCount = if (firstAlreadyDelivered) snapshot.documentChanges.size else snapshot.size()
-                    FirestoreUsage.recordRead("RecurringAlarmRepo.listener", type, docCount)
+                    if (snapshot == null) return@addSnapshotListenerRecorded
                     val recurring = snapshot.documents.mapNotNull { doc ->
                         try {
                             fromMap(doc.id, doc.data ?: emptyMap())
@@ -113,8 +100,7 @@ class RecurringAlarmRepository(
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
             val ref = newDocRef(userId)
-            ref.set(createData(recurringAlarm.copy(id = ref.id, userId = userId))).await()
-            FirestoreUsage.recordWrite("createRecurringAlarm", FirestoreUsage.WriteType.SET)
+            ref.setRecorded("createRecurringAlarm", createData(recurringAlarm.copy(id = ref.id, userId = userId)))
             Log.d(TAG, "RecurringAlarm created: ${ref.id}")
             ref.id
         }
@@ -125,8 +111,7 @@ class RecurringAlarmRepository(
             val userId = requireUserId()
             val data = toMap(recurringAlarm).toMutableMap()
             data["updatedAt"] = FieldValue.serverTimestamp()
-            docRef(userId, recurringAlarm.id).set(data).await()
-            FirestoreUsage.recordWrite("updateRecurringAlarm", FirestoreUsage.WriteType.SET)
+            docRef(userId, recurringAlarm.id).setRecorded("updateRecurringAlarm", data)
             Log.d(TAG, "RecurringAlarm updated: ${recurringAlarm.id}")
             Unit
         }
@@ -135,8 +120,7 @@ class RecurringAlarmRepository(
     suspend fun delete(id: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            docRef(userId, id).delete().await()
-            FirestoreUsage.recordWrite("deleteRecurringAlarm", FirestoreUsage.WriteType.DELETE)
+            docRef(userId, id).deleteRecorded("deleteRecurringAlarm")
             Log.d(TAG, "RecurringAlarm deleted: $id")
             Unit
         }
@@ -155,8 +139,7 @@ class RecurringAlarmRepository(
             for (item in items) {
                 batch.delete(docRef(userId, item.id))
             }
-            batch.commit().await()
-            FirestoreUsage.recordWrite("deleteAllRecurringAlarms", FirestoreUsage.WriteType.BATCH_COMMIT, items.size)
+            batch.commitRecorded("deleteAllRecurringAlarms", items.size)
             Log.d(TAG, "Deleted all recurring alarms (${items.size} documents)")
             Unit
         }
@@ -176,8 +159,7 @@ class RecurringAlarmRepository(
     suspend fun getFromServer(id: String): Result<RecurringAlarm?> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            val doc = docRef(userId, id).get().await()
-            FirestoreUsage.recordRead("recurring.getFromServer", FirestoreUsage.ReadType.DOC_GET)
+            val doc = docRef(userId, id).getRecorded("recurring.getFromServer")
             if (doc.exists()) fromMap(doc.id, doc.data ?: emptyMap()) else null
         }
     }.onFailure { Log.e(TAG, "Error getting recurring alarm from server", it) }
@@ -195,14 +177,14 @@ class RecurringAlarmRepository(
     suspend fun recordCompletion(id: String, completionDate: Timestamp): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            docRef(userId, id).update(
+            docRef(userId, id).updateRecorded(
+                "recordRecurringCompletion",
                 mapOf(
                     "completionCount" to FieldValue.increment(1),
                     "lastCompletionDate" to completionDate,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
-            FirestoreUsage.recordWrite("recordRecurringCompletion", FirestoreUsage.WriteType.UPDATE)
+            )
             Log.d(TAG, "Recorded completion for recurring alarm: $id")
             Unit
         }
@@ -222,8 +204,7 @@ class RecurringAlarmRepository(
             if (anchorTimeOfDay != null) {
                 data.putAll(anchorTimeOfDay.toAnchorFields())
             }
-            docRef(userId, id).update(data).await()
-            FirestoreUsage.recordWrite("updateCurrentAlarmId", FirestoreUsage.WriteType.UPDATE)
+            docRef(userId, id).updateRecorded("updateCurrentAlarmId", data)
             Log.d(TAG, "Updated currentAlarmId for $id to $alarmId")
             Unit
         }
@@ -232,13 +213,13 @@ class RecurringAlarmRepository(
     suspend fun end(id: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            docRef(userId, id).update(
+            docRef(userId, id).updateRecorded(
+                "endRecurringAlarm",
                 mapOf(
                     "status" to RecurringAlarmStatus.ENDED.name,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
-            FirestoreUsage.recordWrite("endRecurringAlarm", FirestoreUsage.WriteType.UPDATE)
+            )
             Log.d(TAG, "Recurring alarm ended: $id")
             Unit
         }
@@ -261,8 +242,7 @@ class RecurringAlarmRepository(
             if (anchorTimeOfDay != null) {
                 data.putAll(anchorTimeOfDay.toAnchorFields())
             }
-            docRef(userId, id).update(data).await()
-            FirestoreUsage.recordWrite("updateRecurringTimes", FirestoreUsage.WriteType.UPDATE)
+            docRef(userId, id).updateRecorded("updateRecurringTimes", data)
             Log.d(TAG, "Updated times for recurring alarm: $id")
             Unit
         }
@@ -295,8 +275,7 @@ class RecurringAlarmRepository(
             for (item in matching) {
                 batch.update(docRef(userId, item.id), mapOf("lineContent" to newContent))
             }
-            batch.commit().await()
-            FirestoreUsage.recordWrite("recurring.updateLineContentForBranch", FirestoreUsage.WriteType.BATCH_COMMIT, matching.size)
+            batch.commitRecorded("recurring.updateLineContentForBranch", matching.size)
         }
     }
 

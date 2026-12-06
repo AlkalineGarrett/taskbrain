@@ -12,10 +12,15 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.alkaline.taskbrain.data.FirestoreUsage
 import java.util.Date
+import org.alkaline.taskbrain.data.commitRecorded
+import org.alkaline.taskbrain.data.deleteRecorded
+import org.alkaline.taskbrain.data.getRecorded
+import org.alkaline.taskbrain.data.setRecorded
+import org.alkaline.taskbrain.data.updateRecorded
+import org.alkaline.taskbrain.data.addSnapshotListenerRecorded
 
 /**
  * Repository for managing schedule execution records in Firestore.
@@ -67,8 +72,7 @@ class ScheduleExecutionRepository(
                 "manualRun" to manualRun,
                 "createdAt" to FieldValue.serverTimestamp()
             )
-            ref.set(data).await()
-            FirestoreUsage.recordWrite("recordExecution", FirestoreUsage.WriteType.SET)
+            ref.setRecorded("recordExecution", data)
             Log.d(TAG, "Execution recorded: ${ref.id} (success=$success, manual=$manualRun)")
             ref.id
         }
@@ -95,8 +99,7 @@ class ScheduleExecutionRepository(
                 "manualRun" to false,
                 "createdAt" to FieldValue.serverTimestamp()
             )
-            ref.set(data).await()
-            FirestoreUsage.recordWrite("recordMissedExecution", FirestoreUsage.WriteType.SET)
+            ref.setRecorded("recordMissedExecution", data)
             Log.d(TAG, "Missed execution recorded: ${ref.id}")
             ref.id
         }
@@ -114,9 +117,7 @@ class ScheduleExecutionRepository(
             val result = executionsCollection(userId)
                 .whereGreaterThanOrEqualTo("executedAt", twentyFourHoursAgo)
                 .orderBy("executedAt", Query.Direction.DESCENDING)
-                .get()
-                .await()
-            FirestoreUsage.recordRead("getExecutionsLast24Hours", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
+                .getRecorded("getExecutionsLast24Hours")
 
             result.documents.mapNotNull { doc ->
                 try {
@@ -139,9 +140,7 @@ class ScheduleExecutionRepository(
             val result = executionsCollection(userId)
                 .whereEqualTo("executedAt", null)
                 .orderBy("scheduledFor", Query.Direction.ASCENDING)
-                .get()
-                .await()
-            FirestoreUsage.recordRead("getPendingMissedExecutions", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
+                .getRecorded("getPendingMissedExecutions")
 
             result.documents.mapNotNull { doc ->
                 try {
@@ -163,9 +162,7 @@ class ScheduleExecutionRepository(
 
             val result = executionsCollection(userId)
                 .whereEqualTo("executedAt", null)
-                .get()
-                .await()
-            FirestoreUsage.recordRead("getMissedCount", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
+                .getRecorded("getMissedCount")
 
             result.size()
         }
@@ -183,28 +180,15 @@ class ScheduleExecutionRepository(
             return@callbackFlow
         }
 
-        var firstDelivered = false
         val listener = executionsCollection(userId)
             .whereEqualTo("executedAt", null)
-            .addSnapshotListener { snapshot, error ->
+            .addSnapshotListenerRecorded("ScheduleExecutionRepo.listener") { snapshot, error ->
                 if (error != null) {
                     Log.e(TAG, "Error observing missed count", error)
                     trySend(0)
-                    return@addSnapshotListener
+                    return@addSnapshotListenerRecorded
                 }
-                if (snapshot == null) return@addSnapshotListener
-                val isLocalEcho = firstDelivered && snapshot.metadata.hasPendingWrites()
-                val fromCache = snapshot.metadata.isFromCache
-                val type = when {
-                    !firstDelivered && fromCache -> FirestoreUsage.ReadType.LISTENER_INITIAL_CACHED
-                    !firstDelivered -> FirestoreUsage.ReadType.LISTENER_INITIAL_FRESH
-                    isLocalEcho -> FirestoreUsage.ReadType.LISTENER_LOCAL_ECHO
-                    fromCache -> FirestoreUsage.ReadType.LISTENER_UPDATE_CACHED
-                    else -> FirestoreUsage.ReadType.LISTENER_UPDATE_FRESH
-                }
-                val docCount = if (firstDelivered) snapshot.documentChanges.size else snapshot.size()
-                FirestoreUsage.recordRead("ScheduleExecutionRepo.listener", type, docCount)
-                firstDelivered = true
+                if (snapshot == null) return@addSnapshotListenerRecorded
                 trySend(snapshot.size())
             }
 
@@ -221,15 +205,15 @@ class ScheduleExecutionRepository(
     ): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            executionRef(userId, executionId).update(
+            executionRef(userId, executionId).updateRecorded(
+                "markExecutionExecuted",
                 mapOf(
                     "executedAt" to FieldValue.serverTimestamp(),
                     "success" to success,
                     "error" to error,
                     "manualRun" to true
                 )
-            ).await()
-            FirestoreUsage.recordWrite("markExecutionExecuted", FirestoreUsage.WriteType.UPDATE)
+            )
             Log.d(TAG, "Execution marked as executed: $executionId (success=$success)")
             Unit
         }
@@ -241,8 +225,7 @@ class ScheduleExecutionRepository(
     suspend fun deleteExecution(executionId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            executionRef(userId, executionId).delete().await()
-            FirestoreUsage.recordWrite("deleteExecution", FirestoreUsage.WriteType.DELETE)
+            executionRef(userId, executionId).deleteRecorded("deleteExecution")
             Log.d(TAG, "Execution deleted: $executionId")
             Unit
         }
@@ -254,8 +237,7 @@ class ScheduleExecutionRepository(
     suspend fun getExecution(executionId: String): Result<ScheduleExecution?> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            val doc = executionRef(userId, executionId).get().await()
-            FirestoreUsage.recordRead("getExecution", FirestoreUsage.ReadType.DOC_GET)
+            val doc = executionRef(userId, executionId).getRecorded("getExecution")
             if (doc.exists()) {
                 mapToExecution(doc.id, doc.data ?: emptyMap())
             } else {
@@ -289,9 +271,7 @@ class ScheduleExecutionRepository(
             val result = executionsCollection(userId)
                 .whereEqualTo("executedAt", null)
                 .whereLessThan("createdAt", cutoffTime)
-                .get()
-                .await()
-            FirestoreUsage.recordRead("cleanupOldMissedExecutions", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
+                .getRecorded("cleanupOldMissedExecutions")
 
             if (result.isEmpty) {
                 return@withContext 0
@@ -301,8 +281,7 @@ class ScheduleExecutionRepository(
             for (doc in result.documents) {
                 batch.delete(doc.reference)
             }
-            batch.commit().await()
-            FirestoreUsage.recordWrite("cleanupOldMissedExecutions", FirestoreUsage.WriteType.BATCH_COMMIT, result.documents.size)
+            batch.commitRecorded("cleanupOldMissedExecutions", result.documents.size)
 
             val count = result.size()
             Log.d(TAG, "Cleaned up $count old missed executions (older than $olderThanDays days)")

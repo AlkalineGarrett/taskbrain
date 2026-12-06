@@ -16,7 +16,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.alkaline.taskbrain.data.RecentTabsRepository.Companion.MAX_STORED
 
@@ -93,7 +92,7 @@ class RecentTabsRepository(
             // instead of hitting Firestore on every tab open.
             listener = openTabsCollection(userId)
                 .orderBy("lastAccessedAt", Query.Direction.DESCENDING)
-                .addSnapshotListener { snapshot, error ->
+                .addSnapshotListenerRecorded("RecentTabsRepo.listener") { snapshot, error ->
                     if (error != null) {
                         val stack = error.stackTraceToString()
                         Log.e(
@@ -108,21 +107,9 @@ class RecentTabsRepository(
                             "restart the app. Check logcat tag '$TAG' for full diagnostic."
                         )
                         if (!deferred.isCompleted) deferred.complete(Unit)
-                        return@addSnapshotListener
+                        return@addSnapshotListenerRecorded
                     }
-                    if (snapshot == null) return@addSnapshotListener
-                    val firstAlreadyDelivered = deferred.isCompleted
-                    val isLocalEcho = firstAlreadyDelivered && snapshot.metadata.hasPendingWrites()
-                    val fromCache = snapshot.metadata.isFromCache
-                    val type = when {
-                        !firstAlreadyDelivered && fromCache -> FirestoreUsage.ReadType.LISTENER_INITIAL_CACHED
-                        !firstAlreadyDelivered -> FirestoreUsage.ReadType.LISTENER_INITIAL_FRESH
-                        isLocalEcho -> FirestoreUsage.ReadType.LISTENER_LOCAL_ECHO
-                        fromCache -> FirestoreUsage.ReadType.LISTENER_UPDATE_CACHED
-                        else -> FirestoreUsage.ReadType.LISTENER_UPDATE_FRESH
-                    }
-                    val docCount = if (firstAlreadyDelivered) snapshot.documentChanges.size else snapshot.size()
-                    FirestoreUsage.recordRead("RecentTabsRepo.listener", type, docCount)
+                    if (snapshot == null) return@addSnapshotListenerRecorded
                     // Process local-echo snapshots too: subscribers (the bar's
                     // ViewModel) need the cache to reflect this device's own
                     // writes immediately, not just other devices' confirmed
@@ -174,8 +161,7 @@ class RecentTabsRepository(
                 "displayText" to displayText,
                 "lastAccessedAt" to FieldValue.serverTimestamp()
             )
-            tabRef(userId, noteId).set(data).await()
-            FirestoreUsage.recordWrite("addOrUpdateTab", FirestoreUsage.WriteType.SET)
+            tabRef(userId, noteId).setRecorded("addOrUpdateTab", data)
             enforceTabLimit(userId)
             Log.d(TAG, "Tab added/updated: $noteId")
             Unit
@@ -197,8 +183,7 @@ class RecentTabsRepository(
     suspend fun removeTab(noteId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            tabRef(userId, noteId).delete().await()
-            FirestoreUsage.recordWrite("removeTab", FirestoreUsage.WriteType.DELETE)
+            tabRef(userId, noteId).deleteRecorded("removeTab")
             Log.d(TAG, "Tab removed: $noteId")
             Unit
         }
@@ -210,8 +195,7 @@ class RecentTabsRepository(
     suspend fun updateTabDisplayText(noteId: String, displayText: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            tabRef(userId, noteId).update("displayText", displayText).await()
-            FirestoreUsage.recordWrite("updateTabDisplayText", FirestoreUsage.WriteType.UPDATE)
+            tabRef(userId, noteId).updateRecorded("updateTabDisplayText", "displayText", displayText)
             Log.d(TAG, "Tab display text updated: $noteId")
             Unit
         }
@@ -232,8 +216,7 @@ class RecentTabsRepository(
             for (tab in staleTabs) {
                 batch.delete(tabRef(userId, tab.noteId))
             }
-            batch.commit().await()
-            FirestoreUsage.recordWrite("removeTabsNotIn", FirestoreUsage.WriteType.BATCH_COMMIT, staleTabs.size)
+            batch.commitRecorded("removeTabsNotIn", staleTabs.size)
             Log.d(TAG, "Removed ${staleTabs.size} stale tabs")
             Unit
         }
@@ -254,8 +237,7 @@ class RecentTabsRepository(
         for (tab in toRemove) {
             batch.delete(tabRef(userId, tab.noteId))
         }
-        batch.commit().await()
-        FirestoreUsage.recordWrite("enforceTabLimit", FirestoreUsage.WriteType.BATCH_COMMIT, toRemove.size)
+        batch.commitRecorded("enforceTabLimit", toRemove.size)
         Log.d(TAG, "Enforced tab limit, removed ${toRemove.size} old tabs")
     }
 

@@ -6,7 +6,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -31,6 +31,8 @@ class SearchHistoryRepository(
         return loadLocal().sortedByDescending { it.timestamp }
     }
 
+    private val writeScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
     fun saveEntry(entry: SearchHistoryEntry) {
         val local = loadLocal().toMutableList()
         local.removeAll { it.query == entry.query && it.criteria == entry.criteria }
@@ -45,17 +47,18 @@ class SearchHistoryRepository(
             "criteria" to entry.criteria,
             "timestamp" to entry.timestamp,
         )
-        col.add(data)
-            .addOnSuccessListener {
-                FirestoreUsage.recordWrite("saveSearchHistory", FirestoreUsage.WriteType.SET)
-            }
-            .addOnFailureListener { e ->
+        // Fire-and-forget: the local list is already updated.
+        writeScope.launch {
+            try {
+                col.addRecorded("saveSearchHistory", data)
+            } catch (e: Exception) {
                 Log.e(TAG, "Failed to save search history to Firebase", e)
                 NoteStore.raiseWarning(
                     "Search history sync failed. Your local search history is still " +
                     "available, but recent searches may not appear on other devices."
                 )
             }
+        }
     }
 
     suspend fun syncFromFirebase() {
@@ -65,14 +68,8 @@ class SearchHistoryRepository(
                 historyCollection(userId)
                     .orderBy("timestamp", Query.Direction.DESCENDING)
                     .limit(MAX_ENTRIES.toLong())
-                    .get()
-                    .await()
+                    .getRecorded("syncSearchHistory")
             }
-            FirestoreUsage.recordRead(
-                "syncSearchHistory",
-                FirestoreUsage.ReadType.GET_DOCS,
-                snapshot.documents.size,
-            )
 
             val remote = snapshot.documents.mapNotNull { doc ->
                 val data = doc.data ?: return@mapNotNull null

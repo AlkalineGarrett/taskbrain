@@ -88,7 +88,7 @@ Scripts are idempotent.
 
 These triggers live here (not inside the docs) so the agent knows to load them. Don't skip — most of these guard against bugs that have already shipped at least once.
 
-- **Adding or changing a Firestore read/write** → `docs/firestore-efficiency.md` *before* writing the code. Every new read/write must call `firestoreUsage.recordRead` / `recordWrite` for the usage report to catch regressions.
+- **Adding or changing a Firestore read/write** → `docs/firestore-efficiency.md` *before* writing the code. All Firestore I/O goes through `firestoreIo.ts` / `FirestoreIo.kt`, which records usage as part of the call (guard tests enforce it).
 - **Catching an error / writing a `try`/`catch` / handling a `Result.onFailure`** → `docs/error-handling.md`. The repo's stance on silent failures is unusual (alpha-stage; surface even implementation details), so check before defaulting to "log and move on."
 The two platforms mirror each other (with documented exceptions in `docs/cross-platform-non-parity.md`); a feature or fix on one almost always needs porting to the other in the same PR.
 - **Touching the snapshot listener, NoteStore, editor-reload, or directive-cache code** → `docs/live-cross-platform-sync.md`. Three layers with strict responsibilities — getting them wrong leads to either echo loops or stale views.

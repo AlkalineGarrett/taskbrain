@@ -11,7 +11,6 @@ import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.alkaline.taskbrain.data.NoteStatsRepository.Companion.clear
 import java.time.Instant
@@ -47,7 +46,7 @@ class NoteStatsRepository(
             val deferred = loadDeferred ?: CompletableDeferred<Unit>().also { loadDeferred = it }
 
             listener = statsCollection(userId)
-                .addSnapshotListener { snapshot, error ->
+                .addSnapshotListenerRecorded("NoteStatsRepo.listener") { snapshot, error ->
                     if (error != null) {
                         Log.e(
                             TAG,
@@ -60,21 +59,9 @@ class NoteStatsRepository(
                                 "restart the app. Check logcat tag '$TAG'."
                         )
                         if (!deferred.isCompleted) deferred.complete(Unit)
-                        return@addSnapshotListener
+                        return@addSnapshotListenerRecorded
                     }
-                    if (snapshot == null) return@addSnapshotListener
-                    val firstAlreadyDelivered = deferred.isCompleted
-                    val isLocalEcho = firstAlreadyDelivered && snapshot.metadata.hasPendingWrites()
-                    val fromCache = snapshot.metadata.isFromCache
-                    val type = when {
-                        !firstAlreadyDelivered && fromCache -> FirestoreUsage.ReadType.LISTENER_INITIAL_CACHED
-                        !firstAlreadyDelivered -> FirestoreUsage.ReadType.LISTENER_INITIAL_FRESH
-                        isLocalEcho -> FirestoreUsage.ReadType.LISTENER_LOCAL_ECHO
-                        fromCache -> FirestoreUsage.ReadType.LISTENER_UPDATE_CACHED
-                        else -> FirestoreUsage.ReadType.LISTENER_UPDATE_FRESH
-                    }
-                    val docCount = if (firstAlreadyDelivered) snapshot.documentChanges.size else snapshot.size()
-                    FirestoreUsage.recordRead("NoteStatsRepo.listener", type, docCount)
+                    if (snapshot == null) return@addSnapshotListenerRecorded
                     _cachedStats.value = snapshot.documents.associate { doc ->
                         doc.id to parseStats(doc.data ?: emptyMap())
                     }
@@ -94,8 +81,7 @@ class NoteStatsRepository(
                 "viewCount" to FieldValue.increment(1),
                 "viewedDays" to mapOf(today to true),
             )
-            statsRef(userId, noteId).set(updates, SetOptions.merge()).await()
-            FirestoreUsage.recordWrite("recordView", FirestoreUsage.WriteType.SET)
+            statsRef(userId, noteId).setRecorded("recordView", updates, SetOptions.merge())
             Unit
         }
     }.onFailure { Log.e(TAG, "Error recording view", it) }

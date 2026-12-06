@@ -11,7 +11,6 @@ import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.VectorValue
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -114,9 +113,7 @@ object FirestoreAccountStats {
         override suspend fun get(path: String): StoredDocument? {
             checkAccount()
             val snapshot = inventoryRequest("Document get: $path") {
-                db.document(path).get(Source.SERVER).addOnSuccessListener {
-                    FirestoreUsage.recordRead("accountStats.document", FirestoreUsage.ReadType.DOC_GET)
-                }.await()
+                db.document(path).getRecorded("accountStats.document", Source.SERVER)
             }
             checkAccount()
             check(!snapshot.metadata.hasPendingWrites()) { "Save synchronization is still pending. Try again after it finishes." }
@@ -137,9 +134,7 @@ object FirestoreAccountStats {
                     "Start after: $cursorPath",
                 ).joinToString("\n")
                 val page = inventoryRequest(details) {
-                    pageQuery.get(Source.SERVER).addOnSuccessListener {
-                        FirestoreUsage.recordRead("accountStats.scan", FirestoreUsage.ReadType.GET_DOCS, maxOf(1, it.size()))
-                    }.await()
+                    pageQuery.getRecorded("accountStats.scan", Source.SERVER)
                 }
                 checkAccount()
                 check(!page.metadata.hasPendingWrites()) { "Save synchronization is still pending. Try again after it finishes." }

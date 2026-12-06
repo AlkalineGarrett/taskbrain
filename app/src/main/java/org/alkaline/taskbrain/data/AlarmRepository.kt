@@ -11,7 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.alkaline.taskbrain.data.AlarmRepository.Companion.clear
 import java.util.Date
@@ -96,8 +95,7 @@ class AlarmRepository(
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
             val ref = newAlarmRef(userId)
-            ref.set(createAlarmData(alarm.copy(id = ref.id, userId = userId))).await()
-            FirestoreUsage.recordWrite("createAlarm", FirestoreUsage.WriteType.SET)
+            ref.setRecorded("createAlarm", createAlarmData(alarm.copy(id = ref.id, userId = userId)))
             UserDocSignal.bump(db, userId, UserDocSignal.Channel.ALARMS)
             Log.d(TAG, "Alarm created with ID: ${ref.id}")
             ref.id
@@ -112,8 +110,7 @@ class AlarmRepository(
             val userId = requireUserId()
             val data = alarmToMap(alarm).toMutableMap()
             data["updatedAt"] = FieldValue.serverTimestamp()
-            alarmRef(userId, alarm.id).set(data).await()
-            FirestoreUsage.recordWrite("updateAlarm", FirestoreUsage.WriteType.SET)
+            alarmRef(userId, alarm.id).setRecorded("updateAlarm", data)
             UserDocSignal.bump(db, userId, UserDocSignal.Channel.ALARMS)
             Log.d(TAG, "Alarm updated: ${alarm.id}")
             Unit
@@ -127,8 +124,7 @@ class AlarmRepository(
     suspend fun markNotifiedStage(alarmId: String, stageType: AlarmStageType): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            alarmRef(userId, alarmId).update("notifiedStageType", stageType.name).await()
-            FirestoreUsage.recordWrite("markNotifiedStage", FirestoreUsage.WriteType.UPDATE)
+            alarmRef(userId, alarmId).updateRecorded("markNotifiedStage", "notifiedStageType", stageType.name)
             UserDocSignal.bump(db, userId, UserDocSignal.Channel.ALARMS)
             Log.d(TAG, "Marked notifiedStageType=$stageType for alarm $alarmId")
             Unit
@@ -141,13 +137,13 @@ class AlarmRepository(
     suspend fun linkToRecurringAlarm(alarmId: String, recurringAlarmId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            alarmRef(userId, alarmId).update(
+            alarmRef(userId, alarmId).updateRecorded(
+                "linkToRecurringAlarm",
                 mapOf(
                     "recurringAlarmId" to recurringAlarmId,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
-            FirestoreUsage.recordWrite("linkToRecurringAlarm", FirestoreUsage.WriteType.UPDATE)
+            )
             UserDocSignal.bump(db, userId, UserDocSignal.Channel.ALARMS)
             Log.d(TAG, "Linked alarm $alarmId to recurring alarm $recurringAlarmId")
             Unit
@@ -160,8 +156,7 @@ class AlarmRepository(
     suspend fun deleteAlarm(alarmId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            alarmRef(userId, alarmId).delete().await()
-            FirestoreUsage.recordWrite("deleteAlarm", FirestoreUsage.WriteType.DELETE)
+            alarmRef(userId, alarmId).deleteRecorded("deleteAlarm")
             removeFromCacheLocally(listOf(alarmId))
             UserDocSignal.bump(db, userId, UserDocSignal.Channel.ALARMS)
             Log.d(TAG, "Alarm deleted: $alarmId")
@@ -185,8 +180,7 @@ class AlarmRepository(
                 for (alarm in chunk) {
                     batch.delete(alarmRef(userId, alarm.id))
                 }
-                batch.commit().await()
-                FirestoreUsage.recordWrite("deleteAllAlarms", FirestoreUsage.WriteType.BATCH_COMMIT, chunk.size)
+                batch.commitRecorded("deleteAllAlarms", chunk.size)
             }
             removeFromCacheLocally(alarmIds)
             UserDocSignal.bump(db, userId, UserDocSignal.Channel.ALARMS)
@@ -210,8 +204,7 @@ class AlarmRepository(
                 for (alarm in chunk) {
                     batch.delete(alarmRef(userId, alarm.id))
                 }
-                batch.commit().await()
-                FirestoreUsage.recordWrite("deleteRecurringAlarmInstances", FirestoreUsage.WriteType.BATCH_COMMIT, chunk.size)
+                batch.commitRecorded("deleteRecurringAlarmInstances", chunk.size)
             }
             removeFromCacheLocally(alarmIds)
             UserDocSignal.bump(db, userId, UserDocSignal.Channel.ALARMS)
@@ -238,8 +231,7 @@ class AlarmRepository(
     suspend fun getAlarmFromServer(alarmId: String): Result<Alarm?> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            val doc = alarmRef(userId, alarmId).get().await()
-            FirestoreUsage.recordRead("alarms.getAlarmFromServer", FirestoreUsage.ReadType.DOC_GET)
+            val doc = alarmRef(userId, alarmId).getRecorded("alarms.getAlarmFromServer")
             if (doc.exists()) mapToAlarm(doc.id, doc.data ?: emptyMap()) else null
         }
     }.onFailure { Log.e(TAG, "Error getting alarm from server", it) }
@@ -320,9 +312,7 @@ class AlarmRepository(
             val userId = requireUserId()
             val result = alarmsCollection(userId)
                 .whereEqualTo("status", AlarmStatus.PENDING.name)
-                .get()
-                .await()
-            FirestoreUsage.recordRead("alarms.getPendingFromServer", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
+                .getRecorded("alarms.getPendingFromServer")
             result.documents.mapNotNull { doc ->
                 try {
                     mapToAlarm(doc.id, doc.data ?: emptyMap())
@@ -340,13 +330,13 @@ class AlarmRepository(
     suspend fun markDone(alarmId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            alarmRef(userId, alarmId).update(
+            alarmRef(userId, alarmId).updateRecorded(
+                "markDone",
                 mapOf(
                     "status" to AlarmStatus.DONE.name,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
-            FirestoreUsage.recordWrite("markDone", FirestoreUsage.WriteType.UPDATE)
+            )
             UserDocSignal.bump(db, userId, UserDocSignal.Channel.ALARMS)
             Log.d(TAG, "Alarm marked done: $alarmId")
             Unit
@@ -359,13 +349,13 @@ class AlarmRepository(
     suspend fun markCancelled(alarmId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            alarmRef(userId, alarmId).update(
+            alarmRef(userId, alarmId).updateRecorded(
+                "markCancelled",
                 mapOf(
                     "status" to AlarmStatus.CANCELLED.name,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
-            FirestoreUsage.recordWrite("markCancelled", FirestoreUsage.WriteType.UPDATE)
+            )
             UserDocSignal.bump(db, userId, UserDocSignal.Channel.ALARMS)
             Log.d(TAG, "Alarm marked cancelled: $alarmId")
             Unit
@@ -379,13 +369,13 @@ class AlarmRepository(
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
             val snoozeUntil = Timestamp(Date(System.currentTimeMillis() + duration.minutes * 60 * 1000))
-            alarmRef(userId, alarmId).update(
+            alarmRef(userId, alarmId).updateRecorded(
+                "snoozeAlarm",
                 mapOf(
                     "snoozedUntil" to snoozeUntil,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
-            FirestoreUsage.recordWrite("snoozeAlarm", FirestoreUsage.WriteType.UPDATE)
+            )
             UserDocSignal.bump(db, userId, UserDocSignal.Channel.ALARMS)
             Log.d(TAG, "Alarm snoozed until $snoozeUntil: $alarmId")
             Unit
@@ -398,13 +388,13 @@ class AlarmRepository(
     suspend fun clearSnooze(alarmId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            alarmRef(userId, alarmId).update(
+            alarmRef(userId, alarmId).updateRecorded(
+                "clearSnooze",
                 mapOf(
                     "snoozedUntil" to null,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
-            FirestoreUsage.recordWrite("clearSnooze", FirestoreUsage.WriteType.UPDATE)
+            )
             UserDocSignal.bump(db, userId, UserDocSignal.Channel.ALARMS)
             Log.d(TAG, "Alarm snooze cleared: $alarmId")
             Unit
@@ -417,13 +407,13 @@ class AlarmRepository(
     suspend fun reactivateAlarm(alarmId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            alarmRef(userId, alarmId).update(
+            alarmRef(userId, alarmId).updateRecorded(
+                "reactivateAlarm",
                 mapOf(
                     "status" to AlarmStatus.PENDING.name,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
-            FirestoreUsage.recordWrite("reactivateAlarm", FirestoreUsage.WriteType.UPDATE)
+            )
             UserDocSignal.bump(db, userId, UserDocSignal.Channel.ALARMS)
             Log.d(TAG, "Alarm reactivated: $alarmId")
             Unit
@@ -437,8 +427,7 @@ class AlarmRepository(
     suspend fun updateAlarmBranchId(alarmId: String, newBranchId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            alarmRef(userId, alarmId).update("noteId", newBranchId).await()
-            FirestoreUsage.recordWrite("updateAlarmBranchId", FirestoreUsage.WriteType.UPDATE)
+            alarmRef(userId, alarmId).updateRecorded("updateAlarmBranchId", "noteId", newBranchId)
             UserDocSignal.bump(db, userId, UserDocSignal.Channel.ALARMS)
             Unit
         }
@@ -455,8 +444,7 @@ class AlarmRepository(
             for (alarm in matching) {
                 batch.update(alarmRef(userId, alarm.id), mapOf("lineContent" to newContent))
             }
-            batch.commit().await()
-            FirestoreUsage.recordWrite("alarms.updateLineContentForBranch", FirestoreUsage.WriteType.BATCH_COMMIT, matching.size)
+            batch.commitRecorded("alarms.updateLineContentForBranch", matching.size)
             UserDocSignal.bump(db, userId, UserDocSignal.Channel.ALARMS)
             Unit
         }

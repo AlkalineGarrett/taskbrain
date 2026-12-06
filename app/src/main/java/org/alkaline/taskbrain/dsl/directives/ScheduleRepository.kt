@@ -8,7 +8,6 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.alkaline.taskbrain.data.FirestoreUsage
 import org.alkaline.taskbrain.dsl.cache.DailyTimeTrigger
@@ -17,6 +16,11 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.Date
+import org.alkaline.taskbrain.data.commitRecorded
+import org.alkaline.taskbrain.data.deleteRecorded
+import org.alkaline.taskbrain.data.getRecorded
+import org.alkaline.taskbrain.data.setRecorded
+import org.alkaline.taskbrain.data.updateRecorded
 
 /**
  * Repository for managing scheduled directive actions in Firestore.
@@ -88,8 +92,7 @@ class ScheduleRepository(
                     "status" to ScheduleStatus.ACTIVE.name,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-                scheduleRef(userId, existing.id).update(updates).await()
-                FirestoreUsage.recordWrite("upsertSchedule", FirestoreUsage.WriteType.UPDATE)
+                scheduleRef(userId, existing.id).updateRecorded("upsertSchedule", updates)
                 Log.d(TAG, "Schedule updated: ${existing.id}")
                 existing.id
             } else {
@@ -113,8 +116,7 @@ class ScheduleRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-                ref.set(data).await()
-                FirestoreUsage.recordWrite("upsertSchedule", FirestoreUsage.WriteType.SET)
+                ref.setRecorded("upsertSchedule", data)
                 Log.d(TAG, "Schedule created: ${ref.id}")
                 ref.id
             }
@@ -132,9 +134,7 @@ class ScheduleRepository(
                 .whereEqualTo("noteId", branchId)
                 .whereEqualTo("directiveHash", directiveHash)
                 .limit(1)
-                .get()
-                .await()
-            FirestoreUsage.recordRead("findScheduleByBranchAndHash", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
+                .getRecorded("findScheduleByBranchAndHash")
             result.documents.firstOrNull()?.let { doc ->
                 mapToSchedule(doc.id, doc.data ?: emptyMap())
             }
@@ -150,9 +150,7 @@ class ScheduleRepository(
             val result = schedulesCollection(userId)
                 // On-disk key stays "noteId"; the value is a branchId.
                 .whereEqualTo("noteId", branchId)
-                .get()
-                .await()
-            FirestoreUsage.recordRead("getSchedulesForBranch", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
+                .getRecorded("getSchedulesForBranch")
             result.documents.mapNotNull { doc ->
                 try {
                     mapToSchedule(doc.id, doc.data ?: emptyMap())
@@ -172,9 +170,7 @@ class ScheduleRepository(
             val userId = requireUserId()
             val result = schedulesCollection(userId)
                 .whereEqualTo("status", ScheduleStatus.ACTIVE.name)
-                .get()
-                .await()
-            FirestoreUsage.recordRead("getAllActiveSchedules", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
+                .getRecorded("getAllActiveSchedules")
             result.documents.mapNotNull { doc ->
                 try {
                     mapToSchedule(doc.id, doc.data ?: emptyMap())
@@ -192,8 +188,7 @@ class ScheduleRepository(
     suspend fun getAllSchedules(): Result<List<Schedule>> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            val result = schedulesCollection(userId).get().await()
-            FirestoreUsage.recordRead("getAllSchedules", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
+            val result = schedulesCollection(userId).getRecorded("getAllSchedules")
             result.documents.mapNotNull { doc ->
                 try {
                     mapToSchedule(doc.id, doc.data ?: emptyMap())
@@ -217,9 +212,7 @@ class ScheduleRepository(
                 .whereEqualTo("status", ScheduleStatus.ACTIVE.name)
                 .whereLessThanOrEqualTo("nextExecution", beforeTime)
                 .orderBy("nextExecution", Query.Direction.ASCENDING)
-                .get()
-                .await()
-            FirestoreUsage.recordRead("getDueSchedules", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
+                .getRecorded("getDueSchedules")
             result.documents.mapNotNull { doc ->
                 try {
                     mapToSchedule(doc.id, doc.data ?: emptyMap())
@@ -238,8 +231,7 @@ class ScheduleRepository(
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
             val ref = scheduleRef(userId, scheduleId)
-            val doc = ref.get().await()
-            FirestoreUsage.recordRead("markScheduleExecuted", FirestoreUsage.ReadType.DOC_GET)
+            val doc = ref.getRecorded("markScheduleExecuted")
 
             if (!doc.exists()) {
                 throw IllegalStateException("Schedule not found: $scheduleId")
@@ -285,8 +277,7 @@ class ScheduleRepository(
                 base
             }
 
-            ref.update(updates).await()
-            FirestoreUsage.recordWrite("markScheduleExecuted", FirestoreUsage.WriteType.UPDATE)
+            ref.updateRecorded("markScheduleExecuted", updates)
             Log.d(TAG, "Schedule marked executed (success=$success): $scheduleId")
             Unit
         }
@@ -298,13 +289,13 @@ class ScheduleRepository(
     suspend fun pauseSchedule(scheduleId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            scheduleRef(userId, scheduleId).update(
+            scheduleRef(userId, scheduleId).updateRecorded(
+                "pauseSchedule",
                 mapOf(
                     "status" to ScheduleStatus.PAUSED.name,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
-            FirestoreUsage.recordWrite("pauseSchedule", FirestoreUsage.WriteType.UPDATE)
+            )
             Log.d(TAG, "Schedule paused: $scheduleId")
             Unit
         }
@@ -317,8 +308,7 @@ class ScheduleRepository(
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
             val ref = scheduleRef(userId, scheduleId)
-            val doc = ref.get().await()
-            FirestoreUsage.recordRead("resumeSchedule", FirestoreUsage.ReadType.DOC_GET)
+            val doc = ref.getRecorded("resumeSchedule")
 
             if (!doc.exists()) {
                 throw IllegalStateException("Schedule not found: $scheduleId")
@@ -326,7 +316,8 @@ class ScheduleRepository(
 
             val schedule = mapToSchedule(doc.id, doc.data ?: emptyMap())
 
-            ref.update(
+            ref.updateRecorded(
+                "resumeSchedule",
                 mapOf(
                     "status" to ScheduleStatus.ACTIVE.name,
                     "failureCount" to 0,
@@ -334,8 +325,7 @@ class ScheduleRepository(
                     "nextExecution" to calculateNextExecution(schedule.frequency, schedule.atTime),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
-            FirestoreUsage.recordWrite("resumeSchedule", FirestoreUsage.WriteType.UPDATE)
+            )
             Log.d(TAG, "Schedule resumed: $scheduleId")
             Unit
         }
@@ -347,13 +337,13 @@ class ScheduleRepository(
     suspend fun cancelSchedule(scheduleId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            scheduleRef(userId, scheduleId).update(
+            scheduleRef(userId, scheduleId).updateRecorded(
+                "cancelSchedule",
                 mapOf(
                     "status" to ScheduleStatus.CANCELLED.name,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
-            FirestoreUsage.recordWrite("cancelSchedule", FirestoreUsage.WriteType.UPDATE)
+            )
             Log.d(TAG, "Schedule cancelled: $scheduleId")
             Unit
         }
@@ -365,8 +355,7 @@ class ScheduleRepository(
     suspend fun deleteSchedule(scheduleId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            scheduleRef(userId, scheduleId).delete().await()
-            FirestoreUsage.recordWrite("deleteSchedule", FirestoreUsage.WriteType.DELETE)
+            scheduleRef(userId, scheduleId).deleteRecorded("deleteSchedule")
             Log.d(TAG, "Schedule deleted: $scheduleId")
             Unit
         }
@@ -378,14 +367,14 @@ class ScheduleRepository(
     suspend fun updateScheduleBranchId(scheduleId: String, branchId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            scheduleRef(userId, scheduleId).update(
+            scheduleRef(userId, scheduleId).updateRecorded(
+                "updateScheduleBranchId",
                 mapOf(
                     // On-disk key stays "noteId"; the value is a branchId.
                     "noteId" to branchId,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
-            FirestoreUsage.recordWrite("updateScheduleBranchId", FirestoreUsage.WriteType.UPDATE)
+            )
             Unit
         }
     }.onFailure { Log.e(TAG, "Error updating schedule branchId", it) }
@@ -399,9 +388,7 @@ class ScheduleRepository(
             val result = schedulesCollection(userId)
                 // On-disk key stays "noteId"; the value is a branchId.
                 .whereEqualTo("noteId", branchId)
-                .get()
-                .await()
-            FirestoreUsage.recordRead("cancelSchedulesForBranch", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
+                .getRecorded("cancelSchedulesForBranch")
 
             val batch = db.batch()
             for (doc in result.documents) {
@@ -413,8 +400,7 @@ class ScheduleRepository(
                     )
                 )
             }
-            batch.commit().await()
-            FirestoreUsage.recordWrite("cancelSchedulesForBranch", FirestoreUsage.WriteType.BATCH_COMMIT, result.documents.size)
+            batch.commitRecorded("cancelSchedulesForBranch", result.documents.size)
             Log.d(TAG, "Cancelled ${result.documents.size} schedules for branch: $branchId")
             Unit
         }
@@ -426,8 +412,7 @@ class ScheduleRepository(
     suspend fun getSchedule(scheduleId: String): Result<Schedule?> = runCatching {
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
-            val doc = scheduleRef(userId, scheduleId).get().await()
-            FirestoreUsage.recordRead("getSchedule", FirestoreUsage.ReadType.DOC_GET)
+            val doc = scheduleRef(userId, scheduleId).getRecorded("getSchedule")
             if (doc.exists()) {
                 mapToSchedule(doc.id, doc.data ?: emptyMap())
             } else {
@@ -452,9 +437,7 @@ class ScheduleRepository(
                 .whereGreaterThan("nextExecution", now)
                 .whereLessThanOrEqualTo("nextExecution", twentyFourHoursFromNow)
                 .orderBy("nextExecution", Query.Direction.ASCENDING)
-                .get()
-                .await()
-            FirestoreUsage.recordRead("getSchedulesForNext24Hours", FirestoreUsage.ReadType.GET_DOCS, result.documents.size)
+                .getRecorded("getSchedulesForNext24Hours")
 
             result.documents.mapNotNull { doc ->
                 try {
@@ -476,8 +459,7 @@ class ScheduleRepository(
         withContext(Dispatchers.IO) {
             val userId = requireUserId()
             val ref = scheduleRef(userId, scheduleId)
-            val doc = ref.get().await()
-            FirestoreUsage.recordRead("advanceNextExecution", FirestoreUsage.ReadType.DOC_GET)
+            val doc = ref.getRecorded("advanceNextExecution")
 
             if (!doc.exists()) {
                 throw IllegalStateException("Schedule not found: $scheduleId")
@@ -485,13 +467,13 @@ class ScheduleRepository(
 
             val schedule = mapToSchedule(doc.id, doc.data ?: emptyMap())
 
-            ref.update(
+            ref.updateRecorded(
+                "advanceNextExecution",
                 mapOf(
                     "nextExecution" to calculateNextExecution(schedule.frequency, schedule.atTime),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
-            FirestoreUsage.recordWrite("advanceNextExecution", FirestoreUsage.WriteType.UPDATE)
+            )
             Log.d(TAG, "Schedule nextExecution advanced: $scheduleId")
             Unit
         }

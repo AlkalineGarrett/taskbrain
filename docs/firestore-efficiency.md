@@ -48,7 +48,7 @@ Reference: every listener that records reads checks `snapshot.metadata.hasPendin
 
 ### 7. Instrument every read and write
 
-A read that isn't counted is a regression that won't be caught. Every `getDoc`, `getDocs`, `setDoc`, `updateDoc`, `deleteDoc`, batched commit, transaction, and snapshot delivery records to `FirestoreUsage`. The operation name should match the function (`loadNote`, `enforceTabLimit`, `RecentTabsRepo.listener`) so the report points at code, not symptoms. Listener events are tagged by initial-vs-update and fresh-vs-cached so the user can see at a glance whether the IndexedDB persistence layer is doing its job.
+A read that isn't counted is a regression that won't be caught. All Firestore I/O goes through one module per platform — web `data/firestoreIo.ts` (`getDocsRecorded`, `setDocRecorded`, `onSnapshotRecorded`, …), Android `data/FirestoreIo.kt` (`getRecorded`, `setRecorded`, `addSnapshotListenerRecorded`, …) — which records to `FirestoreUsage` as part of the call, so an operation can't be added uncounted. Guard tests (`firestoreIoGuard.test.ts`, `FirestoreIoGuardTest`) fail if any other file does Firestore I/O itself. The wrappers apply the billing rules uniformly: a server query counts at least one read, writes count once they succeed, a transaction counts a write only if it wrote, and listener snapshots share one classifier. The operation name should match the function (`loadNote`, `enforceTabLimit`, `RecentTabsRepo.listener`) so the report points at code, not symptoms. Listener events are tagged by initial-vs-update and fresh-vs-cached so the user can see at a glance whether the IndexedDB persistence layer is doing its job.
 
 If you add a new code path that touches Firestore and skip instrumentation, the next usage audit will see a hole.
 
@@ -59,7 +59,7 @@ If you add a new code path that touches Firestore and skip instrumentation, the 
 - Dedup logic reading from local UI state that's reset by navigation.
 - Direct `getDoc` falls back issued in parallel with a listener that's about to deliver the same data from IndexedDB.
 - A length check implemented as a full collection read.
-- A new repository method that doesn't call `firestoreUsage.recordRead/recordWrite`.
+- Firestore I/O outside `firestoreIo.ts` / `FirestoreIo.kt` (the guard tests catch it), or a usage label that doesn't name the calling function.
 
 ## When to reach for a non-cached read
 

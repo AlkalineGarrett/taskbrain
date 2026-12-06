@@ -36,29 +36,14 @@ object SignalListener {
         synchronized(lock) {
             if (registration != null) return
             registration = db.collection("users").document(userId)
-                .addSnapshotListener { snapshot, error ->
+                .addSnapshotListenerRecorded("SignalListener") { snapshot, error ->
                     if (error != null) {
                         Log.e(TAG, "signal listener error for userId=$userId", error)
-                        return@addSnapshotListener
+                        return@addSnapshotListenerRecorded
                     }
-                    if (snapshot == null) return@addSnapshotListener
-                    if (snapshot.metadata.hasPendingWrites()) {
-                        // Our own bump's local echo; the server-confirmed
-                        // delivery follows.
-                        FirestoreUsage.recordRead(
-                            "SignalListener",
-                            FirestoreUsage.ReadType.LISTENER_LOCAL_ECHO,
-                            1,
-                        )
-                        return@addSnapshotListener
-                    }
-                    val fromCache = snapshot.metadata.isFromCache
-                    FirestoreUsage.recordRead(
-                        "SignalListener",
-                        if (fromCache) FirestoreUsage.ReadType.LISTENER_UPDATE_CACHED
-                        else FirestoreUsage.ReadType.LISTENER_UPDATE_FRESH,
-                        1,
-                    )
+                    if (snapshot == null) return@addSnapshotListenerRecorded
+                    // Our own bump's local echo; the server-confirmed delivery follows.
+                    if (snapshot.metadata.hasPendingWrites()) return@addSnapshotListenerRecorded
                     dispatch(snapshot)
                 }
         }

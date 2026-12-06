@@ -7,10 +7,14 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.alkaline.taskbrain.data.FirestoreUsage
 import org.alkaline.taskbrain.data.NoteStore
+import org.alkaline.taskbrain.data.commitRecorded
+import org.alkaline.taskbrain.data.getRecorded
+import org.alkaline.taskbrain.data.setRecorded
+import org.alkaline.taskbrain.data.updateRecorded
+import org.alkaline.taskbrain.data.addSnapshotListenerRecorded
 
 /**
  * Repository for storing and retrieving directive execution results.
@@ -55,7 +59,7 @@ class DirectiveResultRepository(
             cacheReady[noteId]?.let { return it }
             val deferred = CompletableDeferred<Unit>()
             cacheReady[noteId] = deferred
-            listeners[noteId] = resultsCollection(noteId).addSnapshotListener { snapshot, error ->
+            listeners[noteId] = resultsCollection(noteId).addSnapshotListenerRecorded("DirectiveResultRepo.listener") { snapshot, error ->
                 if (error != null) {
                     val stack = error.stackTraceToString()
                     Log.e(
@@ -71,29 +75,14 @@ class DirectiveResultRepository(
                         "Check logcat tag '$TAG' for full diagnostic."
                     )
                     if (!deferred.isCompleted) deferred.complete(Unit)
-                    return@addSnapshotListener
+                    return@addSnapshotListenerRecorded
                 }
-                if (snapshot == null) return@addSnapshotListener
+                if (snapshot == null) return@addSnapshotListenerRecorded
                 val firstAlreadyDelivered = synchronized(cacheLock) {
                     firstSnapshotDelivered.contains(noteId)
                 }
-                if (firstAlreadyDelivered && snapshot.metadata.hasPendingWrites()) {
-                    FirestoreUsage.recordRead(
-                        "DirectiveResultRepo.listener",
-                        FirestoreUsage.ReadType.LISTENER_LOCAL_ECHO,
-                        snapshot.documentChanges.size,
-                    )
-                    return@addSnapshotListener
-                }
-                val fromCache = snapshot.metadata.isFromCache
-                val type = when {
-                    !firstAlreadyDelivered && fromCache -> FirestoreUsage.ReadType.LISTENER_INITIAL_CACHED
-                    !firstAlreadyDelivered -> FirestoreUsage.ReadType.LISTENER_INITIAL_FRESH
-                    fromCache -> FirestoreUsage.ReadType.LISTENER_UPDATE_CACHED
-                    else -> FirestoreUsage.ReadType.LISTENER_UPDATE_FRESH
-                }
-                val docCount = if (firstAlreadyDelivered) snapshot.documentChanges.size else snapshot.size()
-                FirestoreUsage.recordRead("DirectiveResultRepo.listener", type, docCount)
+                // Our own write's local echo: the cache already has it.
+                if (firstAlreadyDelivered && snapshot.metadata.hasPendingWrites()) return@addSnapshotListenerRecorded
                 val map = snapshot.documents.associate { doc ->
                     doc.id to (doc.toObject(DirectiveResult::class.java) ?: DirectiveResult())
                 }
@@ -127,8 +116,7 @@ class DirectiveResultRepository(
                 "error" to result.error,
                 "collapsed" to result.collapsed
             )
-            resultsCollection(noteId).document(directiveHash).set(data).await()
-            FirestoreUsage.recordWrite("saveDirectiveResult", FirestoreUsage.WriteType.SET)
+            resultsCollection(noteId).document(directiveHash).setRecorded("saveDirectiveResult", data)
             // Local-first: reflect our own write in the cache NOW. The listener
             // deliberately SKIPS the local (pending-writes) echo (see
             // ensureListener), so without this the acting client's getResult()
@@ -170,9 +158,7 @@ class DirectiveResultRepository(
     ): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
             resultsCollection(noteId).document(directiveHash)
-                .update("collapsed", collapsed)
-                .await()
-            FirestoreUsage.recordWrite("updateCollapsed", FirestoreUsage.WriteType.UPDATE)
+                .updateRecorded("updateCollapsed", "collapsed", collapsed)
             // Local-first: reflect the collapse toggle in the cache now (see saveResult).
             synchronized(cacheLock) {
                 cache[noteId]?.get(directiveHash)?.let { existing ->
@@ -190,15 +176,13 @@ class DirectiveResultRepository(
      */
     suspend fun deleteAllResults(noteId: String): Result<Unit> = runCatching {
         withContext(Dispatchers.IO) {
-            val snapshot = resultsCollection(noteId).get().await()
-            FirestoreUsage.recordRead("deleteAllResults", FirestoreUsage.ReadType.GET_DOCS, snapshot.documents.size)
+            val snapshot = resultsCollection(noteId).getRecorded("deleteAllResults")
             if (snapshot.isEmpty) return@withContext
             val batch = db.batch()
             snapshot.documents.forEach { doc ->
                 batch.delete(doc.reference)
             }
-            batch.commit().await()
-            FirestoreUsage.recordWrite("deleteAllResults", FirestoreUsage.WriteType.BATCH_COMMIT, snapshot.documents.size)
+            batch.commitRecorded("deleteAllResults", snapshot.documents.size)
             // Local-first: drop them from the cache now (see saveResult).
             synchronized(cacheLock) { cache[noteId] = emptyMap() }
             Unit
