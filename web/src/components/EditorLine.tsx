@@ -85,6 +85,10 @@ export function EditorLine({
   const content = line.content
   // depth comes from the structural `parentBranchId` chain, not tabs.
   const indentLevel = structuralIndentLevels(editorState.lines)[lineIndex] ?? 0
+  // Handlers capture the line's id and text as VALUES, never the LineState object: an object
+  // held across a reorder can come to mean another line (B2).
+  const lineId = line.effectiveId
+  const lineText = line.text
   const displayPrefix = (editorState.taskMarkers.get(line.effectiveId) ?? '') + prefix
 
   const lineSelection = editorState.getLineSelection(lineIndex)
@@ -149,10 +153,10 @@ export function EditorLine({
   const handleFocus = useCallback(() => {
     if (lineIndex !== editorState.focusedLineIndex) {
       if (!editorState.hasSelection) {
-        controller.focusLine(line.effectiveId)
+        controller.focusLine(lineId)
       }
     }
-  }, [controller, editorState, lineIndex, line.effectiveId])
+  }, [controller, editorState, lineIndex, lineId])
 
   // Glyph menu opened by right-click or long-press on a checkbox or bullet.
   const [glyphMenuPos, setGlyphMenuPos] = useState<{ x: number; y: number } | null>(null)
@@ -188,28 +192,28 @@ export function EditorLine({
       longPressFired.current = false
       return
     }
-    if (hasCheckbox(line.text)) {
-      controller.toggleCheckboxOnLine(line.effectiveId)
+    if (hasCheckbox(lineText)) {
+      controller.toggleCheckboxOnLine(lineId)
     } else {
-      controller.focusLine(line.effectiveId)
+      controller.focusLine(lineId)
     }
-  }, [controller, line.text, line.effectiveId])
+  }, [controller, lineText, lineId])
 
   const handleGutterContextMenu = useCallback((e: MouseEvent<HTMLDivElement>) => {
-    if (!hasAnyPrefix(line.text)) return
+    if (!hasAnyPrefix(lineText)) return
     e.preventDefault()
     setGlyphMenuPos({ x: e.clientX, y: e.clientY })
-  }, [line.text])
+  }, [lineText])
 
   const handleGutterPointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!hasAnyPrefix(line.text)) return
+    if (!hasAnyPrefix(lineText)) return
     longPressFired.current = false
     const { clientX, clientY } = e
     longPressTimer.current = window.setTimeout(() => {
       longPressFired.current = true
       setGlyphMenuPos({ x: clientX, y: clientY })
     }, 500)
-  }, [line.text])
+  }, [lineText])
 
   const isLineSelected = lineSelection != null
 

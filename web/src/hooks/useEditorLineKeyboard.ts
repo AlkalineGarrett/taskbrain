@@ -63,6 +63,9 @@ export function useEditorLineKeyboard({
   overlayRef,
 }: UseEditorLineKeyboardOptions): EditorLineKeyboardHandlers {
   const composingRef = useRef(false)
+  // Handlers capture the line id as a VALUE and resolve the line when they fire; a LineState held
+  // across a reorder can come to mean another line (B2).
+  const lineId = line.effectiveId
   const { handleUndo, handleRedo } = useUndoActions()
   const handleChange = useCallback(
     (e: ChangeEvent<HTMLTextAreaElement>) => {
@@ -75,9 +78,9 @@ export function useEditorLineKeyboard({
       if (composingRef.current) return
       const newContent = e.target.value
       const newCursor = e.target.selectionStart ?? newContent.length
-      controller.updateLineContent(line.effectiveId, newContent, newCursor)
+      controller.updateLineContent(lineId, newContent, newCursor)
     },
-    [controller, editorState, lineIndex, content, composingRef],
+    [controller, editorState, lineId, content, composingRef],
   )
 
   const handleCompositionStart = useCallback(() => {
@@ -89,9 +92,9 @@ export function useEditorLineKeyboard({
       composingRef.current = false
       const newContent = e.currentTarget.value
       const newCursor = e.currentTarget.selectionStart ?? newContent.length
-      controller.updateLineContent(line.effectiveId, newContent, newCursor)
+      controller.updateLineContent(lineId, newContent, newCursor)
     },
-    [controller, lineIndex, composingRef],
+    [controller, lineId, composingRef],
   )
 
   /** Let the textarea handle intra-line arrow navigation, then sync the cursor position back. */
@@ -100,10 +103,14 @@ export function useEditorLineKeyboard({
       const ta = inputRef.current
       if (!ta) return
       const newCursor = ta.selectionStart ?? 0
-      line.updateContent(content, newCursor)
+      // Cursor only, on the line as it is now: writing the render-time `content` back could
+      // overwrite newer text, and the captured object may have moved.
+      const current = editorState.lines.find((l) => l.effectiveId === lineId)
+      if (!current) return
+      current.updateFull(current.text, current.prefix.length + newCursor)
       editorState.requestFocusUpdate()
     }, 0)
-  }, [line, content, editorState, inputRef])
+  }, [lineId, editorState, inputRef])
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent<HTMLTextAreaElement>) => {
