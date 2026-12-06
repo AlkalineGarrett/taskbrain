@@ -9,7 +9,7 @@ import { levelAt, prominenceAt } from '@/data/AttentionSchedule'
 import { compileTaskAttention, taskProminence, taskBand, taskMarker, VisibilityBand } from '@/dsl/taskAttention'
 import { advanceCompletedOccurrence } from '@/dsl/recurrenceBookkeeping'
 import { TaskActivationState, TaskBandOrderState } from '@/editor/TaskActivationState'
-import { computeCompletedDisplay, sortCompletedToBottomIndexed, toTabIndentedTexts } from '@/editor/CompletedLineUtils'
+import { computeCompletedDisplay, sameInBandOrder, sortCompletedToBottomIndexed, toTabIndentedTexts } from '@/editor/CompletedLineUtils'
 import { applyTaskAttention } from '@/editor/TaskAttentionDisplay'
 
 describe('task prominence', () => {
@@ -218,4 +218,18 @@ it('moves a visible sibling up past a collapsed HIDDEN group as one unit', () =>
   state.focusedLineIndex = 6
   expect(controller.moveUp()).toBe(true)
   expect(toTabIndentedTexts(state.lines)).toEqual(['Edit test', '☐ First active', '☐ Last active', '☑ Done line', '☐ Hidden parent {.prominence: "hidden"}', '\t☐ Hidden child', '\t☐ Child with error {1 + 1}'])
+})
+
+describe('sameInBandOrder', () => {
+  const now = Date.UTC(2026, 8, 13, 12)
+  const stored = ['Work', '☐ A', '⊘ B', '☐ C']
+  it('treats a band display reorder as the same content', () => {
+    expect(sameInBandOrder(stored, ['Work', '☐ A', '☐ C', '⊘ B'], now, 'UTC')).toBe(true)
+  })
+  it('still detects real changes', () => {
+    expect(sameInBandOrder(stored, ['Work', '☐ A', '☐ C edited', '⊘ B'], now, 'UTC')).toBe(false)
+    expect(sameInBandOrder(stored, ['Work', '☐ C', '⊘ B', '☐ A'], now, 'UTC')).toBe(false) // reorder within ACTIVE
+    expect(sameInBandOrder(stored, ['Work', '☐ A', '☐ C'], now, 'UTC')).toBe(false)
+    expect(sameInBandOrder(stored, ['Work', '☐ A', '\t⊘ B', '☐ C'], now, 'UTC')).toBe(false) // depth change
+  })
 })

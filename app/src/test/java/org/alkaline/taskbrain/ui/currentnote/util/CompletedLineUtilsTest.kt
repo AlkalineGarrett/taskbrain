@@ -436,4 +436,15 @@ class CompletedLineUtilsTest {
         val hidden = setOf(0, 1)
         assertEquals(0, CompletedLineUtils.nearestVisibleLine(lines, 1, hidden))
     }
+
+    // Parity: web taskAttention.test.ts "sameInBandOrder".
+    @Test fun `sameInBandOrder treats a band display reorder as the same content`() {
+        val now = java.time.Instant.parse("2026-09-13T12:00:00Z").toEpochMilli()
+        val stored = listOf("Work", "☐ A", "⊘ B", "☐ C")
+        assertTrue(CompletedLineUtils.sameInBandOrder(stored, listOf("Work", "☐ A", "☐ C", "⊘ B"), now, "UTC"))
+        assertFalse(CompletedLineUtils.sameInBandOrder(stored, listOf("Work", "☐ A", "☐ C edited", "⊘ B"), now, "UTC"))
+        assertFalse(CompletedLineUtils.sameInBandOrder(stored, listOf("Work", "☐ C", "⊘ B", "☐ A"), now, "UTC"))
+        assertFalse(CompletedLineUtils.sameInBandOrder(stored, listOf("Work", "☐ A", "☐ C"), now, "UTC"))
+        assertFalse(CompletedLineUtils.sameInBandOrder(stored, listOf("Work", "☐ A", "\t⊘ B", "☐ C"), now, "UTC"))
+    }
 }

@@ -2,6 +2,7 @@ import { structuralSignature, signaturesEqual, type Note } from '@/data/Note'
 import { noteStore } from '@/data/NoteStore'
 import { InlineEditSession } from './InlineEditSession'
 import { wireFlattenGuardEditOp } from './flattenGuardEditOp'
+import { sameInBandOrder, toTabIndentedTexts } from './CompletedLineUtils'
 
 /** Wire the shared flatten-guard live-op detection onto a new embedded session. */
 function wireFlattenGuard(session: InlineEditSession): InlineEditSession {
@@ -155,7 +156,9 @@ export class InlineSessionManager {
 // Compare the editor's TAB-BEARING form (depth re-encoded from parentBranchId) against `newContent` (=
 // Note.text, also tab-bearing and reflecting optimistic updates). Legacy tab-bearing equality gate: detects
 // indentation changes but can miss same-depth reparenting.
-    if (newContent === session.editorState.toTabBearingText()) return
+    // Compared in band display order: the live band partition reorders a session for display
+    // without changing content (see CompletedLineUtils.sameInBandOrder).
+    if (sameInBandOrder(newContent.split('\n'), toTabIndentedTexts(session.editorState.lines))) return
 
     const storeLines = noteStore.getNote(noteId)?.lines
     if (!storeLines) {
@@ -202,6 +205,7 @@ export class InlineSessionManager {
     // Nothing to do when the full note content AND the visible set both already match — avoids a reload on every
 // directive re-eval echo.
     const sameContent = signaturesEqual(structuralSignature(storeLines), session.editorState.structuralSignature())
+      || sameInBandOrder(storeLines.map((l) => l.content), toTabIndentedTexts(session.editorState.lines))
     const sameVisible = newVisibleIds.size === session.hopperVisibleIds.size &&
       [...newVisibleIds].every((id) => session.hopperVisibleIds!.has(id))
     if (sameContent && sameVisible) return

@@ -237,11 +237,13 @@ private fun EditableViewNoteSection(
             // getSubtreeNote resolves both a root backing and a CHILD backing
             // (hopper(branch(...))); getNote alone is root-only.
             val storeLines = NoteStore.getSubtreeNote(note.id)?.lines ?: return@LaunchedEffect
-            // Tab-bearing string compare (not structuralSignature): keep this sync in
-            // the same text-only equality form as below; same-depth reparenting is invisible.
-            val fullTabBearing = storeLines.joinToString("\n") { it.content }
-            val sessionTabBearing = CompletedLineUtils.toTabIndentedTexts(session.editorState.lines).joinToString("\n")
-            if (fullTabBearing == sessionTabBearing && newVisibleIds == currentVisible) return@LaunchedEffect
+            // Tab-bearing text compare in band display order: the live band partition
+            // reorders the session for display (and its baseline with it), which must not
+            // read as an external change — that reload-then-reorder cycle recomposed forever.
+            // Same-depth reparenting stays invisible to this text-only form.
+            val storeTabBearing = storeLines.map { it.content }
+            val sessionTabBearing = CompletedLineUtils.toTabIndentedTexts(session.editorState.lines)
+            if (CompletedLineUtils.sameInBandOrder(storeTabBearing, sessionTabBearing) && newVisibleIds == currentVisible) return@LaunchedEffect
             session.setHopperVisibleIds(newVisibleIds, storeLines)
             session.editorState.initFromNoteLines(storeLines, preserveCursor = true)
             session.resetBaseline(session.editorState.text)
@@ -253,8 +255,8 @@ private fun EditableViewNoteSection(
 // structuralSignature(storeLines). This text-only equality gate compares tab-bearing text, not parent
 // identity. A same-depth reparent can still be invisible to this text-only comparison.
         val sessionTabBearing = CompletedLineUtils.toTabIndentedTexts(session.editorState.lines)
-            .joinToString("\n")
-        if (noteText == sessionTabBearing) return@LaunchedEffect
+        // Compared in band display order — see the hopper branch above.
+        if (CompletedLineUtils.sameInBandOrder(noteText.split("\n"), sessionTabBearing)) return@LaunchedEffect
         val storeLines = NoteStore.getNote(note.id)?.lines ?: run {
             // The note vanished from NoteStore, OR reconstruction had to heal
             // (orphan drop, mid-pull race). Skip; a later snapshot will trigger

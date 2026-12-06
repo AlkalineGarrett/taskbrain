@@ -190,6 +190,19 @@ export function sortCompletedToBottomIndexed(lineTexts: string[], nowMs = Date.n
   return [0, ...flattenIndices(sorted)]
 }
 
+/**
+ * True when two tab-indented line lists hold the same lines once each is put in band display
+ * order. The live band partition reorders a session for display without changing content, so
+ * external-change syncs compare in this form; a reorder within a band, an edit, or a depth
+ * change still differs.
+ */
+export function sameInBandOrder(a: string[], b: string[], nowMs = Date.now(), zoneId = Intl.DateTimeFormat().resolvedOptions().timeZone): boolean {
+  if (a.length !== b.length) return false
+  const pa = sortCompletedToBottomIndexed(a, nowMs, zoneId)
+  const pb = sortCompletedToBottomIndexed(b, nowMs, zoneId)
+  return pa.every((index, i) => a[index] === b[pb[i]!])
+}
+
 function parseForest(lines: string[]): TreeNode[] {
   const roots: TreeNode[] = []
   const stack: { depth: number; node: TreeNode }[] = []

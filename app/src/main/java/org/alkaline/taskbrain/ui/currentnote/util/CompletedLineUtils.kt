@@ -186,6 +186,19 @@ object CompletedLineUtils {
      * Returns the four-band index permutation, with future anchors sorted descending.
      * `result[i]` is the original line index that should appear at position `i` after sorting.
      */
+    /**
+     * True when two tab-indented line lists hold the same lines once each is put in band display
+     * order. The live band partition reorders a session for display without changing content, so
+     * external-change syncs compare in this form; a reorder within a band, an edit, or a depth
+     * change still differs. Mirror: web CompletedLineUtils.sameInBandOrder.
+     */
+    fun sameInBandOrder(a: List<String>, b: List<String>, nowMs: Long = System.currentTimeMillis(), zoneId: String = ZoneId.systemDefault().id): Boolean {
+        if (a.size != b.size) return false
+        val pa = sortCompletedToBottomIndexed(a, nowMs, zoneId)
+        val pb = sortCompletedToBottomIndexed(b, nowMs, zoneId)
+        return pa.indices.all { a[pa[it]] == b[pb[it]] }
+    }
+
     fun sortCompletedToBottomIndexed(lineTexts: List<String>, nowMs: Long = System.currentTimeMillis(), zoneId: String = ZoneId.systemDefault().id, configs: List<TaskAttention>? = null): List<Int> {
         if (lineTexts.size <= 1) return lineTexts.indices.toList()
         val roots = parseForest(lineTexts.drop(1))
