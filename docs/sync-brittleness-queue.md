@@ -1,0 +1,21 @@
+# Sync-brittleness work queue (2026-12-06 audit)
+
+Places where data had to be kept in sync with logic (or other data) by hand, and the structural fix that makes the synchronized change automatic. Worked top to bottom; each bug gets a failing test first. Status is updated as items land.
+
+| # | Item | Kind | Status |
+|---|---|---|---|
+| 1 | Cursor moves wipe merge history (`branchIdContentLengths`), so a later split loses a doc id | bug, both | |
+| 2 | Selection is stored as global offsets; a save-time reorder makes it cover other text. One `permuteLines` primitive owns reordering (objects, selection remap, atomic swap, notify) | bug + structure, both | |
+| 3 | Directive error classification differs by platform (case, rules, fallback) | bug, Android | |
+| 4 | `.created` / `.modified` are UTC on web, local on Android | bug, web | |
+| 5 | Moves rebuild line objects (B2 shape): route through `permuteLines` | structure, both | |
+| 6 | React handlers close over `LineState`; resolve the line by id when they fire | structure, web | |
+| 7 | Live band reorder vs reload/baseline/panic-save: Android `applyBandDisplayOrder` bypasses notify/atomic swap; main reload compares in order | structure, both | |
+| 8 | Save bookkeeping: `markSaved` reads live state after the await; embedded reload bypasses `reloadFrom` (Android) | bug (verify first), Android | |
+| 9 | Task attribute keys listed in ~7 places per platform; unchanged-line skip ignores `attrs` | structure + latent bug, both | |
+| 10 | Firestore cycle-break writes `null` on web, deletes the field on Android | drift | |
+| 11 | Occurrence (line history) serialization written in 4 places | structure, both | |
+| 12 | Line glyph detection has several definitions | structure, both | |
+| 13 | Production security rules untested | enforcement | |
+| 14 | Usage recording is manual (~160 calls) | enforcement | |
+| 15 | Web strings vs Android strings mapped by comment only | drift | |
