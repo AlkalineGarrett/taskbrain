@@ -56,15 +56,18 @@ export class LineState {
   }
 
   updateContent(newContent: string, newContentCursor: number): void {
-    this.text = this.prefix + newContent
-    this.cursorPosition = this.prefix.length + clamp(newContentCursor, 0, newContent.length)
-    this.branchIdContentLengths = []
+    this.updateFull(this.prefix + newContent, this.prefix.length + clamp(newContentCursor, 0, newContent.length))
   }
 
+  /**
+   * Merge history (`branchIdContentLengths`) describes the current text, so it is dropped only
+   * when the text changes. Cursor-only calls keep it; otherwise a cursor move followed by a
+   * split gives the absorbed line a fresh id and loses its doc.
+   */
   updateFull(newText: string, newCursor: number): void {
+    if (newText !== this.text) this.branchIdContentLengths = []
     this.text = newText
     this.cursorPosition = clamp(newCursor, 0, newText.length)
-    this.branchIdContentLengths = []
   }
 
   toggleBullet(): void {

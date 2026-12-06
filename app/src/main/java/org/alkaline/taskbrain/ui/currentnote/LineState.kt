@@ -91,9 +91,7 @@ class LineState(
      * Updates the content portion of the line, keeping the prefix.
      */
     fun updateContent(newContent: String, newContentCursor: Int) {
-        text = prefix + newContent
-        cursorPosition = prefix.length + newContentCursor.coerceIn(0, newContent.length)
-        branchIdContentLengths = emptyList()
+        updateFull(prefix + newContent, prefix.length + newContentCursor.coerceIn(0, newContent.length))
     }
 
     /** Sets cursor position without modifying text or branchIdContentLengths. */
@@ -102,12 +100,14 @@ class LineState(
     }
 
     /**
-     * Updates the full line text and cursor position.
+     * Updates the full line text and cursor position. Merge history ([branchIdContentLengths])
+     * describes the current text, so it is dropped only when the text changes: cursor-only calls
+     * keep it, otherwise a cursor move followed by a split gives the absorbed line a fresh id.
      */
     fun updateFull(newText: String, newCursor: Int) {
+        if (newText != text) branchIdContentLengths = emptyList()
         text = newText
         cursorPosition = newCursor.coerceIn(0, newText.length)
-        branchIdContentLengths = emptyList()
     }
 
     /**

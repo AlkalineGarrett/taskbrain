@@ -4,7 +4,7 @@ Places where data had to be kept in sync with logic (or other data) by hand, and
 
 | # | Item | Kind | Status |
 |---|---|---|---|
-| 1 | Cursor moves wipe merge history (`branchIdContentLengths`), so a later split loses a doc id | bug, both | |
+| 1 | Cursor moves wipe merge history (`branchIdContentLengths`), so a later split loses a doc id | bug, both | done: merge history is cleared only when the text changes |
 | 2 | Selection is stored as global offsets; a save-time reorder makes it cover other text. One `permuteLines` primitive owns reordering (objects, selection remap, atomic swap, notify) | bug + structure, both | |
 | 3 | Directive error classification differs by platform (case, rules, fallback) | bug, Android | |
 | 4 | `.created` / `.modified` are UTC on web, local on Android | bug, web | |
