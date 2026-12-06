@@ -155,8 +155,9 @@ class TaskAttentionTest {
         val session = org.alkaline.taskbrain.ui.currentnote.EditSession("id0", state, controller)
         val tracker = org.alkaline.taskbrain.ui.currentnote.TaskBandOrderState()
         fun reconcile(time: Long) {
-            tracker.observe(state.lines.map { it.effectiveId }, CompletedLineUtils.toTabIndentedTexts(state.lines), time, "UTC", state.attentionSaveVersion)?.let {
-                controller.applyBandDisplayOrder(it, time, "UTC")
+            val ids = state.lines.map { it.effectiveId }
+            tracker.observe(ids, CompletedLineUtils.toTabIndentedTexts(state.lines), time, "UTC", state.attentionSaveVersion)?.let { order ->
+                controller.applyBandDisplayOrder(order.map { ids[it] }, time, "UTC")
             }
         }
         controller.setCursor("id3", 0)
@@ -205,5 +206,22 @@ class TaskAttentionTest {
         assertEquals(setOf("id"), TaskActivationState().observe(listOf("id"), configs, now, now - 5 * 60_000))
         assertTrue(TaskActivationState().observe(listOf("id"), configs, now, now - 30_000).isEmpty())
         assertTrue(TaskActivationState().observe(listOf("id"), configs, now, null).isEmpty())
+    }
+
+    // Parity: web taskAttention.test.ts "applies a live band reorder by line id, and skips it if
+    // the lines changed since it was computed".
+    @Test fun liveBandReorderAppliesByIdAndSkipsWhenLinesChanged() {
+        val state = org.alkaline.taskbrain.ui.currentnote.EditorState()
+        state.initFromNoteLines(listOf("Note" to listOf("o0"), "☐ A" to listOf("o1"), "☐ B" to listOf("o2")),
+            preserveCursor = false, parentBranchIds = listOf(null, "o0", "o0"))
+        val controller = org.alkaline.taskbrain.ui.currentnote.EditorController(state)
+        val idOrder = listOf("o0", "o2", "o1")
+        val inserted = org.alkaline.taskbrain.ui.currentnote.LineState("☐ New").also { it.branchIds = listOf("o3"); it.parentBranchId = "o0" }
+        state.lines.add(inserted)
+        controller.applyBandDisplayOrder(idOrder, 0, "UTC")
+        assertEquals(listOf("Note", "☐ A", "☐ B", "☐ New"), state.lines.map { it.text })
+        state.lines.removeAt(3)
+        controller.applyBandDisplayOrder(idOrder, 0, "UTC")
+        assertEquals(listOf("Note", "☐ B", "☐ A"), state.lines.map { it.text })
     }
 }

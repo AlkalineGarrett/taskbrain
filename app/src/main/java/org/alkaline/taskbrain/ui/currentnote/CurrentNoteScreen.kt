@@ -1088,7 +1088,9 @@ private fun safePanicSaveLines(
 ): List<org.alkaline.taskbrain.data.NoteLine>? {
     val noteLines = controller.state.toNoteLines()
     val editorContent = noteLines.joinToString("\n") { it.content }
-    if (editorContent != currentUserContent) {
+    // A live band reorder permutes the editor without updating the userContent mirror; that is not
+    // the degenerate state this guard exists for, so compare in band order.
+    if (!org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils.sameInBandOrder(editorContent.split("\n"), currentUserContent.split("\n"))) {
         Log.w(
             "CurrentNoteScreen",
             "$trigger panic save: editor/userContent mismatch — refusing to save. " +
@@ -1202,7 +1204,12 @@ private fun DataLoadingEffects(
             // stripped, silently misses an external re-indent / reparent. Comparing
             // editorState directly also drops the flip-floppy tab-ful/tab-free
             // `userContent` mirror from the decision. See [structuralSignature].
-            val contentChanged = loadStatus.lines.structuralSignature() != editorState.structuralSignature()
+            // In band order: a live band reorder permutes the editor's lines, which is not a
+            // content change (comparing in order reloaded the editor and dropped focus).
+            val contentChanged = !org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils.sameInBandOrderBy(
+                loadStatus.lines.map { it.content }, loadStatus.lines.structuralSignature(),
+                org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils.toTabIndentedTexts(editorState.lines), editorState.structuralSignature(),
+            )
             // Capture focus BEFORE reloadFrom rebuilds the lines (which drops it).
             val hadFocus = editorHasFocus
             if (contentChanged) {

@@ -935,7 +935,14 @@ class EditorController(
     }
 
     /** Clock-driven band ordering preserves line objects and does not persist content. */
-    fun applyBandDisplayOrder(permutation: List<Int>, nowMs: Long, zone: String) {
+    fun applyBandDisplayOrder(idOrder: List<String>, nowMs: Long, zone: String) {
+        // The order was computed from the lines at an earlier composition; apply it by line id,
+        // and skip it if the lines have changed since (a positional permutation would drop or
+        // misplace lines).
+        val current = state.lines.map { it.effectiveId }
+        val index = current.withIndex().associate { (i, id) -> id to i }
+        if (idOrder.size != current.size || index.size != current.size || idOrder.any { it !in index }) return
+        val permutation = idOrder.map { index.getValue(it) }
         if (permutation.indices.all { permutation[it] == it }) return
         state.permuteLines(permutation)
         state.onBandDisplayOrderChanged?.invoke(nowMs, zone)

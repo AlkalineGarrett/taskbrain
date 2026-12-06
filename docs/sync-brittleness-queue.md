@@ -10,7 +10,7 @@ Places where data had to be kept in sync with logic (or other data) by hand, and
 | 4 | `.created` / `.modified` are UTC on web, local on Android | bug, web | done: one `localDateTimeIso` formatter for all instants entering the DSL |
 | 5 | Moves rebuild line objects (B2 shape): route through `permuteLines` | structure, both | done: moves go through `permuteLines` (web rebuilt objects; Android swapped non-atomically). Undo restore still rebuilds objects by design (snapshot content) |
 | 6 | React handlers close over `LineState`; resolve the line by id when they fire | structure, web | done: EditorLine and useEditorLineKeyboard handlers capture id/text values; native-nav cursor sync resolves the line by id and moves only the cursor |
-| 7 | Live band reorder vs reload/baseline/panic-save: Android `applyBandDisplayOrder` bypasses notify/atomic swap; main reload compares in order | structure, both | |
+| 7 | Live band reorder vs reload/baseline/panic-save: Android `applyBandDisplayOrder` bypasses notify/atomic swap; main reload compares in order | structure, both | done: reorder applied by line id (skipped if lines changed; atomic via `permuteLines`); Android panic-save guard and main reload compare in band order (`sameInBandOrderBy`). Remaining larger option: keep `lines` in stored order and render a derived display order |
 | 8 | Save bookkeeping: `markSaved` reads live state after the await; embedded reload bypasses `reloadFrom` (Android) | bug (verify first), Android | |
 | 9 | Task attribute keys listed in ~7 places per platform; unchanged-line skip ignores `attrs` | structure + latent bug, both | |
 | 10 | Firestore cycle-break writes `null` on web, deletes the field on Android | drift | |

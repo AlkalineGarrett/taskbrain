@@ -62,8 +62,8 @@ internal fun rememberTaskAttentionDisplay(
     val ids = lines.map { it.effectiveId }
     val bandOrder = remember(controller) { org.alkaline.taskbrain.ui.currentnote.TaskBandOrderState() }
     LaunchedEffect(controller, now, zone, controller.state.attentionSaveVersion) {
-        bandOrder.observe(ids, texts, now, zone, controller.state.attentionSaveVersion, placementConfigs)?.let {
-            controller.applyBandDisplayOrder(it, now, zone)
+        bandOrder.observe(ids, texts, now, zone, controller.state.attentionSaveVersion, placementConfigs)?.let { order ->
+            controller.applyBandDisplayOrder(order.map { ids[it] }, now, zone)
         }
     }
     val historyIds = ids.filterIndexed { i, id -> configs[i].recurring && controller.state.isSavedBranchId(id) }.sorted()

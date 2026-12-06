@@ -192,11 +192,19 @@ object CompletedLineUtils {
      * external-change syncs compare in this form; a reorder within a band, an edit, or a depth
      * change still differs. Mirror: web CompletedLineUtils.sameInBandOrder.
      */
-    fun sameInBandOrder(a: List<String>, b: List<String>, nowMs: Long = System.currentTimeMillis(), zoneId: String = ZoneId.systemDefault().id): Boolean {
-        if (a.size != b.size) return false
-        val pa = sortCompletedToBottomIndexed(a, nowMs, zoneId)
-        val pb = sortCompletedToBottomIndexed(b, nowMs, zoneId)
-        return pa.indices.all { a[pa[it]] == b[pb[it]] }
+    fun sameInBandOrder(a: List<String>, b: List<String>, nowMs: Long = System.currentTimeMillis(), zoneId: String = ZoneId.systemDefault().id): Boolean =
+        sameInBandOrderBy(a, a, b, b, nowMs, zoneId)
+
+    /**
+     * Like [sameInBandOrder] but compares per-line [aKeys]/[bKeys] (e.g. structural signatures,
+     * which also carry parent identity) after putting each side in the band order of its
+     * tab-indented [aTexts]/[bTexts].
+     */
+    fun <K> sameInBandOrderBy(aTexts: List<String>, aKeys: List<K>, bTexts: List<String>, bKeys: List<K>, nowMs: Long = System.currentTimeMillis(), zoneId: String = ZoneId.systemDefault().id): Boolean {
+        if (aTexts.size != bTexts.size || aKeys.size != aTexts.size || bKeys.size != bTexts.size) return false
+        val pa = sortCompletedToBottomIndexed(aTexts, nowMs, zoneId)
+        val pb = sortCompletedToBottomIndexed(bTexts, nowMs, zoneId)
+        return pa.indices.all { aKeys[pa[it]] == bKeys[pb[it]] }
     }
 
     fun sortCompletedToBottomIndexed(lineTexts: List<String>, nowMs: Long = System.currentTimeMillis(), zoneId: String = ZoneId.systemDefault().id, configs: List<TaskAttention>? = null): List<Int> {

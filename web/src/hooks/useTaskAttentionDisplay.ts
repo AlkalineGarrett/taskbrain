@@ -76,7 +76,7 @@ export function useTaskAttentionDisplay(base: AttentionDisplay, lines: LineState
   useEffect(() => {
     const order = bandOrder.observe(ids, texts, now, zone, controller.state.attentionSaveVersion, placementConfigs)
     if (order) {
-      controller.applyBandDisplayOrder(order, now, zone)
+      controller.applyBandDisplayOrder(order.map((index) => ids[index]!), now, zone)
       if (order.some((index, i) => index !== i)) refreshDisplay(v => v + 1)
     }
   }, [controller, bandOrder, now, zone, controller.state.attentionSaveVersion])

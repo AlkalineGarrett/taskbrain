@@ -709,12 +709,19 @@ export class EditorController {
   }
 
   /** Reorder existing line objects for a clock transition, without a content write or undo step. */
-  applyBandDisplayOrder(permutation: number[], nowMs: number, zone: string): void {
+  applyBandDisplayOrder(idOrder: readonly string[], nowMs: number, zone: string): void {
+    // The order was computed from the lines at an earlier render; apply it by line id, and skip
+    // it if the lines have changed since (a positional permutation would drop or misplace lines).
+    const current = this.state.lines.map((l) => l.effectiveId)
+    const index = new Map(current.map((id, i) => [id, i]))
+    if (idOrder.length !== current.length || index.size !== current.length || idOrder.some((id) => !index.has(id))) return
+    const permutation = idOrder.map((id) => index.get(id)!)
     if (permutation.every((value, i) => value === i)) return
     this.state.permuteLines(permutation)
     this.state.onBandDisplayOrderChanged?.(nowMs, zone)
     this.state.requestSilentUpdate()
   }
+
 
   advanceRecurringOnSave(nowMs: number, zoneId: string): Array<[string, OccurrenceRollover]> {
     const rollovers: Array<[string, OccurrenceRollover]> = []

@@ -154,7 +154,7 @@ it('reorders arrivals while preserving focus, clean baselines, and pending check
   const reconcile = (time: number) => {
     const order = tracker.observe(state.lines.map(l => l.effectiveId), toTabIndentedTexts(state.lines),
       time, 'UTC', state.attentionSaveVersion)
-    if (order) controller.applyBandDisplayOrder(order, time, 'UTC')
+    if (order) controller.applyBandDisplayOrder(order.map(i => state.lines[i]!.effectiveId), time, 'UTC')
   }
   controller.focusLine('id3')
   reconcile(now)
@@ -232,4 +232,20 @@ describe('sameInBandOrder', () => {
     expect(sameInBandOrder(stored, ['Work', '☐ A', '☐ C'], now, 'UTC')).toBe(false)
     expect(sameInBandOrder(stored, ['Work', '☐ A', '\t⊘ B', '☐ C'], now, 'UTC')).toBe(false) // depth change
   })
+})
+
+it('applies a live band reorder by line id, and skips it if the lines changed since it was computed', () => {
+  const state = new EditorState()
+  state.lines = ['Note', '☐ A', '☐ B'].map((t, i) => { const l = new LineState(t); l.branchIds = [`o${i}`]; l.parentBranchId = i ? 'o0' : null; return l })
+  const controller = new EditorController(state)
+  const idOrder = ['o0', 'o2', 'o1'] // computed for [Note, A, B]
+  // A line is inserted before the reorder lands: the order no longer describes these lines.
+  const inserted = new LineState('☐ New'); inserted.branchIds = ['o3']; inserted.parentBranchId = 'o0'
+  state.lines = [...state.lines, inserted]
+  controller.applyBandDisplayOrder(idOrder, 0, 'UTC')
+  expect(state.lines.map(l => l.text)).toEqual(['Note', '☐ A', '☐ B', '☐ New'])
+  // With matching lines it applies by id.
+  state.lines = state.lines.slice(0, 3)
+  controller.applyBandDisplayOrder(idOrder, 0, 'UTC')
+  expect(state.lines.map(l => l.text)).toEqual(['Note', '☐ B', '☐ A'])
 })
