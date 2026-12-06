@@ -96,10 +96,12 @@ class RecurrenceSaveFlowTest {
         repo().saveNote(noteId, lines, extraOpsBuilder = null, childrenBases = null).getOrThrow()
         val entry = lineHistoryRepo().readPage(branchId, pageSize = 10).single()
 
-        val reversal = lines.single().copy(content = seed, historyChange = HistoryChange(entry, remove = true))
+        // What the editor's reversal writes: the restored occurrence plus its reactivation stamp.
+        val restored = seed + " {.reactivated_at: parse_datetime(\"2020-01-01 10:00:00\")}"
+        val reversal = lines.single().copy(content = restored, historyChange = HistoryChange(entry, remove = true))
         repo().saveNote(noteId, listOf(reversal), extraOpsBuilder = null, childrenBases = null).getOrThrow()
 
-        waitFor { (readRawNote(noteId)?.get("content") as? String) == seed }
+        waitFor { (readRawNote(noteId)?.get("content") as? String) == restored }
         assertTrue(lineHistoryRepo().readPage(branchId, pageSize = 10).isEmpty())
     }
 }

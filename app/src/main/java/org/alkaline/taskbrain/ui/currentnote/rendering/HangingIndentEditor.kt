@@ -128,7 +128,7 @@ internal fun rememberHandlePositions(
 fun HangingIndentEditor(
     text: String,
     onTextChange: (String) -> Unit,
-    textStyle: TextStyle = TextStyle(fontSize = EditorConfig.FontSize, color = Color.Black),
+    textStyle: TextStyle = TextStyle(fontSize = EditorConfig.FontSize, lineHeight = EditorConfig.LineHeight, lineHeightStyle = EditorConfig.LineHeightStyle, color = Color.Black),
     state: EditorState = rememberEditorState(),
     controller: EditorController,
     externalFocusRequester: FocusRequester? = null,

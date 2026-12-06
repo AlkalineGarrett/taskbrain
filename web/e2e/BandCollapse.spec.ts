@@ -148,6 +148,32 @@ test.describe('BandCollapse', () => {
     await notShown(page, 'Child future')
   })
 
+  test('a collapsed summary row is exactly as tall as a line, so toggling a band shifts nothing', async ({ page }) => {
+    await gotoApp(page)
+    const childTitle = unique('height-child')
+    const childId = await seedMultiLineNote(page, `${childTitle}\n☐ Open\n☐ Hidden {.prominence: "hidden"}\n☑ Closed`)
+    await waitForNoteInStore(page, childId)
+    const hostTitle = unique('height-host')
+    const hostId = await seedMultiLineNote(page, `${hostTitle}\n☐ Host open\n☑ Host closed\n{view(note(id: "${childId}"))}`)
+    await waitForNoteInStore(page, hostId)
+    await openNote(page, hostTitle)
+    await shown(page, 'Closed')
+
+    const heights = () => page.evaluate(() => {
+      const h = (el: Element) => Math.round(el.getBoundingClientRect().height * 100) / 100
+      const line = h(document.querySelector('[data-line-index="1"]')!)
+      // Summary rows are the grid rows that contain a band caret but no editable line.
+      const summaries = [...document.querySelectorAll('button[aria-label^="Expand "][aria-label$=" band"]')]
+        .map(caret => h(caret.parentElement!))
+      return { line, summaries }
+    })
+    await toggleFromMenu(page, 'completed')
+    await expect(summaries(page, '(1 completed)')).toHaveCount(2)
+    const measured = await heights()
+    expect(measured.summaries.length).toBe(3) // host completed; embedded hidden + completed
+    for (const height of measured.summaries) expect(height).toBe(measured.line)
+  })
+
   test('an embedded note follows the open note context, independent of opening it directly', async ({ page }) => {
     await gotoApp(page)
     const childTitle = unique('embedded-child')

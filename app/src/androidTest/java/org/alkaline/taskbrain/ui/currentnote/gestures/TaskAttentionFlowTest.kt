@@ -64,4 +64,16 @@ class TaskAttentionFlowTest {
         assertTrue(2 in controller.hiddenIndices)
         assertEquals(hidden, controller.state.lines[2].text)
     }
+
+    // A collapsed summary replaces lines, so it must be exactly one line tall: any extra height
+    // shifts every row below whenever a band is toggled. Row height = distance to the next row.
+    @Test fun collapsedSummaryRowIsExactlyOneLineTall() {
+        render("☐ Active", "☐ Second", "Plain", """☐ Hidden {.prominence: "hidden"}""", "☑ Done", "☑ Last")
+        fun top(text: String) = rule.onNodeWithText(text, substring = true).fetchSemanticsNode().boundsInRoot.top
+        val lineHeight = top("Second") - top("Active")
+        assertEquals("line without a prefix", lineHeight, top("(1 hidden)") - top("Plain"), 0.5f)
+        assertEquals("collapsed summary", lineHeight, top("Done") - top("(1 hidden)"), 0.5f)
+        // "Done" is the first line of the expanded COMPLETED band, so it carries the caret.
+        assertEquals("expanded first line", lineHeight, top("Last") - top("Done"), 0.5f)
+    }
 }

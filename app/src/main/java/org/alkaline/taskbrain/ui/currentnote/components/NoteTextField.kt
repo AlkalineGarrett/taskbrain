@@ -100,6 +100,8 @@ fun NoteTextField(
         ) {
             val textStyle = TextStyle(
                 fontSize = EditorConfig.FontSize,
+                lineHeight = EditorConfig.LineHeight,
+                lineHeightStyle = EditorConfig.LineHeightStyle,
                 color = textColor
             )
 

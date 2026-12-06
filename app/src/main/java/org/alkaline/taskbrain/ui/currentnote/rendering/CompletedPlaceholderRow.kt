@@ -35,12 +35,12 @@ fun CompletedPlaceholderRow(
         else -> R.string.completed_count
     }
     val color = if (future) colorResource(R.color.task_future) else Color.Gray
-    Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()
         .then(if (isSelected && !hopper) Modifier.background(EditorConfig.SelectionColor) else Modifier)
         .onGloballyPositioned { onHeightMeasured(it.size.height.toFloat()) }) {
         BasicText("\t".repeat(indentLevel) + stringResource(label, count), style = textStyle.copy(color = color), modifier = Modifier.weight(1f))
         if (onToggle != null) BandCaret(
             if (future) org.alkaline.taskbrain.data.CollapsibleBand.Future else if (scheduled) org.alkaline.taskbrain.data.CollapsibleBand.Hidden else org.alkaline.taskbrain.data.CollapsibleBand.Completed,
-            expanded = false, onToggle = onToggle)
+            expanded = false, onToggle = onToggle, textStyle = textStyle)
     }
 }

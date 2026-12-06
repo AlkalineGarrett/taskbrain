@@ -17,6 +17,17 @@ object EditorConfig {
     /** Default font size for editor text */
     val FontSize = 16.sp
 
+    /**
+     * Fixed line height for every editor row (web: 1.5rem line-height). Without it each row's
+     * height follows the fonts it renders — a checkbox glyph's fallback font made task lines
+     * taller than plain lines and band summaries, so toggling a band shifted the rows below.
+     */
+    val LineHeight = 24.sp
+    val LineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+        alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+        trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.None,
+    )
+
     // ============================================
     // Padding
     // ============================================

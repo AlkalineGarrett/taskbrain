@@ -7,10 +7,12 @@
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
   align-items: stretch;
+  /* Exactly one line tall (no vertical padding): a collapsed summary replaces lines and
+   * holds a 1.5rem band caret, so any extra height shifts every row below on toggle. */
   min-height: 1.5rem;
   color: var(--color-text-tertiary);
   font-size: 0.875rem;
-  padding: 0.125rem 0;
+  padding: 0;
 }
 
 .noteIdCell {
@@ -50,7 +52,8 @@
 
 .content {
   grid-column: content;
-  padding: 0.125rem 0.25rem;
+  padding: 0 0.25rem;
+  line-height: 1.5rem;
 }
 
 .content.selected {

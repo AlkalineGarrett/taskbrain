@@ -343,6 +343,7 @@ internal fun ControlledLineView(
         controller.state.bandHeaders[lineIndex]?.let { header ->
             BandCaret(header.band, expanded = true,
                 onToggle = { controller.state.setBandCollapsed(lineIndex, true, header.band) },
+                textStyle = textStyle,
                 modifier = Modifier.align(androidx.compose.ui.Alignment.Top))
         }
     }

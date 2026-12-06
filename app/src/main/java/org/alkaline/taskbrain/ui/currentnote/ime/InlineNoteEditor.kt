@@ -449,7 +449,7 @@ internal fun InlineNoteEditor(source: OccurrenceProjection, textStyle: TextStyle
                 style = textStyle.copy(color = textStyle.color.copy(alpha = 0.55f)))
         }
         source.onCollapse?.let { org.alkaline.taskbrain.ui.currentnote.rendering.BandCaret(
-            org.alkaline.taskbrain.data.CollapsibleBand.Completed, expanded = true, onToggle = it) }
+            org.alkaline.taskbrain.data.CollapsibleBand.Completed, expanded = true, onToggle = it, textStyle = textStyle) }
 
     }
 }
