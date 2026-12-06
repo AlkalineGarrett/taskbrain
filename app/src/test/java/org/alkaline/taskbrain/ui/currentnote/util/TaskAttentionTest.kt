@@ -174,4 +174,36 @@ class TaskAttentionTest {
         assertFalse(session.isDirty)
     }
 
+
+    // Parity: web taskAttention.test.ts "due curve and arrival edge cases".
+    @Test fun dateOnlyDueEqualsMidnightDatetimeDue() {
+        val now = ms("2026-09-13T12:00:00Z")
+        val dateOnly = TaskAttention.compile("""☐ A {.due: parse_date("2026-09-14")}""", "UTC")
+        val midnight = TaskAttention.compile("""☐ B {.due: parse_datetime("2026-09-14 00:00")}""", "UTC")
+        assertEquals(dateOnly.anchorMs, midnight.anchorMs)
+        assertEquals(dateOnly.startMs, midnight.startMs)
+        assertEquals(VisibilityBand.Future, dateOnly.band(now))
+        assertEquals(VisibilityBand.Future, midnight.band(now))
+    }
+
+    @Test fun explicitFutureStartOverridesDueToday() {
+        val now = ms("2026-09-13T12:00:00Z")
+        assertEquals(VisibilityBand.Future, TaskAttention.compile("""☐ A {.due: parse_date("2026-09-13")} {.start: parse_datetime("2026-09-13 13:00")}""", "UTC").band(now))
+    }
+
+    @Test fun escalationCurveHoldsBackATaskDueLaterToday() {
+        val now = ms("2026-09-13T12:00:00Z")
+        val curve = TaskAttention.compile("""☐ A {.due: parse_datetime("2026-09-13 12:30")} {escalate(top_n: "-10m")}""", "UTC")
+        assertEquals(VisibilityBand.Future, curve.band(now))
+        assertEquals(VisibilityBand.Active, curve.band(now + 20 * 60_000))
+        assertEquals(VisibilityBand.Active, TaskAttention.compile("""☐ A {.due: parse_datetime("2026-09-13 12:30")}""", "UTC").band(now))
+    }
+
+    @Test fun arrivalOnOpenHighlightsOnlyWhenStartPassedAfterLastSave() {
+        val now = ms("2026-09-13T12:00:00Z")
+        val configs = listOf(TaskAttention.compile("""☐ Future {.start: parse_datetime("2026-09-13 11:59")}""", "UTC"))
+        assertEquals(setOf("id"), TaskActivationState().observe(listOf("id"), configs, now, now - 5 * 60_000))
+        assertTrue(TaskActivationState().observe(listOf("id"), configs, now, now - 30_000).isEmpty())
+        assertTrue(TaskActivationState().observe(listOf("id"), configs, now, null).isEmpty())
+    }
 }

@@ -177,3 +177,45 @@ it('history projection slots respect sibling boundaries and spacer barriers', ()
   expect(occurrenceViewEnd(texts, 2)).toBe(3)
   expect(occurrenceViewEnd(texts, 6)).toBe(6)
 })
+
+describe('due curve and arrival edge cases', () => {
+  const now = Date.UTC(2026, 8, 13, 12)
+  const cfg = (text: string) => compileTaskAttention(text, 'UTC')
+  it('treats a date-only due exactly like a datetime due at local midnight', () => {
+    const dateOnly = cfg('☐ A {.due: parse_date("2026-09-14")}')
+    const midnight = cfg('☐ B {.due: parse_datetime("2026-09-14 00:00")}')
+    expect(dateOnly.anchorMs).toBe(midnight.anchorMs)
+    expect(dateOnly.startMs).toBe(midnight.startMs)
+    expect(taskBand(dateOnly, now)).toBe(VisibilityBand.Future)
+    expect(taskBand(midnight, now)).toBe(VisibilityBand.Future)
+  })
+  it('lets an explicit future start override a due today', () => {
+    expect(taskBand(cfg('☐ A {.due: parse_date("2026-09-13")} {.start: parse_datetime("2026-09-13 13:00")}'), now)).toBe(VisibilityBand.Future)
+  })
+  it('lets an escalation curve hold back a task due later today', () => {
+    const c = cfg('☐ A {.due: parse_datetime("2026-09-13 12:30")} {escalate(top_n: "-10m")}')
+    expect(taskBand(c, now)).toBe(VisibilityBand.Future)
+    expect(taskBand(c, now + 20 * 60_000)).toBe(VisibilityBand.Active)
+    // Without the curve, the default due-day reveal (local midnight) makes it active now.
+    expect(taskBand(cfg('☐ A {.due: parse_datetime("2026-09-13 12:30")}'), now)).toBe(VisibilityBand.Active)
+  })
+  it('highlights an arrival on open only when the start passed after the last save', () => {
+    const configs = [cfg('☐ Future {.start: parse_datetime("2026-09-13 11:59")}')]
+    expect([...new TaskActivationState().observe(['id'], configs, now, now - 5 * 60_000)]).toEqual(['id'])
+    expect(new TaskActivationState().observe(['id'], configs, now, now - 30_000).size).toBe(0)
+    expect(new TaskActivationState().observe(['id'], configs, now, null).size).toBe(0)
+  })
+})
+
+it('moves a visible sibling up past a collapsed HIDDEN group as one unit', () => {
+  const texts = ['Edit test', '☐ First active', '☐ Last active', '☐ Hidden parent {.prominence: "hidden"}', '\t☐ Hidden child', '\t☐ Child with error {1 + 1}', '☑ Done line']
+  const state = new EditorState()
+  state.lines = texts.map((t, i) => { const l = new LineState(t.replace(/^\t+/, '')); l.branchIds = [`m${i}`]; return l })
+  state.lines.forEach((l, i) => { l.parentBranchId = i === 0 ? null : texts[i]!.startsWith('\t') ? 'm3' : 'm0' })
+  const controller = new EditorController(state)
+  controller.hiddenIndices = new Set([3, 4, 5])
+  state.scheduledHiddenLineIds = new Set(['m3', 'm4', 'm5'])
+  state.focusedLineIndex = 6
+  expect(controller.moveUp()).toBe(true)
+  expect(toTabIndentedTexts(state.lines)).toEqual(['Edit test', '☐ First active', '☐ Last active', '☑ Done line', '☐ Hidden parent {.prominence: "hidden"}', '\t☐ Hidden child', '\t☐ Child with error {1 + 1}'])
+})

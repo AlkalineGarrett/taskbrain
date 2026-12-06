@@ -115,4 +115,24 @@ class FirestoreAccountStatsTest {
             assertTrue(e.message!!.contains("Missing or insufficient permissions."))
         }
     }
+
+    // Parity: web FirestoreInventoryReader.test.ts "rejects local pending writes instead of reporting them as stored".
+    @Test fun `server reads refuse while local writes are still pending`() = runTest {
+        val snapshot = io.mockk.mockk<com.google.firebase.firestore.DocumentSnapshot>(relaxed = true)
+        io.mockk.every { snapshot.metadata.hasPendingWrites() } returns true
+        val task = io.mockk.mockk<com.google.android.gms.tasks.Task<com.google.firebase.firestore.DocumentSnapshot>>(relaxed = true)
+        io.mockk.every { task.addOnSuccessListener(any<com.google.android.gms.tasks.OnSuccessListener<com.google.firebase.firestore.DocumentSnapshot>>()) } returns task
+        io.mockk.every { task.isComplete } returns true
+        io.mockk.every { task.isCanceled } returns false
+        io.mockk.every { task.exception } returns null
+        io.mockk.every { task.result } returns snapshot
+        val db = io.mockk.mockk<com.google.firebase.firestore.FirebaseFirestore>(relaxed = true)
+        io.mockk.every { db.document("users/me").get(com.google.firebase.firestore.Source.SERVER) } returns task
+        try {
+            FirestoreAccountStats.reader(db) {}.get("users/me")
+            fail("Pending writes must not be measured")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message!!.contains("pending"))
+        }
+    }
 }

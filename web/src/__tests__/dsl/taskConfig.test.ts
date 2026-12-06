@@ -1,6 +1,6 @@
 import { setProperty } from '@/dsl/runtime/NotePropertyHandler'
 import { describe, it, expect } from 'vitest'
-import { extractTaskConfig, extractAttrs } from '../../dsl/taskConfig'
+import { extractTaskConfig, extractAttrs, taskAttributeDisplayError } from '../../dsl/taskConfig'
 import { AttentionLevel } from '../../data/AttentionLevel'
 import type { DateVal, DateTimeVal, DayTimeOffsetVal, StringVal } from '../../dsl/runtime/DslValue'
 
@@ -121,4 +121,18 @@ it('reactivation is an inert occurrence attribute that round-trips through the d
   await expect(setProperty({} as never, 'reactivated_at', value, {} as never)).resolves.toBeUndefined()
   const text = '{.reactivated_at: parse_datetime("2026-01-02 12:00:00")}'
   expect(extractAttrs(text)).toEqual({ reactivated_at: '2026-01-02T12:00:00' })
+})
+
+describe('scheduling attribute diagnostics (exact text, parity with Android)', () => {
+  const error = (directive: string, line = `☐ Task ${directive}`) => taskAttributeDisplayError(directive, line)
+  it('names the accepted values for each unusable attribute', () => {
+    expect(error('{.start: "tomorrow"}')).toBe('Unrecognized start: use a date or datetime, or a due-relative day/time offset.')
+    expect(error('{.due: "soon"}')).toBe('Unrecognized due: use a date or datetime.')
+    expect(error('{.prominence: "unknown"}')).toBe('Unrecognized prominence: use "hidden", "dimmed", or "normal".')
+    expect(error('{.start: parse_day_time_offset("-1d")}')).toBe('relative .start also needs .due to be set')
+  })
+  it('accepts a relative start once the line has a due', () => {
+    expect(error('{.start: parse_day_time_offset("-1d")}', '☐ Task {.due: parse_date("2026-01-02")} {.start: parse_day_time_offset("-1d")}')).toBeNull()
+    expect(error('{.prominence: "dimmed"}')).toBeNull()
+  })
 })

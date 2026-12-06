@@ -62,8 +62,22 @@ class RecurrenceStampSaveTest {
         state.occurrenceReversals[id] = entry
         controller.prepareForSave(utcMs(2026,1,2,12), "UTC")
         assertTrue(state.text.contains("2026-01-02 10:00:00"))
+        assertTrue(state.text.contains("""{.reactivated_at: parse_datetime("2026-01-02 12:00:00")}"""))
         assertEquals(true, state.historyChanges[id]?.remove)
         assertEquals(1, state.lines.size)
+    }
+
+    @Test
+    fun `a ghost unchecked then rechecked before save leaves the save a no-op`() {
+        val (controller, state) = controllerWith("""☐ Ping {recur(after: "1d")} {.due: parse_datetime("2026-01-03 10:00")}""")
+        val id = state.lines[0].effectiveId
+        val entry = org.alkaline.taskbrain.data.LineHistoryEntry(id, utcMs(2026,1,2,10), "☑", "2026-01-02T10:00:00", "2026-01-02T11:00:00")
+        val before = state.text
+        state.occurrenceReversals[id] = entry
+        state.occurrenceReversals.remove(id)
+        controller.prepareForSave(utcMs(2026,1,2,12), "UTC")
+        assertEquals(before, state.text)
+        assertTrue(state.historyChanges.isEmpty())
     }
 
     @Test

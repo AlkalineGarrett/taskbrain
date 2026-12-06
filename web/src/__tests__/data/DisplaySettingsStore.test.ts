@@ -145,3 +145,19 @@ it('produces migration and context-default payloads accepted by the real Firesto
     // Validation is local; deliberately do not commit either batch.
   } finally { await deleteApp(app) }
 })
+
+it('records every display-settings write and seed read in the usage report', async () => {
+  const store = new DisplaySettingsStore()
+  store.attach(db, auth)
+  const write = vi.spyOn(firestoreUsage, 'recordWrite')
+  const read = vi.spyOn(firestoreUsage, 'recordRead')
+  io.setDoc.mockResolvedValueOnce(undefined)
+  await store.set('U', 'p', 'future', 'collapsed')
+  expect(write).toHaveBeenCalledWith('displaySettings.set', 'SET')
+  const transaction = { get: vi.fn().mockResolvedValue(snapshot({})), set: vi.fn() }
+  io.runTransaction.mockImplementation(async (_db, body) => body(transaction))
+  await store.seed('U', false)
+  expect(read).toHaveBeenCalledWith('displaySettings.seed', 'DOC_GET')
+  expect(write).toHaveBeenCalledWith('displaySettings.seed', 'TRANSACTION')
+  write.mockRestore(); read.mockRestore()
+})

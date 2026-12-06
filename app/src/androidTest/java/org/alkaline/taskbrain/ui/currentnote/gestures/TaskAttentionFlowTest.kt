@@ -45,13 +45,16 @@ class TaskAttentionFlowTest {
 
     private fun EditorController.texts() = state.lines.map { it.text }
 
+    // FUTURE sorts by due when present, so the arriving line (later due, earlier start) sits
+    // above another FUTURE line and visibly moves below it on arrival.
     @Test fun futureTaskMovesIntoActiveAtItsStartWithoutRewritingText() {
         val deadline = RecurrenceBookkeeping.wallClock(System.currentTimeMillis() + 8_000, ZoneId.systemDefault().id)
-        val future = """☐ Future {.start: parse_datetime("$deadline")}"""
-        val controller = render(future, "☐ Active")
-        assertEquals(listOf("Note", future, "☐ Active"), controller.texts())
-        rule.waitUntil(15_000) { controller.texts() == listOf("Note", "☐ Active", future) }
-        assertTrue(1 !in controller.hiddenIndices && 2 !in controller.hiddenIndices)
+        val arriving = """☐ Arriving {.due: parse_date("2099-12-31")} {.start: parse_datetime("$deadline")}"""
+        val far = """☐ Far {.start: parse_datetime("2099-01-01 09:00")}"""
+        val controller = render(arriving, far, "☐ Active")
+        assertEquals(listOf("Note", arriving, far, "☐ Active"), controller.texts())
+        rule.waitUntil(15_000) { controller.texts() == listOf("Note", far, arriving, "☐ Active") }
+        assertTrue(controller.hiddenIndices.isEmpty())
     }
 
     @Test fun hiddenTaskCollapsesToSummaryByDefaultWithoutEditingIt() {

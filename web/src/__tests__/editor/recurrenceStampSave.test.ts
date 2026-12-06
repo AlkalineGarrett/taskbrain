@@ -100,8 +100,20 @@ describe('save-only recurring completion', () => {
     state.occurrenceReversals.set('seed0', entry)
     controller.prepareForSave(Date.UTC(2026, 0, 2, 12), 'UTC')
     expect(state.text).toContain('2026-01-02 10:00:00')
+    expect(state.text).toContain('{.reactivated_at: parse_datetime("2026-01-02 12:00:00")}')
     expect(state.historyChanges.get('seed0')).toEqual({ entry, remove: true })
     expect(state.lines).toHaveLength(1)
+  })
+  it('a ghost unchecked then rechecked before save leaves the save a no-op', () => {
+    const { controller, state } = controllerWith('☐ Ping {recur(after: "1d")} {.due: parse_datetime("2026-01-03 10:00")}')
+    const entry = { branchId: 'seed0', anchorMs: Date.UTC(2026, 0, 2, 10), glyph: '☑',
+      due: '2026-01-02T10:00:00', resolvedAt: '2026-01-02T11:00:00' }
+    const before = state.text
+    state.occurrenceReversals.set('seed0', entry)
+    state.occurrenceReversals.delete('seed0')
+    controller.prepareForSave(Date.UTC(2026, 0, 2, 12), 'UTC')
+    expect(state.text).toBe(before)
+    expect(state.historyChanges.size).toBe(0)
   })
 })
 

@@ -62,3 +62,20 @@ describe('implicit occurrence views', () => {
     expect(screen.getByRole('button', { name: 'Expand completed band' })).toBeInTheDocument()
   })
 })
+
+it('renders child ghosts before parent ghosts and never shows a branch id for a ghost', () => {
+  const state = new EditorState()
+  state.initFromNoteLines([
+    { text: 'Title', branchIds: ['rootId0'], parentBranchId: null },
+    { text: '☐ Parent prose {recur(after: "1d")}', branchIds: ['parentBranch1'], parentBranchId: 'rootId0' },
+    { text: '☐ Child prose {recur(after: "1d")}', branchIds: ['childBranch2'], parentBranchId: 'parentBranch1' },
+  ])
+  const controller = new EditorController(state)
+  const entry = (branchId: string, glyph: string) => ({ branchId, anchorMs: Date.UTC(2026, 0, 2), glyph, due: '2026-01-02', resolvedAt: '2026-01-02T10:00:00' })
+  state.occurrenceEntries.set('parentBranch1', entry('parentBranch1', '☑'))
+  state.occurrenceEntries.set('childBranch2', entry('childBranch2', '▣'))
+  state.occurrenceSlots.set(2, ['parentBranch1', 'childBranch2'])
+  render(<OccurrenceViews controller={controller} endIndex={2} combinedSummary={null} />)
+  expect(screen.getAllByRole('checkbox').map(c => c.textContent?.trim())).toEqual(['↺▣', '↺☑'])
+  expect(screen.queryByText(/parentBranch1|childBranch2/)).toBeNull()
+})

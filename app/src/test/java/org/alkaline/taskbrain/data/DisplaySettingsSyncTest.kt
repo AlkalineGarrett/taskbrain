@@ -41,6 +41,24 @@ class DisplaySettingsSyncTest {
         DisplaySettingsStore.start(db, "user")
     }
     @After fun cleanup() { DisplaySettingsStore.clear() }
+    // Parity: web DisplaySettingsStore.test.ts "observes sign-out…" / "rejects stale listener…".
+    @Test fun switchingAccountsDropsThePreviousAccountsSettings() = runTest {
+        DisplaySettingsStore.set("N", "parent", CollapsibleBand.Future, BandState.Collapsed)
+        assertEquals(BandState.Collapsed, DisplaySettingsStore.resolve("N", listOf("parent"), CollapsibleBand.Future))
+        DisplaySettingsStore.start(db, "other")
+        assertEquals(BandState.Expanded, DisplaySettingsStore.resolve("N", listOf("parent"), CollapsibleBand.Future))
+    }
+    // Parity: web DisplaySettingsStore.test.ts "records every display-settings write and seed read".
+    @Test fun recordsEveryDisplaySettingsWriteAndSeedReadInTheUsageReport() = runTest {
+        mockkObject(FirestoreUsage)
+        try {
+            DisplaySettingsStore.set("N", "parent", CollapsibleBand.Future, BandState.Collapsed)
+            verify { FirestoreUsage.recordWrite("displaySettings.set", FirestoreUsage.WriteType.SET) }
+            DisplaySettingsStore.seed("N", false)
+            verify { FirestoreUsage.recordRead("displaySettings.seed", FirestoreUsage.ReadType.DOC_GET) }
+            verify { FirestoreUsage.recordWrite("displaySettings.seed", FirestoreUsage.WriteType.TRANSACTION) }
+        } finally { unmockkObject(FirestoreUsage) }
+    }
     @Test fun seedsFalseOnceAndDoesNotOverwriteAnExplicitValue() = runTest {
         DisplaySettingsStore.seed("N", false)
         assertEquals(BandState.Collapsed, DisplaySettingsStore.resolve("N", emptyList(), CollapsibleBand.Completed))

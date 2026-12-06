@@ -159,4 +159,14 @@ class TaskConfigExtractorTest {
         assertEquals(mapOf("reactivated_at" to "2026-01-02T12:00:00"), extractAttrs("""{.reactivated_at: parse_datetime("2026-01-02 12:00:00")}"""))
     }
 
+
+    @Test fun `scheduling attribute diagnostics name the accepted values (exact text, parity with web)`() {
+        fun error(directive: String, line: String = "☐ Task $directive") = TaskConfigExtractor.attributeDisplayError(directive, line)
+        assertEquals("Unrecognized start: use a date or datetime, or a due-relative day/time offset.", error("""{.start: "tomorrow"}"""))
+        assertEquals("Unrecognized due: use a date or datetime.", error("""{.due: "soon"}"""))
+        assertEquals("Unrecognized prominence: use \"hidden\", \"dimmed\", or \"normal\".", error("""{.prominence: "unknown"}"""))
+        assertEquals("relative .start also needs .due to be set", error("""{.start: parse_day_time_offset("-1d")}"""))
+        assertNull(error("""{.start: parse_day_time_offset("-1d")}""", """☐ Task {.due: parse_date("2026-01-02")} {.start: parse_day_time_offset("-1d")}"""))
+        assertNull(error("""{.prominence: "dimmed"}"""))
+    }
 }
