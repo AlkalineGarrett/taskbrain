@@ -185,6 +185,17 @@ describe('whole-note save', () => {
     ))
   })
 
+  // B2 ("tapping one box toggles a sibling"): the save-time sort used to move text and ids
+  // between line objects, so anything holding a line object (a row's memoized click handler)
+  // silently pointed at a different line after the save. Each object must stay its own line.
+  it('keeps each line object bound to its own line through the save-time sort', () => {
+    const { controller, state } = editor(lines('Note', '☐ Active', '☑ Done', '☐ Later'))
+    const before = new Map(state.lines.map(l => [l.effectiveId, l]))
+    controller.prepareForSave(at(0), ZONE)
+    expect(state.lines.slice(0, 3).map(l => l.text)).toEqual(['Note', '☐ Active', '☐ Later'])
+    for (const line of state.lines) expect(before.get(line.effectiveId)).toBe(line)
+  })
+
   describe('save-only completion', () => {
     const DAILY = '{recur("FREQ=DAILY")} {.due: parse_datetime("2026-01-01 09:00")}'
     const fixture = lines(

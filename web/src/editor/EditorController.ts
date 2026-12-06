@@ -766,18 +766,14 @@ export class EditorController {
     const permutation = sortCompletedToBottomIndexed(toTabIndentedTexts(this.state.lines), nowMs, zoneId)
     const sorted = permutation.map((origIdx) => currentTexts[origIdx]!)
     if (sorted.every((t, i) => t === currentTexts[i])) return false
-    const oldBranchIds = this.state.lines.map((l) => [...l.branchIds])
-    const oldContentLengths = this.state.lines.map((l) => [...l.branchIdContentLengths])
-    // the reorder moves content+ids between line objects; permute the
-    // pre-sort structural depths onto the new order (depth travels with the line).
+    // Reorder the line OBJECTS: each keeps its own text, ids and cursor, so anything holding a
+    // line (a row's memoized handler, a cache) still refers to the same line afterwards. Moving
+    // content between objects instead made a click on one checkbox toggle another (B2).
+    // Depth travels with the line, so permute the pre-sort structural depths the same way.
+    const original = [...this.state.lines]
     const oldDepths = this.state.tabDepthsFromStructure()
     this.executeOperation(OperationType.SORT_COMPLETED, () => {
-      this.state.lines.forEach((line, i) => {
-        const origIndex = permutation[i]!
-        line.updateFull(sorted[i]!, Math.min(line.cursorPosition, sorted[i]!.length))
-        line.branchIds = oldBranchIds[origIndex]!
-        line.branchIdContentLengths = oldContentLengths[origIndex]!
-      })
+      this.state.lines = permutation.map((origIdx) => original[origIdx]!)
       this.state.reassignParentsFromDepths(permutation.map((origIdx) => oldDepths[origIdx] ?? 0), 'sort-completed')
       this.state.notifyChange()
     })

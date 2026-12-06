@@ -998,17 +998,16 @@ class EditorController(
         )
         val sorted = permutation.map { currentTexts[it] }
         if (sorted == currentTexts) return false
-        val oldBranchIds = state.lines.map { it.branchIds }
-        val oldContentLengths = state.lines.map { it.branchIdContentLengths }
-        // the reorder moves content+ids between line objects; permute the
-        // pre-sort structural depths onto the new order (depth travels with the line).
+        // Reorder the line OBJECTS: each keeps its own text, ids and cursor, so anything holding a
+        // line still refers to the same line afterwards. Moving content between objects instead
+        // made a tap on one checkbox toggle another (B2). Depth travels with the line, so permute
+        // the pre-sort structural depths the same way.
+        val original = state.lines.toList()
         val oldDepths = state.tabDepthsFromStructure()
         executeOperation(OperationType.SORT_COMPLETED) {
-            state.lines.forEachIndexed { i, line ->
-                val origIndex = permutation[i]
-                line.updateFull(sorted[i], line.cursorPosition.coerceIn(0, sorted[i].length))
-                line.branchIds = oldBranchIds[origIndex]
-                line.branchIdContentLengths = oldContentLengths[origIndex]
+            Snapshot.withMutableSnapshot {
+                state.lines.clear()
+                state.lines.addAll(permutation.map { original[it] })
             }
             state.reassignParentsFromDepths(permutation.map { oldDepths[it] }, "sort-completed")
             state.notifyChange()

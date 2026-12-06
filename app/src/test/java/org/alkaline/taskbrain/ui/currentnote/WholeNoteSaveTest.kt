@@ -178,6 +178,17 @@ class WholeNoteSaveTest {
         ), pasted)
     }
 
+    // B2 ("tapping one box toggles a sibling"): the save-time sort used to move text and ids
+    // between line objects, so anything holding a line object silently pointed at a different
+    // line after the save. Each object must stay its own line.
+    @Test fun `keeps each line object bound to its own line through the save-time sort`() {
+        val (controller, state) = editor(lines("Note", "☐ Active", "☑ Done", "☐ Later"))
+        val before = state.lines.associateBy { it.effectiveId }
+        controller.prepareForSave(at(0), "UTC")
+        assertEquals(listOf("☐ Active", "☐ Later"), state.lines.drop(1).take(2).map { it.text })
+        for (line in state.lines) org.junit.Assert.assertSame(before[line.effectiveId], line)
+    }
+
     private val daily = """{recur("FREQ=DAILY")} {.due: parse_datetime("2026-01-01 09:00")}"""
     private val saveOnlyFixture get() = lines(
         "Save-only test",

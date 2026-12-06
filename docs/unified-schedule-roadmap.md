@@ -40,7 +40,7 @@ Separate verification and non-blocking follow-ups:
 - Phase 3: `attrs.due` index smoke test against the Firestore emulator.
 - Decide whether internal `cancelled` terminology should match the DSL key `canceled_at`; the current DSL spelling has one L.
 - Keep stored audit attributes while reducing directive-chip noise on closed tasks; rendering behavior needs specification.
-- Intermittent sibling-checkbox routing issue (B2) remains open. The `[cbx]` diagnostics were removed (backlog #26); re-instrument if it recurs.
+- Sibling-checkbox routing issue (B2) fixed 2026-12-06: the save-time sort now reorders line objects instead of moving content between them (backlog #26).
 
 ## Phase 7 — Visibility bands and occurrence views — implemented, verification pending
 

@@ -85,7 +85,7 @@ Landed (both platforms, unit-green — web full suite + Android affected suites)
 - [ ] **On-device / browser smoke:** reconcile trigger fires at load; the cascade (check/cancel/uncheck/uncancel round-trips); the `▣` glyph size on Android; the web closed-glyph context-menu fix (full-height clickable, opaque).
 - [ ] **`canceled_at` spelling:** the DSL key is `canceled_at` (one L, per the user's request) while the internal glyph code is `cancelled` (two L). Decide whether to reconcile them or keep the split documented.
 - [ ] **Directive-noise cleanup (deferred to a followup):** closed tasks accumulate visible `{.resolved_at}` / `{.canceled_at}` / `{.due}` chips. Intended direction is rendering-side — keep them stored but hide the chips on closed lines (or fold into an `attrs`-only view). Not yet scoped.
-- [ ] **B2 intermittent bug watch:** tapping one checkbox occasionally toggles a sibling (reported at the same visual level). Non-reproducible on demand; `[cbx]` debug logs are in place (backlog #26) to capture a trace when it recurs.
+- [x] **B2 intermittent bug watch (fixed 2026-12-06; save-time sort moved content between line objects — see backlog #26):** tapping one checkbox occasionally toggles a sibling (reported at the same visual level). Non-reproducible on demand; `[cbx]` debug logs are in place (backlog #26) to capture a trace when it recurs.
 
 Recurring tasks ship without touching alarms or the server. The terminology, directive-noise, and intermittent-bug follow-ups remain tracked in the current roadmap independently of Phase 6 verification.
 

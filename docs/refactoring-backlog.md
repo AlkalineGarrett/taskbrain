@@ -32,7 +32,7 @@ Surfaced across the Phase-6 work and its `/simplify` passes, plus the standing e
   Dragging across the collapsed-completed placeholder row loses the drag direction, so the gutter selection resolves the wrong way. Thread the direction through the placeholder row's gutter handling.
 
 - [x] **26. Strip the `[cbx]` debug logging (web-only).** _(done 2026-09-29, `c599bf7`)_
-  The `[cbx]` scaffolding in `EditorController.ts` and `EditorLine.tsx` has been removed. It was retained to trap the intermittent B2 checkbox-routing bug (tapping one box toggles a sibling); B2 was not recorded as caught before removal, so it remains open and is now uninstrumented. Re-add targeted logging if it recurs.
+  The `[cbx]` scaffolding in `EditorController.ts` and `EditorLine.tsx` has been removed. B2 (tapping one box toggles a sibling) was later reproduced and fixed (2026-12-06): the save-time sort moved text and ids between line objects, so a row's memoized click handler kept an object that now held a different line. The sort now reorders the objects themselves (both platforms); regression tests: `wholeNoteSave` / `WholeNoteSaveTest` line identity, `CheckboxAfterSaveReorder` e2e.
 
 > **Duplicate note:** the task-list item "Android: typing lag on large notes — virtualize the non-lazy editor" is the same work as **backlog #18** (Column+verticalScroll → LazyColumn). Track it there, not as a new item.
 
