@@ -55,6 +55,9 @@ describe('SignalListener', () => {
   it('ignores local pending writes without swallowing the server confirmation', () => {
     const notes = vi.fn()
     SignalListener.subscribe('NOTES', notes)
+    emit({ lastNoteChange: stamp(0) }) // initial load
+    expect(mocks.recordRead).toHaveBeenLastCalledWith('SignalListener', 'LISTENER_INITIAL_FRESH', 1)
+    notes.mockClear()
     emit({ lastNoteChange: stamp(1) }, true)
     expect(notes).not.toHaveBeenCalled()
     expect(mocks.recordRead).toHaveBeenLastCalledWith('SignalListener', 'LISTENER_LOCAL_ECHO', 1)
@@ -67,7 +70,7 @@ describe('SignalListener', () => {
     const notes = vi.fn()
     SignalListener.subscribe('NOTES', notes)
     emit({ lastNoteChange: stamp(5) }, false, true)
-    expect(mocks.recordRead).toHaveBeenLastCalledWith('SignalListener', 'LISTENER_UPDATE_CACHED', 1)
+    expect(mocks.recordRead).toHaveBeenLastCalledWith('SignalListener', 'LISTENER_INITIAL_CACHED', 1)
     emit({ lastNoteChange: stamp(5) })
     expect(notes).toHaveBeenCalledTimes(1)
   })

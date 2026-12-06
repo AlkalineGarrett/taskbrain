@@ -1,11 +1,8 @@
 import {
   collection,
   doc,
-  getDoc,
-  getDocs,
   query,
   serverTimestamp,
-  updateDoc,
   where,
   type Firestore,
 } from 'firebase/firestore'
@@ -13,7 +10,7 @@ import type { Note, NoteLine } from '@/data/Note'
 import { branchToNote, noteFromFirestore } from '@/data/NoteBranch'
 import { allocateBranchId } from '@/data/BranchId'
 import { NoteRepository } from '@/data/NoteRepository'
-import { firestoreUsage } from '@/data/FirestoreUsage'
+import { getDocRecorded, getDocsRecorded, updateDocRecorded } from '@/data/firestoreIo'
 import { UserDocSignal } from '@/data/UserDocSignal'
 import { type NoteOperations, NoteOperationException } from './NoteOperations'
 
@@ -37,8 +34,7 @@ export class NoteRepositoryOperations implements NoteOperations {
   }
 
   private async fetchNote(noteId: string): Promise<Note> {
-    const snap = await getDoc(this.noteRef(noteId))
-    firestoreUsage.recordRead('dsl.fetchNote', 'DOC_GET')
+    const snap = await getDocRecorded('dsl.fetchNote', this.noteRef(noteId))
     if (!snap.exists()) {
       throw new NoteOperationException(`Note not found: ${noteId}`)
     }
@@ -47,8 +43,7 @@ export class NoteRepositoryOperations implements NoteOperations {
 
   private async updateAndFetch(noteId: string, updates: Record<string, unknown>): Promise<Note> {
     const ref = this.noteRef(noteId)
-    await updateDoc(ref, { ...updates, updatedAt: serverTimestamp() })
-    firestoreUsage.recordWrite('dsl.updateNote', 'UPDATE')
+    await updateDocRecorded('dsl.updateNote', ref, { ...updates, updatedAt: serverTimestamp() })
     void UserDocSignal.bump(this.db, this.userId, 'NOTES')
     return this.fetchNote(noteId)
   }
@@ -68,8 +63,7 @@ export class NoteRepositoryOperations implements NoteOperations {
   }
 
   async getNoteById(noteId: string): Promise<Note | null> {
-    const snap = await getDoc(this.noteRef(noteId))
-    firestoreUsage.recordRead('dsl.getNoteById', 'DOC_GET')
+    const snap = await getDocRecorded('dsl.getNoteById', this.noteRef(noteId))
     if (!snap.exists()) return null
     return branchToNote(noteFromFirestore(snap.id, snap.data()))
   }
@@ -80,8 +74,7 @@ export class NoteRepositoryOperations implements NoteOperations {
       where('userId', '==', this.userId),
       where('path', '==', path),
     )
-    const snapshot = await getDocs(q)
-    firestoreUsage.recordRead('dsl.findByPath', 'GET_DOCS', snapshot.size)
+    const snapshot = await getDocsRecorded('dsl.findByPath', q)
     if (snapshot.empty) return null
     const d = snapshot.docs[0]!
     return branchToNote(noteFromFirestore(d.id, d.data()))

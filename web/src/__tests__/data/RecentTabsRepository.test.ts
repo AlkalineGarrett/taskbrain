@@ -81,8 +81,7 @@ describe('RecentTabsRepository', () => {
       repo.subscribe(subscriber)
       void repo.getOpenTabs()
       // Let ensureListenerAttached register its listener.
-      await Promise.resolve()
-      expect(registeredListener).not.toBeNull()
+      await vi.waitFor(() => expect(registeredListener).not.toBeNull())
       registeredListener!(fakeSnapshot({ tabIds: ['a', 'b'], fromCache: true }))
       expect(repo.getCachedTabs().map((t) => t.noteId)).toEqual(['a', 'b'])
       expect(subscriber).toHaveBeenCalledTimes(1)
@@ -160,8 +159,7 @@ describe('RecentTabsRepository', () => {
         lastAccessedAt: null,
       }))
       const writePromise = repo.addOrUpdateTab('fresh', 'Fresh')
-      await Promise.resolve()
-      expect(registeredListener).not.toBeNull()
+      await vi.waitFor(() => expect(registeredListener).not.toBeNull())
       registeredListener!(fakeSnapshot({ tabIds: overflowing.map((t) => t.noteId) }))
       await writePromise
 

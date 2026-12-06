@@ -1,10 +1,10 @@
 import {
   Bytes, DocumentReference, GeoPoint, Timestamp, VectorValue,
-  collection, collectionGroup, doc, documentId, getDocFromServer, getDocsFromServer,
+  collection, collectionGroup, doc, documentId,
   limit, orderBy, query, startAfter, where,
   type DocumentData, type Firestore, type QueryDocumentSnapshot,
 } from 'firebase/firestore'
-import { firestoreUsage } from './FirestoreUsage'
+import { getDocRecorded, getDocsRecorded } from './firestoreIo'
 
 const utf8 = new TextEncoder()
 const stringBytes = (value: string) => utf8.encode(value).length + 1
@@ -106,10 +106,7 @@ export function firestoreInventoryReader(db: Firestore, checkAccount: () => void
     async get(path) {
       signal?.throwIfAborted()
       checkAccount()
-      const snapshot = await inventoryOperation(`Document get: ${path}`, () => waitForInventoryRequest(getDocFromServer(doc(db, path)).then(result => {
-        firestoreUsage.recordRead('accountStats.document', 'DOC_GET')
-        return result
-      }), signal))
+      const snapshot = await inventoryOperation(`Document get: ${path}`, () => waitForInventoryRequest(getDocRecorded('accountStats.document', doc(db, path), { source: 'server' }), signal))
       checkAccount()
       if (snapshot.metadata.hasPendingWrites) throw new Error('Save synchronization is still pending. Try again after it finishes.')
       return snapshot.exists() ? { path, data: snapshot.data() } : null
@@ -126,12 +123,9 @@ export function firestoreInventoryReader(db: Firestore, checkAccount: () => void
           'Order: document ID ascending; limit: 500',
           `Start after: ${cursor?.ref.path ?? '(first page)'}`,
         ].join('\n')
-        const page = await inventoryOperation(details, () => waitForInventoryRequest(getDocsFromServer(query(source,
+        const page = await inventoryOperation(details, () => waitForInventoryRequest(getDocsRecorded('accountStats.scan', query(source,
           ...(owner ? [where('userId', '==', owner)] : []),
-          orderBy(documentId()), ...(cursor ? [startAfter(cursor)] : []), limit(500))).then(result => {
-          firestoreUsage.recordRead('accountStats.scan', 'GET_DOCS', Math.max(1, result.size))
-          return result
-        }), signal))
+          orderBy(documentId()), ...(cursor ? [startAfter(cursor)] : []), limit(500)), { source: 'server' }), signal))
         checkAccount()
         if (page.metadata.hasPendingWrites) throw new Error('Save synchronization is still pending. Try again after it finishes.')
         for (const snapshot of page.docs) yield { path: snapshot.ref.path, data: snapshot.data() }

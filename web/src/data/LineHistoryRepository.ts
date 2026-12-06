@@ -1,7 +1,6 @@
 import {
   collection,
   doc,
-  getDocs,
   query,
   orderBy,
   limit as fsLimit,
@@ -9,7 +8,7 @@ import {
   type Firestore,
   type QueryConstraint,
 } from 'firebase/firestore'
-import { firestoreUsage } from './FirestoreUsage'
+import { getDocsRecorded } from './firestoreIo'
 
 /**
  * One occurrence's history record — the minimal, out-of-tree snapshot a task
@@ -112,8 +111,7 @@ export class LineHistoryRepository {
     const col = this.occurrencesCollection(branchId)
     const constraints: QueryConstraint[] = [orderBy('anchorMs', newestFirst ? 'desc' : 'asc'), fsLimit(pageSize)]
     if (afterAnchorMs !== null) constraints.push(startAfter(afterAnchorMs))
-    const snap = await getDocs(query(col, ...constraints))
-    firestoreUsage.recordRead('LineHistoryRepo.readPage', 'GET_DOCS', snap.size)
+    const snap = await getDocsRecorded('LineHistoryRepo.readPage', query(col, ...constraints))
     return snap.docs.map((d) => occurrenceFromDoc(d.data() as Partial<LineHistoryEntry>, branchId))
   }
 }

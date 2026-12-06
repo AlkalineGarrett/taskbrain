@@ -1,10 +1,7 @@
 import { occurrenceRef, occurrenceToDoc } from './LineHistoryRepository'
 import {
-  addDoc,
   collection,
   doc,
-  getDoc,
-  getDocs,
   query,
   where,
   serverTimestamp,
@@ -20,7 +17,7 @@ import { flattenGuardStore } from './FlattenGuardStore'
 import { noteFromFirestore, type NoteBranch } from './NoteBranch'
 import { reconstructNote, reconstructNoteLines } from './NoteReconstruction'
 import { noteStore, NoteStoreNotLoadedError } from './NoteStore'
-import { firestoreUsage } from './FirestoreUsage'
+import { addDocRecorded, commitBatchRecorded, getDocRecorded, getDocsRecorded } from './firestoreIo'
 import { allocateBranchId } from './BranchId'
 import { isLive, NoteState } from './NoteState'
 import { DeletionSource, newDeletionBatchId } from './DeletionSource'
@@ -472,7 +469,7 @@ export class NoteRepository {
    *
    * Orphan-bearing notes pay one extra `DOC_GET` per session-init
    * until the next save heals `children`. Tag:
-   * `firestoreUsage.recordRead('loadNoteFullyAwait.firestoreOneShot')`.
+   * the `loadNoteFullyAwait.firestoreOneShot` usage read.
    */
   private async loadNoteFullyAwait(noteId: string): Promise<Note> {
     // NB: requireUserId() is deferred to the Firestore fallback below, not
@@ -510,8 +507,7 @@ export class NoteRepository {
     // The note isn't in the local cache — this is the only path that needs the
     // network, and thus a real authenticated uid.
     const userId = this.requireUserId()
-    const docSnap = await getDoc(this.noteRef(noteId))
-    firestoreUsage.recordRead('loadNoteFullyAwait.firestoreOneShot', 'DOC_GET')
+    const docSnap = await getDocRecorded('loadNoteFullyAwait.firestoreOneShot', this.noteRef(noteId))
     if (!docSnap.exists()) {
       return {
         id: noteId,
@@ -572,8 +568,7 @@ export class NoteRepository {
   private async loadNoteLines(note: NoteBranch): Promise<NoteLine[]> {
     const userId = this.requireUserId()
     const descendantQuery = query(this.notesRef, where('rootNoteId', '==', note.id), where('userId', '==', userId))
-    const descendantSnap = await getDocs(descendantQuery)
-    firestoreUsage.recordRead('loadNoteLines', 'GET_DOCS', descendantSnap.size)
+    const descendantSnap = await getDocsRecorded('loadNoteLines', descendantQuery)
 
     const parsed = descendantSnap.docs.map((d) => noteFromFirestore(d.id, d.data()))
     // Include same-batch deleted descendants when the note itself is
@@ -615,8 +610,7 @@ export class NoteRepository {
     return this.logged('loadNotesWithFullContent', async () => {
       const userId = this.requireUserId()
       const q = query(this.notesRef, where('userId', '==', userId))
-      const snapshot = await getDocs(q)
-      firestoreUsage.recordRead('loadNotesWithFullContent', 'GET_DOCS', snapshot.size)
+      const snapshot = await getDocsRecorded('loadNotesWithFullContent', q)
 
       const allNotes = snapshot.docs
         .map((d) => noteFromFirestore(d.id, d.data()))
@@ -645,8 +639,7 @@ export class NoteRepository {
     return this.logged('loadUserNotes', async () => {
       const userId = this.requireUserId()
       const q = query(this.notesRef, where('userId', '==', userId))
-      const snapshot = await getDocs(q)
-      firestoreUsage.recordRead('loadUserNotes', 'GET_DOCS', snapshot.size)
+      const snapshot = await getDocsRecorded('loadUserNotes', q)
 
       return snapshot.docs
         .map((d) => noteFromFirestore(d.id, d.data()))
@@ -658,8 +651,7 @@ export class NoteRepository {
     return this.logged('loadAllUserNotes', async () => {
       const userId = this.requireUserId()
       const q = query(this.notesRef, where('userId', '==', userId))
-      const snapshot = await getDocs(q)
-      firestoreUsage.recordRead('loadAllUserNotes', 'GET_DOCS', snapshot.size)
+      const snapshot = await getDocsRecorded('loadAllUserNotes', q)
 
       return snapshot.docs
         .map((d) => noteFromFirestore(d.id, d.data()))
@@ -670,8 +662,7 @@ export class NoteRepository {
   async loadNoteById(noteId: string): Promise<NoteBranch | null> {
     return this.logged('loadNoteById', async () => {
       this.requireUserId()
-      const docSnap = await getDoc(this.noteRef(noteId))
-      firestoreUsage.recordRead('loadNoteById', 'DOC_GET')
+      const docSnap = await getDocRecorded('loadNoteById', this.noteRef(noteId))
       if (!docSnap.exists()) return null
       return noteFromFirestore(docSnap.id, docSnap.data())
     })
@@ -680,8 +671,7 @@ export class NoteRepository {
   async isNoteDeleted(noteId: string): Promise<boolean> {
     return this.logged('isNoteDeleted', async () => {
       this.requireUserId()
-      const docSnap = await getDoc(this.noteRef(noteId))
-      firestoreUsage.recordRead('isNoteDeleted', 'DOC_GET')
+      const docSnap = await getDocRecorded('isNoteDeleted', this.noteRef(noteId))
       if (!docSnap.exists()) return false
       return docSnap.data().state === NoteState.DELETED
     })
@@ -1189,8 +1179,7 @@ export class NoteRepository {
           batch.set(op.ref, op.data)
         }
       }
-      await batch.commit()
-      firestoreUsage.recordWrite(operation, 'BATCH_COMMIT', chunk.length)
+      await commitBatchRecorded(operation, batch, chunk.length)
     }
     // One bump per logical batch — fire-and-forget; the save returns
     // without waiting on the user-doc write to land.
@@ -1303,8 +1292,7 @@ export class NoteRepository {
     return this.logged('createNote', async () => {
       const userId = this.requireUserId()
       const data = this.newNoteData(userId, '')
-      const ref = await addDoc(this.notesRef, data)
-      firestoreUsage.recordWrite('createNote', 'SET')
+      const ref = await addDocRecorded('createNote', this.notesRef, data)
       noteStore.applyLocalWrite([this.optimisticBranch(ref.id, userId, '', null, null, [])])
       void UserDocSignal.bump(this.db, userId, 'NOTES')
       return ref.id
@@ -1331,8 +1319,7 @@ export class NoteRepository {
 
       if (childLines.length === 0 || childLines.every((l) => l.replace(/^\t+/, '') === '')) {
         const data = this.newNoteData(userId, firstLine)
-        const ref = await addDoc(this.notesRef, data)
-        firestoreUsage.recordWrite('createMultiLineNote', 'SET')
+        const ref = await addDocRecorded('createMultiLineNote', this.notesRef, data)
         noteStore.applyLocalWrite([this.optimisticBranch(ref.id, userId, firstLine, null, null, [])])
         void UserDocSignal.bump(this.db, userId, 'NOTES')
         return ref.id
@@ -1395,9 +1382,8 @@ export class NoteRepository {
         })
       }
 
-      await batch.commit()
       // Root note + N descendants written in a single batch.
-      firestoreUsage.recordWrite('createMultiLineNote', 'BATCH_COMMIT', nodes.length + 1)
+      await commitBatchRecorded('createMultiLineNote', batch, nodes.length + 1)
       noteStore.applyLocalWrite([
         this.optimisticBranch(parentRef.id, userId, firstLine, null, null, rootChildren),
         ...nodes.map((n) => this.optimisticBranch(n.ref.id, userId, n.content, n.parentId, parentRef.id, n.children)),
@@ -1441,8 +1427,7 @@ export class NoteRepository {
         where('state', '==', NoteState.DELETED),
         where('userId', '==', userId),
       )
-      const snap = await getDocs(q)
-      firestoreUsage.recordRead('hardDeleteAllSoftDeleted', 'GET_DOCS', snap.size)
+      const snap = await getDocsRecorded('hardDeleteAllSoftDeleted', q)
       if (snap.empty) return 0
 
       for (let i = 0; i < snap.docs.length; i += MAX_BATCH_SIZE) {
@@ -1451,8 +1436,7 @@ export class NoteRepository {
         for (const d of chunk) {
           batch.delete(d.ref)
         }
-        await batch.commit()
-        firestoreUsage.recordWrite('hardDeleteAllSoftDeleted', 'BATCH_COMMIT', chunk.length)
+        await commitBatchRecorded('hardDeleteAllSoftDeleted', batch, chunk.length)
       }
       // Hard-deleted docs vanish — the delta pull can't observe their absence
       // (it filters by `updatedAt > lastSync` and the docs are gone). Remove
@@ -1493,8 +1477,7 @@ export class NoteRepository {
       // Skip warnIfDescendantsLikelyStale: a deleted note's children
       // only lists active children, so it can't detect missing soft-deleted
       // descendants — the heuristic doesn't apply here.
-      const rootSnap = await getDoc(this.noteRef(noteId))
-      firestoreUsage.recordRead('undeleteNote', 'DOC_GET')
+      const rootSnap = await getDocRecorded('undeleteNote', this.noteRef(noteId))
       const rootBatchId = (rootSnap.data()?.deletionBatchId as string | undefined) ?? null
       const idsToRestore = new Set<string>([noteId])
       if (rootBatchId !== null) {
@@ -1505,8 +1488,7 @@ export class NoteRepository {
           where('rootNoteId', '==', noteId),
           where('deletionBatchId', '==', rootBatchId),
         )
-        const descendantSnap = await getDocs(descendantQuery)
-        firestoreUsage.recordRead('undeleteNote', 'GET_DOCS', descendantSnap.size)
+        const descendantSnap = await getDocsRecorded('undeleteNote', descendantQuery)
         for (const d of descendantSnap.docs) idsToRestore.add(d.id)
       } else {
         // Legacy deletes pre-batchId have no `deletionBatchId`. Restore

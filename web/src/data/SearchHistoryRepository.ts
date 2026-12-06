@@ -1,14 +1,12 @@
 import {
   collection,
-  addDoc,
-  getDocs,
   query,
   orderBy,
   limit,
   type Firestore,
 } from 'firebase/firestore'
 import type { Auth } from 'firebase/auth'
-import { firestoreUsage } from './FirestoreUsage'
+import { addDocRecorded, getDocsRecorded } from './firestoreIo'
 import { noteStore } from './NoteStore'
 
 export interface SearchHistoryEntry {
@@ -45,12 +43,11 @@ export class SearchHistoryRepository {
     const userId = this.auth.currentUser?.uid
     if (!userId) return
     const col = this.historyCollection(userId)
-    addDoc(col, {
+    addDocRecorded('saveSearchHistory', col, {
       query: entry.query,
       criteria: entry.criteria,
       timestamp: entry.timestamp,
-    }).then(
-      () => firestoreUsage.recordWrite('saveSearchHistory', 'SET'),
+    }).catch(
       (err) => {
         console.error('SearchHistoryRepository.saveEntry failed', err)
         noteStore.raiseWarning(
@@ -66,8 +63,7 @@ export class SearchHistoryRepository {
     try {
       const col = this.historyCollection(userId)
       const q = query(col, orderBy('timestamp', 'desc'), limit(MAX_ENTRIES))
-      const snapshot = await getDocs(q)
-      firestoreUsage.recordRead('syncSearchHistory', 'GET_DOCS', snapshot.size)
+      const snapshot = await getDocsRecorded('syncSearchHistory', q)
 
       const remote: SearchHistoryEntry[] = snapshot.docs
         .map((doc) => {

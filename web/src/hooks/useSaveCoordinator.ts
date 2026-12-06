@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { doc, updateDoc } from 'firebase/firestore'
+import { doc } from 'firebase/firestore'
 import type { NoteLine } from '@/data/Note'
 import { NoteRepository, type SaveResult } from '@/data/NoteRepository'
 import { DeletionSource } from '@/data/DeletionSource'
 import { handleFlattenSaveError } from '@/data/flattenGuardPrompt'
 import { noteStore } from '@/data/NoteStore'
-import { firestoreUsage } from '@/data/FirestoreUsage'
+import { updateDocRecorded } from '@/data/firestoreIo'
 import type { InlineEditSession } from '@/editor/InlineEditSession'
 import type { InlineSessionManager } from '@/editor/InlineSessionManager'
 import type { SaveStatus } from '@/components/NoteStatusBar'
@@ -117,8 +117,7 @@ export function useSaveCoordinator({
       updates[`onceCache.${cacheKey}`] = value
     }
     try {
-      await updateDoc(doc(getDb(), 'notes', noteId), updates)
-      firestoreUsage.recordWrite('flushOnceCacheEntries', 'UPDATE')
+      await updateDocRecorded('flushOnceCacheEntries', doc(getDb(), 'notes', noteId), updates)
       // Optimistic: merge the once{...} results into the local note now, so a
       // re-eval before the echo hits the cache instead of re-running.
       const b = noteStore.getBranch(noteId)

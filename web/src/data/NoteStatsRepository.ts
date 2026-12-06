@@ -1,8 +1,6 @@
 import {
   collection,
   doc,
-  onSnapshot,
-  setDoc,
   serverTimestamp,
   increment,
   type Firestore,
@@ -10,7 +8,7 @@ import {
 } from 'firebase/firestore'
 import type { Auth } from 'firebase/auth'
 import { noteStatsFromFirestore, type NoteStats } from './NoteStats'
-import { firestoreUsage } from './FirestoreUsage'
+import { onSnapshotRecorded, setDocRecorded } from './firestoreIo'
 
 function sameStats(a: Map<string, NoteStats>, b: Map<string, NoteStats>): boolean {
   if (a.size !== b.size) return false
@@ -100,23 +98,12 @@ export class NoteStatsRepository {
       this.loadResolve = resolve
     })
 
-    this.unsubscribe = onSnapshot(
+    this.unsubscribe = onSnapshotRecorded(
+      'NoteStatsRepo.listener',
       this.statsCollection(userId),
+      {},
       (snapshot) => {
         const isFirstSnapshot = this.loadResolve !== null
-        const isLocalEcho = !isFirstSnapshot && snapshot.metadata.hasPendingWrites
-        const fromCache = snapshot.metadata.fromCache
-        const type = isFirstSnapshot
-          ? fromCache
-            ? 'LISTENER_INITIAL_CACHED'
-            : 'LISTENER_INITIAL_FRESH'
-          : isLocalEcho
-            ? 'LISTENER_LOCAL_ECHO'
-            : fromCache
-              ? 'LISTENER_UPDATE_CACHED'
-              : 'LISTENER_UPDATE_FRESH'
-        const docCount = isFirstSnapshot ? snapshot.docs.length : snapshot.docChanges().length
-        firestoreUsage.recordRead('NoteStatsRepo.listener', type, docCount)
 
         const next = new Map<string, NoteStats>()
         snapshot.docs.forEach((d) => {
@@ -155,7 +142,8 @@ export class NoteStatsRepository {
   async recordView(noteId: string): Promise<void> {
     const userId = this.requireUserId()
     const today = todayLocalDate()
-    await setDoc(
+    await setDocRecorded(
+      'recordView',
       this.statsRef(userId, noteId),
       {
         lastAccessedAt: serverTimestamp(),
@@ -164,7 +152,6 @@ export class NoteStatsRepository {
       },
       { merge: true },
     )
-    firestoreUsage.recordWrite('recordView', 'SET')
   }
 
   async loadAllNoteStats(): Promise<Map<string, NoteStats>> {

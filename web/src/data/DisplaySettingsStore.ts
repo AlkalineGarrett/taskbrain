@@ -1,6 +1,6 @@
 import { onAuthStateChanged, type Auth } from 'firebase/auth'
-import { doc, onSnapshot, runTransaction, setDoc, type Firestore } from 'firebase/firestore'
-import { firestoreUsage } from './FirestoreUsage'
+import { doc, type Firestore } from 'firebase/firestore'
+import { onSnapshotRecorded, runTransactionRecorded, setDocRecorded } from './firestoreIo'
 
 export const DEFAULT_DEVICE = 'default'
 export const DISPLAY_DEFAULT = '_defaults'
@@ -96,14 +96,8 @@ export class DisplaySettingsStore {
       const key = this.key(context, device)
       if (this.listeners.has(key)) continue
       const epoch = this.epoch
-      let initial = true
-      this.listeners.set(key, onSnapshot(this.ref(context, device), { includeMetadataChanges: true }, snapshot => {
-        const local = snapshot.metadata.hasPendingWrites
-        firestoreUsage.recordRead('displaySettings.listen', local ? 'LISTENER_LOCAL_ECHO' :
-          snapshot.metadata.fromCache ? (initial ? 'LISTENER_INITIAL_CACHED' : 'LISTENER_UPDATE_CACHED') :
-            (initial ? 'LISTENER_INITIAL_FRESH' : 'LISTENER_UPDATE_FRESH'))
-        if (local || epoch !== this.epoch) return
-        initial = false
+      this.listeners.set(key, onSnapshotRecorded('displaySettings.listen', this.ref(context, device), { includeMetadataChanges: true }, snapshot => {
+        if (snapshot.metadata.hasPendingWrites || epoch !== this.epoch) return
         this.slices.set(key, (snapshot.data() ?? {}) as DisplaySettings); this.emit()
       }, error => { if (epoch === this.epoch) { this.error = error.message; this.emit() } }))
     }
@@ -127,8 +121,7 @@ export class DisplaySettingsStore {
     const fields = { ...overlay[parent], [band]: value }
     this.pending.set(key, { ...overlay, [parent]: fields }); this.error = null; this.emit()
     try {
-      firestoreUsage.recordWrite('displaySettings.set', 'SET')
-      await setDoc(this.ref(context, device), { [parent]: { [band]: value } }, { merge: true })
+      await setDocRecorded('displaySettings.set', this.ref(context, device), { [parent]: { [band]: value } }, { merge: true })
       if (epoch !== this.epoch) return
       const cached = this.slices.get(key) ?? {}
       this.slices.set(key, { ...cached, [parent]: { ...cached[parent], [band]: value } })
@@ -149,12 +142,10 @@ export class DisplaySettingsStore {
     const epoch = this.epoch
     const ref = this.ref(context, DEFAULT_DEVICE)
     try {
-      const seeded = await runTransaction(this.db, async transaction => {
+      const seeded = await runTransactionRecorded('displaySettings.seed', this.db, async transaction => {
         const snapshot = await transaction.get(ref)
-        firestoreUsage.recordRead('displaySettings.seed', 'DOC_GET')
         const data = (snapshot.data() ?? {}) as DisplaySettings
         if (!data[DISPLAY_DEFAULT]?.completed) {
-          firestoreUsage.recordWrite('displaySettings.seed', 'TRANSACTION')
           const completed = legacy ? 'expanded' : 'collapsed'
           transaction.set(ref, { [DISPLAY_DEFAULT]: { completed } }, { merge: true })
           return completed

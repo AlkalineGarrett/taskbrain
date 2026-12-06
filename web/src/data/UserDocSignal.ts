@@ -1,10 +1,9 @@
 import {
   doc,
   serverTimestamp,
-  setDoc,
   type Firestore,
 } from 'firebase/firestore'
-import { firestoreUsage } from './FirestoreUsage'
+import { setDocRecorded } from './firestoreIo'
 
 /**
  * Per-subsystem signal fields on `users/{uid}` that subsystem listeners
@@ -52,8 +51,7 @@ async function setUserFields(
   operation: string,
 ): Promise<void> {
   try {
-    await setDoc(doc(db, 'users', userId), fields, { merge: true })
-    firestoreUsage.recordWrite(operation, 'SET')
+    await setDocRecorded(operation, doc(db, 'users', userId), fields, { merge: true })
   } catch (e) {
     console.warn(`[UserDocSignal] ${operation}(userId=${userId}) failed`, e)
   }

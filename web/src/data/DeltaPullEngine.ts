@@ -1,7 +1,4 @@
 import {
-  getCountFromServer,
-  getDocs,
-  getDocsFromCache,
   orderBy,
   query,
   Timestamp,
@@ -10,7 +7,7 @@ import {
   type Query,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore'
-import { firestoreUsage } from './FirestoreUsage'
+import { getCountRecorded, getDocsRecorded } from './firestoreIo'
 import { LastSyncStorage } from './LastSyncStorage'
 import { SignalListener } from './SignalListener'
 import type { Channel } from './UserDocSignal'
@@ -179,7 +176,7 @@ export class DeltaPullEngine<T> {
     if (this.sink.localCount() > 0) return
     let snap
     try {
-      snap = await getDocsFromCache(this.collectionRef(db, uid))
+      snap = await getDocsRecorded(`${this.tag}.hydrate`, this.collectionRef(db, uid), { source: 'cache' })
     } catch (e) {
       console.debug(`[${this.tag}] hydrateFromCache skipped`, e)
       return
@@ -190,7 +187,6 @@ export class DeltaPullEngine<T> {
       const item = this.parse(d)
       if (item) items.push(item)
     }
-    firestoreUsage.recordRead(`${this.tag}.hydrate`, 'HYDRATE_CACHED', items.length)
     this.sink.applyFullPull(items)
     // Mark loaded off the cache hydrate, not just the network pull: the store
     // now holds the full collection from the persistent cache, so anything
@@ -229,18 +225,13 @@ export class DeltaPullEngine<T> {
         )
     let snap
     try {
-      snap = await getDocs(q)
+      snap = await getDocsRecorded(`${this.tag}.pull.${reason}`, q, { type: isFullPull ? 'PULL_FULL_REPAIR' : 'PULL_DELTA' })
     } catch (e) {
       console.error(`[${this.tag}] pullDelta(reason=${reason}, full=${isFullPull}) failed`, e)
       this.sink.raiseSyncWarning(e instanceof Error ? e.message : 'Sync failed')
       this.markLoaded()
       return
     }
-    firestoreUsage.recordRead(
-      `${this.tag}.pull.${reason}`,
-      isFullPull ? 'PULL_FULL_REPAIR' : 'PULL_DELTA',
-      snap.size,
-    )
     const items: T[] = []
     for (const d of snap.docs) {
       const item = this.parse(d)
@@ -270,14 +261,13 @@ export class DeltaPullEngine<T> {
     if (!db || !uid) return
     let serverCount: number
     try {
-      const aggSnap = await getCountFromServer(this.collectionRef(db, uid))
+      const aggSnap = await getCountRecorded(`${this.tag}.detection`, this.collectionRef(db, uid))
       serverCount = aggSnap.data().count
     } catch (e) {
       console.error(`[${this.tag}] detection count() failed`, e)
       this.detectionRanThisSession = false // allow retry on next foreground
       return
     }
-    firestoreUsage.recordRead(`${this.tag}.detection`, 'COUNT_AGGREGATION', 1)
     const localCount = this.sink.localCount()
     if (serverCount === localCount) return
     console.warn(

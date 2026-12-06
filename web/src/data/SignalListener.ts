@@ -1,12 +1,11 @@
 import {
   doc,
-  onSnapshot,
   type Firestore,
   type DocumentSnapshot,
   type Unsubscribe,
 } from 'firebase/firestore'
 import type { Timestamp } from 'firebase/firestore'
-import { firestoreUsage } from './FirestoreUsage'
+import { onSnapshotRecorded } from './firestoreIo'
 import { type Channel, channelFieldName } from './UserDocSignal'
 
 /**
@@ -25,18 +24,13 @@ class SignalListenerImpl {
   attach(db: Firestore, userId: string): void {
     if (this.unsubscribe) return
     const ref = doc(db, 'users', userId)
-    this.unsubscribe = onSnapshot(
+    this.unsubscribe = onSnapshotRecorded(
+      'SignalListener',
       ref,
+      {},
       (snapshot) => {
-        if (snapshot.metadata.hasPendingWrites) {
-          firestoreUsage.recordRead('SignalListener', 'LISTENER_LOCAL_ECHO', 1)
-          return
-        }
-        firestoreUsage.recordRead(
-          'SignalListener',
-          snapshot.metadata.fromCache ? 'LISTENER_UPDATE_CACHED' : 'LISTENER_UPDATE_FRESH',
-          1,
-        )
+        // Our own pending write: nothing new from other clients.
+        if (snapshot.metadata.hasPendingWrites) return
         this.dispatch(snapshot)
       },
       (error) => {

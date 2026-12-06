@@ -1,10 +1,6 @@
 import {
   collection,
   doc,
-  onSnapshot,
-  setDoc,
-  deleteDoc,
-  updateDoc,
   query,
   orderBy,
   writeBatch,
@@ -14,7 +10,7 @@ import {
 } from 'firebase/firestore'
 import type { Auth } from 'firebase/auth'
 import type { Timestamp } from 'firebase/firestore'
-import { firestoreUsage } from './FirestoreUsage'
+import { commitBatchRecorded, deleteDocRecorded, onSnapshotRecorded, setDocRecorded, updateDocRecorded } from './firestoreIo'
 
 export interface RecentTab {
   noteId: string
@@ -118,23 +114,12 @@ export class RecentTabsRepository {
       orderBy('lastAccessedAt', 'desc'),
     )
 
-    this.unsubscribe = onSnapshot(
+    this.unsubscribe = onSnapshotRecorded(
+      'RecentTabsRepo.listener',
       q,
+      {},
       (snapshot) => {
         const isFirstSnapshot = this.loadResolve !== null
-        const isLocalEcho = !isFirstSnapshot && snapshot.metadata.hasPendingWrites
-        const fromCache = snapshot.metadata.fromCache
-        const type = isFirstSnapshot
-          ? fromCache
-            ? 'LISTENER_INITIAL_CACHED'
-            : 'LISTENER_INITIAL_FRESH'
-          : isLocalEcho
-            ? 'LISTENER_LOCAL_ECHO'
-            : fromCache
-              ? 'LISTENER_UPDATE_CACHED'
-              : 'LISTENER_UPDATE_FRESH'
-        const docCount = isFirstSnapshot ? snapshot.docs.length : snapshot.docChanges().length
-        firestoreUsage.recordRead('RecentTabsRepo.listener', type, docCount)
 
         // Process local-echo snapshots too: subscribers (RecentTabsBar) need
         // the cache to reflect the just-written tab right away, otherwise the
@@ -191,12 +176,11 @@ export class RecentTabsRepository {
 
   async addOrUpdateTab(noteId: string, displayText: string): Promise<void> {
     const userId = this.requireUserId()
-    await setDoc(this.tabRef(userId, noteId), {
+    await setDocRecorded('addOrUpdateTab', this.tabRef(userId, noteId), {
       noteId,
       displayText,
       lastAccessedAt: serverTimestamp(),
     })
-    firestoreUsage.recordWrite('addOrUpdateTab', 'SET')
     await this.enforceTabLimit(userId)
   }
 
@@ -211,16 +195,14 @@ export class RecentTabsRepository {
 
   async removeTab(noteId: string): Promise<void> {
     const userId = this.requireUserId()
-    await deleteDoc(this.tabRef(userId, noteId))
-    firestoreUsage.recordWrite('removeTab', 'DELETE')
+    await deleteDocRecorded('removeTab', this.tabRef(userId, noteId))
   }
 
   async updateTabDisplayText(noteId: string, displayText: string): Promise<void> {
     const userId = this.requireUserId()
     const ref = this.tabRef(userId, noteId)
     try {
-      await updateDoc(ref, { displayText })
-      firestoreUsage.recordWrite('updateTabDisplayText', 'UPDATE')
+      await updateDocRecorded('updateTabDisplayText', ref, { displayText })
     } catch {
       // Tab may not exist, ignore
     }
@@ -238,8 +220,7 @@ export class RecentTabsRepository {
     const excess = all.slice(MAX_STORED)
     const batch = writeBatch(this.requireDb())
     excess.forEach((t) => batch.delete(this.tabRef(userId, t.noteId)))
-    await batch.commit()
-    firestoreUsage.recordWrite('enforceTabLimit', 'BATCH_COMMIT', excess.length)
+    await commitBatchRecorded('enforceTabLimit', batch, excess.length)
   }
 }
 

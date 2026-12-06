@@ -1,10 +1,10 @@
 import { useEffect, useState, useCallback } from 'react'
-import { collection, query, where, getDocs } from 'firebase/firestore'
+import { collection, query, where } from 'firebase/firestore'
 import { getDb, auth } from '@/firebase/config'
 import { type NoteBranch, noteFromFirestore } from '@/data/NoteBranch'
 import { NoteRepository } from '@/data/NoteRepository'
 import { noteStore } from '@/data/NoteStore'
-import { firestoreUsage } from '@/data/FirestoreUsage'
+import { getDocsRecorded } from '@/data/firestoreIo'
 import { NoteState } from '@/data/NoteState'
 import { allocateBranchId } from '@/data/BranchId'
 import styles from './RecoverScreen.module.css'
@@ -188,8 +188,7 @@ export function RecoverScreen() {
     if (!userId) return
 
     const notesRef = collection(getDb(), 'notes')
-    const snapshot = await getDocs(query(notesRef, where('userId', '==', userId)))
-    firestoreUsage.recordRead('RecoverScreen.loadNotes', 'GET_DOCS', snapshot.size)
+    const snapshot = await getDocsRecorded('RecoverScreen.loadNotes', query(notesRef, where('userId', '==', userId)))
     const allNotes = snapshot.docs.map(d => noteFromFirestore(d.id, d.data()))
 
     const built = buildRecoverGroups(allNotes)
