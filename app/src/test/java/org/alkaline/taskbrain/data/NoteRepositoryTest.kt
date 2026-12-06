@@ -644,6 +644,26 @@ class NoteRepositoryTest {
         verify(exactly = 0) { batch.set(any(), any<Map<String, Any?>>(), any<SetOptions>()) }
     }
 
+    // Parity: web NoteRepository.test 'breaks a parent cycle by writing explicit null parent and
+    // root ids' — the shape a root is created with (a field delete would not match a
+    // `parentNoteId == null` query).
+    @Test
+    fun `saveNote breaks a parent cycle by writing explicit null parent and root ids`() = runTest {
+        val rootNote = NoteBranch(id = "note_1", selfLine = "Parent", parentId = "x", rootId = "x")
+        val other = NoteBranch(id = "x", selfLine = "X", parentId = "note_1", rootId = "note_1")
+        setupStore(rootNote, other)
+        val batch = mockBatch()
+        val written = mutableListOf<Map<String, Any?>>()
+
+        val result = repository.saveNote("note_1", listOf(NoteLine("Parent", "note_1")), extraOpsBuilder = null, childrenBases = null)
+
+        assertTrue(result.isSuccess)
+        verify { batch.set(any(), capture(written), any<SetOptions>()) }
+        val rootWrite = written.single { "containedNotes" in it }
+        assertTrue(rootWrite.containsKey("parentNoteId") && rootWrite["parentNoteId"] == null)
+        assertTrue(rootWrite.containsKey("rootNoteId") && rootWrite["rootNoteId"] == null)
+    }
+
     // Parity: web NoteRepository.test 'writes an unchanged-text line whose stored attrs are
     // stale; skips one whose attrs match'.
     @Test

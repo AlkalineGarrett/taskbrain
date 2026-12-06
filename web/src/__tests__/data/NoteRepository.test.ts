@@ -600,6 +600,20 @@ describe('NoteRepository', () => {
       expect(writes[0]![1]).toMatchObject({ attrs: { due: '2026-12-10' } })
     })
 
+    // A parent cycle is broken by making the saved note a root: explicit nulls, the same shape a
+    // root is created with (a field delete would not match a `parentNoteId == null` query).
+    it('breaks a parent cycle by writing explicit null parent and root ids', async () => {
+      const rootNote = branch({ id: 'note_1', selfLine: 'Parent', children: [], parentId: 'x', rootId: 'x' })
+      const other = branch({ id: 'x', selfLine: 'X', parentId: 'note_1', rootId: 'note_1' })
+      setupStore([rootNote, other], { note_1: [] })
+      const { setSpy } = captureWrites()
+
+      await repository.saveNote('note_1', [{ content: 'Parent', branchId: 'note_1' }], null)
+
+      const rootWrite = mergeCalls(setSpy).find((c: unknown[]) => 'containedNotes' in (c[1] as object))!
+      expect(rootWrite[1]).toMatchObject({ parentNoteId: null, rootNoteId: null })
+    })
+
     it('writes only the changed child when one of many is edited', async () => {
       const rootNote = branch({
         id: 'note_1', selfLine: 'Parent', children: ['c1', 'c2', 'c3'],

@@ -98,7 +98,7 @@ class NoteRepository(
         )
     }
 
-    private fun baseNoteData(userId: String, content: String) = hashMapOf(
+    private fun baseNoteData(userId: String, content: String) = hashMapOf<String, Any?>(
         "userId" to userId,
         "content" to content,
         "updatedAt" to FieldValue.serverTimestamp()
@@ -778,8 +778,10 @@ class NoteRepository(
                 // legacy paths that don't track an edit-session anchor.
                 if (rootBase != null) put("containedNotesBase", rootBase)
                 if (hasCycle) {
-                    put("parentNoteId", FieldValue.delete())
-                    put("rootNoteId", FieldValue.delete())
+                    // Explicit nulls: the shape a root is created with (a field delete
+                    // would not match a `parentNoteId == null` query). Same as web.
+                    put("parentNoteId", null)
+                    put("rootNoteId", null)
                 }
             }
             ops.add(BatchOp(parentRef, rootData, merge = true))
