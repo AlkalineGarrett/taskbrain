@@ -13,6 +13,7 @@ npm --prefix web run preview      # Serve the built bundle
 npm --prefix web run test         # Vitest unit tests (one shot)
 npm --prefix web run test:watch   # Vitest in watch mode
 npm --prefix web run test:e2e     # Playwright e2e
+npm --prefix web run test:rules   # Production firestore.rules against the emulator (needs scripts/test-env-up.sh)
 npm --prefix web run test:e2e:ui  # Playwright with the UI runner
 ```
 
