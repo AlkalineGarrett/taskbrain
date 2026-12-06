@@ -136,3 +136,16 @@ describe('scheduling attribute diagnostics (exact text, parity with Android)', (
     expect(error('{.prominence: "dimmed"}')).toBeNull()
   })
 })
+
+// The task glyph follows the one line-prefix convention (depth tabs, glyph, space), the same
+// one the editor, completed-line hiding and hopper use; a glyph without its space, or after
+// spaces, is plain text.
+describe('task glyph detection matches the line-prefix convention', () => {
+  it.each([
+    ['☑ done', '☑'], ['\t\t⊘ x', '⊘'], ['▣ y', '▣'], ['☐ z', '☐'],
+    ['☑done', null], ['  ☑ x', null], ['• bullet', null], ['plain', null],
+  ])('%j → %j', (text, glyph) => {
+    expect(extractTaskConfig(text).glyph).toBe(glyph)
+    expect(extractTaskConfig(text + ' {.due: parse_date("2026-12-10")}').glyph).toBe(glyph)
+  })
+})

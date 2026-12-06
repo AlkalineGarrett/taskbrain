@@ -2,11 +2,14 @@
  * Single source of truth for line prefix constants used in bullet lists and checkboxes.
  */
 
+import { CANCELLED_GLYPH, CHECKED_GLYPH, IMPLIED_GLYPH, UNCHECKED_GLYPH } from '@/data/checkbox'
+
 export const BULLET = '• '
-export const CHECKBOX_UNCHECKED = '☐ '
-export const CHECKBOX_CHECKED = '☑ '
-export const CHECKBOX_CANCELLED = '⊘ '
-export const CHECKBOX_IMPLIED = '▣ ' // implied-completion (parent-clear cascade); see docs/unified-schedule.md
+// Task glyphs are defined once in data/checkbox.ts.
+export const CHECKBOX_UNCHECKED = UNCHECKED_GLYPH + ' '
+export const CHECKBOX_CHECKED = CHECKED_GLYPH + ' '
+export const CHECKBOX_CANCELLED = CANCELLED_GLYPH + ' '
+export const CHECKBOX_IMPLIED = IMPLIED_GLYPH + ' ' // implied-completion (parent-clear cascade); see docs/unified-schedule.md
 
 export const ASTERISK_SPACE = '* '
 export const BRACKETS_EMPTY = '[]'

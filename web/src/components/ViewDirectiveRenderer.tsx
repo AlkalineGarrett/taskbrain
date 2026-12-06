@@ -1,3 +1,5 @@
+import { CHECKED_GLYPH, UNCHECKED_GLYPH, taskGlyph } from '@/data/checkbox'
+import { removePrefix } from '@/editor/LinePrefixes'
 import { BandCaret } from './BandCaret'
 import lineStyles from './EditorLine.module.css'
 import { OccurrenceViews } from './OccurrenceViews'
@@ -71,8 +73,8 @@ export function ViewDirectiveRenderer(props: ViewDirectiveRendererProps | { occu
       <div className={lineStyles.selectionGutter} aria-hidden="true" style={{ cursor: 'default' }} />
       <div className={styles.occurrenceContent} style={{ '--line-opacity': 0.55, paddingLeft: `calc(${0.25 + (source.indentLevel ?? 0) * 0.6}rem + var(--embedded-content-inset, 0px))` } as import('react').CSSProperties}>
         <button className={`${lineStyles.gutter} ${styles.occurrenceGlyph}`} type="button" role="checkbox" aria-checked={source.checked}
-          onClick={() => source.onCheckedChange(!source.checked)}><span className={lineStyles.prefix}>↺{source.checked ? source.text.trimStart().charAt(0) : '☐'}{' '}</span></button>
-        <div className={lineStyles.inputWrapper}><DirectiveLineContent readOnly content={source.text.replace(/^[☑☐▣⊘]\s*/u, '')}
+          onClick={() => source.onCheckedChange(!source.checked)}><span className={lineStyles.prefix}>↺{source.checked ? (taskGlyph(source.text) ?? CHECKED_GLYPH) : UNCHECKED_GLYPH}{' '}</span></button>
+        <div className={lineStyles.inputWrapper}><DirectiveLineContent readOnly content={removePrefix(source.text)}
           lineId={'history:' + source.branchId} results={new Map()} /></div>
       </div>
       {source.onCollapse && <BandCaret band="completed" expanded onToggle={source.onCollapse} />}

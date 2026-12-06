@@ -9,6 +9,7 @@ import { Executor } from './runtime/Executor'
 import type { DayTimeOffsetVal, DslValue, EscalateVal, RecurVal } from './runtime/DslValue'
 import { toDisplayString } from './runtime/DslValue'
 import { TASK_ATTRIBUTES, taskAttribute } from './taskAttributes'
+import { taskGlyph } from '../data/checkbox'
 
 /**
  * The occurrence-state attributes read off a task line's text — the parsed
@@ -37,7 +38,6 @@ export interface TaskConfig {
   glyph: string | null
 }
 
-const TASK_GLYPHS = new Set(['☐', '☑', '▣', '⊘'])
 
 /**
  * Parse a task line's text into a TaskConfig.
@@ -53,8 +53,7 @@ const TASK_GLYPHS = new Set(['☐', '☑', '▣', '⊘'])
  * model — lossy across DST, revisited when the runner lands.
  */
 export function extractTaskConfig(lineText: string): TaskConfig {
-  const firstChar = lineText.trimStart().charAt(0)
-  const glyph = TASK_GLYPHS.has(firstChar) ? firstChar : null
+  const glyph = taskGlyph(lineText)
 
   // Fast path: the overwhelming majority of lines carry no directive. findDirectives
   // would return empty anyway, but only after we'd allocated an Executor + Environment

@@ -440,12 +440,12 @@ internal data class OccurrenceProjection(val text: String, val checked: Boolean,
 internal fun InlineNoteEditor(source: OccurrenceProjection, textStyle: TextStyle) {
     androidx.compose.foundation.layout.Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.Top) {
         androidx.compose.foundation.text.BasicText(
-            "↺" + if (source.checked) source.text.trimStart().take(1) else "☐",
+            "↺" + if (source.checked) (org.alkaline.taskbrain.data.taskGlyph(source.text) ?: org.alkaline.taskbrain.data.CHECKED_GLYPH) else org.alkaline.taskbrain.data.UNCHECKED_GLYPH,
             style = textStyle.copy(color = textStyle.color.copy(alpha = 0.55f)),
             modifier = Modifier.toggleable(value = source.checked, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = source.onCheckedChange))
         androidx.compose.foundation.text.selection.SelectionContainer(Modifier.weight(1f)) {
             androidx.compose.foundation.text.BasicText(
-                source.text.removePrefix("☑ ").removePrefix("☐ ").removePrefix("⊘ ").removePrefix("▣ "),
+                org.alkaline.taskbrain.data.LinePrefixes.removePrefix(source.text),
                 style = textStyle.copy(color = textStyle.color.copy(alpha = 0.55f)))
         }
         source.onCollapse?.let { org.alkaline.taskbrain.ui.currentnote.rendering.BandCaret(

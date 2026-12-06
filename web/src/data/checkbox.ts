@@ -14,11 +14,28 @@
  * `hopper` builtin — see `isClosedLine`. "Unchecked / actionable" is everything
  * else: an unchecked `☐ ` task OR a plain line with no checkbox.
  *
- * Keep the glyphs in sync with the prefixes in `editor/LinePrefixes.ts`.
+ * The glyphs are defined here once; the editor's prefixes (`editor/LinePrefixes.ts`), the
+ * DSL's task glyph (`taskGlyph`, used by `extractTaskConfig`) and the patterns below derive
+ * from them.
  */
-export const CHECKED_PREFIX_RE = /^\t*☑ /
-export const CANCELLED_PREFIX_RE = /^\t*⊘ /
-export const IMPLIED_PREFIX_RE = /^\t*▣ /
+export const UNCHECKED_GLYPH = '☐'
+export const CHECKED_GLYPH = '☑'
+export const CANCELLED_GLYPH = '⊘'
+export const IMPLIED_GLYPH = '▣'
+
+/** The task-line glyphs, open first. */
+export const TASK_GLYPHS: readonly string[] = [UNCHECKED_GLYPH, CHECKED_GLYPH, CANCELLED_GLYPH, IMPLIED_GLYPH]
+
+/** The terminal glyph chars, for call sites testing a bare glyph char (not line text). */
+export const CLOSED_GLYPHS: ReadonlySet<string> = new Set([CHECKED_GLYPH, CANCELLED_GLYPH, IMPLIED_GLYPH])
+
+/** A line prefix: depth tabs, then one of [glyphs], then a space. */
+const prefixPattern = (glyphs: Iterable<string>) => new RegExp(`^\\t*([${[...glyphs].join('')}]) `)
+
+export const CHECKED_PREFIX_RE = prefixPattern([CHECKED_GLYPH])
+export const CANCELLED_PREFIX_RE = prefixPattern([CANCELLED_GLYPH])
+export const IMPLIED_PREFIX_RE = prefixPattern([IMPLIED_GLYPH])
+const TASK_PREFIX_RE = prefixPattern(TASK_GLYPHS)
 
 /**
  * Any closed glyph in one alternation — a single pass for the hot `isClosedLine`
@@ -26,10 +43,12 @@ export const IMPLIED_PREFIX_RE = /^\t*▣ /
  * line, mostly against OPEN lines, so OR-ing the three single-glyph patterns would
  * scan three times for nothing). New closed glyph → one char in the class.
  */
-export const CLOSED_PREFIX_RE = /^\t*[☑⊘▣] /
+export const CLOSED_PREFIX_RE = prefixPattern(CLOSED_GLYPHS)
 
-/** The terminal glyph chars behind CLOSED_PREFIX_RE, for call sites testing a bare glyph char (not line text). */
-export const CLOSED_GLYPHS: ReadonlySet<string> = new Set(['☑', '⊘', '▣'])
+/** The task glyph a line starts with (after depth tabs, followed by a space), or null. */
+export function taskGlyph(text: string): string | null {
+  return TASK_PREFIX_RE.exec(text)?.[1] ?? null
+}
 
 export function isCheckedLine(text: string): boolean {
   return CHECKED_PREFIX_RE.test(text)

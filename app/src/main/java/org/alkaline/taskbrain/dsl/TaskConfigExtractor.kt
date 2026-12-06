@@ -66,7 +66,6 @@ data class TaskConfig(
  */
 object TaskConfigExtractor {
 
-    private val TASK_GLYPHS = setOf('☐', '☑', '▣', '⊘')
 
     /** Diagnose attributes in line context, even when the cached directive result is successful. */
     fun attributeDisplayError(source: String, line: String): String? {
@@ -83,7 +82,7 @@ object TaskConfigExtractor {
     }
 
     fun extractTaskConfig(lineText: String): TaskConfig {
-        val glyph = lineText.trimStart().firstOrNull()?.takeIf { it in TASK_GLYPHS }
+        val glyph = org.alkaline.taskbrain.data.taskGlyph(lineText)
         // Fast path: the overwhelming majority of lines carry no directive. `findDirectives`
         // would return empty anyway, but only after we'd allocated an Executor + Environment
         // per line — and this runs per line on every save (via extractAttrs). Skip it.

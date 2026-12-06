@@ -33,7 +33,7 @@ object RecurrenceBookkeeping {
 
     /** Next due anchor for a stamped terminal recurring occurrence, or null if it cannot advance. */
     fun nextCompletedOccurrenceAt(lineText: String, zoneId: String): Long? {
-        if (lineText.trimStart().firstOrNull() !in CLOSED_GLYPHS) return null
+        if (!org.alkaline.taskbrain.data.isClosedLine(lineText)) return null
         val config = TaskConfigExtractor.extractTaskConfig(lineText)
         if (config.recurrence == Recurrence.None) return null
         if (config.glyph !in CLOSED_GLYPHS) return null
@@ -140,12 +140,11 @@ object RecurrenceBookkeeping {
         return advanceCompletedOccurrence(stampedText, zoneId)
     }
 
-    /** Replace the leading `☑` glyph (after any tabs) with `☐`. No-op if the head isn't `☑`. */
-    private fun resetGlyphToUnchecked(lineText: String): String {
-        val i = lineText.indexOfFirst { it != '\t' }
-        if (i < 0 || lineText[i] !in CLOSED_GLYPHS) return lineText
-        return lineText.substring(0, i) + '☐' + lineText.substring(i + 1)
-    }
+    /** Reset a closed glyph prefix (after any tabs) to unchecked. No-op if the line isn't closed. */
+    private fun resetGlyphToUnchecked(lineText: String): String =
+        org.alkaline.taskbrain.data.CLOSED_PREFIX_PATTERN.replace(lineText) { m ->
+            m.value.replace(m.groupValues[1], org.alkaline.taskbrain.data.UNCHECKED_GLYPH.toString())
+        }
 
     /** A zone-less ISO wall-clock (`"YYYY-MM-DDTHH:mm:ss"`) resolved in [zoneId] → epoch ms. */
     private fun wallClockToMs(iso: String, zoneId: String): Long =

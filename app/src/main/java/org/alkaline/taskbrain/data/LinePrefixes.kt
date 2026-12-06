@@ -9,10 +9,11 @@ package org.alkaline.taskbrain.data
 object LinePrefixes {
     // Display prefixes (what the user sees)
     const val BULLET = "• "
-    const val CHECKBOX_UNCHECKED = "☐ "
-    const val CHECKBOX_CHECKED = "☑ "
-    const val CHECKBOX_CANCELLED = "⊘ "
-    const val CHECKBOX_IMPLIED = "▣ " // implied-completion (parent-clear cascade); see docs/unified-schedule.md
+    // Task glyphs are defined once in Checkbox.kt.
+    const val CHECKBOX_UNCHECKED = "$UNCHECKED_GLYPH "
+    const val CHECKBOX_CHECKED = "$CHECKED_GLYPH "
+    const val CHECKBOX_CANCELLED = "$CANCELLED_GLYPH "
+    const val CHECKBOX_IMPLIED = "$IMPLIED_GLYPH " // implied-completion (parent-clear cascade); see docs/unified-schedule.md
 
     // Source prefixes (what the user types)
     const val ASTERISK_SPACE = "* "

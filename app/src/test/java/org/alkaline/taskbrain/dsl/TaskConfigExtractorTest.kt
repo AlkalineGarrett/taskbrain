@@ -169,4 +169,14 @@ class TaskConfigExtractorTest {
         assertNull(error("""{.start: parse_day_time_offset("-1d")}""", """☐ Task {.due: parse_date("2026-01-02")} {.start: parse_day_time_offset("-1d")}"""))
         assertNull(error("""{.prominence: "dimmed"}"""))
     }
+
+    // Parity: web taskConfig.test 'task glyph detection matches the line-prefix convention'.
+    @Test fun `task glyph detection matches the line-prefix convention`() {
+        val cases = listOf("☑ done" to '☑', "\t\t⊘ x" to '⊘', "▣ y" to '▣', "☐ z" to '☐',
+            "☑done" to null, "  ☑ x" to null, "• bullet" to null, "plain" to null)
+        for ((text, glyph) in cases) {
+            org.junit.Assert.assertEquals(text, glyph, TaskConfigExtractor.extractTaskConfig(text).glyph)
+            org.junit.Assert.assertEquals(text, glyph, TaskConfigExtractor.extractTaskConfig("$text {.due: parse_date(\"2026-12-10\")}").glyph)
+        }
+    }
 }

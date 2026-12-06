@@ -16,11 +16,29 @@ package org.alkaline.taskbrain.data
  * `hopper` builtin — see [isClosedLine]. "Unchecked / actionable" is everything
  * else: an unchecked `☐ ` task OR a plain line with no checkbox.
  *
+ * The glyphs are defined here once; the editor's prefixes ([LinePrefixes]), the DSL's task
+ * glyph ([taskGlyph], used by `extractTaskConfig`) and the patterns below derive from them.
+ *
  * Cross-platform mirror: web/src/data/checkbox.ts.
  */
-val CHECKED_PREFIX_PATTERN = Regex("""^\t*☑ """)
-val CANCELLED_PREFIX_PATTERN = Regex("""^\t*⊘ """)
-val IMPLIED_PREFIX_PATTERN = Regex("""^\t*▣ """)
+const val UNCHECKED_GLYPH = '☐'
+const val CHECKED_GLYPH = '☑'
+const val CANCELLED_GLYPH = '⊘'
+const val IMPLIED_GLYPH = '▣'
+
+/** The task-line glyphs, open first. */
+val TASK_GLYPHS: List<Char> = listOf(UNCHECKED_GLYPH, CHECKED_GLYPH, CANCELLED_GLYPH, IMPLIED_GLYPH)
+
+/** The terminal glyph chars, for call sites testing a bare glyph char (not line text). */
+val CLOSED_GLYPHS: Set<Char> = setOf(CHECKED_GLYPH, CANCELLED_GLYPH, IMPLIED_GLYPH)
+
+/** A line prefix: depth tabs, then one of [glyphs], then a space. */
+private fun prefixPattern(glyphs: Collection<Char>) = Regex("""^\t*([${glyphs.joinToString("")}]) """)
+
+val CHECKED_PREFIX_PATTERN = prefixPattern(listOf(CHECKED_GLYPH))
+val CANCELLED_PREFIX_PATTERN = prefixPattern(listOf(CANCELLED_GLYPH))
+val IMPLIED_PREFIX_PATTERN = prefixPattern(listOf(IMPLIED_GLYPH))
+private val TASK_PREFIX_PATTERN = prefixPattern(TASK_GLYPHS)
 
 /**
  * Any closed glyph in one alternation — a single pass for the hot [isClosedLine]
@@ -28,10 +46,10 @@ val IMPLIED_PREFIX_PATTERN = Regex("""^\t*▣ """)
  * per line, mostly against OPEN lines, so OR-ing the three single-glyph patterns
  * would scan three times for nothing). New closed glyph → one char in the class.
  */
-val CLOSED_PREFIX_PATTERN = Regex("""^\t*[☑⊘▣] """)
+val CLOSED_PREFIX_PATTERN = prefixPattern(CLOSED_GLYPHS)
 
-/** The terminal glyph chars behind [CLOSED_PREFIX_PATTERN], for call sites testing a bare glyph char (not line text). */
-val CLOSED_GLYPHS: Set<Char> = setOf('☑', '⊘', '▣')
+/** The task glyph a line starts with (after depth tabs, followed by a space), or null. */
+fun taskGlyph(text: String): Char? = TASK_PREFIX_PATTERN.find(text)?.groupValues?.get(1)?.single()
 
 fun isCheckedLine(text: String): Boolean = CHECKED_PREFIX_PATTERN.containsMatchIn(text)
 

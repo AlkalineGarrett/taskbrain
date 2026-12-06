@@ -1,7 +1,7 @@
 import { DateTimeFormatter, Instant, LocalDate, LocalDateTime, ZoneId } from '@js-joda/core'
 import { TASK_ATTRIBUTES } from './taskAttributes'
 import '@js-joda/timezone'
-import { CLOSED_GLYPHS } from '../data/checkbox'
+import { CLOSED_GLYPHS, CLOSED_PREFIX_RE, UNCHECKED_GLYPH, isClosedLine } from '../data/checkbox'
 import { extractTaskConfig } from './taskConfig'
 import { findDirectives } from './directives/DirectiveFinder'
 import { nextOccurrence } from '../data/RecurrenceEngine'
@@ -28,7 +28,7 @@ export function wallClock(nowMs: number, zoneId: string): string {
 
 /** Next due anchor for a stamped terminal recurring occurrence, or null if it cannot advance. */
 export function nextCompletedOccurrenceAt(lineText: string, zoneId: string): number | null {
-  if (!CLOSED_GLYPHS.has(lineText.trimStart().charAt(0))) return null
+  if (!isClosedLine(lineText)) return null
   const config = extractTaskConfig(lineText)
   if (config.recurrence.kind === 'none') return null
   if (!CLOSED_GLYPHS.has(config.glyph ?? '')) return null
@@ -138,10 +138,7 @@ export function advanceImpliedDescendant(lineText: string, nowMs: number, zoneId
 
 /** Reset a terminal recurring glyph to unchecked, preserving indentation. */
 function resetGlyphToUnchecked(lineText: string): string {
-  let i = 0
-  while (i < lineText.length && lineText[i] === '\t') i++
-  if (i >= lineText.length || !CLOSED_GLYPHS.has(lineText[i]!)) return lineText
-  return lineText.slice(0, i) + '☐' + lineText.slice(i + 1)
+  return lineText.replace(CLOSED_PREFIX_RE, (prefix, glyph: string) => prefix.replace(glyph, UNCHECKED_GLYPH))
 }
 
 /** A zone-less ISO wall-clock (`"YYYY-MM-DDTHH:mm:ss"`) resolved in `zoneId` → epoch ms. */
