@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.runBlocking
+import org.alkaline.taskbrain.EmulatorTestSupport.assertTextShown
 import org.alkaline.taskbrain.EmulatorTestSupport.setSystemClipboardText
 import org.alkaline.taskbrain.EmulatorTestSupport.waitAndClickContentDescription
 import org.alkaline.taskbrain.EmulatorTestSupport.waitAndClickText
@@ -114,6 +115,6 @@ class EmbeddedNotePasteUndoFlowTest {
                 .fetchSemanticsNodes().isEmpty()
         }
         composeTestRule.onNodeWithText(embeddedContent, substring = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText(title, substring = true).assertIsDisplayed()
+        composeTestRule.assertTextShown(title, substring = true)
     }
 }

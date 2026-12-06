@@ -9,7 +9,11 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -114,6 +118,33 @@ object EmulatorTestSupport {
     ) {
         waitUntilAtLeastOneExists(hasText(text), timeoutMillis)
         onNodeWithText(text).performClick()
+    }
+
+    /**
+     * Focus the editor line showing [text], with the cursor at its end, by tapping the right edge
+     * of the lowest matching node (an open note's title also shows in the recent-tabs bar above).
+     * Opening an existing note no longer focuses the editor (non-parity; see
+     * docs/cross-platform-non-parity.md), so tests that type must focus a line first — line 0
+     * reproduces the old default focus.
+     */
+    fun ComposeContentTestRule.focusEndOfLine(text: String) {
+        val nodes = onAllNodesWithText(text, substring = true)
+        val count = nodes.fetchSemanticsNodes().size
+        check(count > 0) { "No node shows \"$text\"" }
+        val lowest = (0 until count).maxBy { nodes[it].fetchSemanticsNode().boundsInRoot.top }
+        nodes[lowest].performTouchInput { click(androidx.compose.ui.geometry.Offset(width - 2f, height / 2f)) }
+        waitForIdle()
+    }
+
+    /**
+     * Assert some node showing [text] is displayed. An open note's title also renders in the
+     * recent-tabs bar, so title text matches more than one node and `onNodeWithText` is ambiguous.
+     */
+    fun ComposeContentTestRule.assertTextShown(text: String, substring: Boolean = false) {
+        val nodes = onAllNodesWithText(text, substring = substring)
+        val count = nodes.fetchSemanticsNodes().size
+        check(count > 0) { "No node shows \"$text\"" }
+        check((0 until count).any { i -> runCatching { nodes[i].assertIsDisplayed() }.isSuccess }) { "No displayed node shows \"$text\"" }
     }
 
     @OptIn(ExperimentalTestApi::class)

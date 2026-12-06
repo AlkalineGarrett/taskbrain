@@ -6,6 +6,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.alkaline.taskbrain.EmulatorTestSupport.assertTextShown
+import org.alkaline.taskbrain.EmulatorTestSupport.focusEndOfLine
 import org.alkaline.taskbrain.EmulatorTestSupport.seedMultiLineNote
 import org.alkaline.taskbrain.EmulatorTestSupport.setSystemClipboardText
 import org.alkaline.taskbrain.EmulatorTestSupport.waitAndClickContentDescription
@@ -62,6 +64,7 @@ class PasteUndoFlowTest {
         composeTestRule.waitUntilAtLeastOneExists(hasText(saveLabel), 10_000)
         composeTestRule.waitUntilAtLeastOneExists(hasText(baseLine, substring = true), 10_000)
 
+        composeTestRule.focusEndOfLine(title)
         val pastedMarker = "PASTE$ts"
         setSystemClipboardText(pastedMarker, label = "paste-undo-test")
 
@@ -77,7 +80,7 @@ class PasteUndoFlowTest {
         }
 
         // Seeded lines remain intact — undo restored, didn't blow away history.
-        composeTestRule.onNodeWithText(title, substring = true).assertIsDisplayed()
+        composeTestRule.assertTextShown(title, substring = true)
         composeTestRule.onNodeWithText(baseLine, substring = true).assertIsDisplayed()
     }
 }

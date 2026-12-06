@@ -49,6 +49,8 @@ class NonLeafDeleteBehaviorTest {
                 rootId to listOf(pId),
                 pId to listOf(cId),
             ),
+            // A deliberate nested→flat edit: stands in for the user choosing "Save anyway" (docs/flatten-guard.md).
+            bypassFlattenGuard = true,
         ).getOrThrow()
 
         val pState = readRawNote(pId)?.get("state")

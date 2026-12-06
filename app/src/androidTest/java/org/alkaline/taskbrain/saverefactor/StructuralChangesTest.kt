@@ -128,6 +128,8 @@ class StructuralChangesTest {
                 rootId to listOf(c1),
                 c1 to listOf(g1),
             ),
+            // A deliberate nested→flat edit: stands in for the user choosing "Save anyway" (docs/flatten-guard.md).
+            bypassFlattenGuard = true,
         ).getOrThrow()
 
         assertEquals(rootId, readRawNote(g1)!!["parentNoteId"])

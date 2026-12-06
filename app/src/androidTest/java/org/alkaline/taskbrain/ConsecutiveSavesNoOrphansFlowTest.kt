@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
+import org.alkaline.taskbrain.EmulatorTestSupport.focusEndOfLine
 import org.alkaline.taskbrain.EmulatorTestSupport.descendantsByState
 import org.alkaline.taskbrain.EmulatorTestSupport.waitAndClickText
 import org.alkaline.taskbrain.EmulatorTestSupport.waitForNoteInStore
@@ -62,6 +63,7 @@ class ConsecutiveSavesNoOrphansFlowTest {
 
         // Type Enter + child content. The Enter creates a allocated branch ID
         // child line; the IME chars land on that child.
+        composeTestRule.focusEndOfLine(title)
         val ime = InstrumentationRegistry.getInstrumentation()
         val childMarker = "child-$ts"
         ime.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)

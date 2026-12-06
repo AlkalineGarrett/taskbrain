@@ -8,6 +8,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.alkaline.taskbrain.EmulatorTestSupport.assertTextShown
+import org.alkaline.taskbrain.EmulatorTestSupport.focusEndOfLine
 import org.alkaline.taskbrain.EmulatorTestSupport.seedMultiLineNote
 import org.alkaline.taskbrain.EmulatorTestSupport.waitAndClickText
 import org.alkaline.taskbrain.EmulatorTestSupport.waitForNoteInStore
@@ -66,6 +68,7 @@ class EditExistingLineFlowTest {
         composeTestRule.waitUntilAtLeastOneExists(hasText(saveLabel), 10_000)
         composeTestRule.waitUntilAtLeastOneExists(hasText(thirdChild), 10_000)
 
+        composeTestRule.focusEndOfLine(title)
         val editMarker = "EDIT$ts"
         InstrumentationRegistry.getInstrumentation().sendStringSync(editMarker)
 
@@ -83,13 +86,13 @@ class EditExistingLineFlowTest {
         composeTestRule.waitUntilAtLeastOneExists(hasText(titleTail, substring = true), 10_000)
         composeTestRule.onNodeWithText(titleTail, substring = true).performClick()
         composeTestRule.waitUntilAtLeastOneExists(hasText(editMarker, substring = true), 10_000)
-        composeTestRule.onNodeWithText(editMarker, substring = true).assertIsDisplayed()
+        composeTestRule.assertTextShown(editMarker, substring = true)
         // All seeded lines stay searchable as substrings: typing only inserts
         // into one line, so the others are still byte-for-byte intact and the
         // edited one keeps its original text plus the inserted marker.
-        composeTestRule.onNodeWithText(titleTail, substring = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText(firstChild, substring = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText(secondChild, substring = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText(thirdChild, substring = true).assertIsDisplayed()
+        composeTestRule.assertTextShown(titleTail, substring = true)
+        composeTestRule.assertTextShown(firstChild, substring = true)
+        composeTestRule.assertTextShown(secondChild, substring = true)
+        composeTestRule.assertTextShown(thirdChild, substring = true)
     }
 }

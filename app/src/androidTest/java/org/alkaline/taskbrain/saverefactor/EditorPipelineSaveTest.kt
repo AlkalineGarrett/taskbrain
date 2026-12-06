@@ -72,12 +72,13 @@ class EditorPipelineSaveTest {
      *
      * The ViewModel abandoned it in the D1 fix; this test must mirror the real path.
      */
-    private suspend fun savePipeline(session: InlineEditSession): NoteRepository.SaveResult {
+    private suspend fun savePipeline(session: InlineEditSession, bypassFlattenGuard: Boolean = false): NoteRepository.SaveResult {
         return repo().saveNote(
             session.noteId,
             session.getTrackedLines(),
             extraOpsBuilder = null,
             childrenBases = session.getChildrenBases(),
+            bypassFlattenGuard = bypassFlattenGuard,
         ).getOrThrow()
     }
 
@@ -144,7 +145,7 @@ class EditorPipelineSaveTest {
 
         assertEquals("g1", session.editorState.lines[2].text)
 
-        savePipeline(session)
+        savePipeline(session, bypassFlattenGuard = true) // deliberate nested→flat: the user's "Save anyway"
 
         assertEquals("g1 reparented to root", rootId, readRawNote(g1)!!["parentNoteId"])
         @Suppress("UNCHECKED_CAST")

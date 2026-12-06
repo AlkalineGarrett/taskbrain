@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
+import org.alkaline.taskbrain.EmulatorTestSupport.focusEndOfLine
 import org.alkaline.taskbrain.EmulatorTestSupport.waitAndClickContentDescription
 import org.alkaline.taskbrain.EmulatorTestSupport.waitAndClickText
 import org.alkaline.taskbrain.EmulatorTestSupport.waitForNoteInStore
@@ -130,6 +131,7 @@ class IndentEnterUnindentSaveFlowTest {
         // had. The visual text-presence wait at step 3 may time out (as
         // it did in the reproducing run) — but the save fires anyway
         // and the log shows the allocated branch IDs.
+        composeTestRule.focusEndOfLine(title)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
 
         val problemStatementMarker = "ProblemStatement$ts"

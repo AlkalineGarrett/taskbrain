@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.runBlocking
+import org.alkaline.taskbrain.EmulatorTestSupport.assertTextShown
 import org.alkaline.taskbrain.EmulatorTestSupport.waitAndClickText
 import org.alkaline.taskbrain.EmulatorTestSupport.waitForNoteInStore
 import org.alkaline.taskbrain.data.NoteStore
@@ -128,9 +129,9 @@ class ViewDirectiveLocalCreatePropagationTest {
         composeTestRule.waitAndClickText(title)
 
         composeTestRule.waitUntilAtLeastOneExists(hasText(markerB, substring = true), 10_000)
-        composeTestRule.onNodeWithText(markerB, substring = true).assertIsDisplayed()
+        composeTestRule.assertTextShown(markerB, substring = true)
 
         composeTestRule.waitUntilAtLeastOneExists(hasText(markerC, substring = true), 10_000)
-        composeTestRule.onNodeWithText(markerC, substring = true).assertIsDisplayed()
+        composeTestRule.assertTextShown(markerC, substring = true)
     }
 }

@@ -2,10 +2,12 @@ package org.alkaline.taskbrain
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.alkaline.taskbrain.EmulatorTestSupport.assertTextShown
 import org.alkaline.taskbrain.EmulatorTestSupport.seedMultiLineNote
 import org.alkaline.taskbrain.EmulatorTestSupport.waitAndClickText
 import org.junit.BeforeClass
@@ -39,10 +41,9 @@ class OpenNoteFromListTest {
         composeTestRule.waitAndClickText(allNotesLabel)
         composeTestRule.waitAndClickText(unique)
 
-        // After the row tap, the list unmounts and the editor renders the
-        // text again as line 0 — both occurrences match `unique`, so we just
-        // assert it remains visible.
-        composeTestRule.waitUntilAtLeastOneExists(hasText(unique), 10_000)
-        composeTestRule.onNodeWithText(unique).assertIsDisplayed()
+        // After the row tap the editor renders the title as line 0 (it also shows in the
+        // recent-tabs bar, so match any displayed node) and its gutter is present.
+        composeTestRule.waitUntilAtLeastOneExists(hasTestTag("editor-gutter"), 10_000)
+        composeTestRule.assertTextShown(unique)
     }
 }
