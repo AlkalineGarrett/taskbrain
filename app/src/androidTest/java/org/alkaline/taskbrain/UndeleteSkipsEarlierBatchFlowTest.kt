@@ -104,6 +104,8 @@ class UndeleteSkipsEarlierBatchFlowTest {
             FirebaseFirestore.getInstance()
                 .collection("notes")
                 .whereEqualTo("rootNoteId", rootId)
+                // Owner filter, as production rules require for a notes list.
+                .whereEqualTo("userId", requireNotNull(com.google.firebase.auth.FirebaseAuth.getInstance().currentUser).uid)
                 .get().await()
                 .documents
                 .associate { it.id to (it.getString("content") ?: "") }

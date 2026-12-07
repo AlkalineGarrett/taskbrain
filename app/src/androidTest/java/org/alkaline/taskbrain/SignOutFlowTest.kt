@@ -49,5 +49,8 @@ class SignOutFlowTest {
         composeTestRule.waitUntilAtLeastOneExists(hasText(signInButton), 10_000)
         composeTestRule.onNodeWithText(signInTitle).assertIsDisplayed()
         composeTestRule.onNodeWithText(signInButton).assertIsDisplayed()
+        // Nothing may keep listening under the signed-out credentials: every such listener is
+        // rejected by the security rules (and some surface a sync-failed warning).
+        org.junit.Assert.assertEquals(emptyList<String>(), org.alkaline.taskbrain.data.LiveListeners.labels())
     }
 }

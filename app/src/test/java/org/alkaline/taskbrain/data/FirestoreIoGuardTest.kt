@@ -37,4 +37,19 @@ class FirestoreIoGuardTest {
             .sorted().toList()
         assertEquals(emptyList<String>(), offenders)
     }
+
+    // A listener that outlives sign-out runs under the next account's (or no) credentials and is
+    // rejected by the security rules. Every file that attaches one must register its owner with
+    // SignedInSession so sign-out ends it first.
+    @Test
+    fun `every listener owner registers with SignedInSession`() {
+        val root = File("src/main/java")
+        val io = File(root, "org/alkaline/taskbrain/data/FirestoreIo.kt").canonicalFile
+        val offenders = root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.canonicalFile != io }
+            .filter { it.readText().contains("addSnapshotListenerRecorded(") && !it.readText().contains("SignedInSession.register(") }
+            .map { it.relativeTo(root).path }
+            .sorted().toList()
+        assertEquals(emptyList<String>(), offenders)
+    }
 }

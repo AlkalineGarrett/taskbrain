@@ -32,13 +32,9 @@ import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.alkaline.taskbrain.data.AlarmRepository
-import org.alkaline.taskbrain.data.NoteStatsRepository
 import org.alkaline.taskbrain.data.NoteSnapshotStore
-import org.alkaline.taskbrain.data.NoteStore
+import org.alkaline.taskbrain.data.SignedInSession
 import org.alkaline.taskbrain.data.RecentTabsLocalCache
-import org.alkaline.taskbrain.data.RecurringAlarmRepository
-import org.alkaline.taskbrain.data.SignalListener
 import org.alkaline.taskbrain.util.PermissionHelper
 import java.util.concurrent.Executors
 
@@ -102,14 +98,10 @@ class MainActivity : AppCompatActivity() {
                 onSignInClick = { signIn() },
                 isUserSignedIn = user != null,
                 onSignOutClick = {
-                    // Detach listeners and drop caches so the next signed-in
-                    // user doesn't see the previous user's data, and no
-                    // listener keeps firing under stale credentials.
-                    NoteStore.clear()
-                    AlarmRepository.clear()
-                    RecurringAlarmRepository.clear()
-                    NoteStatsRepository.clear()
-                    SignalListener.clear()
+                    // End every listener and account cache BEFORE the credentials change, so
+                    // the next user doesn't see this user's data and no listener is rejected
+                    // under the signed-out credentials. Owners register themselves.
+                    SignedInSession.end()
                     // Drop this user's on-disk cold-start snapshots (note content)
                     // before signing out. Per-uid keying already prevents the next
                     // user from reading them; this also stops retaining the content.

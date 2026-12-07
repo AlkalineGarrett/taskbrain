@@ -148,7 +148,7 @@ fun Query.addSnapshotListenerRecorded(
         }
         listener(snapshot, error)
     }
-    return if (metadataChanges == MetadataChanges.EXCLUDE) addSnapshotListener(recording) else addSnapshotListener(metadataChanges, recording)
+    return LiveListeners.track(label, if (metadataChanges == MetadataChanges.EXCLUDE) addSnapshotListener(recording) else addSnapshotListener(metadataChanges, recording))
 }
 
 fun DocumentReference.addSnapshotListenerRecorded(
@@ -164,5 +164,27 @@ fun DocumentReference.addSnapshotListenerRecorded(
         }
         listener(snapshot, error)
     }
-    return if (metadataChanges == MetadataChanges.EXCLUDE) addSnapshotListener(recording) else addSnapshotListener(metadataChanges, recording)
+    return LiveListeners.track(label, if (metadataChanges == MetadataChanges.EXCLUDE) addSnapshotListener(recording) else addSnapshotListener(metadataChanges, recording))
+}
+
+/**
+ * Every listener attached through FirestoreIo, until it is removed. Lets sign-out (and tests)
+ * check that nothing is still listening under the previous account's credentials.
+ */
+object LiveListeners {
+    private val live = java.util.concurrent.ConcurrentHashMap<ListenerRegistration, String>()
+
+    /** Labels of listeners attached and not yet removed. */
+    fun labels(): List<String> = live.values.sorted()
+
+    internal fun track(label: String, registration: ListenerRegistration): ListenerRegistration {
+        val tracked = object : ListenerRegistration {
+            override fun remove() {
+                live.remove(this)
+                registration.remove()
+            }
+        }
+        live[tracked] = label
+        return tracked
+    }
 }

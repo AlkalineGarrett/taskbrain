@@ -1,5 +1,7 @@
 package org.alkaline.taskbrain.dsl.directives
 
+import org.alkaline.taskbrain.data.SessionScoped
+import org.alkaline.taskbrain.data.SignedInSession
 import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
@@ -36,7 +38,7 @@ import org.alkaline.taskbrain.data.addSnapshotListenerRecorded
 class DirectiveResultRepository(
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
-) {
+) : SessionScoped {
     private val cache = mutableMapOf<String, Map<String, DirectiveResult>>()
     private val listeners = mutableMapOf<String, ListenerRegistration>()
     private val cacheReady = mutableMapOf<String, CompletableDeferred<Unit>>()
@@ -192,6 +194,9 @@ class DirectiveResultRepository(
     /**
      * Detach all listeners and drop cached data. Call on logout.
      */
+    init { SignedInSession.register(this) }
+    override fun endSession() = clear()
+
     fun clear() {
         synchronized(cacheLock) {
             listeners.values.forEach { it.remove() }

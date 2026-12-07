@@ -3,7 +3,7 @@ import path from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app'
 import {
-  collection, collectionGroup, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs,
+  collection, collectionGroup, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocs,
   getFirestore, query, setDoc, terminate, updateDoc, where, type Firestore,
 } from 'firebase/firestore'
 import { occurrenceToDoc } from '@/data/LineHistoryRepository'
@@ -107,13 +107,26 @@ describe('notes', () => {
   })
 })
 
-describe('known gaps (it.fails: passes while the gap exists; flip to it() once the rule is tightened)', () => {
-  // update checks only the EXISTING owner, so an owner can reassign a note's userId (hand it to
-  // another account). Tightening: `&& incomingDataBelongsToUser()` on update (the app's merge
-  // writes always keep userId). Production rules are deployed by hand, so left for the user.
-  it.fails('a note update cannot change its userId', async () => {
+describe('an update cannot hand a doc to another account', () => {
+  it('notes: userId can\'t be changed or removed; ordinary merge updates still work', async () => {
     await seed('notes/mine', { userId: OWNER, content: 'x' })
     await denied(updateDoc(doc(owner, 'notes/mine'), { userId: OTHER }))
+    await denied(updateDoc(doc(owner, 'notes/mine'), { userId: deleteField() }))
+    await allowed(setDoc(doc(owner, 'notes/mine'), { content: 'merged' }, { merge: true }))
+  })
+
+  it('directiveResults: userId can\'t be changed; a legacy doc can be claimed by its writer', async () => {
+    await seed('notes/n/directiveResults/mine', { userId: OWNER, result: 'a' })
+    await seed('notes/n/directiveResults/legacy', { result: 'b' })
+    await denied(updateDoc(doc(owner, 'notes/n/directiveResults/mine'), { userId: OTHER }))
+    await denied(updateDoc(doc(owner, 'notes/n/directiveResults/legacy'), { userId: OTHER }))
+    await allowed(setDoc(doc(owner, 'notes/n/directiveResults/legacy'), { userId: OWNER, result: 'c' }))
+  })
+
+  it('lineHistory: userId can\'t be changed', async () => {
+    await seed('lineHistory/b1/occurrences/mine', { userId: OWNER, branchId: 'b1', anchorMs: 1 })
+    await denied(updateDoc(doc(owner, 'lineHistory/b1/occurrences/mine'), { userId: OTHER }))
+    await allowed(updateDoc(doc(owner, 'lineHistory/b1/occurrences/mine'), { glyph: '☑' }))
   })
 })
 

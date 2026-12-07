@@ -13,13 +13,27 @@ import androidx.compose.runtime.remember
  *
  *  - When the navigation argument [initialNoteId] changes, adopt it (skipping
  *    null transitions to avoid flashing empty content during navigation).
- *  - When the route did not pass a noteId, follow [currentNoteId] from the
- *    ViewModel so a stale-prefs fallback can redirect to a fresh note.
+ *  - When the route did not pass a noteId, adopt a note the ViewModel resolved
+ *    itself ([CurrentNote.resolvedByViewModel]: the remembered last-viewed note, or
+ *    the stale-prefs fallback's fresh note). Never adopt the ViewModel echoing a note
+ *    this screen requested: the two copies then fed each other and swapped every frame.
  */
+/**
+ * The ViewModel's current note and where it came from: [resolvedByViewModel] when the ViewModel
+ * chose it itself (the remembered last-viewed note, or a fresh note replacing an unreadable
+ * remembered one), false when it is loading a note the screen asked for.
+ */
+data class CurrentNote(val id: String?, val resolvedByViewModel: Boolean)
+
+/** The note id the screen should adopt from the ViewModel, or null to keep its own. */
+internal fun adoptViewModelNote(initialNoteId: String?, displayed: String?, viewModelNote: CurrentNote?): String? =
+    if (initialNoteId == null && viewModelNote?.id != null && (viewModelNote.resolvedByViewModel || displayed == null)) viewModelNote.id
+    else null
+
 @Composable
 fun rememberDisplayedNoteId(
     initialNoteId: String?,
-    currentNoteId: String?,
+    currentNote: CurrentNote?,
 ): MutableState<String?> {
     val displayedNoteId = remember { mutableStateOf(initialNoteId) }
 
@@ -29,10 +43,8 @@ fun rememberDisplayedNoteId(
         }
     }
 
-    LaunchedEffect(currentNoteId) {
-        if (initialNoteId == null && currentNoteId != null) {
-            displayedNoteId.value = currentNoteId
-        }
+    LaunchedEffect(currentNote) {
+        adoptViewModelNote(initialNoteId, displayedNoteId.value, currentNote)?.let { displayedNoteId.value = it }
     }
 
     return displayedNoteId

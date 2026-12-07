@@ -13,6 +13,7 @@ import {
   type User,
 } from 'firebase/auth'
 import { auth } from '@/firebase/config'
+import { firestoreLifecycle } from '@/firebase/lifecycle'
 
 interface AuthState {
   user: User | null
@@ -62,7 +63,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = async () => {
     try {
       setError(null)
+      // Detach every listener and account cache BEFORE the credentials change (stopping the
+      // lifecycle detaches all lifecycle-bound repos), so none is rejected under the signed-out
+      // credentials; restart so the app is ready for the next sign-in. Android: SignedInSession.
+      await firestoreLifecycle.stop()
       await firebaseSignOut(auth)
+      await firestoreLifecycle.start()
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Sign-out failed'
       setError(message)

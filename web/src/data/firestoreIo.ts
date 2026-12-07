@@ -159,7 +159,23 @@ export function onSnapshotRecorded(
     ;(onNext as (s: QuerySnapshot | DocumentSnapshot) => void)(snapshot)
   }
   const onNextAny = next as (s: QuerySnapshot) => void
-  return options.includeMetadataChanges
+  const unsubscribe = options.includeMetadataChanges
     ? sdkOnSnapshot(target as Query, options, onNextAny, onError)
     : sdkOnSnapshot(target as Query, onNextAny, onError)
+  const token = {}
+  live.set(token, label)
+  return () => { live.delete(token); unsubscribe() }
+}
+
+/**
+ * Every listener attached through firestoreIo, until it is unsubscribed. Lets sign-out (and
+ * tests) check that nothing is still listening under the previous account's credentials.
+ * Mirrors Android `LiveListeners`.
+ */
+const live = new Map<object, string>()
+export function liveListenerLabels(): string[] {
+  return [...live.values()].sort()
+}
+if (typeof window !== 'undefined') {
+  ;(window as unknown as { liveListenerLabels: typeof liveListenerLabels }).liveListenerLabels = liveListenerLabels
 }

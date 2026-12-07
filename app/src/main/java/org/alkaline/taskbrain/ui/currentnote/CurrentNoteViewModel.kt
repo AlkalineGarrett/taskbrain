@@ -169,10 +169,10 @@ class CurrentNoteViewModel @JvmOverloads constructor(
 
     // Expose current note ID for UI (e.g., undo state persistence).
     // Nullable: null means no note loaded yet (new user before first note is created).
-    private val _currentNoteIdLiveData = MutableLiveData<String?>(
-        sharedPreferences.getString(LAST_VIEWED_NOTE_KEY, null)
+    private val _currentNote = MutableLiveData(
+        CurrentNote(sharedPreferences.getString(LAST_VIEWED_NOTE_KEY, null), resolvedByViewModel = true)
     )
-    val currentNoteIdLiveData: LiveData<String?> = _currentNoteIdLiveData
+    val currentNote: LiveData<CurrentNote> = _currentNote
 
     // One-shot "focus this note on its next open" flag. Opening/switching an
     // existing note deliberately leaves the editor unfocused (soft keyboard stays
@@ -518,9 +518,13 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         }
     }
 
-    fun loadContent(noteId: String? = null, recentTabsViewModel: RecentTabsViewModel? = null) {
-        val resolvedId = noteId?.takeIf { it.isNotEmpty() }
-            ?: sharedPreferences.getString(LAST_VIEWED_NOTE_KEY, null)
+    fun loadContent(noteId: String? = null, recentTabsViewModel: RecentTabsViewModel? = null) =
+        loadContent(noteId, recentTabsViewModel, resolvedByViewModel = false)
+
+    /** [resolvedByViewModel]: the ViewModel chose [noteId] itself (see [CurrentNote]). */
+    private fun loadContent(noteId: String?, recentTabsViewModel: RecentTabsViewModel?, resolvedByViewModel: Boolean) {
+        val requestedId = noteId?.takeIf { it.isNotEmpty() }
+        val resolvedId = requestedId ?: sharedPreferences.getString(LAST_VIEWED_NOTE_KEY, null)
 
         // On tab switch: invalidate directive cache so view directives re-execute
         // with fresh NoteStore data (pushed by the remember block on every edit).
@@ -544,7 +548,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                         Log.d(TAG, "loadContent: created first note for new user: $newId")
                         // Brand-new empty note — focus it on open so the user can type.
                         markCreatedForFocus(newId)
-                        loadContent(newId, recentTabsViewModel)
+                        loadContent(newId, recentTabsViewModel, resolvedByViewModel = true)
                     },
                     onFailure = { e ->
                         Log.e(TAG, "loadContent: failed to create first note", e)
@@ -556,7 +560,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         }
 
         currentNoteId = resolvedId
-        _currentNoteIdLiveData.value = currentNoteId
+        _currentNote.value = CurrentNote(resolvedId, resolvedByViewModel = resolvedByViewModel || requestedId == null)
         _noteNeedsFix.value = resolvedId in NoteStore.notesNeedingFix.value
 
 
@@ -667,16 +671,21 @@ class CurrentNoteViewModel @JvmOverloads constructor(
 
         viewModelScope.launch {
             val result = repository.loadNote(noteId)
+            // The user (or a redirect) moved on while this read was in flight: its result,
+            // success or failure, belongs to a note that is no longer current.
+            if (noteId != currentNoteId) return@launch
             result.fold(
                 onSuccess = { (loadedLines, isDeleted, showCompleted) ->
                     applyNoteContent(noteId, loadedLines, isDeleted, showCompleted)
                     scheduleRecordView(noteId)
                 },
                 onFailure = { e ->
-                    if (isPermissionDenied(e)) {
-                        // Note belongs to a different user (stale SharedPreferences
-                        // from a previous sign-in). Clear the stale pref and create
-                        // a fresh note for the current user.
+                    if (isPermissionDenied(e) && requestedId == null) {
+                        // The remembered last-viewed note belongs to a different user (stale
+                        // SharedPreferences from a previous sign-in). Clear the stale pref and
+                        // create a fresh note for the current user. Only for the remembered
+                        // note: switching away from a note the screen explicitly asked for made
+                        // the screen ask again, and the two alternated forever.
                         Log.w(TAG, "Permission denied loading note $noteId — creating new note for current user")
                         sharedPreferences.edit().remove(LAST_VIEWED_NOTE_KEY).apply()
                         loadContent(null, recentTabsViewModel)

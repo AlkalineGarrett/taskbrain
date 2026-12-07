@@ -23,7 +23,10 @@ import org.alkaline.taskbrain.data.SignalListener.subscribe
  * - [clear] removes the underlying listener and drops all subscribers.
  * Call on logout from the same place that resets the other repos.
  */
-object SignalListener {
+object SignalListener : SessionScoped {
+    init { SignedInSession.register(this) }
+    override fun endSession() = clear()
+
     private const val TAG = "SignalListener"
 
     private val lock = Any()

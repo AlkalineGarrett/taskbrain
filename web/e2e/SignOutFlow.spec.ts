@@ -25,5 +25,10 @@ test.describe('SignOutFlow', () => {
     await expect(page.getByRole('heading', { name: 'TaskBrain' })).toBeVisible()
     await expect(page.getByText('Task management')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible()
+
+    // Nothing may keep listening under the signed-out credentials: the security rules reject
+    // every such listener.
+    const live = await page.evaluate(() => (window as unknown as { liveListenerLabels: () => string[] }).liveListenerLabels())
+    expect(live).toEqual([])
   })
 })

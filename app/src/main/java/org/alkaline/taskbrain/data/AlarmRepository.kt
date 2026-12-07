@@ -552,7 +552,10 @@ class AlarmRepository(
         }
     }
 
-    companion object {
+    companion object : SessionScoped {
+        init { SignedInSession.register(this) }
+        override fun endSession() = clear()
+
         private const val TAG = "AlarmRepository"
 
         // Singleton-shared cache. Every AlarmRepository instance serves

@@ -177,6 +177,9 @@ object EmulatorTestSupport {
         val snap = FirebaseFirestore.getInstance()
             .collection("notes")
             .whereEqualTo("rootNoteId", rootId)
+            // Filtered by owner like the app's own queries: production rules reject an
+            // unfiltered notes list.
+            .whereEqualTo("userId", requireNotNull(com.google.firebase.auth.FirebaseAuth.getInstance().currentUser).uid)
             .get().await()
         val live = snap.documents
             .filter { it.getString("state") != "deleted" }

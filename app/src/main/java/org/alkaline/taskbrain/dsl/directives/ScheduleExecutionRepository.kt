@@ -1,5 +1,7 @@
 package org.alkaline.taskbrain.dsl.directives
 
+import org.alkaline.taskbrain.data.SessionScoped
+import org.alkaline.taskbrain.data.SignedInSession
 import android.util.Log
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -191,8 +193,14 @@ class ScheduleExecutionRepository(
                 if (snapshot == null) return@addSnapshotListenerRecorded
                 trySend(snapshot.size())
             }
+        // Sign-out ends the flow before the credentials change, rather than when its collector
+        // happens to recompose away.
+        val session = object : SessionScoped {
+            override fun endSession() { listener.remove(); close() }
+        }
+        SignedInSession.register(session)
 
-        awaitClose { listener.remove() }
+        awaitClose { SignedInSession.unregister(session); listener.remove() }
     }.distinctUntilChanged()
 
     /**

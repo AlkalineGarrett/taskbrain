@@ -5,6 +5,7 @@ import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
+import org.alkaline.taskbrain.data.SignedInSession
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.memoryCacheSettings
 import com.google.firebase.firestore.persistentCacheSettings
@@ -75,7 +76,9 @@ class TaskBrainApplication : Application() {
 
     private fun observeAuthStateForUserDocSignal() {
         FirebaseAuth.getInstance().addAuthStateListener { auth ->
-            val user: FirebaseUser = auth.currentUser ?: return@addAuthStateListener
+            // Signed out some other way than the sign-out button (token revoked, account
+            // removed): end the session too. Idempotent; the button already ended it first.
+            val user: FirebaseUser = auth.currentUser ?: run { SignedInSession.end(); return@addAuthStateListener }
             UserDocSignal.ensureExists(FirebaseFirestore.getInstance(), user.uid)
         }
     }

@@ -34,7 +34,10 @@ import kotlin.concurrent.write
  * - [branches]: every Firestore doc indexed by id
  * - [_notes]: top-level notes with content reconstructed from their tree
  */
-object NoteStore {
+object NoteStore : SessionScoped {
+    init { SignedInSession.register(this) }
+    override fun endSession() = clear()
+
     private const val TAG = "NoteStore"
 
     private val _notes = MutableStateFlow<List<Note>>(emptyList())

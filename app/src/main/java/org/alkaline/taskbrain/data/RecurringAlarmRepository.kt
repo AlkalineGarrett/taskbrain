@@ -331,7 +331,10 @@ class RecurringAlarmRepository(
 
     private fun parseStages(raw: Any?): List<AlarmStage> = AlarmStage.fromMapList(raw)
 
-    companion object {
+    companion object : SessionScoped {
+        init { SignedInSession.register(this) }
+        override fun endSession() = clear()
+
         private const val TAG = "RecurringAlarmRepo"
 
         // Singleton-shared listener + cache. See AlarmRepository for rationale.

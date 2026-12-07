@@ -23,7 +23,10 @@ fun resolveBand(device: DisplaySettings, baseline: DisplaySettings, ancestors: L
 }
 
 /** Per-user context slices; dormant branch entries are deliberately retained. */
-object DisplaySettingsStore {
+object DisplaySettingsStore : SessionScoped {
+    init { SignedInSession.register(this) }
+    override fun endSession() = clear()
+
     private var epoch = 0
     private var db: FirebaseFirestore? = null
     private var uid: String? = null

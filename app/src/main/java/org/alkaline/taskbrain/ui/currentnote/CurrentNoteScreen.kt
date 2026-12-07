@@ -164,7 +164,8 @@ fun CurrentNoteScreen(
     val buttonErrors by currentNoteViewModel.directiveManager.buttonErrors.observeAsState(emptyMap())
     val recentTabs by recentTabsViewModel.tabs.observeAsState(emptyList())
     val tabsError by recentTabsViewModel.error.observeAsState()
-    val currentNoteId by currentNoteViewModel.currentNoteIdLiveData.observeAsState()
+    val currentNote by currentNoteViewModel.currentNote.observeAsState()
+    val currentNoteId = currentNote?.id
     val alarmCacheForOverlay by currentNoteViewModel.alarmManager.alarmCache.observeAsState(emptyMap())
     val recurringAlarmCacheForOverlay by currentNoteViewModel.alarmManager.recurringAlarmCache.observeAsState(emptyMap())
     val alarmDialogRecurrenceConfig by currentNoteViewModel.alarmManager.recurrenceConfig.observeAsState()
@@ -173,7 +174,7 @@ fun CurrentNoteScreen(
     // --- Tab/note state ---
     val displayedNoteIdState = rememberDisplayedNoteId(
         initialNoteId = noteId,
-        currentNoteId = currentNoteId,
+        currentNote = currentNote,
     )
     var displayedNoteId by displayedNoteIdState
 

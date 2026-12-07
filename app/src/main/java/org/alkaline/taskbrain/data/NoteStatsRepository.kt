@@ -101,7 +101,10 @@ class NoteStatsRepository(
     private fun todayLocalDate(): String =
         LocalDate.ofInstant(Instant.now(), ZoneId.systemDefault()).toString()
 
-    companion object {
+    companion object : SessionScoped {
+        init { SignedInSession.register(this) }
+        override fun endSession() = clear()
+
         private const val TAG = "NoteStatsRepository"
 
         private val cacheLock = Any()

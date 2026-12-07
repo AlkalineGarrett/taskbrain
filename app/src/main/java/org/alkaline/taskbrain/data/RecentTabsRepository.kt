@@ -35,7 +35,7 @@ import org.alkaline.taskbrain.data.RecentTabsRepository.Companion.MAX_STORED
 class RecentTabsRepository(
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
-) {
+) : SessionScoped {
     private val cacheLock = Any()
     private val _cachedTabs = MutableStateFlow<List<RecentTab>>(emptyList())
 
@@ -139,6 +139,9 @@ class RecentTabsRepository(
      * Detach the listener and drop cached tabs. Intended for logout cleanup;
      * not currently wired to any signOut flow (a future improvement).
      */
+    init { SignedInSession.register(this) }
+    override fun endSession() = clear()
+
     fun clear() {
         synchronized(cacheLock) {
             listener?.remove()

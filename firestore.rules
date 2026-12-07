@@ -39,7 +39,10 @@ service cloud.firestore {
     match /notes/{noteId} {
       allow create: if isAuthenticated() && incomingDataBelongsToUser();
       allow read: if isAuthenticated() && (resource == null || existingDataBelongsToUser());
-      allow update, delete: if isAuthenticated() && existingDataBelongsToUser();
+      // An update must also leave the note owned by the caller: without the incoming check an
+      // owner could reassign userId and hand the note to another account.
+      allow update: if isAuthenticated() && existingDataBelongsToUser() && incomingDataBelongsToUser();
+      allow delete: if isAuthenticated() && existingDataBelongsToUser();
 
       // Directive results subcollection. Each doc carries its own `userId`
       // field (stamped by DirectiveResultRepository on write), so we can
@@ -61,8 +64,12 @@ service cloud.firestore {
         // the userId stamp; allow access in that case so cached results
         // remain visible until they're re-written. New writes always include
         // userId, so legacy docs disappear naturally as directives re-run.
-        allow get, update, delete: if isAuthenticated() &&
+        allow get, delete: if isAuthenticated() &&
           (!('userId' in resource.data) || existingDataBelongsToUser());
+        // Updates must leave the result owned by the caller (a legacy doc gets claimed).
+        allow update: if isAuthenticated() &&
+          (!('userId' in resource.data) || existingDataBelongsToUser()) &&
+          incomingDataBelongsToUser();
       }
     }
 
@@ -79,7 +86,8 @@ service cloud.firestore {
     match /lineHistory/{branchId}/occurrences/{occurrenceId} {
       allow create: if isAuthenticated() && incomingDataBelongsToUser();
       allow list: if isAuthenticated();
-      allow get, update, delete: if isAuthenticated() && existingDataBelongsToUser();
+      allow get, delete: if isAuthenticated() && existingDataBelongsToUser();
+      allow update: if isAuthenticated() && existingDataBelongsToUser() && incomingDataBelongsToUser();
     }
 
     // Account inventory includes owned records whose parent branch was deleted.
