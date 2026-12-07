@@ -21,7 +21,7 @@ class CurrentNoteViewModelTest {
     @get:Rule val instantExecutor = InstantTaskExecutorRule()
     private val dispatcher = StandardTestDispatcher()
     private val store = ViewModelStore()
-    private val prefs = mockk<SharedPreferences>(relaxed = true)
+    private val prefs = FakeSharedPreferences()
     private val auth = mockk<FirebaseAuth>()
     private val firestore = mockk<FirebaseFirestore>()
     private val needsFix = MutableStateFlow(emptySet<String>())
@@ -33,7 +33,7 @@ class CurrentNoteViewModelTest {
         every { NoteStore.setPersistCallback(any()) } just Runs
         every { NoteStore.notesNeedingFix } returns needsFix
         every { NoteStore.changedNoteIds } returns MutableSharedFlow()
-        every { prefs.getString("last_viewed_note_id", null) } returns "saved-note"
+        prefs.edit().putString("last_uid", "account").putString("last_viewed_note_id:account", "saved-note").apply()
         every { auth.currentUser } returns null
     }
 
@@ -44,11 +44,12 @@ class CurrentNoteViewModelTest {
     }
 
     private val repository = mockk<org.alkaline.taskbrain.data.NoteRepository>(relaxed = true)
+    private val stats = mockk<org.alkaline.taskbrain.data.NoteStatsRepository>(relaxed = true)
 
     private fun viewModel(): CurrentNoteViewModel {
         val vm = CurrentNoteViewModel(
             application = mockk<Application>(), repository = repository,
-            statsRepository = mockk(), alarmRepository = mockk(),
+            statsRepository = stats, alarmRepository = mockk(),
             alarmScheduler = mockk(), alarmStateManager = mockk(),
             sharedPreferences = prefs, agent = mockk(),
             directiveResultRepository = mockk(relaxed = true),
@@ -76,7 +77,7 @@ class CurrentNoteViewModelTest {
         every { auth.currentUser } returns mockk { every { uid } returns "user" }
         viewModel()
         verify(exactly = 1) { NoteStore.start(firestore, "user") }
-        verify { prefs.edit().putString("last_uid", "user").apply() }
+        assertEquals("user", prefs.getString("last_uid", null))
     }
 
     @Test fun `creation focus is consumed only by the matching note and only once`() {
@@ -89,6 +90,7 @@ class CurrentNoteViewModelTest {
 
     private fun denyLoadOf(noteId: String) {
         every { NoteStore.isLoaded() } returns true
+        coEvery { NoteStore.ensureLoaded() } just Runs
         every { NoteStore.getNote(any()) } returns null
         // Any other note this test happens to open (e.g. the fallback's fresh note) fails plainly.
         coEvery { repository.loadNote(any()) } returns Result.failure(IllegalStateException("not loaded in this test"))
@@ -109,14 +111,51 @@ class CurrentNoteViewModelTest {
         coVerify(exactly = 0) { repository.createNote() }
     }
 
-    // The fallback exists for the remembered last-viewed note of a previous account.
-    @Test fun `a denied load of the remembered last-viewed note falls back to a new note`() {
+    private fun note(id: String, createdSec: Long) = org.alkaline.taskbrain.data.Note(
+        id = id, userId = "account", parentId = null, rootId = null, path = "", text = id, lines = null, state = null,
+        showCompleted = true, tags = emptyList(), onceCache = emptyMap(),
+        createdAt = com.google.firebase.Timestamp(createdSec, 0), updatedAt = null, deletionBatchId = null)
+
+    // An unreadable remembered note falls back to the account's most recently viewed existing
+    // note, not a new empty one.
+    @Test fun `a denied remembered note falls back to the most recently viewed existing note`() {
         denyLoadOf("saved-note")
+        every { NoteStore.notes } returns MutableStateFlow(listOf(note("older", 1), note("viewed", 2), note("newest", 3)))
+        coEvery { stats.loadAllNoteStats() } returns Result.success(mapOf(
+            "viewed" to org.alkaline.taskbrain.data.NoteStats(lastAccessedAt = com.google.firebase.Timestamp(100, 0))))
         val vm = viewModel()
-        every { prefs.getString("last_viewed_note_id", null) } returnsMany listOf("saved-note", null)
+        vm.loadContent(null)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals("viewed", vm.getCurrentNoteId())
+        coVerify(exactly = 0) { repository.createNote() }
+    }
+
+    @Test fun `a new note is created only when the account has none`() {
+        denyLoadOf("saved-note")
+        every { NoteStore.notes } returns MutableStateFlow(emptyList())
+        coEvery { stats.loadAllNoteStats() } returns Result.success(emptyMap())
+        val vm = viewModel()
         vm.loadContent(null)
         dispatcher.scheduler.advanceUntilIdle()
         coVerify(exactly = 1) { repository.createNote() }
         assertEquals("fresh-note", vm.getCurrentNoteId())
+    }
+
+    @Test fun `the old device-wide value moves only to the account that wrote it`() {
+        prefs.edit().clear().putString("last_uid", "first-account").putString("last_viewed_note_id", "old-note").apply()
+        every { auth.currentUser } returns mockk { every { uid } returns "second-account" }
+        val vm = viewModel()
+        assertEquals("", vm.getCurrentNoteId())
+        assertNull(prefs.getString("last_viewed_note_id", null))
+        assertEquals("old-note", prefs.getString("last_viewed_note_id:first-account", null))
+    }
+
+    // The remembered note is per account: another account signing in on this device must not
+    // open (and be denied) the previous account's note.
+    @Test fun `an account never picks up another account's remembered note`() {
+        prefs.edit().putString("last_uid", "first-account").putString("last_viewed_note_id:first-account", "saved-note").apply()
+        every { auth.currentUser } returns mockk { every { uid } returns "second-account" }
+        val vm = viewModel()
+        assertNotEquals("saved-note", vm.getCurrentNoteId())
     }
 }

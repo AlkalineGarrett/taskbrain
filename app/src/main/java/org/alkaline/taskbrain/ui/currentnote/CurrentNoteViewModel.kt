@@ -160,17 +160,18 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     // Must be initialized BEFORE `init {}` because the init block launches coroutines
     // that subscribe to StateFlows whose first emission is synchronous; those lambdas
     // dereference currentNoteId and would NPE on the uninitialized JVM backing field.
-    private val LAST_VIEWED_NOTE_KEY = "last_viewed_note_id"
     // Last authenticated uid, persisted so the cold-start snapshot path can pick
     // the right per-user snapshot dir before FirebaseAuth has restored its
     // in-memory currentUser (which is async on process start).
     private val LAST_UID_KEY = "last_uid"
-    private var currentNoteId = sharedPreferences.getString(LAST_VIEWED_NOTE_KEY, null) ?: ""
+    // Per account: an account never opens (and is denied) another account's note.
+    private val lastViewedNote = LastViewedNote(sharedPreferences, ownerKey = LAST_UID_KEY)
+    private var currentNoteId = lastViewedNote.read(currentUserId()) ?: ""
 
     // Expose current note ID for UI (e.g., undo state persistence).
     // Nullable: null means no note loaded yet (new user before first note is created).
     private val _currentNote = MutableLiveData(
-        CurrentNote(sharedPreferences.getString(LAST_VIEWED_NOTE_KEY, null), resolvedByViewModel = true)
+        CurrentNote(currentNoteId.ifEmpty { null }, resolvedByViewModel = true)
     )
     val currentNote: LiveData<CurrentNote> = _currentNote
 
@@ -524,7 +525,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     /** [resolvedByViewModel]: the ViewModel chose [noteId] itself (see [CurrentNote]). */
     private fun loadContent(noteId: String?, recentTabsViewModel: RecentTabsViewModel?, resolvedByViewModel: Boolean) {
         val requestedId = noteId?.takeIf { it.isNotEmpty() }
-        val resolvedId = requestedId ?: sharedPreferences.getString(LAST_VIEWED_NOTE_KEY, null)
+        val resolvedId = requestedId ?: lastViewedNote.read(currentUserId())
 
         // On tab switch: invalidate directive cache so view directives re-execute
         // with fresh NoteStore data (pushed by the remember block on every edit).
@@ -540,9 +541,21 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         }
 
         if (resolvedId == null) {
-            // New user with no notes — create their first note
+            // Nothing remembered for this account (new account, or the remembered note was
+            // gone/unreadable): open its most recently viewed note, and create one only if it
+            // has none — never an empty note beside existing work.
             _loadStatus.value = LoadStatus.Loading
             viewModelScope.launch {
+                val loaded = kotlinx.coroutines.withTimeoutOrNull(NOTES_LOAD_TIMEOUT_MS) { NoteStore.ensureLoaded() } != null
+                if (!loaded) {
+                    _loadStatus.value = LoadStatus.Error(IllegalStateException("Notes didn't load in time; retrying"))
+                    return@launch
+                }
+                val stats = statsRepository.loadAllNoteStats().getOrDefault(emptyMap())
+                mostRecentlyViewedNote(NoteStore.notes.value, stats)?.let { existing ->
+                    loadContent(existing, recentTabsViewModel, resolvedByViewModel = true)
+                    return@launch
+                }
                 repository.createNote().fold(
                     onSuccess = { newId ->
                         Log.d(TAG, "loadContent: created first note for new user: $newId")
@@ -573,7 +586,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
         Log.d(TAG, "loadContent: switching to noteId=$noteId, storeNotes=${NoteStore.notes.value.size}")
 
         // Save the current note as the last viewed note
-        sharedPreferences.edit().putString(LAST_VIEWED_NOTE_KEY, noteId).apply()
+        lastViewedNote.write(currentUserId(), noteId)
 
         // Reset note lines for the new note
         currentNoteLines = emptyList()
@@ -687,7 +700,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
                         // note: switching away from a note the screen explicitly asked for made
                         // the screen ask again, and the two alternated forever.
                         Log.w(TAG, "Permission denied loading note $noteId — creating new note for current user")
-                        sharedPreferences.edit().remove(LAST_VIEWED_NOTE_KEY).apply()
+                        lastViewedNote.forget(currentUserId())
                         loadContent(null, recentTabsViewModel)
                     } else {
                         Log.e(TAG, "Error loading note", e)
@@ -1015,6 +1028,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     companion object {
         private const val TAG = "CurrentNoteViewModel"
         private const val VIEW_DWELL_MS = 1500L
+        private const val NOTES_LOAD_TIMEOUT_MS = 5_000L
         private const val VIEW_COOLDOWN_MS = 5L * 60L * 1000L
         private val lastViewWriteMs = mutableMapOf<String, Long>()
     }
