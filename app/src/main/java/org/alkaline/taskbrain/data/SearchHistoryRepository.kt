@@ -22,7 +22,7 @@ class SearchHistoryRepository(
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
 ) {
-    private val prefs = context.getSharedPreferences("taskbrain_prefs", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(AccountPrefs.FILE, Context.MODE_PRIVATE)
 
     private fun historyCollection(userId: String) =
         db.collection("users").document(userId).collection("searchHistory")

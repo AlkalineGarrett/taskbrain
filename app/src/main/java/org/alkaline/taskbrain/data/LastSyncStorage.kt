@@ -12,7 +12,7 @@ import com.google.firebase.Timestamp
  */
 object LastSyncStorage {
     private const val TAG = "LastSyncStorage"
-    private const val PREFS_NAME = "taskbrain_prefs"
+    private const val PREFS_NAME = AccountPrefs.FILE
 
     private var prefs: SharedPreferences? = null
 

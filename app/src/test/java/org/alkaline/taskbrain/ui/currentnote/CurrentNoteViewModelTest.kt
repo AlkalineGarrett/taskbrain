@@ -73,13 +73,6 @@ class CurrentNoteViewModelTest {
         verify(exactly = 0) { NoteStore.start(any(), any()) }
     }
 
-    @Test fun `authenticated startup uses injected client and persists user identity`() {
-        every { auth.currentUser } returns mockk { every { uid } returns "user" }
-        viewModel()
-        verify(exactly = 1) { NoteStore.start(firestore, "user") }
-        assertEquals("user", prefs.getString("last_uid", null))
-    }
-
     @Test fun `creation focus is consumed only by the matching note and only once`() {
         val vm = viewModel()
         vm.markCreatedForFocus("new")
@@ -157,5 +150,19 @@ class CurrentNoteViewModelTest {
         every { auth.currentUser } returns mockk { every { uid } returns "second-account" }
         val vm = viewModel()
         assertNotEquals("saved-note", vm.getCurrentNoteId())
+    }
+
+    // A cold-start load of every note can take well over 5s on a real phone (~11s measured on the
+    // developer's device). The fallback must wait for it, not report a load error.
+    @Test fun `the fallback waits for a slow first load instead of reporting an error`() {
+        denyLoadOf("saved-note")
+        coEvery { NoteStore.ensureLoaded() } coAnswers { kotlinx.coroutines.delay(12_000) }
+        every { NoteStore.notes } returns MutableStateFlow(listOf(note("existing", 1)))
+        coEvery { stats.loadAllNoteStats() } returns Result.success(emptyMap())
+        val vm = viewModel()
+        vm.loadContent(null)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals("existing", vm.getCurrentNoteId())
+        coVerify(exactly = 0) { repository.createNote() }
     }
 }

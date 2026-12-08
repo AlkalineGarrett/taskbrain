@@ -58,7 +58,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     private val alarmRepository: AlarmRepository = AlarmRepository(),
     private val alarmScheduler: AlarmScheduler = AlarmScheduler(application),
     private val alarmStateManager: AlarmStateManager = AlarmStateManager(application),
-    private val sharedPreferences: SharedPreferences = application.getSharedPreferences("taskbrain_prefs", Context.MODE_PRIVATE),
+    private val sharedPreferences: SharedPreferences = application.getSharedPreferences(org.alkaline.taskbrain.data.AccountPrefs.FILE, Context.MODE_PRIVATE),
     private val agent: PrompterAgent = PrompterAgent(),
     private val directiveResultRepository: DirectiveResultRepository = DirectiveResultRepository(),
     // For testing: provide a way to override noteOperations without Firebase
@@ -160,10 +160,9 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     // Must be initialized BEFORE `init {}` because the init block launches coroutines
     // that subscribe to StateFlows whose first emission is synchronous; those lambdas
     // dereference currentNoteId and would NPE on the uninitialized JVM backing field.
-    // Last authenticated uid, persisted so the cold-start snapshot path can pick
-    // the right per-user snapshot dir before FirebaseAuth has restored its
-    // in-memory currentUser (which is async on process start).
-    private val LAST_UID_KEY = "last_uid"
+    // Last signed-in uid (written by TaskBrainApplication on every sign-in), read so the cold-start
+    // paths can pick per-account state before FirebaseAuth has restored its user.
+    private val LAST_UID_KEY = org.alkaline.taskbrain.data.AccountPrefs.LAST_UID
     // Per account: an account never opens (and is denied) another account's note.
     private val lastViewedNote = LastViewedNote(sharedPreferences, ownerKey = LAST_UID_KEY)
     private var currentNoteId = lastViewedNote.read(currentUserId()) ?: ""
@@ -204,12 +203,9 @@ class CurrentNoteViewModel @JvmOverloads constructor(
 
     init {
         directiveManager.start()
-        // Start the NoteStore collection listener so notes stay fresh
-        val userId = auth.currentUser?.uid
-        if (userId != null) {
-            NoteStore.start(firestore, userId)
-            sharedPreferences.edit().putString(LAST_UID_KEY, userId).apply()
-        }
+        // The account's NoteStore session is started on every sign-in by TaskBrainApplication's
+        // auth listener, not here: this ViewModel outlives sign-out, so starting it only in init
+        // left the notes unloaded after signing back in.
         // Wire up the persist callback so every NoteStore.updateNote() automatically
         // saves to Firestore (fire-and-forget). Track in-flight persist jobs so a
         // newer save cancels any older one to prevent stale writes.
@@ -545,12 +541,11 @@ class CurrentNoteViewModel @JvmOverloads constructor(
             // gone/unreadable): open its most recently viewed note, and create one only if it
             // has none — never an empty note beside existing work.
             _loadStatus.value = LoadStatus.Loading
+            Log.i(TAG, "loadContent: no remembered note for this account; waiting for its notes to pick the most recent")
             viewModelScope.launch {
-                val loaded = kotlinx.coroutines.withTimeoutOrNull(NOTES_LOAD_TIMEOUT_MS) { NoteStore.ensureLoaded() } != null
-                if (!loaded) {
-                    _loadStatus.value = LoadStatus.Error(IllegalStateException("Notes didn't load in time; retrying"))
-                    return@launch
-                }
+                // No time limit: a cold first load of every note can take well over 5s on a phone,
+                // and the pull engine completes this wait even when its pull fails.
+                NoteStore.ensureLoaded()
                 val stats = statsRepository.loadAllNoteStats().getOrDefault(emptyMap())
                 mostRecentlyViewedNote(NoteStore.notes.value, stats)?.let { existing ->
                     loadContent(existing, recentTabsViewModel, resolvedByViewModel = true)
@@ -1028,7 +1023,6 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     companion object {
         private const val TAG = "CurrentNoteViewModel"
         private const val VIEW_DWELL_MS = 1500L
-        private const val NOTES_LOAD_TIMEOUT_MS = 5_000L
         private const val VIEW_COOLDOWN_MS = 5L * 60L * 1000L
         private val lastViewWriteMs = mutableMapOf<String, Long>()
     }

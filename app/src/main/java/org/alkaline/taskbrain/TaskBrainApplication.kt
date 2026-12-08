@@ -79,6 +79,11 @@ class TaskBrainApplication : Application() {
             // Signed out some other way than the sign-out button (token revoked, account
             // removed): end the session too. Idempotent; the button already ended it first.
             val user: FirebaseUser = auth.currentUser ?: run { SignedInSession.end(); return@addAuthStateListener }
+            // Start the account's session here, on every sign-in (including the user restored at
+            // launch) — the counterpart of SignedInSession.end(). Idempotent per account.
+            org.alkaline.taskbrain.data.NoteStore.start(FirebaseFirestore.getInstance(), user.uid)
+            getSharedPreferences(org.alkaline.taskbrain.data.AccountPrefs.FILE, MODE_PRIVATE).edit()
+                .putString(org.alkaline.taskbrain.data.AccountPrefs.LAST_UID, user.uid).apply()
             UserDocSignal.ensureExists(FirebaseFirestore.getInstance(), user.uid)
         }
     }
