@@ -1,4 +1,5 @@
-import type { Auth } from 'firebase/auth'
+import { onAuthStateChanged, type Auth } from 'firebase/auth'
+import { auth } from './config'
 import type { Firestore } from 'firebase/firestore'
 import { displaySettingsStore } from '@/data/DisplaySettingsStore'
 import { noteStore } from '@/data/NoteStore'
@@ -33,4 +34,19 @@ export function installFirestoreBootstrap(): void {
   }
 
   startIdleLifecycleObserver()
+  endSessionOnSignOut()
+}
+
+/**
+ * Signed out some other way than the sign-out button (a revoked token, another tab): restart the
+ * lifecycle so every lifecycle-bound repo detaches its listeners and drops the account's data. The
+ * button path stops the lifecycle before signing out; stop/start are idempotent, so both paths
+ * coexist. Android: the auth-state listener in TaskBrainApplication.
+ */
+function endSessionOnSignOut(): void {
+  let signedIn = auth.currentUser != null
+  onAuthStateChanged(auth, (user) => {
+    if (signedIn && !user) void firestoreLifecycle.stop().then(() => firestoreLifecycle.start())
+    signedIn = user != null
+  })
 }

@@ -31,4 +31,17 @@ test.describe('SignOutFlow', () => {
     const live = await page.evaluate(() => (window as unknown as { liveListenerLabels: () => string[] }).liveListenerLabels())
     expect(live).toEqual([])
   })
+
+  // Signed out some other way than the button (e.g. a revoked token): the app must still end
+  // every listener. Simulated by calling Firebase's signOut directly.
+  test('Sign out outside the app still ends every listener', async ({ page }) => {
+    await gotoApp(page)
+    await page.evaluate(async () => {
+      const { auth } = await import('/src/firebase/config.ts')
+      await auth.signOut()
+    })
+    await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible()
+    await expect.poll(() => page.evaluate(() =>
+      (window as unknown as { liveListenerLabels: () => string[] }).liveListenerLabels())).toEqual([])
+  })
 })

@@ -2,19 +2,19 @@
 
 > **Superseded (2026-12-06)** by automated tests and a short manual list — see [visibility-bands test plan](visibility-bands-test-plan.md). Kept for reference only.
 
-Status: pending browser/device verification. Run each case in web main, web embedded, Android main, and Android embedded editors. Use a disposable note. Record failures with platform, surface, exact text, and save/focus actions. The earlier [Phase 7 findings](phase-7-manual-verification.md) remain preserved.
+Status: web verified by the user (2026-12-08, main and embedded); Android pending, to be checked on a device. Run each case in web main, web embedded, Android main, and Android embedded editors. Use a disposable note. Record failures with platform, surface, exact text, and save/focus actions. The earlier [Phase 7 findings](phase-7-manual-verification.md) remain preserved.
 
 | Case | Web main | Web embedded | Android main | Android embedded |
 |---|---|---|---|---|
-| 1. Band partition and stable ordering | Pending | Pending | Pending | Pending |
-| 2. Default due curve and explicit start | Pending | Pending | Pending | Pending |
-| 3. Collapse, Show, Hide, and preferences | Pending | Pending | Pending | Pending |
-| 4. Edit/paste reveal stability | Pending | Pending | Pending | Pending |
-| 5. Save-only completion and mistaps | Pending | Pending | Pending | Pending |
-| 6. Recurring history projection | Pending | Pending | Pending | Pending |
-| 7. Ghost reversal and prior history | Pending | Pending | Pending | Pending |
-| 8. Live arrival, focus, and highlight | Pending | Pending | Pending | Pending |
-| 9. Nested projections and gutter alignment | Pending | Pending | Pending | Pending |
+| 1. Band partition and stable ordering | Verified (2026-12-08) | Verified (2026-12-08) | Pending | Pending |
+| 2. Default due curve and explicit start | Verified (2026-12-08) | Verified (2026-12-08) | Pending | Pending |
+| 3. Collapse, Show, Hide, and preferences | Verified (2026-12-08) | Verified (2026-12-08) | Pending | Pending |
+| 4. Edit/paste reveal stability | Verified (2026-12-08) | Verified (2026-12-08) | Pending | Pending |
+| 5. Save-only completion and mistaps | Verified (2026-12-08) | Verified (2026-12-08) | Pending | Pending |
+| 6. Recurring history projection | Verified (2026-12-08) | Verified (2026-12-08) | Pending | Pending |
+| 7. Ghost reversal and prior history | Verified (2026-12-08) | Verified (2026-12-08) | Pending | Pending |
+| 8. Live arrival, focus, and highlight | Verified (2026-12-08) | Verified (2026-12-08) | Pending | Pending |
+| 9. Nested projections and gutter alignment | Verified (2026-12-08) | Verified (2026-12-08) | Pending | Pending |
 | 10. Save failure/retry and cross-client sync | Pending | Pending | Pending | Pending |
 
 ## 1. Band partition and stable ordering

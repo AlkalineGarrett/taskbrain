@@ -1,6 +1,6 @@
 # Unified schedule — implementation roadmap
 
-> **Status (2026-09-13): Phase 6 complete.** Phase 6 verification is user-confirmed complete. Phase 7 (visibility bands, deferral, and recurring occurrence views) is implemented with browser/device verification pending; Phases 8–10 remain unimplemented. The separately tracked Phase 3 index smoke test remains pending.
+> **Status (2026-12-08): Phases 0–6 complete; Phase 7 verified on web, Android device check pending.** Phase 7 (visibility bands, deferral, and recurring occurrence views) is implemented and automatically covered on both platforms; the user verified it in the browser on 2026-12-08 and will verify it on an Android device separately. Phases 8–10 remain unimplemented. The Phase 3 `attrs.due` index smoke test now runs as an e2e test.
 
 The ground-up build order for the design in `docs/unified-schedule.md` (read that first for the *what* and *why* — this doc is only the *order*). Refines the coarse "Staging" section there into independently-landable phases, ordered **least-disruptive-first**: pure primitives that touch nothing existing come first, the working alarm stack is rerooted only after the model is validated and proven on a lower-stakes consumer, and the new server component comes last.
 
@@ -37,7 +37,7 @@ Phase 6 verification is complete. The completion record is in [implementation hi
 
 Separate verification and non-blocking follow-ups:
 
-- Phase 3: `attrs.due` index smoke test against the Firestore emulator.
+- Phase 3 `attrs.due` index smoke test: done (2026-12-08) as `web/e2e/AttrsDueQuery.spec.ts` — values written by the app's create and save paths are range-queryable and sort chronologically. The emulator doesn't require composite indexes, so the production `(userId, attrs.due)` index is still unverified; see Phase 9.
 - Decide whether internal `cancelled` terminology should match the DSL key `canceled_at`; the current DSL spelling has one L.
 - Keep stored audit attributes while reducing directive-chip noise on closed tasks; rendering behavior needs specification.
 - Sibling-checkbox routing issue (B2) fixed 2026-12-06: the save-time sort now reorders line objects instead of moving content between them (backlog #26).
@@ -52,7 +52,7 @@ Separate verification and non-blocking follow-ups:
 
 Usage: [task prominence](task-prominence.md). Current manual cases: [visibility-band verification](visibility-bands-manual-verification.md). Earlier user findings remain in [Phase 7 verification](phase-7-manual-verification.md).
 
-**Remaining verification:** browser/device execution of the revised cases. Automated web tests/build and cached Kotlin/Compose compilation are available; full Gradle/device and browser-server execution are restricted in the agent sandbox. Phases 8–10 have not been implemented.
+**Verification:** web — user-verified in the browser (2026-12-08). Android — on-device check by the user still pending. Automated coverage (see [verification strategy](verification-strategy.md)): unit tests on both platforms, Playwright e2e (`BandCollapse`, `TaskAttention`, `RecurrenceSave`, `CheckboxAfterSaveReorder`, …), and the Android instrumented suite (80 tests), which also passes with the production security rules loaded into the emulator. Phases 8–10 have not been implemented.
 
 ## Phase 8 — Alarm driver reroot (direct cutover)
 
@@ -72,6 +72,8 @@ Usage: [task prominence](task-prominence.md). Current manual cases: [visibility-
 - FCM / Web Push; **device registry** (id, type, user role/priority, token, last-seen); `deliveredAt` per `(occurrence, stage, device)`.
 - Ack-driven escalation (ordered device list; presence reorders, never gates; ring-all terminal).
 - Eager materialization of the state/action tier; covers the dark cell + closed-web notifications.
+
+**Index prerequisite:** a per-user "what's due" query (`userId ==` + range/order on `attrs.due`) needs a composite index in production; the repo has no `firestore.indexes.json` yet. The emulator does not enforce indexes, so add and deploy the index with this phase and verify the query against production.
 
 **Done when:** the server fires when all clients are inactive; a client reconcile after the server's converges to one doc (no duplicate); escalation across two Android devices behaves (primary → fallback on no-ack); ack from any device silences all. `firestore.rules` review (the `docs/firestore-billing-deploy.md` caution goes live here).
 
