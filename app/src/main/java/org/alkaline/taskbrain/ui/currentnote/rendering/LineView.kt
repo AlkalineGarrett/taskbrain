@@ -51,7 +51,7 @@ import org.alkaline.taskbrain.ui.currentnote.ime.DirectiveAwareLineInput
 import org.alkaline.taskbrain.ui.currentnote.selection.ContentSelectionOverlay
 import org.alkaline.taskbrain.ui.currentnote.selection.PrefixSelectionOverlay
 import org.alkaline.taskbrain.ui.currentnote.selection.lineSelectionToContentSelection
-import org.alkaline.taskbrain.ui.currentnote.selection.lineSelectionToPrefixSelection
+import org.alkaline.taskbrain.ui.currentnote.selection.lineSelectionToDisplayPrefixSelection
 import org.alkaline.taskbrain.data.LinePrefixes
 import org.alkaline.taskbrain.ui.currentnote.util.SymbolOverlay
 
@@ -164,8 +164,10 @@ internal fun ControlledLineView(
         mapSourceRangeToDisplayRange(sourceRange, displayResult)
     }
 
+    // On the DISPLAYED prefix (render-only markers + the line's prefix), which is what the
+    // prefix box draws — a prefix-only range would sit over the markers, not the checkbox.
     val prefixSelectionRange = selectionRange?.let {
-        lineSelectionToPrefixSelection(it, prefix.length)
+        lineSelectionToDisplayPrefixSelection(it, prefix.length, markerLength = displayPrefix.length - prefix.length)
     }
 
     // Hide cursor whenever there's ANY selection in the editor (not just on this line)
@@ -248,7 +250,7 @@ internal fun ControlledLineView(
             ) {
                 if (prefixSelectionRange != null) {
                     PrefixSelectionOverlay(
-                        prefix = prefix,
+                        prefix = displayPrefix,
                         selectionRange = prefixSelectionRange,
                         textStyle = textStyle
                     )

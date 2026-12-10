@@ -153,6 +153,17 @@ fun lineSelectionToContentSelection(
  * Converts a line selection range to prefix selection range.
  * Returns null if there's no selection in the prefix area.
  */
+/**
+ * [lineSelection] mapped onto the displayed prefix: [markerLength] render-only markers (⧖, ↺)
+ * followed by the line's own prefix of [prefixLength]. Null if the selection doesn't touch the prefix.
+ */
+fun lineSelectionToDisplayPrefixSelection(lineSelection: IntRange, prefixLength: Int, markerLength: Int): IntRange? {
+    val inPrefix = lineSelectionToPrefixSelection(lineSelection, prefixLength) ?: return null
+    // The markers belong to the line: a selection from the line's start covers them too.
+    val start = if (inPrefix.first == 0) 0 else inPrefix.first + markerLength
+    return start..(inPrefix.last + markerLength)
+}
+
 fun lineSelectionToPrefixSelection(
     lineSelection: IntRange,
     prefixLength: Int
