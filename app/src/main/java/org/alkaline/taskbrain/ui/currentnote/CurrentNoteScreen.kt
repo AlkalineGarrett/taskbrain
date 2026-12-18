@@ -3,7 +3,6 @@ package org.alkaline.taskbrain.ui.currentnote
 import org.alkaline.taskbrain.data.DisplaySettingsStore
 import org.alkaline.taskbrain.data.CollapsibleBand
 import org.alkaline.taskbrain.data.BandState
-import org.alkaline.taskbrain.data.DISPLAY_DEFAULT
 
 import android.util.Log
 import android.widget.Toast
@@ -1460,9 +1459,10 @@ private fun NoteStatusBar(
     val settingsVersion by DisplaySettingsStore.version.collectAsState()
     val toggleBand: (CollapsibleBand) -> Unit = { band ->
         val context = controller.state.parentId
-        val previous = DisplaySettingsStore.resolve(context, emptyList(), band, showCompleted)
+        // What the top level shows (the note's own setting, then the default) — the state the menu flips.
+        val previous = DisplaySettingsStore.resolve(context, listOf(context), band, showCompleted)
         bandScope.launch {
-            try { DisplaySettingsStore.set(context, DISPLAY_DEFAULT, band, if (previous == BandState.Collapsed) BandState.Expanded else BandState.Collapsed) }
+            try { DisplaySettingsStore.resetBand(context, band, if (previous == BandState.Collapsed) BandState.Expanded else BandState.Collapsed) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { Toast.makeText(bandContext, e.message, Toast.LENGTH_LONG).show() }
         }
@@ -1566,7 +1566,7 @@ private fun NoteStatusBar(
         },
         menu = NoteMenuActions(
             isDeleted = isNoteDeleted,
-            collapsedBands = CollapsibleBand.entries.associateWith { DisplaySettingsStore.resolve(controller.state.parentId, emptyList(), it, showCompleted) == BandState.Collapsed },
+            collapsedBands = CollapsibleBand.entries.associateWith { DisplaySettingsStore.resolve(controller.state.parentId, listOf(controller.state.parentId), it, showCompleted) == BandState.Collapsed },
             onBandToggle = toggleBand,
             onCopyReferenceClick = onCopyReference,
             onDeleteClick = onDeleteNote,

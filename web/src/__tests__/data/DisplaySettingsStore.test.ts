@@ -5,7 +5,7 @@ import type { Auth } from 'firebase/auth'
 import type { Firestore } from 'firebase/firestore'
 const authIO = vi.hoisted(() => ({ onAuthStateChanged: vi.fn((_auth: unknown, _callback: unknown) => vi.fn()) }))
 vi.mock('firebase/auth', () => authIO)
-const io = vi.hoisted(() => ({ doc: vi.fn((_db, ...path: string[]) => path.join('/')), onSnapshot: vi.fn(), setDoc: vi.fn(), runTransaction: vi.fn() }))
+const io = vi.hoisted(() => ({ doc: vi.fn((_db, ...path: string[]) => path.join('/')), onSnapshot: vi.fn(), setDoc: vi.fn(), runTransaction: vi.fn(), deleteField: vi.fn(() => 'DELETE') }))
 vi.mock('firebase/firestore', () => io)
 const auth = { currentUser: { uid: 'user' } } as Auth
 const db = {} as Firestore
@@ -162,4 +162,23 @@ it('records every display-settings write and seed read in the usage report', asy
   expect(read).toHaveBeenCalledWith('displaySettings.seed', 'DOC_GET', 1)
   expect(write).toHaveBeenCalledWith('displaySettings.seed', 'TRANSACTION', 1)
   write.mockRestore(); read.mockRestore()
+})
+
+it('resetBand clears every parent setting for the band, then sets the context default', async () => {
+  const store = new DisplaySettingsStore()
+  store.attach(db, auth); store.subscribe('N', () => {})
+  io.onSnapshot.mock.calls[0]![2](snapshot({
+    N: { completed: 'collapsed', hidden: 'expanded' }, p: { completed: 'collapsed' }, [DISPLAY_DEFAULT]: { completed: 'expanded' },
+  }))
+  expect(store.resolve('N', ['N'], 'completed')).toBe('collapsed')
+
+  await store.resetBand('N', 'completed', 'expanded')
+
+  expect(store.resolve('N', ['N'], 'completed')).toBe('expanded')
+  expect(store.resolve('N', ['p', 'N'], 'completed')).toBe('expanded')
+  expect(store.resolve('N', ['N'], 'hidden')).toBe('expanded') // other bands untouched
+  expect(io.setDoc).toHaveBeenNthCalledWith(1, 'users/user/displaySettings/default/contexts/N',
+    { N: { completed: 'DELETE' }, p: { completed: 'DELETE' } }, { merge: true })
+  expect(io.setDoc).toHaveBeenNthCalledWith(2, 'users/user/displaySettings/default/contexts/N',
+    { [DISPLAY_DEFAULT]: { completed: 'expanded' } }, { merge: true })
 })

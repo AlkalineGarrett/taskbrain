@@ -1,5 +1,5 @@
 import { onAuthStateChanged, type Auth } from 'firebase/auth'
-import { doc, type Firestore } from 'firebase/firestore'
+import { deleteField, doc, type Firestore } from 'firebase/firestore'
 import { onSnapshotRecorded, runTransactionRecorded, setDocRecorded } from './firestoreIo'
 
 export const DEFAULT_DEVICE = 'default'
@@ -135,6 +135,38 @@ export class DisplaySettingsStore {
         this.tokens.delete(tokenKey); this.emit()
       }
     }
+  }
+  /**
+   * The note menu: clear every parent's setting for [band] in this context, then set the context
+   * default. Without the clear, a chevron setting on the note itself (a top-level band) or on any
+   * parent outranks the default and the menu appears to do nothing (docs/band-collapse-settings.md).
+   */
+  async resetBand(context: string, band: CollapsibleBand, value: BandState) {
+    if (!this.db || !this.uid) throw new Error('Display settings are unavailable while signed out')
+    const epoch = this.epoch
+    for (const device of new Set([this.deviceId(), DEFAULT_DEVICE])) {
+      const key = this.key(context, device)
+      const before = this.slices.get(key) ?? {}
+      const parents = [...new Set([...Object.keys(before), ...Object.keys(this.pending.get(key) ?? {})])]
+        .filter((id) => id !== DISPLAY_DEFAULT && (before[id]?.[band] != null || this.pending.get(key)?.[id]?.[band] != null))
+      if (parents.length === 0) continue
+      const without = (settings: DisplaySettings) => Object.fromEntries(Object.entries(settings).map(([id, fields]) => {
+        if (!parents.includes(id)) return [id, fields]
+        const rest = { ...fields }; delete rest[band]; return [id, rest]
+      })) as DisplaySettings
+      this.slices.set(key, without(before))
+      const pending = this.pending.get(key)
+      if (pending) this.pending.set(key, without(pending))
+      this.emit()
+      try {
+        await setDocRecorded('displaySettings.resetBand', this.ref(context, device),
+          Object.fromEntries(parents.map((id) => [id, { [band]: deleteField() }])), { merge: true })
+      } catch (error) {
+        if (epoch === this.epoch) { this.slices.set(key, before); this.error = error instanceof Error ? error.message : String(error); this.emit() }
+        throw error
+      }
+    }
+    await this.set(context, DISPLAY_DEFAULT, band, value)
   }
   async seed(context: string, legacy: boolean) {
     if (!this.db || !this.uid || !context || this.seeding.has(context) || this.slice(context, DEFAULT_DEVICE)[DISPLAY_DEFAULT]?.completed) return

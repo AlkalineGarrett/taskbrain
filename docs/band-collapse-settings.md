@@ -1,6 +1,6 @@
 # Band collapse settings
 
-FUTURE, HIDDEN, and COMPLETED support expanded/collapsed state. ACTIVE is always expanded. Chevrons at the right edge of collapsed summaries or the first line of expanded groups change the owning parent's band setting. The note menu changes the context default. These writes never change note content or undo history.
+FUTURE, HIDDEN, and COMPLETED support expanded/collapsed state. ACTIVE is always expanded. Chevrons at the right edge of collapsed summaries or the first line of expanded groups change the owning parent's band setting. The note menu sets a band note-wide: it clears every parent's setting for that band in the context (including one on the note itself, written by a top-level chevron), then sets the context default — otherwise those settings outrank the default and the menu appears to do nothing. Its check mark shows the top level's resolved state. These writes never change note content or undo history.
 
 ## Context and cascade
 

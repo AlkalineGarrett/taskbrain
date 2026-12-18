@@ -126,7 +126,7 @@ test.describe('BandCollapse', () => {
     await shown(page, 'Child hidden')
   })
 
-  test('a parent chevron overrides the note default for that parent only', async ({ page }) => {
+  test('a parent chevron overrides the note default until the menu resets the band', async ({ page }) => {
     await gotoApp(page)
     const title = unique('chevron')
     const id = await seedMultiLineNote(page, fixture(title))
@@ -139,13 +139,13 @@ test.describe('BandCollapse', () => {
     await notShown(page, 'Child future')
     await shown(page, 'Future task')
 
-    // The note default changes the root band; Parent keeps its own setting either way.
+    // The menu sets the band note-wide: it clears Parent's own setting along with the default.
     await toggleFromMenu(page, 'future')
     await expect(summaries(page, '(1 future)')).toHaveCount(2)
     await toggleFromMenu(page, 'future')
-    await expect(summaries(page, '(1 future)')).toHaveCount(1)
+    await expect(summaries(page, '(1 future)')).toHaveCount(0)
     await shown(page, 'Future task')
-    await notShown(page, 'Child future')
+    await shown(page, 'Child future')
   })
 
   test('a collapsed summary row is exactly as tall as a line, so toggling a band shifts nothing', async ({ page }) => {
@@ -196,5 +196,23 @@ test.describe('BandCollapse', () => {
     // Back in the host, the host's setting still governs the embed.
     await openNote(page, hostTitle)
     await notShown(page, 'Child closed')
+  })
+
+  test('the menu still works after a top-level chevron', async ({ page }) => {
+    await gotoApp(page)
+    const title = unique('chevron-menu')
+    const id = await seedMultiLineNote(page, [title, '☐ Active task', '☑ Done task'].join('\n'))
+    await waitForNoteInStore(page, id)
+    await openNote(page, title)
+    await shown(page, 'Done task')
+
+    // The top-level chevron saves a setting on the note itself, which outranks the menu's default.
+    await page.getByRole('button', { name: 'Collapse completed band' }).click()
+    await notShown(page, 'Done task')
+    // The menu reflects what the top level shows (collapsed), so one toggle expands it.
+    await toggleFromMenu(page, 'completed')
+    await shown(page, 'Done task')
+    await toggleFromMenu(page, 'completed')
+    await notShown(page, 'Done task')
   })
 })

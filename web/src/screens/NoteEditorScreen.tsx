@@ -1,4 +1,4 @@
-import { displaySettingsStore, DISPLAY_DEFAULT, type CollapsibleBand } from '@/data/DisplaySettingsStore'
+import { displaySettingsStore, type CollapsibleBand } from '@/data/DisplaySettingsStore'
 import { DisplayAncestorsContext } from '@/editor/DisplayContext'
 import { bandAncestors, bandAncestorsById } from '@/editor/BandCollapse'
 import { OccurrenceViews } from '@/components/OccurrenceViews'
@@ -121,8 +121,9 @@ export function NoteEditorScreen() {
   const { controller, editorState, loading, loadedNoteId, showLoading, saving, error, saveError, clearSaveError, setSaveError, dirty, prepareMainSaveItem, showCompleted, needsFix, notesNeedingFix } = useEditor(urlNoteId)
   const toggleBand = async (band: CollapsibleBand) => {
     const context = controller.state.parentId
-    const value = displaySettingsStore.resolve(context, [], band, showCompleted)
-    try { await displaySettingsStore.set(context, DISPLAY_DEFAULT, band, value === 'collapsed' ? 'expanded' : 'collapsed') }
+    // What the top level shows (the note's own setting, then the default) — the state the menu flips.
+    const value = displaySettingsStore.resolve(context, [context], band, showCompleted)
+    try { await displaySettingsStore.resetBand(context, band, value === 'collapsed' ? 'expanded' : 'collapsed') }
     catch (error) { setSaveError(error instanceof Error ? error.message : String(error)) }
   }
 
@@ -481,7 +482,7 @@ export function NoteEditorScreen() {
         needsFix={needsFix}
         menu={{
           isDeleted: currentNote?.state === NoteState.DELETED,
-          collapsedBands: Object.fromEntries((['future', 'hidden', 'completed'] as const).map(band => [band, displaySettingsStore.resolve(controller.state.parentId, [], band, showCompleted) === 'collapsed'])),
+          collapsedBands: Object.fromEntries((['future', 'hidden', 'completed'] as const).map(band => [band, displaySettingsStore.resolve(controller.state.parentId, [controller.state.parentId], band, showCompleted) === 'collapsed'])),
           onToggleBand: band => { void toggleBand(band) },
           onCopyReference: handleCopyReference,
           onDelete: () => setShowDeleteConfirm(true),

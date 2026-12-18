@@ -1,5 +1,6 @@
 package org.alkaline.taskbrain.data
 
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
@@ -110,6 +111,36 @@ object DisplaySettingsStore : SessionScoped {
             slices[sliceKey] = old + (parent to (old[parent].orEmpty() + (band.key to value.key)))
         } catch (e: Exception) { if (generation == epoch) error = e.message; throw e }
         finally { if (generation == epoch) { if (pending[key]?.first === token) pending.remove(key); emit() } }
+    }
+    /**
+     * The note menu: clear every parent's setting for [band] in this context, then set the context
+     * default. Without the clear, a chevron setting on the note itself (a top-level band) or on any
+     * parent outranks the default and the menu appears to do nothing (docs/band-collapse-settings.md).
+     */
+    suspend fun resetBand(context: String, band: CollapsibleBand, value: BandState) {
+        val generation = epoch
+        for (device in setOf(currentDeviceId(), DEFAULT_DEVICE)) {
+            val sliceKey = device to context
+            val before = slices[sliceKey].orEmpty()
+            val pendingParents = if (device == currentDeviceId()) pending.keys.filter { it.first == context && it.third == band.key }.map { it.second } else emptyList()
+            val parents = (before.filter { (id, fields) -> id != DISPLAY_DEFAULT && band.key in fields }.keys + pendingParents)
+                .filter { it != DISPLAY_DEFAULT }.toSet()
+            if (parents.isEmpty()) continue
+            slices[sliceKey] = before.mapValues { (id, fields) -> if (id in parents) fields - band.key else fields }
+            pending.keys.removeAll { it.first == context && it.third == band.key && it.second in parents }
+            emit()
+            try {
+                ref(context, device).setRecorded(
+                    "displaySettings.resetBand",
+                    parents.associateWith { mapOf(band.key to FieldValue.delete()) },
+                    SetOptions.merge(),
+                )
+            } catch (e: Exception) {
+                if (generation == epoch) { slices[sliceKey] = before; error = e.message; emit() }
+                throw e
+            }
+        }
+        set(context, DISPLAY_DEFAULT, band, value)
     }
     suspend fun seed(context: String, legacy: Boolean) {
         if (db == null || uid == null || context.isEmpty() || context in seeding || slice(context, DEFAULT_DEVICE)[DISPLAY_DEFAULT]?.get("completed") != null) return

@@ -75,4 +75,81 @@ class CollapseCompletedMenuTest {
         composeTestRule.waitUntilAtLeastOneExists(hasText(checkedTail), 10_000)
         composeTestRule.onNodeWithText(checkedTail).assertIsDisplayed()
     }
+
+    /**
+     * Each band's menu item sets the note-wide default, at the top level and under a parent.
+     * Mirrors web BandCollapse.spec "note menu sets each band note-wide".
+     */
+    @Test
+    fun menuSetsEachBandNoteWide() {
+        val ts = System.currentTimeMillis()
+        val title = "bands-$ts"
+        val future = "{.start: parse_datetime(\"2099-01-01 09:00\")}"
+        val seedId = seedMultiLineNote(listOf(
+            title,
+            "☐ Future-$ts $future",
+            "☐ Active-$ts",
+            "☐ Parent-$ts",
+            "\t☐ ChildFuture-$ts $future",
+            "\t☐ ChildHidden-$ts {.prominence: \"hidden\"}",
+            "\t☑ ChildDone-$ts",
+            "☐ Hidden-$ts {.prominence: \"hidden\"}",
+            "☑ Done-$ts",
+        ).joinToString("\n"))
+        composeTestRule.waitForNoteInStore(seedId, timeoutMillis = 15_000)
+        val activity = composeTestRule.activity
+        val more = activity.getString(R.string.action_more_options)
+        fun toggle(band: Int) {
+            composeTestRule.onAllNodesWithContentDescription(more)[0].performClick()
+            composeTestRule.waitAndClickText(activity.getString(R.string.collapse_band, activity.getString(band)), timeoutMillis = 5_000)
+        }
+        fun shown(text: String) = composeTestRule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+        fun waitShown(text: String, expected: Boolean) = composeTestRule.waitUntil(10_000) { shown(text) == expected }
+
+        composeTestRule.waitAndClickText(activity.getString(R.string.title_note_list))
+        composeTestRule.waitAndClickText(title)
+        waitShown("Active-$ts", true)
+        // Built-in defaults: future and completed expanded, hidden collapsed.
+        waitShown("Future-$ts", true); waitShown("ChildFuture-$ts", true); waitShown("Done-$ts", true)
+        waitShown("Hidden-$ts", false); waitShown("ChildHidden-$ts", false)
+
+        toggle(R.string.band_future)
+        waitShown("Future-$ts", false); waitShown("ChildFuture-$ts", false)
+        toggle(R.string.band_completed)
+        waitShown("Done-$ts", false); waitShown("ChildDone-$ts", false)
+        toggle(R.string.band_hidden)
+        waitShown("Hidden-$ts", true); waitShown("ChildHidden-$ts", true)
+        waitShown("Active-$ts", true)
+    }
+
+    /** After a top-level chevron is used, the menu still changes the top-level band. */
+    @Test
+    fun menuStillWorksAfterATopLevelChevron() {
+        val ts = System.currentTimeMillis()
+        val title = "chevron-menu-$ts"
+        val seedId = seedMultiLineNote("$title\n☐ Active-$ts\n☑ Done-$ts")
+        composeTestRule.waitForNoteInStore(seedId, timeoutMillis = 15_000)
+        val activity = composeTestRule.activity
+        val more = activity.getString(R.string.action_more_options)
+        val collapseCompleted = activity.getString(R.string.collapse_band, activity.getString(R.string.band_completed))
+        fun shown(text: String) = composeTestRule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+        fun waitShown(text: String, expected: Boolean) = composeTestRule.waitUntil(10_000) { shown(text) == expected }
+        fun menu() {
+            composeTestRule.onAllNodesWithContentDescription(more)[0].performClick()
+            composeTestRule.waitAndClickText(collapseCompleted, timeoutMillis = 5_000)
+        }
+
+        composeTestRule.waitAndClickText(activity.getString(R.string.title_note_list))
+        composeTestRule.waitAndClickText(title)
+        waitShown("Done-$ts", true)
+        // The expanded band's chevron (on its first row) collapses the top-level completed band.
+        composeTestRule.onAllNodesWithContentDescription(collapseCompleted)[0].performClick()
+        waitShown("Done-$ts", false)
+        // The menu reflects what the top level shows (collapsed), so one toggle expands it.
+        // Mirrors web BandCollapse.spec "the menu still works after a top-level chevron".
+        menu()
+        waitShown("Done-$ts", true)
+        menu()
+        waitShown("Done-$ts", false)
+    }
 }
