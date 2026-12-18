@@ -6,7 +6,7 @@ import { Lexer } from '../../dsl/language/Lexer'
 import { Parser } from '../../dsl/language/Parser'
 import { Executor } from '../../dsl/runtime/Executor'
 import { Environment } from '../../dsl/runtime/Environment'
-import { serializeValue } from '../../dsl/runtime/DslValue'
+import { serializeValue, toDisplayString } from '../../dsl/runtime/DslValue'
 
 // Executes dsl-conformance/corpus.json.
 // Shared corpus also exercised by app/src/test/java/org/alkaline/taskbrain/dsl/ConformanceTest.kt.
@@ -44,6 +44,8 @@ interface Case {
   directive: string
   env?: EnvSpec
   expected: ExpectedShape
+  /** How the value renders in a chip (toDisplayString); pinned so display can't drift by platform. */
+  expectedDisplay?: string
 }
 
 interface DivergentCase {
@@ -121,6 +123,7 @@ describe('DSL conformance corpus', () => {
       expect(env.getMutationErrors()).toEqual([])
       const actual = normalize(serializeValue(result))
       expect(actual).toEqual(normalize(c.expected))
+      if (c.expectedDisplay !== undefined) expect(toDisplayString(result)).toBe(c.expectedDisplay)
     })
   }
 

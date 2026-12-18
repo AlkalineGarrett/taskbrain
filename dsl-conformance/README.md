@@ -31,6 +31,8 @@ Both runners read the repository-root `dsl-conformance/corpus.json`. Web resolve
 
 `expected` mirrors the wire shape produced by `serializeValue` (web, `web/src/dsl/runtime/DslValue.ts`) and `DslValue.serialize()` (Android, `app/src/main/java/org/alkaline/taskbrain/dsl/runtime/values/DslValue.kt`). Both already exist and produce identical JSON for primitive-y values — that's why this format works without bespoke serializers.
 
+`expectedDisplay` (optional) is the value's chip text, `toDisplayString` on both platforms. Datetimes display as `2026-12-18 13:31:56` (the form typed in `parse_datetime`); dates as `2026-12-18`. Add it to a case whenever a value type's display matters, so a platform can't drift (web and Android once showed `2026-12-18, 13:31:56` vs `2026-12-18T13:31:56`).
+
 ### Type names
 
 `undefined` · `number` · `string` · `boolean` · `date` · `time` · `datetime` · `day_time_offset` · `pattern` · `note` · `list` · `view` · `link` · `lambda` · `button` · `schedule` · `alarm` · `recur` · `escalate`

@@ -345,9 +345,9 @@ class NotePropertiesTest {
     }
 
     @Test
-    fun `created property displays as ISO datetime`() {
+    fun `created property displays as date and time separated by a space`() {
         val result = execute("{.created}", currentNote = testNote)
-        assertTrue(result.toDisplayString().matches(Regex("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}")))
+        assertTrue(result.toDisplayString().matches(Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}")))
     }
 
     // endregion

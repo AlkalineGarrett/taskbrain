@@ -128,6 +128,27 @@ object DirectiveFinder {
     }
 
     /**
+     * Results for a read-only line that isn't an editor line, so isn't in the editor's directive
+     * results — a completed recurring occurrence row. Evaluated like a live line (same notes, host
+     * note as the current note) but with no note operations, so nothing can mutate; keyed the way
+     * the line renderer (DirectiveSegmenter.buildDisplayText) reads them.
+     * Web: DirectiveExecutor.executeReadOnlyLineDirectives.
+     */
+    fun executeReadOnlyLineDirectives(
+        content: String,
+        notes: List<Note>,
+        currentNote: Note?,
+        lineBranchId: String?,
+    ): Map<String, DirectiveResult> {
+        val results = LinkedHashMap<String, DirectiveResult>()
+        for (directive in findDirectives(content)) {
+            val key = onceAwareKey(directive.sourceText, lineBranchId)
+            if (key !in results) results[key] = executeDirective(directive.sourceText, notes, currentNote).result
+        }
+        return results
+    }
+
+    /**
      * Parse and execute a single directive, returning the result and any mutations.
      *
      * @param sourceText The directive source text (including brackets)

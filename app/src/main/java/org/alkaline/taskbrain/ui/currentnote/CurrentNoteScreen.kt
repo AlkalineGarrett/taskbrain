@@ -1207,10 +1207,7 @@ private fun DataLoadingEffects(
             // `userContent` mirror from the decision. See [structuralSignature].
             // In band order: a live band reorder permutes the editor's lines, which is not a
             // content change (comparing in order reloaded the editor and dropped focus).
-            val contentChanged = !org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils.sameInBandOrderBy(
-                loadStatus.lines.map { it.content }, loadStatus.lines.structuralSignature(),
-                org.alkaline.taskbrain.ui.currentnote.util.CompletedLineUtils.toTabIndentedTexts(editorState.lines), editorState.structuralSignature(),
-            )
+            val contentChanged = loadedDiffersFromEditor(loadStatus.lines, editorState)
             // Capture focus BEFORE reloadFrom rebuilds the lines (which drops it).
             val hadFocus = editorHasFocus
             if (contentChanged) {

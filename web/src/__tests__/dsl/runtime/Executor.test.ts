@@ -192,9 +192,9 @@ describe('Executor', () => {
       expect((result as DateTimeVal).value).toBe('2025-12-25T23:59:59')
     })
 
-    it('should display datetime with comma separator', () => {
+    it('should display datetime as date and time separated by a space', () => {
       const val = dateTimeVal('2025-01-15T14:30:00')
-      expect(toDisplayString(val)).toBe('2025-01-15, 14:30:00')
+      expect(toDisplayString(val)).toBe('2025-01-15 14:30:00')
     })
   })
 

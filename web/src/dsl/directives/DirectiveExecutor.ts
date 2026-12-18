@@ -3,7 +3,7 @@ import type { NoteOperations } from '../runtime/NoteOperations'
 import type { NoteMutation } from '../runtime/NoteMutation'
 import type { DirectiveResult } from './DirectiveResult'
 import { directiveResultSuccess, directiveResultFailure, directiveResultWarning, DirectiveWarningType, DirectiveErrorKind } from './DirectiveResult'
-import { findDirectives, directiveKey } from './DirectiveFinder'
+import { findDirectives, directiveKey, onceAwareKey } from './DirectiveFinder'
 import { Lexer, LexerException } from '../language/Lexer'
 import { Parser } from '../language/Parser'
 import { ParseException } from '../language/ParseException'
@@ -137,6 +137,26 @@ export function executeButtonAction(
     console.error(`[button] action failed for ${JSON.stringify(sourceText)}:`, e)
     return empty
   }
+}
+
+/**
+ * Results for a read-only line that isn't an editor line, so isn't in the editor's directive
+ * results — a completed recurring occurrence row. Evaluated like a live line (same notes, host
+ * note as the current note) but with no note operations, so nothing can mutate; keyed the way the
+ * line renderer (segmentLine) reads them. Android: DirectiveFinder.executeReadOnlyLineDirectives.
+ */
+export function executeReadOnlyLineDirectives(
+  content: string,
+  notes: Note[],
+  currentNote: Note | null,
+  lineBranchId?: string,
+): Map<string, DirectiveResult> {
+  const results = new Map<string, DirectiveResult>()
+  for (const directive of findDirectives(content)) {
+    const key = onceAwareKey(directive.sourceText, lineBranchId)
+    if (!results.has(key)) results.set(key, executeDirective(directive.sourceText, notes, currentNote))
+  }
+  return results
 }
 
 /**

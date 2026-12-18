@@ -61,6 +61,8 @@ class ConformanceTest {
         val expected = normalize(jsonObjectToMap(case.getJSONObject("expected")))
 
         assertEquals(expected, actual)
+        // How the value renders in a chip; pinned so display can't drift by platform.
+        if (case.has("expectedDisplay")) assertEquals(case.getString("expectedDisplay"), result.toDisplayString())
     }
 
     private fun buildEnv(spec: JSONObject?): Environment {

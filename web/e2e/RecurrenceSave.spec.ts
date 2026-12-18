@@ -48,6 +48,11 @@ for (const embedded of [false, true]) {
     await expect(row.getByText('☐').first()).toBeVisible()
     await expect(ghost).toHaveCount(1)
     await expect(ghost).toHaveText('↺☑')
+    // The completed occurrence renders like a live line: its directives evaluated, not source.
+    const ghostRow = page.locator('[data-occurrence-branch-id]')
+    await expect(ghostRow).not.toContainText('parse_datetime(')
+    await expect(ghostRow).toContainText(/recur\(after 1d\)/)
+    await expect(ghostRow).toContainText(/\d{4}-\d{2}-\d{2}/)
     await expect.poll(noteText).toMatch(/☐ Ping \{recur\(after: "1d"\)\} \{\.due: parse_datetime\("[^"]+"\)\}$/m)
 
     // Reversal is staged by unchecking the ghost and applied at save.

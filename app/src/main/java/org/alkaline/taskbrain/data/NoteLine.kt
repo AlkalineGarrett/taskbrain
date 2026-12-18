@@ -68,6 +68,21 @@ internal fun List<NoteLine>.structuralSignature(): List<Pair<String, String?>> =
  * line 0 (→ null). parentIndex is always < i (forward/cyclic pointers collapsed to 0 by
  * structuralParentIndices), so the lookup is well-defined.
  */
+internal fun List<NoteLine>.structuralTabbedTexts(): List<String> {
+    // Each line's text with its depth as leading tabs, derived from structure (not from tabs in
+    // content, which only reconstructed lines carry — the editor's save payload is tab-free).
+    // Top-level lines (children of the note root, line 0) have depth 0, like the editor's form.
+    val parents = resolvedParentBranchIds()
+    val indexById = HashMap<String, Int>()
+    val depth = IntArray(size)
+    forEachIndexed { i, line ->
+        val parentIndex = parents[i]?.let { indexById[it] }
+        depth[i] = if (i == 0 || parentIndex == null || parentIndex == 0) 0 else depth[parentIndex] + 1
+        indexById.putIfAbsent(line.branchId, i)
+    }
+    return mapIndexed { i, line -> "\t".repeat(depth[i]) + line.content.trimStart('\t') }
+}
+
 internal fun List<NoteLine>.resolvedParentBranchIds(): List<String?> =
     mapIndexed { i, line ->
         line.parentBranchId ?: line.parentIndex?.let { pi -> if (i == 0) null else getOrNull(pi)?.branchId }

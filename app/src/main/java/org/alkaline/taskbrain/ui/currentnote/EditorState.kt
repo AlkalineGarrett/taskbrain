@@ -54,10 +54,10 @@ class EditorState {
     val displayExtraHeights: Map<Int, Float>
         get() = lines.mapIndexedNotNull { i, line -> projectionHeights[line.effectiveId]?.let { i to it } }.toMap()
     var onBandDisplayOrderChanged: ((Long, String) -> Unit)? = null
-    var occurrenceEntries: Map<String, org.alkaline.taskbrain.data.LineHistoryEntry> = emptyMap()
+    var occurrenceEntries: Map<String, org.alkaline.taskbrain.data.LineHistoryEntry> by mutableStateOf(emptyMap())
     var occurrenceError: String? by mutableStateOf(null)
-    var occurrenceSlots: Map<Int, List<String>> = emptyMap()
-    var taskMarkers: Map<String, String> = emptyMap()
+    var occurrenceSlots: Map<Int, List<String>> by mutableStateOf(emptyMap())
+    var taskMarkers: Map<String, String> by mutableStateOf(emptyMap())
     internal var savedAttentionTexts: Map<String, String> = emptyMap()
     internal var attentionSaveVersion by mutableIntStateOf(0)
     internal var futureHiddenIndices: Set<Int> = emptySet()

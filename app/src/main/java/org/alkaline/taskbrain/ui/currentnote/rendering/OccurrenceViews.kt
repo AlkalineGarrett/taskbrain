@@ -48,6 +48,8 @@ private fun OccurrenceGroup(controller: EditorController, candidates: List<Strin
             InlineNoteEditor(OccurrenceProjection(
                 text = occurrenceViewText(line.text, entry, checked),
                 checked = checked,
+                hostNoteId = state.parentId,
+                branchId = entry.branchId,
                 onCollapse = if (!sharedHeader && entry == entries.first()) toggle else null,
                 onCheckedChange = { next ->
                     if (next) state.occurrenceReversals.remove(entry.branchId)

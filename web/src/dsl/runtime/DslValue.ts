@@ -327,8 +327,9 @@ export function toDisplayString(val: DslValue): string {
       return val.value
     case 'DateTimeVal': {
 
+      // The form typed in parse_datetime("2026-12-18 13:31:56"). Pinned in dsl-conformance.
       const [date, time] = val.value.split('T')
-      return `${date}, ${time}`
+      return `${date} ${time}`
     }
     case 'DayTimeOffsetVal':
       return formatDayTimeOffset(val)

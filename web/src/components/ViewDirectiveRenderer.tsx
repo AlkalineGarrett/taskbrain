@@ -12,7 +12,7 @@ import type { ViewVal } from '@/dsl/runtime/DslValue'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
 import { findDirectives, directiveKey, directiveHash, onceAwareKey } from '@/dsl/directives/DirectiveFinder'
 import { segmentLine } from '@/dsl/directives/DirectiveSegmenter'
-import { executeDirectiveWithMutations } from '@/dsl/directives/DirectiveExecutor'
+import { executeDirectiveWithMutations, executeReadOnlyLineDirectives } from '@/dsl/directives/DirectiveExecutor'
 import { noteStore } from '@/data/NoteStore'
 import { NoteRepository } from '@/data/NoteRepository'
 import { getDbAsync, auth } from '@/firebase/config'
@@ -56,6 +56,8 @@ interface ViewDirectiveRendererProps {
  * and the per-note directive-results memo; it adds nothing to layout.
  */
 interface OccurrenceProjection {
+  /** The note the occurrence's line lives in: its directives evaluate against it, like the live line's. */
+  hostNoteId: string
   onCollapse?: () => void
   indentLevel?: number
   branchId: string
@@ -75,7 +77,9 @@ export function ViewDirectiveRenderer(props: ViewDirectiveRendererProps | { occu
         <button className={`${lineStyles.gutter} ${styles.occurrenceGlyph}`} type="button" role="checkbox" aria-checked={source.checked}
           onClick={() => source.onCheckedChange(!source.checked)}><span className={lineStyles.prefix}>↺{source.checked ? (taskGlyph(source.text) ?? CHECKED_GLYPH) : UNCHECKED_GLYPH}{' '}</span></button>
         <div className={lineStyles.inputWrapper}><DirectiveLineContent readOnly content={removePrefix(source.text)}
-          lineId={'history:' + source.branchId} results={new Map()} /></div>
+          lineId={'history:' + source.branchId} lineBranchId={source.branchId}
+          results={executeReadOnlyLineDirectives(removePrefix(source.text), noteStore.getSnapshot(),
+            noteStore.getNote(source.hostNoteId) ?? null, source.branchId)} /></div>
       </div>
       {source.onCollapse && <BandCaret band="completed" expanded onToggle={source.onCollapse} />}
     </div>

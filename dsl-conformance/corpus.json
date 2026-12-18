@@ -28,7 +28,8 @@
 
     { "name": "parse_date returns DateVal",
       "directive": "{parse_date(\"2024-01-15\")}",
-      "expected": { "type": "date", "value": "2024-01-15" } },
+      "expected": { "type": "date", "value": "2024-01-15" },
+      "expectedDisplay": "2024-01-15" },
 
     { "name": "add_days positive",
       "directive": "{add_days(parse_date(\"2024-01-15\"), 5)}",
@@ -60,11 +61,13 @@
 
     { "name": "parse_datetime ISO with T separator",
       "directive": "{parse_datetime(\"2024-01-15T14:30:00\")}",
-      "expected": { "type": "datetime", "value": "2024-01-15T14:30:00" } },
+      "expected": { "type": "datetime", "value": "2024-01-15T14:30:00" },
+      "expectedDisplay": "2024-01-15 14:30:00" },
 
     { "name": "parse_datetime with space separator and no seconds",
       "directive": "{parse_datetime(\"2024-01-15 14:30\")}",
-      "expected": { "type": "datetime", "value": "2024-01-15T14:30:00" } },
+      "expected": { "type": "datetime", "value": "2024-01-15T14:30:00" },
+      "expectedDisplay": "2024-01-15 14:30:00" },
 
     { "name": "parse_day_time_offset day-only is a calendar part",
       "directive": "{parse_day_time_offset(\"-2d\")}",

@@ -1,5 +1,7 @@
 package org.alkaline.taskbrain.ui.currentnote.ime
 
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.testTag
 import org.alkaline.taskbrain.ui.currentnote.rendering.rememberTaskAttentionDisplay
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -433,20 +435,43 @@ internal fun InlineNoteEditor(
 }
 
 /** Read-only occurrence text with ordinary, save-deferred checkbox write-back. */
-internal data class OccurrenceProjection(val text: String, val checked: Boolean, val onCheckedChange: (Boolean) -> Unit, val onCollapse: (() -> Unit)? = null)
+internal data class OccurrenceProjection(
+    val text: String,
+    val checked: Boolean,
+    val onCheckedChange: (Boolean) -> Unit,
+    val onCollapse: (() -> Unit)? = null,
+    /** The note the occurrence's line lives in: its directives evaluate against it, like the live line's. */
+    val hostNoteId: String = "",
+    val branchId: String = "",
+)
+
+/** Test tag on a completed-occurrence row (its text is not an editor line). */
+internal const val OCCURRENCE_ROW_TAG = "occurrence-row"
 
 /** History data-source overload: projection rows never enter the host's EditorState. */
 @Composable
 internal fun InlineNoteEditor(source: OccurrenceProjection, textStyle: TextStyle) {
-    androidx.compose.foundation.layout.Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.Top) {
+    androidx.compose.foundation.layout.Row(modifier = Modifier.fillMaxWidth().testTag(OCCURRENCE_ROW_TAG), verticalAlignment = androidx.compose.ui.Alignment.Top) {
         androidx.compose.foundation.text.BasicText(
             "↺" + if (source.checked) (org.alkaline.taskbrain.data.taskGlyph(source.text) ?: org.alkaline.taskbrain.data.CHECKED_GLYPH) else org.alkaline.taskbrain.data.UNCHECKED_GLYPH,
             style = textStyle.copy(color = textStyle.color.copy(alpha = 0.55f)),
             modifier = Modifier.toggleable(value = source.checked, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = source.onCheckedChange))
-        androidx.compose.foundation.text.selection.SelectionContainer(Modifier.weight(1f)) {
-            androidx.compose.foundation.text.BasicText(
-                org.alkaline.taskbrain.data.LinePrefixes.removePrefix(source.text),
-                style = textStyle.copy(color = textStyle.color.copy(alpha = 0.55f)))
+        // Rendered like a live line (the same chip renderer), with its directives evaluated
+        // read-only against the host note — not printed as source.
+        val content = org.alkaline.taskbrain.data.LinePrefixes.removePrefix(source.text)
+        val displayResult = remember(content, source.hostNoteId, source.branchId) {
+            val results = DirectiveFinder.executeReadOnlyLineDirectives(
+                content, org.alkaline.taskbrain.data.NoteStore.notes.value,
+                org.alkaline.taskbrain.data.NoteStore.getNote(source.hostNoteId), source.branchId.ifEmpty { null })
+            org.alkaline.taskbrain.dsl.directives.DirectiveSegmenter.buildDisplayText(content, results, source.branchId.ifEmpty { null })
+        }
+        androidx.compose.foundation.layout.Box(Modifier.weight(1f).alpha(0.55f)) {
+            DirectiveOverlayText(
+                displayResult = displayResult, content = content, lineIndex = -1, textStyle = textStyle,
+                isFocused = false, hasExternalSelection = false, displayCursor = 0, cursorInDirective = false,
+                cursorAlpha = 0f, dropDisplayCursor = null, onDirectiveTap = null,
+                onTextLayout = {}, onTapAtSourcePosition = { _, _ -> },
+            )
         }
         source.onCollapse?.let { org.alkaline.taskbrain.ui.currentnote.rendering.BandCaret(
             org.alkaline.taskbrain.data.CollapsibleBand.Completed, expanded = true, onToggle = it, textStyle = textStyle) }

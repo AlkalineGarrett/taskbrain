@@ -377,9 +377,9 @@ class ExecutorTest {
     }
 
     @Test
-    fun `DateTimeVal displays as ISO datetime`() {
+    fun `DateTimeVal displays as date and time separated by a space`() {
         val datetime = DateTimeVal.of(LocalDateTime.of(2026, 1, 25, 14, 30, 0))
-        assertEquals("2026-01-25T14:30:00", datetime.toDisplayString())
+        assertEquals("2026-01-25 14:30:00", datetime.toDisplayString())
     }
 
     // endregion

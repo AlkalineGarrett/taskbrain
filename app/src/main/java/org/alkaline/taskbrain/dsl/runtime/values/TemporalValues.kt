@@ -60,7 +60,8 @@ data class DateTimeVal(val value: String) : DslValue() {
     private val parsed: LocalDateTime = requireParseable(value, "DateTimeVal", "yyyy-MM-dd'T'HH:mm:ss", LocalDateTime::parse)
 
     override val typeName: String = "datetime"
-    override fun toDisplayString(): String = value
+    // The form typed in parse_datetime("2026-12-18 13:31:56"). Pinned in dsl-conformance.
+    override fun toDisplayString(): String = value.replace('T', ' ')
     override fun serializeValue(): Any = value
 
     fun toLocalDateTime(): LocalDateTime = parsed

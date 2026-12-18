@@ -44,7 +44,7 @@ function OccurrenceGroup({ controller, candidates, depth, combinedSummary }: {
       const checked = !controller.state.occurrenceReversals.has(entry.branchId)
       return <ViewDirectiveRenderer key={entry.branchId} occurrence={{
         onCollapse: !sharedHeader && entry === entries[0] ? toggle : undefined,
-        branchId: entry.branchId, indentLevel: depth, text: occurrenceViewText(line.text, entry, checked), checked,
+        hostNoteId: controller.state.parentId, branchId: entry.branchId, indentLevel: depth, text: occurrenceViewText(line.text, entry, checked), checked,
         onCheckedChange: next => {
           if (next) controller.state.occurrenceReversals.delete(entry.branchId)
           else controller.state.occurrenceReversals.set(entry.branchId, entry)
