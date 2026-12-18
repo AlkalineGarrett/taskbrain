@@ -1,5 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote
 
+import org.alkaline.taskbrain.data.resolvedParentBranchIds
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -1027,7 +1028,7 @@ class EditorState {
     ) = initFromNoteLines(
         noteLines.map { nl -> nl.content.trimStart('\t') to (nl.branchId?.let { listOf(it) } ?: emptyList()) },
         preserveCursor,
-        parentBranchIds = noteLines.map { it.parentBranchId },
+        parentBranchIds = noteLines.resolvedParentBranchIds(),
     )
 
     internal fun initFromNoteLines(

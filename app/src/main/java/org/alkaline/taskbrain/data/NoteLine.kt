@@ -53,16 +53,22 @@ data class NoteLine(
  * Cross-platform mirror: `web/src/data/Note.ts` `structuralSignature`.
  */
 internal fun List<NoteLine>.structuralSignature(): List<Pair<String, String?>> =
+    zip(resolvedParentBranchIds()) { line, parent -> line.content.trimStart('\t') to parent }
+
+/**
+ * Each line's structural parent as a head branchId, whichever form the lines carry. The ONE reading
+ * of NoteLine structure: the reload decision ([structuralSignature]) and the reload itself
+ * (`EditorState.initFromNoteLines`) both use it, so they can't disagree. (They did: the screen
+ * reloaded the editor from its own save payload, which carries only `parentIndex`, and the editor
+ * read only `parentBranchId` — every line went to the top level.)
+ *
+ * Reconstruction sets `parentBranchId` (leaves `parentIndex` null); the editor's save payload
+ * (toNoteLines) sets `parentIndex` (0 = note root) and leaves `parentBranchId` null. In the index
+ * form, 0 means "child of root" for a non-root line (→ the root line's branchId) and "is root" for
+ * line 0 (→ null). parentIndex is always < i (forward/cyclic pointers collapsed to 0 by
+ * structuralParentIndices), so the lookup is well-defined.
+ */
+internal fun List<NoteLine>.resolvedParentBranchIds(): List<String?> =
     mapIndexed { i, line ->
-        // Normalize the parent to a real head branchId across the NoteLine sources,
-        // which encode structure differently: reconstruction sets `parentBranchId`
-        // (leaves `parentIndex` null); the editor's save payload (toNoteLines) sets
-        // `parentIndex` (0 = note root) and leaves `parentBranchId` null. For the
-        // index form, index 0 means "child of root" for a non-root line (→ the root
-        // line's branchId, matching what the editor stores) and "is root" for line 0
-        // (→ null). parentIndex is always < i (forward/cyclic pointers collapsed to
-        // 0 by structuralParentIndices), so the lookup is well-defined.
-        val parent = line.parentBranchId
-            ?: line.parentIndex?.let { pi -> if (i == 0) null else getOrNull(pi)?.branchId }
-        line.content.trimStart('\t') to parent
+        line.parentBranchId ?: line.parentIndex?.let { pi -> if (i == 0) null else getOrNull(pi)?.branchId }
     }

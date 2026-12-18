@@ -62,8 +62,10 @@ if ! [ -x "$EMULATOR_BIN" ]; then
   exit 1
 fi
 
-# Anything in `device` state (not `offline`, not `unauthorized`) counts as up.
-if "$ADB_BIN" devices | awk 'NR>1 && $2=="device"' | grep -q .; then
+# Only an EMULATOR in `device` state counts as up — a connected physical phone must not
+# (instrumentation would otherwise wait on a non-existent AVD, or install onto the phone).
+emulator_serial() { "$ADB_BIN" devices | awk 'NR>1 && $1 ~ /^emulator-/ && $2=="device" {print $1; exit}'; }
+if [ -n "$(emulator_serial)" ]; then
   echo "    already running"
 else
   AVD_NAME="$("$EMULATOR_BIN" -list-avds | head -n 1)"
@@ -74,20 +76,20 @@ else
   echo "    booting $AVD_NAME (logs: $AVD_LOG)"
   nohup "$EMULATOR_BIN" -avd "$AVD_NAME" >"$AVD_LOG" 2>&1 &
   for _ in $(seq 1 180); do
-    if "$ADB_BIN" devices | awk 'NR>1 && $2=="device"' | grep -q .; then
+    if [ -n "$(emulator_serial)" ]; then
       break
     fi
     sleep 1
   done
-  if ! "$ADB_BIN" devices | awk 'NR>1 && $2=="device"' | grep -q .; then
+  if [ -z "$(emulator_serial)" ]; then
     echo "    FAILED to boot within 180s; tail of $AVD_LOG:" >&2
     tail -n 20 "$AVD_LOG" >&2 || true
     exit 1
   fi
   # Wait for full boot completion, not just adb registration.
-  "$ADB_BIN" wait-for-device
+  SERIAL="$(emulator_serial)"
   for _ in $(seq 1 60); do
-    if [ "$("$ADB_BIN" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+    if [ "$("$ADB_BIN" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
       break
     fi
     sleep 1
@@ -96,3 +98,6 @@ else
 fi
 
 echo "==> Done"
+if $WITH_AVD; then
+  echo "    emulator: $(emulator_serial) — target it with ANDROID_SERIAL=$(emulator_serial)"
+fi
