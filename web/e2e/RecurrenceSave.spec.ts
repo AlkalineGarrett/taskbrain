@@ -67,3 +67,25 @@ for (const embedded of [false, true]) {
     await expect(row.getByText('☐').first()).toBeVisible()
   })
 }
+
+/** A ghost row isn't a document line: clicking its gutter box selects nothing. Mirrors Android `OccurrenceRowFlowTest`. */
+test('clicking a ghost row gutter box selects no line', async ({ page }) => {
+  await gotoApp(page)
+  const title = unique('ghost-gutter')
+  const taskId = await seedMultiLineNote(page, title + '\n☐ Ping {recur(after: "1d")}\nAfter')
+  await waitForNoteInStore(page, taskId)
+  await page.getByRole('button', { name: 'All notes' }).click()
+  await page.getByRole('button', { name: title }).click()
+  await page.locator('[data-line-index="1"]').getByText('☐').first().click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await waitForSaved(page)
+  await expect(page.locator('[data-occurrence-branch-id]')).toHaveCount(1)
+
+  const selected = page.locator('[class*="selectionGutter"][class*="selected"]')
+  await page.locator('[data-occurrence-branch-id] [class*="ghostGutter"]').click()
+  await expect(selected).toHaveCount(0)
+
+  // Control: a real line's gutter box does select it.
+  await page.locator('[data-line-index="2"] [class*="selectionGutter"]').first().click()
+  await expect(selected).toHaveCount(1)
+})

@@ -118,7 +118,7 @@ private fun Modifier.gutterPointerInputWithLayouts(
     awaitEachGesture {
         // Compute layouts at gesture start to get current state
         val layouts = layoutData.computeLayouts()
-        val tracker = awaitGutterGestureStartWithLayouts(layouts, layoutData.lineCount, layoutData.defaultLineHeight, callbacks)
+        val tracker = awaitGutterGestureStartWithLayouts(layouts, layoutData.lineCount, callbacks)
             ?: return@awaitEachGesture
 
         tracker.start()
@@ -129,7 +129,17 @@ private fun Modifier.gutterPointerInputWithLayouts(
 }
 
 /**
- * Finds which line index contains the given Y position in the gutter's coordinate space.
+ * The line whose gutter box contains [y], or null when [y] is in a gap between boxes — a ghost
+ * (completed occurrence) row, a directive edit row, an add-line row. Those aren't lines, so a tap
+ * there selects nothing.
+ */
+internal fun gutterLineAt(y: Float, gutterLineLayouts: List<GutterLineLayout>): Int? =
+    gutterLineLayouts.firstOrNull { it.height > 0f && y >= it.yOffset && y < it.yOffset + it.height }?.lineIndex
+
+/**
+ * Finds which line index contains the given Y position in the gutter's coordinate space, falling
+ * back to the nearest line above for a gap — for a drag already in progress, which keeps
+ * extending across gaps. A gesture only STARTS on a box ([gutterLineAt]).
  */
 private fun findLineIndexAtYInGutter(
     y: Float,
@@ -139,14 +149,7 @@ private fun findLineIndexAtYInGutter(
 ): Int {
     if (maxLineIndex < 0) return 0
 
-    // First pass: find exact match
-    for (layout in gutterLineLayouts) {
-        if (layout.height <= 0f) continue
-        val layoutEnd = layout.yOffset + layout.height
-        if (y >= layout.yOffset && y < layoutEnd) {
-            return layout.lineIndex.coerceIn(0, maxLineIndex)
-        }
-    }
+    gutterLineAt(y, gutterLineLayouts)?.let { return it.coerceIn(0, maxLineIndex) }
 
     // Second pass: find closest line above the position (line whose top is <= y)
     var closestLine = 0
@@ -176,13 +179,11 @@ private fun findLineIndexAtYInGutter(
 private suspend fun AwaitPointerEventScope.awaitGutterGestureStartWithLayouts(
     gutterLineLayouts: List<GutterLineLayout>,
     lineCount: Int,
-    defaultLineHeight: Float,
     callbacks: GutterGestureCallbacks
 ): GutterGestureTracker? {
     val down = awaitFirstDown()
     val y = down.position.y
-    val maxLineIndex = (lineCount - 1).coerceAtLeast(0)
-    val startLineIndex = findLineIndexAtYInGutter(y, gutterLineLayouts, maxLineIndex, defaultLineHeight)
+    val startLineIndex = gutterLineAt(y, gutterLineLayouts) ?: return null
 
     if (startLineIndex !in 0 until lineCount) {
         return null
@@ -250,7 +251,7 @@ internal fun isLineInSelection(lineIndex: Int, state: EditorState): Boolean {
 /**
  * Computed layout info for a gutter line box.
  */
-private data class GutterLineLayout(
+internal data class GutterLineLayout(
     val lineIndex: Int,
     val yOffset: Float,
     val height: Float

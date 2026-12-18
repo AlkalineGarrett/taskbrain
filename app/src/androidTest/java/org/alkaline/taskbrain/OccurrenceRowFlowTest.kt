@@ -6,7 +6,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -65,6 +68,51 @@ class OccurrenceRowFlowTest {
         val text = collectText(row).joinToString(" ")
         assertFalse("row shows source: $text", text.contains("parse_datetime("))
         assertTrue("row shows the evaluated recur chip: $text", text.contains("recur(after 1d)"))
+    }
+
+    /**
+     * A ghost row isn't a document line, so tapping its gutter box selects nothing (it used to
+     * select the line above). Control: tapping a real line's box does open the selection menu.
+     */
+    @Test
+    fun tappingAGhostRowsGutterBoxSelectsNothing() {
+        val ts = System.currentTimeMillis()
+        val title = "ghost-gutter-$ts"
+        val seedId = seedMultiLineNote("$title\n☐ Ping-$ts {recur(after: \"1d\")}\nAfter-$ts")
+        composeTestRule.waitForNoteInStore(seedId, timeoutMillis = 15_000)
+        val activity = composeTestRule.activity
+        val deleteLabel = activity.getString(R.string.action_delete)
+        composeTestRule.waitAndClickText(activity.getString(R.string.title_note_list))
+        composeTestRule.waitAndClickText(title)
+
+        composeTestRule.waitUntilAtLeastOneExists(hasText("☐↺", substring = true), 10_000)
+        composeTestRule.onNodeWithText("☐↺", substring = true).performClick()
+        composeTestRule.waitAndClickText(activity.getString(R.string.action_save))
+        val summary = activity.getString(R.string.completed_band_count, 1)
+        composeTestRule.waitUntil(15_000) {
+            composeTestRule.onAllNodes(hasTestTag(OCCURRENCE_ROW_TAG)).fetchSemanticsNodes().isNotEmpty() ||
+                composeTestRule.onAllNodes(hasText(summary)).fetchSemanticsNodes().isNotEmpty()
+        }
+        if (composeTestRule.onAllNodes(hasTestTag(OCCURRENCE_ROW_TAG)).fetchSemanticsNodes().isEmpty()) {
+            composeTestRule.onNodeWithText(summary).performClick()
+        }
+        composeTestRule.waitUntilAtLeastOneExists(hasTestTag(OCCURRENCE_ROW_TAG), 10_000)
+        composeTestRule.waitForIdle()
+
+        val gutter = composeTestRule.onNodeWithTag("editor-gutter").fetchSemanticsNode().boundsInRoot
+        fun tapGutterAt(rootY: Float) = composeTestRule.onNodeWithTag("editor-gutter")
+            .performTouchInput { click(Offset(width / 2f, rootY - gutter.top)) }
+
+        val ghost = composeTestRule.onNodeWithTag(OCCURRENCE_ROW_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        tapGutterAt(ghost.center.y)
+        assertTrue(
+            "tapping the ghost row's gutter box opened the selection menu",
+            runCatching { composeTestRule.waitUntilAtLeastOneExists(hasText(deleteLabel), 2_000) }.isFailure,
+        )
+
+        val after = composeTestRule.onNodeWithText("After-$ts", substring = true).fetchSemanticsNode().boundsInRoot
+        tapGutterAt(after.center.y)
+        composeTestRule.waitUntilAtLeastOneExists(hasText(deleteLabel), 5_000)
     }
 
     private fun collectText(node: androidx.compose.ui.semantics.SemanticsNode): List<String> =
