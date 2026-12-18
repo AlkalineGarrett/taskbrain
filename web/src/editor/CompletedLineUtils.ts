@@ -378,6 +378,16 @@ export function rowOpacityStyle(
   return undefined
 }
 
+/**
+ * How dim a row's gutter box looks: as dim as the row itself. Faded and closed rows by their
+ * opacity (rowOpacityStyle); future rows, greyed by text colour rather than opacity, too.
+ * Android: CompletedLineUtils.gutterAlpha.
+ */
+export function rowGutterOpacity(faded: boolean, lineText: string | undefined, future: boolean): number {
+  const opacity = rowOpacityStyle(faded, lineText)?.opacity ?? 1
+  return future ? Math.min(opacity, 0.55) : opacity
+}
+
 // ── Focus helpers ────────────────────────────────────────────────────
 
 /**

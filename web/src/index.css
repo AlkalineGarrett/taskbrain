@@ -72,7 +72,8 @@
 
   /* Selection gutter (matches Android LineGutter colors) */
   --color-gutter-bg: #E0E0E0;
-  --color-gutter-border: #9E9E9E;
+  /* The line between gutter boxes; never dimmed with its box. Android: EditorConfig.GutterLineColor. */
+  --color-gutter-border: #757575;
   --color-gutter-selected: #90CAF9;
 
   /* Directive link (matches Android DirectiveLinkColor) */

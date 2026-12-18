@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  rowGutterOpacity,
   isClosedCheckbox,
   computeHiddenIndices,
   computeDisplayItems,
@@ -396,5 +397,16 @@ describe('nearestVisibleLine', () => {
   it('returns 0 when all hidden', () => {
     const lines = ['a', 'b']
     expect(nearestVisibleLine(lines, 1, new Set([0, 1]))).toBe(0)
+  })
+})
+
+// A row's gutter box looks as dim as the row: faded and closed rows by opacity, and future rows
+// (greyed by text colour) too.
+describe('rowGutterOpacity', () => {
+  it('dims the box for every row that looks dimmed', () => {
+    expect(rowGutterOpacity(false, '☐ Active', false)).toBe(1)
+    expect(rowGutterOpacity(true, '☐ Dimmed or hidden', false)).toBe(0.4)
+    expect(rowGutterOpacity(false, '☑ Done', false)).toBe(0.55)
+    expect(rowGutterOpacity(false, '☐ Future', true)).toBeLessThan(1)
   })
 })

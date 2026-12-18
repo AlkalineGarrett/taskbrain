@@ -49,8 +49,14 @@ class EditorState {
     var setBandCollapsed: (Int, Boolean, org.alkaline.taskbrain.data.CollapsibleBand?) -> Unit = { _, _, _ -> }
     var isBandCollapsed: (Int, org.alkaline.taskbrain.data.CollapsibleBand) -> Boolean = { _, _ -> false }
     var futureLineIds: Set<String> by mutableStateOf(emptySet())
+    /** Lines rendered faded (recently checked, kept visible until save); the gutter dims them too. */
+    var fadedLineIds: Set<String> by mutableStateOf(emptySet())
     var recentlyActivatedIds: Set<String> by mutableStateOf(emptySet())
     val projectionHeights = androidx.compose.runtime.mutableStateMapOf<String, Float>()
+    /** Per slot (line id), the rows rendered below it in order; the gutter draws one box per row. */
+    val projectionRowOrder = androidx.compose.runtime.mutableStateMapOf<String, List<org.alkaline.taskbrain.ui.currentnote.rendering.ProjectionRow>>()
+    /** Each such row's measured height, by [org.alkaline.taskbrain.ui.currentnote.rendering.ProjectionRow.key]. */
+    val projectionRowHeights = androidx.compose.runtime.mutableStateMapOf<String, Float>()
     val displayExtraHeights: Map<Int, Float>
         get() = lines.mapIndexedNotNull { i, line -> projectionHeights[line.effectiveId]?.let { i to it } }.toMap()
     var onBandDisplayOrderChanged: ((Long, String) -> Unit)? = null

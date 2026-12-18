@@ -78,4 +78,8 @@ it('renders child ghosts before parent ghosts and never shows a branch id for a 
   render(<OccurrenceViews controller={controller} endIndex={2} combinedSummary={null} />)
   expect(screen.getAllByRole('checkbox').map(c => c.textContent?.trim())).toEqual(['▣↺', '☑↺'])
   expect(screen.queryByText(/parentBranch1|childBranch2/)).toBeNull()
+  // A completed occurrence isn't a document line: its gutter cell is drawn dashed, not as a line's box.
+  for (const row of document.querySelectorAll('[data-occurrence-branch-id]')) {
+    expect(row.querySelector('[class*="ghostGutter"]')).not.toBeNull()
+  }
 })

@@ -72,7 +72,7 @@ export function ViewDirectiveRenderer(props: ViewDirectiveRendererProps | { occu
     const source = props.occurrence
     return <div className={lineStyles.line} data-occurrence-branch-id={source.branchId}>
       <div className={lineStyles.noteIdCell} aria-hidden="true">{'\u00A0'}</div>
-      <div className={lineStyles.selectionGutter} aria-hidden="true" style={{ cursor: 'default' }} />
+      <div className={`${lineStyles.selectionGutter} ${lineStyles.ghostGutter}`} aria-hidden="true" style={{ cursor: 'default' }} />
       <div className={styles.occurrenceContent} style={{ '--line-opacity': 0.55, paddingLeft: `calc(${0.25 + (source.indentLevel ?? 0) * 0.6}rem + var(--embedded-content-inset, 0px))` } as import('react').CSSProperties}>
         <button className={`${lineStyles.gutter} ${styles.occurrenceGlyph}`} type="button" role="checkbox" aria-checked={source.checked}
           onClick={() => source.onCheckedChange(!source.checked)}><span className={lineStyles.prefix}>{source.checked ? (taskGlyph(source.text) ?? CHECKED_GLYPH) : UNCHECKED_GLYPH}↺{' '}</span></button>

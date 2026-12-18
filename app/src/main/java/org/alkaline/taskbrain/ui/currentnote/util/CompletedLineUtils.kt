@@ -393,8 +393,20 @@ object CompletedLineUtils {
      * embedded editor once skipped this entirely and rendered checked lines at full
      * opacity.)
      */
-    fun completedLineAlpha(index: Int, fadedIndices: Set<Int>, lineText: String): Float = when {
-        index in fadedIndices -> 0.4f
+    fun completedLineAlpha(index: Int, fadedIndices: Set<Int>, lineText: String): Float =
+        lineAlpha(index in fadedIndices, lineText)
+
+    /**
+     * How dim a row's gutter box looks: as dim as the row itself — faded and closed rows by
+     * [lineAlpha], and future rows (greyed by text colour rather than opacity) too.
+     * Web: rowGutterOpacity.
+     */
+    fun gutterAlpha(faded: Boolean, lineText: String, future: Boolean): Float =
+        lineAlpha(faded, lineText).let { if (future) minOf(it, 0.55f) else it }
+
+    /** The opacity rule for a row's content (web: rowOpacityStyle). */
+    fun lineAlpha(faded: Boolean, lineText: String): Float = when {
+        faded -> 0.4f
         isClosedLine(lineText) -> 0.55f
         else -> 1f
     }

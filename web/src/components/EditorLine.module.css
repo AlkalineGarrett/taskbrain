@@ -42,9 +42,13 @@
   color: #888;
 }
 
+/*
+ * A dimmed row dims only its box's FILL (--gutter-opacity, rowGutterOpacity); the separator line
+ * below stays full strength so lines look the same between dimmed and normal boxes.
+ */
 .selectionGutter {
   grid-column: gutter;
-  background: var(--color-gutter-bg);
+  background: color-mix(in srgb, var(--color-gutter-bg) calc(var(--gutter-opacity, 1) * 100%), transparent);
   border-bottom: 1px solid var(--color-gutter-border);
   border-right: 1px solid var(--color-border);
   cursor: pointer;
@@ -52,7 +56,18 @@
 }
 
 .selectionGutter.selected {
-  background: var(--color-gutter-selected);
+  background: color-mix(in srgb, var(--color-gutter-selected) calc(var(--gutter-opacity, 1) * 100%), transparent);
+}
+
+/*
+ * A completed recurring occurrence row isn't a document line: its gutter cell is diagonal stripes,
+ * gutter grey alternating with no fill, each 3px wide measured across the stripe, running top-left
+ * to bottom-right (a 45deg gradient draws stripes perpendicular to it). The same spec as Android's
+ * StripedGutterBox (EditorConfig.GhostStripeWidth); distinct from the loading hatch (darker 5-wide
+ * bands the other way on a filled box).
+ */
+.selectionGutter.ghostGutter {
+  background: repeating-linear-gradient(45deg, var(--color-gutter-bg) 0 3px, transparent 3px 6px);
 }
 
 .gutter {
@@ -269,6 +284,8 @@
   50.01%, 100% { opacity: 0; }
 }
 
-.noteIdCell, .selectionGutter, .gutter, .inputWrapper {
+.noteIdCell, .gutter, .inputWrapper {
   opacity: var(--line-opacity, 1);
 }
+
+

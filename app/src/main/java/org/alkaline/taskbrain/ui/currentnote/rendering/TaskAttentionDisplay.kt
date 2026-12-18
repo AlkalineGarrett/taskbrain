@@ -145,6 +145,7 @@ internal fun rememberTaskAttentionDisplay(
         headers[index] = header.copy(count = header.count + slots.values.flatten().count { it in history && ancestors(ids.indexOf(it)).first() == ancestors(index).first() })
     }
     controller.hiddenIndices = display.effectiveHidden
+    controller.state.fadedLineIds = display.fadedIndices.mapNotNull { lines.getOrNull(it)?.effectiveId }.toSet()
     controller.state.futureHiddenIndices = attention.futureHidden
     controller.state.scheduledHiddenLineIds = attention.scheduledHidden.map { ids[it] }.toSet()
     val hiddenIds = display.effectiveHidden.map { lines[it].effectiveId }.toSet()

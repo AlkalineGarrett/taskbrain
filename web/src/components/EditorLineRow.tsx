@@ -2,7 +2,7 @@ import { DisplayAncestorsContext } from '@/editor/DisplayContext'
 import { bandAncestors } from '@/editor/BandCollapse'
 import type { CSSProperties } from 'react'
 import { EditorLine, type EditorLineProps } from './EditorLine'
-import { rowOpacityStyle } from '@/editor/CompletedLineUtils'
+import { rowGutterOpacity, rowOpacityStyle } from '@/editor/CompletedLineUtils'
 
 /**
  * The single shared per-line editor row, used by BOTH the main editor
@@ -51,7 +51,7 @@ export function EditorLineRow({
       {...{ [lineIndexAttr]: lineProps.lineIndex }}
       {...extraAttrs}
       className={rowClassName}
-      style={{ '--line-text-color': lineProps.editorState.futureLineIds.has(lineProps.editorState.lines[lineProps.lineIndex]!.effectiveId) ? 'var(--color-task-future)' : 'initial', backgroundColor: lineProps.editorState.recentlyActivatedIds.has(lineProps.editorState.lines[lineProps.lineIndex]!.effectiveId) ? 'var(--color-recently-activated)' : undefined, '--line-opacity': rowOpacityStyle(faded, text)?.opacity ?? 1 } as CSSProperties}
+      style={{ '--line-text-color': lineProps.editorState.futureLineIds.has(lineProps.editorState.lines[lineProps.lineIndex]!.effectiveId) ? 'var(--color-task-future)' : 'initial', backgroundColor: lineProps.editorState.recentlyActivatedIds.has(lineProps.editorState.lines[lineProps.lineIndex]!.effectiveId) ? 'var(--color-recently-activated)' : undefined, '--line-opacity': rowOpacityStyle(faded, text)?.opacity ?? 1, '--gutter-opacity': rowGutterOpacity(faded, text, lineProps.editorState.futureLineIds.has(lineProps.editorState.lines[lineProps.lineIndex]!.effectiveId)) } as CSSProperties}
     >
       <EditorLine {...lineProps} />
     </div>

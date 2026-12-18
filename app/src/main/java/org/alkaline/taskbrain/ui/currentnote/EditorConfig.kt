@@ -78,7 +78,10 @@ object EditorConfig {
     val GutterBackgroundColor = Color(0xFFE0E0E0) // Light gray
 
     /** Color for gutter border lines */
-    val GutterLineColor = Color(0xFF9E9E9E) // Dark gray
+    /** The line between gutter boxes; never dimmed with its box. Web: --color-gutter-border. */
+    val GutterLineColor = Color(0xFF757575)
+    /** Its width: 1dp (web's 1px border), not 1 physical pixel, which is a hairline on a phone. */
+    val GutterLineWidth = 1.dp
 
     /** Color for selected lines in the gutter */
     val GutterSelectionColor = Color(0xFF90CAF9) // Light blue
@@ -86,6 +89,13 @@ object EditorConfig {
     /** Dark stripe color for the "not loaded yet" diagonal hatch shown in a view
      *  line's gutter while its embedded editors are still measuring. */
     val GutterLoadingHatchColor = Color(0xFFBDBDBD) // Medium gray
+
+    /**
+     * A completed-occurrence row's gutter: stripes of [GutterBackgroundColor] alternating with no
+     * fill, each this wide measured across the stripe, running top-left to bottom-right. The same
+     * spec as web's .ghostGutter (3px).
+     */
+    val GhostStripeWidth = 3.dp
 
     // ============================================
     // Selection

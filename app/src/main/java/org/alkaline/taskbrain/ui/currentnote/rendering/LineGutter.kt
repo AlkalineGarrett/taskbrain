@@ -1,5 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote.rendering
 
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -262,6 +263,25 @@ private data class GutterLineLayout(
  * into `lineLayouts[startIndex]`, so `lineLayouts[startIndex].height` is the right
  * height for both a visible line and a collapsed block — one formula covers both.
  */
+/** One row a slot renders below its line (EditorLineList), keyed for its measured height. */
+data class ProjectionRow(val key: String, val ghost: Boolean)
+
+/** A gutter segment beside a slot's rows: [row] null is a plain gap. */
+data class GutterSegment(val height: Float, val row: ProjectionRow?)
+
+/**
+ * The gutter beside a slot's rows, in render order: a leading gap for whatever isn't a registered
+ * row (e.g. an error line), then each row at its measured height. Always sums to [total] (the
+ * slot's measured height) so the gutter stays aligned with the content and with hit-testing.
+ */
+internal fun projectionGutterSegments(total: Float, rows: List<ProjectionRow>, heights: Map<String, Float>): List<GutterSegment> {
+    val measured = rows.mapNotNull { row -> heights[row.key]?.let { GutterSegment(it, row) } }
+    var budget = total
+    val fitted = measured.map { seg -> GutterSegment(minOf(seg.height, budget).also { budget -= it }, seg.row) }.filter { it.height > 0f }
+    val leading = total - fitted.sumOf { it.height.toDouble() }.toFloat()
+    return (if (leading > 0.5f) listOf(GutterSegment(leading, null)) else emptyList()) + fitted
+}
+
 internal data class GutterRow(
     val startIndex: Int,
     val endExclusive: Int,
@@ -544,16 +564,19 @@ private fun GutterContent(
                 height = with(density) { lineHeight.toDp() },
                 width = EditorConfig.GutterWidth,
                 isSelected = (row.startIndex until row.endExclusive).any { isLineInSelection(it, state) },
-                gutterWidthPx = gutterWidthPx
+                gutterWidthPx = gutterWidthPx,
+                alpha = rowAlpha(row, state, lineTexts),
             )
         }
 
         // Gap for this line's expanded directive edit rows (same accounting the
-        // hit-test uses via directiveGapHeight, so display and taps stay aligned).
-        val gap = row.gapHeight + directiveGapHeight(state, index, directiveResults, directiveEditHeights, fallbackGapHeight)
-        if (gap > 1f) {
-            GutterGap(height = with(density) { gap.toDp() }, width = EditorConfig.GutterWidth)
+        // hit-test uses via directiveGapHeight, so display and taps stay aligned)...
+        val directiveGap = directiveGapHeight(state, index, directiveResults, directiveEditHeights, fallbackGapHeight)
+        if (directiveGap > 1f) {
+            GutterGap(height = with(density) { directiveGap.toDp() }, width = EditorConfig.GutterWidth)
         }
+        // ...then the rows rendered below this line (completed occurrences): striped boxes.
+        ProjectionGutter(row, state, gutterWidthPx, density)
     }
 }
 
@@ -681,9 +704,10 @@ private fun GutterLineBoxes(
             height = with(density) { row.height.toDp() },
             width = EditorConfig.GutterWidth,
             isSelected = (row.startIndex until row.endExclusive).any { isLineInSelection(it, state) },
-            gutterWidthPx = gutterWidthPx
+            gutterWidthPx = gutterWidthPx,
+            alpha = rowAlpha(row, state, lineTexts),
         )
-        Spacer(Modifier.height(with(density) { row.gapHeight.toDp() }))
+        ProjectionGutter(row, state, gutterWidthPx, density)
     }
 }
 
@@ -722,6 +746,56 @@ private fun GutterLoadingHatch(height: Dp, width: Dp) {
     )
 }
 
+/** The gutter beside the rows rendered below [row]'s slot (see [projectionGutterSegments]). */
+@Composable
+private fun ProjectionGutter(row: GutterRow, state: EditorState, gutterWidthPx: Float, density: androidx.compose.ui.unit.Density) {
+    if (row.gapHeight <= 0f) return
+    val slotIndex = if (row.isHidden) row.endExclusive - 1 else row.startIndex
+    val slotId = state.lines.getOrNull(slotIndex)?.effectiveId
+    val rows = slotId?.let { state.projectionRowOrder[it] } ?: emptyList()
+    for (segment in projectionGutterSegments(row.gapHeight, rows, state.projectionRowHeights)) {
+        val height = with(density) { segment.height.toDp() }
+        when {
+            segment.row == null -> GutterGap(height = height, width = EditorConfig.GutterWidth)
+            segment.row.ghost -> StripedGutterBox(height = height, width = EditorConfig.GutterWidth, gutterWidthPx = gutterWidthPx)
+            else -> GutterBox(height = height, width = EditorConfig.GutterWidth, isSelected = false, gutterWidthPx = gutterWidthPx)
+        }
+    }
+}
+
+/**
+ * A completed occurrence's gutter box: diagonal stripes (spec: [EditorConfig.GhostStripeWidth]) —
+ * the row isn't a document line. Distinct from a line's solid box and from [GutterLoadingHatch]
+ * (darker, wider bands the other way on a filled box). Web: .ghostGutter.
+ */
+@Composable
+private fun StripedGutterBox(height: Dp, width: Dp, gutterWidthPx: Float) {
+    Box(
+        modifier = Modifier
+            .width(width)
+            .height(height)
+            .clipToBounds()
+            .drawBehind {
+                // A stripe W wide across a 45° line spans W·√2 horizontally; light and dark alternate.
+                val band = EditorConfig.GhostStripeWidth.toPx() * kotlin.math.sqrt(2f)
+                val h = size.height
+                var x = -h
+                while (x < gutterWidthPx) {
+                    val path = Path().apply {
+                        moveTo(x, 0f)
+                        lineTo(x + band, 0f)
+                        lineTo(x + band + h, h)
+                        lineTo(x + h, h)
+                        close()
+                    }
+                    drawPath(path, EditorConfig.GutterBackgroundColor)
+                    x += band * 2
+                }
+                drawGutterSeparator(gutterWidthPx)
+            }
+    )
+}
+
 /**
  * An empty gap in the gutter for directive edit rows.
  */
@@ -745,27 +819,43 @@ private fun GutterBox(
     height: Dp,
     width: Dp,
     isSelected: Boolean,
-    gutterWidthPx: Float
+    gutterWidthPx: Float,
+    /** The row's opacity (CompletedLineUtils.lineAlpha), so a faded row's box fades with it. */
+    alpha: Float = 1f,
 ) {
     Box(
         modifier = Modifier
             .width(width)
             .height(height)
-            .drawGutterBox(isSelected, gutterWidthPx)
+            .drawGutterBox(isSelected, gutterWidthPx, alpha)
     )
 }
 
+/** How dim a row's gutter box looks (CompletedLineUtils.gutterAlpha). Collapsed summary rows stay opaque. */
+private fun rowAlpha(row: GutterRow, state: EditorState, lineTexts: List<String>): Float =
+    if (row.isHidden) 1f
+    else state.lines.getOrNull(row.startIndex)?.let {
+        CompletedLineUtils.gutterAlpha(it.effectiveId in state.fadedLineIds, lineTexts.getOrElse(row.startIndex) { "" }, it.effectiveId in state.futureLineIds)
+    } ?: 1f
 
-private fun Modifier.drawGutterBox(isSelected: Boolean, gutterWidthPx: Float): Modifier =
+
+/**
+ * A gutter box: its fill at [fillAlpha] (a dimmed row dims only the fill), then the separator line
+ * at full strength so lines look the same between dimmed and normal boxes (web: the same rule).
+ */
+private fun Modifier.drawGutterBox(isSelected: Boolean, gutterWidthPx: Float, fillAlpha: Float = 1f): Modifier =
     this.drawBehind {
         drawRect(
             color = if (isSelected) EditorConfig.GutterSelectionColor else EditorConfig.GutterBackgroundColor,
-            size = Size(gutterWidthPx, size.height)
+            size = Size(gutterWidthPx, size.height),
+            alpha = fillAlpha,
         )
-        drawLine(
-            color = EditorConfig.GutterLineColor,
-            start = Offset(0f, size.height),
-            end = Offset(gutterWidthPx, size.height),
-            strokeWidth = 1f
-        )
+        drawGutterSeparator(gutterWidthPx)
     }
+
+/** The line at the bottom of a gutter box (and of a completed row's striped box). */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGutterSeparator(gutterWidthPx: Float) {
+    val stroke = EditorConfig.GutterLineWidth.toPx()
+    val y = size.height - stroke / 2
+    drawLine(color = EditorConfig.GutterLineColor, start = Offset(0f, y), end = Offset(gutterWidthPx, y), strokeWidth = stroke)
+}
