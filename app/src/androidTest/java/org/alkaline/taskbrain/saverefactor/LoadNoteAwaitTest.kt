@@ -98,41 +98,54 @@ class LoadNoteAwaitTest {
     }
 
     /**
-     * Mid-pull NoteStore (some `children` ids missing from branches)
-     * must bypass and read Firestore — covers both entry points.
+     * Loaded store holding the note but not one of its children: serve the lines rebuilt from the
+     * store (the missing child dropped), with no Firestore read. Mirrors web
+     * NoteRepository.test.ts "serves healed lines from the in-memory store instead of reading
+     * Firestore" (the orphan-view-note case).
      */
     @Test
-    fun loadFullyAwait_partialChildren_bypassesNoteStoreAndReadsFirestore() = runBlocking {
+    fun loadedStoreWithMissingChild_servesLinesRebuiltFromTheStore() = runBlocking {
+        val (rootId, c1Id, c2Id) = seedNote()
+        forgetListenerSnapshot()
+        NoteStore.applyDeltaForTest(listOf(rootNote!!, c1Note!!))
+        NoteStore.markLoadedForTest()
+        assertEquals(null, NoteStore.getBranch(c2Id))
+
+        val linesA = repo().loadNoteAwait(rootId).getOrThrow().lines!!
+        assertEquals(listOf(rootId, c1Id), linesA.map { it.branchId })
+        val linesB = repo().loadNote(rootId).getOrThrow().lines
+        assertEquals(listOf(rootId, c1Id), linesB.map { it.branchId })
+    }
+
+    /**
+     * Loaded store without the note at all: read Firestore, which returns the whole tree.
+     * Mirrors web "loadNote reads Firestore when the note is absent from the loaded store" and
+     * "loadNoteAwait routes through the same shared loader".
+     */
+    @Test
+    fun loadedStoreWithoutTheNote_readsFirestore() = runBlocking {
+        val (rootId, c1Id, c2Id) = seedNote()
+        forgetListenerSnapshot()
+        NoteStore.markLoadedForTest()
+        assertEquals(null, NoteStore.getBranch(rootId))
+
+        val linesA = repo().loadNoteAwait(rootId).getOrThrow().lines!!
+        assertEquals(listOf(rootId, c1Id, c2Id), linesA.map { it.branchId })
+        val linesB = repo().loadNote(rootId).getOrThrow().lines
+        assertEquals(listOf(rootId, c1Id, c2Id), linesB.map { it.branchId })
+    }
+
+    private var rootNote: org.alkaline.taskbrain.data.NoteBranch? = null
+    private var c1Note: org.alkaline.taskbrain.data.NoteBranch? = null
+
+    /** A 3-line note (root, c1, c2), committed and echoed into the store. */
+    private suspend fun seedNote(): Triple<String, String, String> {
         val rootId = repo().createMultiLineNote("parent\n\tc1\n\tc2").getOrThrow()
         waitForListener(rootId)
         val initial = NoteStore.getNote(rootId)?.lines!!
         assertEquals(3, initial.size)
-        val c1Id = initial[1].branchId
-        val c2Id = initial[2].branchId
-
-        val rootNote = NoteStore.getBranch(rootId)!!
-        val c1Note = NoteStore.getBranch(c1Id)!!
-        forgetListenerSnapshot()
-        NoteStore.applyDeltaForTest(listOf(rootNote, c1Note))
-
-        val raw = NoteStore.getBranch(rootId)!!
-        assertTrue(raw.children.contains(c2Id))
-        assertEquals(null, NoteStore.getBranch(c2Id))
-
-        val linesA = repo().loadNoteAwait(rootId).getOrThrow().lines!!
-        assertEquals(3, linesA.size)
-        assertEquals(rootId, linesA[0].branchId)
-        assertEquals(c1Id, linesA[1].branchId)
-        assertEquals(c2Id, linesA[2].branchId)
-
-        // Reset NoteStore; previous call may have repopulated via listener activity.
-        forgetListenerSnapshot()
-        NoteStore.applyDeltaForTest(listOf(rootNote, c1Note))
-
-        val resultB = repo().loadNote(rootId).getOrThrow()
-        assertEquals(3, resultB.lines.size)
-        assertEquals(rootId, resultB.lines[0].branchId)
-        assertEquals(c1Id, resultB.lines[1].branchId)
-        assertEquals(c2Id, resultB.lines[2].branchId)
+        rootNote = NoteStore.getBranch(rootId)!!
+        c1Note = NoteStore.getBranch(initial[1].branchId)!!
+        return Triple(rootId, initial[1].branchId, initial[2].branchId)
     }
 }

@@ -211,6 +211,10 @@ object NoteStore : SessionScoped {
     /** Test seam: invoke applyDelta directly without going through the
      *  engine's pull machinery. Used by unit tests that pin the
      *  rebuildAffected → changedNoteIds emission contract. */
+    /** Test seam: report the store as loaded without a pull, to pin the loaded-store paths. */
+    @androidx.annotation.VisibleForTesting
+    internal fun markLoadedForTest() = pullEngine.markLoadedForTest()
+
     @androidx.annotation.VisibleForTesting
     internal fun applyDeltaForTest(notes: List<NoteBranch>) {
         noteSink.applyDelta(notes)
