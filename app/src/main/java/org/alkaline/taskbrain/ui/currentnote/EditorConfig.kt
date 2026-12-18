@@ -65,6 +65,9 @@ object EditorConfig {
      *  current Density (`toPx()`) so they agree on every device. */
     val DefaultLineHeight: Dp = 24.dp
 
+    /** Height of an add-line ("+") row; its circled "+" overhangs it. Fixed so the gutter can inset its top by it. Web: AddLineButton.module.css. */
+    val AddLineRowHeight: Dp = 8.dp
+
     /** Height of the separator between notes in a multi-note view (matches NoteSeparator's 6.dp vertical padding × 2) */
     val NoteSeparatorHeight: Dp = 12.dp
 

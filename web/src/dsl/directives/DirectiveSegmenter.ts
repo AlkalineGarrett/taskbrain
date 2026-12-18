@@ -1,7 +1,7 @@
 import { taskAttributeDisplayError } from '../taskConfig'
 import { findDirectives, onceAwareKey } from './DirectiveFinder'
 import type { DirectiveResult } from './DirectiveResult'
-import { directiveResultToValue, isComputed, isViewResult } from './DirectiveResult'
+import { directiveResultFailure, directiveResultToValue, isComputed, isViewResult } from './DirectiveResult'
 import { toDisplayString } from '../runtime/DslValue'
 
 const ALARM_PATTERN = /^\{alarm\("([^"]+)"\)\}$/
@@ -111,7 +111,7 @@ export function segmentLine(
 
     const key = onceAwareKey(directive.sourceText, lineBranchId)
     const diagnostic = taskAttributeDisplayError(directive.sourceText, content)
-    const result = diagnostic ? { result: null, executedAt: null, error: diagnostic, warning: null, collapsed: true } : results.get(key) ?? null
+    const result = diagnostic ? directiveResultFailure(diagnostic) : results.get(key) ?? null
     const computed = result ? isComputed(result) : false
     let displayText = directive.sourceText
     if (result && computed) {

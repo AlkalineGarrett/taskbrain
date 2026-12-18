@@ -11,6 +11,7 @@ import { splitBranchIds } from './ContentSimilarity'
 import { tabDepth, findStructuralPointerAnomalies, structuralIndentLevels } from './deriveParentBranchIds'
 import { noteStore } from '@/data/NoteStore'
 import { DeletionSource } from '@/data/DeletionSource'
+import { allocateBranchId } from '@/data/BranchId'
 
 export enum OperationType {
   COMMAND_BULLET = 'COMMAND_BULLET',
@@ -1144,6 +1145,35 @@ export class EditorController {
   splitLine(lineId: string): void {
     const lineIndex = this.indexOf(lineId)
     if (lineIndex != null) this.splitLineAt(lineIndex)
+  }
+
+  /**
+   * Inserts an empty line before `lines[index]` (`index === lines.length` appends) at
+   * tab-convention `depth`, and focuses it. Backs the "+" buttons, which reach gaps the user
+   * can't put a cursor next to: a pure-view line hides its own row, so nothing is clickable
+   * beside it.
+   *
+   * `index === 0` keeps the root branch (the noteId) on top so references to the note still
+   * resolve: line 0 is emptied in place and its old text moves to a new branch as line 1.
+   */
+  insertEmptyLine(index: number, depth: number): void {
+    if (index < 0 || index > this.state.lines.length) return
+    this.undoManager.prepareForStructuralChange(this.state.lines, this.state.focusedLineIndex)
+    this.state.clearSelection()
+    const depths = this.state.tabDepthsFromStructure()
+    const root = index === 0 ? this.state.lines[0] : undefined
+    if (root) {
+      this.state.lines.splice(1, 0, new LineState(root.text, 0, [allocateBranchId()]))
+      root.updateFull('', 0)
+      this.state.reassignParentsFromDepths([0, 0, ...depths.slice(1)], 'insert')
+    } else {
+      this.state.lines.splice(index, 0, new LineState('', 0, [allocateBranchId()]))
+      this.state.reassignParentsFromDepths([...depths.slice(0, index), depth, ...depths.slice(index)], 'insert')
+    }
+    this.state.focusedLineIndex = index
+    this.state.requestFocusUpdate()
+    this.state.notifyChange()
+    this.undoManager.continueAfterStructuralChange(this.state.focusedLineId)
   }
 
   private splitLineAt(lineIndex: number): void {

@@ -45,6 +45,8 @@ import { segmentLine, isViewSegment } from '@/dsl/directives/DirectiveSegmenter'
 import { directiveResultToValue } from '@/dsl/directives/DirectiveResult'
 import type { ViewVal } from '@/dsl/runtime/DslValue'
 import { ViewDirectiveRenderer } from '@/components/ViewDirectiveRenderer'
+import { AddLineButton } from '@/components/AddLineButton'
+import { addLineGaps } from '@/editor/AddLineGaps'
 import { ActiveEditorContext } from '@/editor/ActiveEditorContext'
 import { UndoActionsContext } from '@/editor/UndoActionsContext'
 import { DisplayContext } from '@/editor/DisplayContext'
@@ -382,6 +384,14 @@ export function NoteEditorScreen() {
   // One effectiveId→line map per render, reused by every row's bandAncestors call.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const bandById = useMemo(() => bandAncestorsById(editorState.lines), [editorState.lines, editorState.lines.map(l => l.effectiveId).join(',')])
+  const viewStates = new Map(displayItems.flatMap((item) =>
+    item.type === 'visible' ? [[item.realIndex, lineViewState(item.realIndex, editorState, directiveResults)] as const] : []))
+  const viewHosts = new Set([...viewStates].filter(([, v]) => v.viewEntries.length > 0).map(([index]) => index))
+  const addLineGapDepths = addLineGaps(editorState.lines.length, viewHosts, editorState.tabDepthsFromStructure())
+  const addLineButton = (gap: number) => {
+    const depth = addLineGapDepths.get(gap)
+    return depth == null ? null : <AddLineButton onAdd={() => controller.insertEmptyLine(gap, depth)} />
+  }
 
   const handleDirectiveEdit = (occurrenceKey: string, newSourceText: string) => {
     for (const line of editorState.lines) {
@@ -523,6 +533,7 @@ export function NoteEditorScreen() {
         >
         <div ref={dropCursorRef} className={styles.dropCursor} style={{ display: 'none' }} />
         {editorState.occurrenceError && <div role="alert">{editorState.occurrenceError}</div>}
+        {addLineButton(0)}
       {displayItems.map((item, i) => <Fragment key={item.type === "visible" ? editorState.lines[item.realIndex]!.effectiveId : "ph-" + i}>
           {item.type === 'placeholder' ? (
             <CompletedPlaceholderRow
@@ -547,7 +558,7 @@ export function NoteEditorScreen() {
               }}
             />
           ) : (() => {
-            const { viewEntries, isPureViewHost } = lineViewState(item.realIndex, editorState, directiveResults)
+            const { viewEntries, isPureViewHost } = viewStates.get(item.realIndex)!
             const isEditingThisLine = isPureViewHost
               && directiveEditingKey != null
               && viewEntries.some((v) => v.segmentKey === directiveEditingKey)
@@ -604,6 +615,8 @@ export function NoteEditorScreen() {
               </DisplayAncestorsContext.Provider>
             )
           })()}
+          {/* The gap below this item's last line — same spot as Android's slot (EditorLineList). */}
+          {addLineButton((item.type === 'visible' ? item.realIndex : item.endIndex) + 1)}
           <OccurrenceViews controller={controller}
             endIndex={item.type === 'visible' ? item.realIndex : item.endIndex} combinedSummary={item.type === 'placeholder' && !item.scheduled ? item.indentLevel : null} />
           </Fragment>,

@@ -8,6 +8,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import org.alkaline.taskbrain.dsl.TaskAttention
 import org.alkaline.taskbrain.ui.currentnote.*
 import org.alkaline.taskbrain.data.*
@@ -20,27 +22,30 @@ import org.alkaline.taskbrain.ui.currentnote.util.IndentationUtils
 import org.alkaline.taskbrain.ui.currentnote.util.applyTaskAttention
 import java.time.ZoneId
 
-internal data class LiveAttentionDisplay(val display: CompletedDisplay, val expand: (Int, Int) -> Unit, val collapse: (Int) -> Unit)
+internal data class LiveAttentionDisplay(val display: CompletedDisplay, val expand: (Int, Int) -> Unit)
 
 /** Render-only deadlines, canceled while inactive and recomputed on resume. */
 @Composable
 internal fun rememberTaskAttentionDisplay(
     base: CompletedDisplay, lines: List<LineState>, texts: List<String>, controller: EditorController, isHopper: Boolean = false,
 ): LiveAttentionDisplay {
-    val notes by org.alkaline.taskbrain.data.NoteStore.notes.collectAsState()
     val context = LocalDisplayContext.current ?: controller.state.parentId
     val inherited = LocalDisplayAncestors.current
-    val note = notes.find { it.id == context }
+    // Only the context note's showCompleted (null = not loaded) — not every NoteStore emission.
+    val showCompletedFlow = remember(context) {
+        NoteStore.notes.map { notes -> notes.find { it.id == context }?.showCompleted }.distinctUntilChanged()
+    }
+    val showCompleted by showCompletedFlow.collectAsState(NoteStore.notes.value.find { it.id == context }?.showCompleted)
     val version by DisplaySettingsStore.version.collectAsState()
     val scope = rememberCoroutineScope()
     DisposableEffect(context) { val stop = DisplaySettingsStore.subscribe(context); onDispose { stop() } }
-    LaunchedEffect(context, note?.showCompleted, version) { if (note != null) DisplaySettingsStore.seed(context, note.showCompleted) }
+    LaunchedEffect(context, showCompleted, version) { showCompleted?.let { DisplaySettingsStore.seed(context, it) } }
     val byId = remember(lines, lines.map { it.effectiveId }) { bandAncestorsById(lines) }
     val ancestry = mutableMapOf<Int, List<String>>()
     fun ancestors(index: Int) = ancestry.getOrPut(index) { bandAncestors(lines, index, controller.state.parentId, inherited, byId) }
-    fun collapsed(index: Int, band: org.alkaline.taskbrain.dsl.VisibilityBand): Boolean = band.collapsible()?.let {
-        DisplaySettingsStore.resolve(context, ancestors(index), it, note?.showCompleted ?: true) == BandState.Collapsed
-    } ?: false
+    fun isCollapsed(index: Int, band: CollapsibleBand): Boolean =
+        DisplaySettingsStore.resolve(context, ancestors(index), band, showCompleted ?: true) == BandState.Collapsed
+    fun collapsed(index: Int, band: org.alkaline.taskbrain.dsl.VisibilityBand): Boolean = band.collapsible()?.let { isCollapsed(index, it) } ?: false
     version // Subscribe to optimistic settings and remote changes.
     val zone = ZoneId.systemDefault().id
     val configs = remember(texts, zone) { texts.map { TaskAttention.compile(it, zone) } }
@@ -113,11 +118,10 @@ internal fun rememberTaskAttentionDisplay(
             catch (e: Exception) { controller.state.occurrenceError = e.message }
         }
     }
-    controller.state.displayContextId = context
     controller.state.displayAncestors = inherited
     controller.state.bandHeaders = headers
     controller.state.setBandCollapsed = ::setCollapsed
-    controller.state.isBandCollapsed = { index, band -> DisplaySettingsStore.resolve(context, ancestors(index), band, note?.showCompleted ?: true) == BandState.Collapsed }
+    controller.state.isBandCollapsed = ::isCollapsed
     var display = attention.display
     val slots = mutableMapOf<Int, List<String>>()
     configs.forEachIndexed { i, config ->
@@ -163,5 +167,5 @@ internal fun rememberTaskAttentionDisplay(
             if (state.hasSelection) state.clearSelection()
         }
     }
-    return LiveAttentionDisplay(display, expand = { start, _ -> setCollapsed(start, false) }, collapse = { index -> setCollapsed(index, true) })
+    return LiveAttentionDisplay(display, expand = { start, _ -> setCollapsed(start, false) })
 }

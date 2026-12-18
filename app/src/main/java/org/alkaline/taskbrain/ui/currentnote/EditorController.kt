@@ -1403,6 +1403,37 @@ class EditorController(
         splitLineAt(lineIndex)
     }
 
+    /**
+     * Inserts an empty line before `lines[index]` (`index == lines.size` appends) at
+     * tab-convention [depth], and focuses it. Backs the "+" buttons, which reach gaps the user
+     * can't put a cursor next to: a pure-view line hides its own row, so nothing is clickable
+     * beside it.
+     *
+     * `index == 0` keeps the root branch (the noteId) on top so references to the note still
+     * resolve: line 0 is emptied in place and its old text moves to a new branch as line 1.
+     *
+     * Cross-platform mirror: web `EditorController.insertEmptyLine`.
+     */
+    fun insertEmptyLine(index: Int, depth: Int) {
+        if (index < 0 || index > state.lines.size) return
+        undoManager.prepareForStructuralChange(state)
+        state.clearSelection()
+        val depths = state.tabDepthsFromStructure()
+        val root = if (index == 0) state.lines.firstOrNull() else null
+        if (root != null) {
+            state.lines.add(1, LineState(root.text, 0, listOf(BranchId.allocate())))
+            root.updateFull("", 0)
+            state.reassignParentsFromDepths(listOf(0, 0) + depths.drop(1), "insert")
+        } else {
+            state.lines.add(index, LineState("", 0, listOf(BranchId.allocate())))
+            state.reassignParentsFromDepths(depths.take(index) + depth + depths.drop(index), "insert")
+        }
+        state.focusedLineIndex = index
+        state.requestFocusUpdate()
+        state.notifyChange()
+        undoManager.continueAfterStructuralChange(state.focusedLineId)
+    }
+
     private fun splitLineAt(lineIndex: Int) {
         // Prepare for structural change - commits prior typing, captures pre-split state
         undoManager.prepareForStructuralChange(state)

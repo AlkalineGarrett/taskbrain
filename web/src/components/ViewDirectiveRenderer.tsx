@@ -68,23 +68,29 @@ interface OccurrenceProjection {
 
 /** Authored branch views and implicit occurrence views share the embedded rendering entry point. */
 export function ViewDirectiveRenderer(props: ViewDirectiveRendererProps | { occurrence: OccurrenceProjection }) {
-  if ('occurrence' in props) {
-    const source = props.occurrence
-    return <div className={lineStyles.line} data-occurrence-branch-id={source.branchId}>
+  if ('occurrence' in props) return <OccurrenceRow source={props.occurrence} />
+  return <AuthoredViewDirectiveRenderer {...props} />
+}
+
+/** A completed recurring occurrence, rendered like a live line (directives evaluated, read-only). */
+function OccurrenceRow({ source }: { source: OccurrenceProjection }) {
+  const content = removePrefix(source.text)
+  // Evaluated once per content/host, not on every render (it may scan the note set).
+  const results = useMemo(
+    () => executeReadOnlyLineDirectives(content, noteStore.getSnapshot(), noteStore.getNote(source.hostNoteId) ?? null, source.branchId),
+    [content, source.hostNoteId, source.branchId],
+  )
+  return <div className={lineStyles.line} data-occurrence-branch-id={source.branchId}>
       <div className={lineStyles.noteIdCell} aria-hidden="true">{'\u00A0'}</div>
       <div className={`${lineStyles.selectionGutter} ${lineStyles.ghostGutter}`} aria-hidden="true" style={{ cursor: 'default' }} />
       <div className={styles.occurrenceContent} style={{ '--line-opacity': 0.55, paddingLeft: `calc(${0.25 + (source.indentLevel ?? 0) * 0.6}rem + var(--embedded-content-inset, 0px))` } as import('react').CSSProperties}>
         <button className={`${lineStyles.gutter} ${styles.occurrenceGlyph}`} type="button" role="checkbox" aria-checked={source.checked}
           onClick={() => source.onCheckedChange(!source.checked)}><span className={lineStyles.prefix}>{source.checked ? (taskGlyph(source.text) ?? CHECKED_GLYPH) : UNCHECKED_GLYPH}↺{' '}</span></button>
-        <div className={lineStyles.inputWrapper}><DirectiveLineContent readOnly content={removePrefix(source.text)}
-          lineId={'history:' + source.branchId} lineBranchId={source.branchId}
-          results={executeReadOnlyLineDirectives(removePrefix(source.text), noteStore.getSnapshot(),
-            noteStore.getNote(source.hostNoteId) ?? null, source.branchId)} /></div>
+        <div className={lineStyles.inputWrapper}><DirectiveLineContent readOnly content={content}
+          lineId={'history:' + source.branchId} lineBranchId={source.branchId} results={results} /></div>
       </div>
       {source.onCollapse && <BandCaret band="completed" expanded onToggle={source.onCollapse} />}
     </div>
-  }
-  return <AuthoredViewDirectiveRenderer {...props} />
 }
 
 function AuthoredViewDirectiveRenderer({ viewVal, onEditDirective, parentBranchIdText }: ViewDirectiveRendererProps) {

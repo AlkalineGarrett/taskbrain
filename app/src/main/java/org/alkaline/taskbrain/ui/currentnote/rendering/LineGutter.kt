@@ -98,10 +98,11 @@ private class GutterLayoutData(
     val directiveResults: Map<String, DirectiveResult>,
     val directiveEditHeights: Map<String, Int>,
     val defaultLineHeight: Float,
-    val fallbackGapHeight: Float
+    val fallbackGapHeight: Float,
+    val topInset: Float,
 ) {
     fun computeLayouts(): List<GutterLineLayout> =
-        computeGutterLineLayouts(lineCount, lineLayouts, state, hiddenIndices, directiveResults, directiveEditHeights, defaultLineHeight, fallbackGapHeight)
+        computeGutterLineLayouts(lineCount, lineLayouts, state, hiddenIndices, directiveResults, directiveEditHeights, defaultLineHeight, fallbackGapHeight, topInset)
 }
 
 /**
@@ -255,14 +256,6 @@ private data class GutterLineLayout(
     val height: Float
 )
 
-/**
- * One row in the gutter for a single editor's lines: either a visible line or a
- * collapsed run of hidden (completed) lines shown as one placeholder row.
- * [startIndex] is the real line index the row maps to; [startIndex, endExclusive)
- * bounds the block for selection. A hidden block's placeholder height is measured
- * into `lineLayouts[startIndex]`, so `lineLayouts[startIndex].height` is the right
- * height for both a visible line and a collapsed block — one formula covers both.
- */
 /** One row a slot renders below its line (EditorLineList), keyed for its measured height. */
 data class ProjectionRow(val key: String, val ghost: Boolean)
 
@@ -282,6 +275,14 @@ internal fun projectionGutterSegments(total: Float, rows: List<ProjectionRow>, h
     return (if (leading > 0.5f) listOf(GutterSegment(leading, null)) else emptyList()) + fitted
 }
 
+/**
+ * One row in the gutter for a single editor's lines: either a visible line or a
+ * collapsed run of hidden (completed) lines shown as one placeholder row.
+ * [startIndex] is the real line index the row maps to; [startIndex, endExclusive)
+ * bounds the block for selection. A hidden block's placeholder height is measured
+ * into `lineLayouts[startIndex]`, so `lineLayouts[startIndex].height` is the right
+ * height for both a visible line and a collapsed block — one formula covers both.
+ */
 internal data class GutterRow(
     val startIndex: Int,
     val endExclusive: Int,
@@ -369,10 +370,11 @@ private fun computeGutterLineLayouts(
     directiveResults: Map<String, DirectiveResult>,
     directiveEditHeights: Map<String, Int>,
     defaultLineHeight: Float,
-    fallbackGapHeight: Float
+    fallbackGapHeight: Float,
+    topInset: Float,
 ): List<GutterLineLayout> {
     val result = mutableListOf<GutterLineLayout>()
-    var currentY = 0f
+    var currentY = topInset
     for (row in computeGutterRows(CompletedLineUtils.toTabIndentedTexts(state.lines), lineLayouts, hiddenIndices, defaultLineHeight, state.scheduledHiddenIndices, state.futureHiddenIndices, state.displayExtraHeights)) {
         result.add(GutterLineLayout(row.startIndex, currentY, row.height))
         currentY += row.height + row.gapHeight +
@@ -395,6 +397,8 @@ internal fun LineGutter(
     directiveEditHeights: Map<String, Int> = emptyMap(),
     /** Lines whose gutter is rendered using the inline session's per-line data. */
     inlineEditLineIndices: Set<Int> = emptySet(),
+    /** Space above the first row, matching what the editor renders there (the top add-line button). */
+    topInset: Dp = 0.dp,
     onLineSelected: (lineIndex: Int, yPosition: Float) -> Unit,
     onLineDragStart: (lineIndex: Int, yPosition: Float) -> Unit,
     onLineDragUpdate: (lineIndex: Int, yPosition: Float) -> Unit,
@@ -415,7 +419,8 @@ internal fun LineGutter(
         directiveResults = directiveResults,
         directiveEditHeights = directiveEditHeights,
         defaultLineHeight = defaultLineHeight,
-        fallbackGapHeight = fallbackGapHeightPx
+        fallbackGapHeight = fallbackGapHeightPx,
+        topInset = with(density) { topInset.toPx() },
     )
 
     val callbacks = GutterGestureCallbacks(
@@ -434,6 +439,7 @@ internal fun LineGutter(
             // has no per-line semantics or content descriptions to grab).
             .testTag("editor-gutter")
     ) {
+        if (topInset > 0.dp) GutterGap(height = topInset, width = EditorConfig.GutterWidth)
         GutterContent(
             lineCount = state.lines.size,
             lineLayouts = lineLayouts,

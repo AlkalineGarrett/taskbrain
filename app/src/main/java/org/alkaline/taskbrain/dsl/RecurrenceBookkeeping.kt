@@ -1,5 +1,7 @@
 package org.alkaline.taskbrain.dsl
 
+import org.alkaline.taskbrain.data.CANCELLED_GLYPH
+import org.alkaline.taskbrain.data.CHECKED_GLYPH
 import org.alkaline.taskbrain.data.CLOSED_GLYPHS
 import org.alkaline.taskbrain.data.Recurrence
 import org.alkaline.taskbrain.data.RecurrenceEngine
@@ -51,7 +53,7 @@ object RecurrenceBookkeeping {
     /** Stamp the save-time resolution audit. Any checked task, or a recurring cancelled task, qualifies; recurring tasks also need a due anchor. A standalone `▣` is deliberately excluded — it never gains `resolved_at`, so it never advances on its own (it advances only when its parent advances, via [advanceImpliedDescendant]). Idempotent once resolved_at exists. */
     fun stampResolvedAt(lineText: String, nowMs: Long, zoneId: String): String? {
         val config = TaskConfigExtractor.extractTaskConfig(lineText)
-        if (config.glyph != '☑' && !(config.recurrence != Recurrence.None && config.glyph == '⊘')) return null
+        if (config.glyph != CHECKED_GLYPH && !(config.recurrence != Recurrence.None && config.glyph == CANCELLED_GLYPH)) return null
         if (config.attrs.resolvedAt != null) return null
         val stamp = wallClock(nowMs, zoneId)
         // Recurring lines need a {.due} occurrence anchor (insert if missing); a plain completed
@@ -65,7 +67,7 @@ object RecurrenceBookkeeping {
     /** Stamp the cancellation audit for a plain cancelled task. Recurring terminal tasks use stampResolvedAt and advance at save. */
     fun stampCanceledAt(lineText: String, nowMs: Long, zoneId: String): String? {
         val config = TaskConfigExtractor.extractTaskConfig(lineText)
-        if (config.glyph != '⊘') return null
+        if (config.glyph != CANCELLED_GLYPH) return null
         if (config.attrs.canceledAt != null) return null
         return setTemporalDirective(lineText, "canceled_at", wallClock(nowMs, zoneId))
     }

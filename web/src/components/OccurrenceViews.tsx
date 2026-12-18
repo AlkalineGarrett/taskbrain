@@ -9,6 +9,8 @@ export function OccurrenceViews({ controller, endIndex, combinedSummary }: {
   controller: EditorController; endIndex: number; combinedSummary: number | null
 }) {
   const candidates = controller.state.occurrenceSlots.get(endIndex) ?? []
+  // Nearly every line has no occurrences: skip the whole-note work below for those.
+  if (candidates.length === 0) return null
   const depths = controller.state.tabDepthsFromStructure()
   const idToIndex = new Map<string, number>()
   controller.state.lines.forEach((l, i) => { if (!idToIndex.has(l.effectiveId)) idToIndex.set(l.effectiveId, i) })

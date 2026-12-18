@@ -183,10 +183,6 @@ object CompletedLineUtils {
     }
 
     /**
-     * Returns the four-band index permutation, with future anchors sorted descending.
-     * `result[i]` is the original line index that should appear at position `i` after sorting.
-     */
-    /**
      * True when two tab-indented line lists hold the same lines once each is put in band display
      * order. The live band partition reorders a session for display without changing content, so
      * external-change syncs compare in this form; a reorder within a band, an edit, or a depth
@@ -207,6 +203,10 @@ object CompletedLineUtils {
         return pa.indices.all { aKeys[pa[it]] == bKeys[pb[it]] }
     }
 
+    /**
+     * Returns the four-band index permutation, with future anchors sorted descending.
+     * `result[i]` is the original line index that should appear at position `i` after sorting.
+     */
     fun sortCompletedToBottomIndexed(lineTexts: List<String>, nowMs: Long = System.currentTimeMillis(), zoneId: String = ZoneId.systemDefault().id, configs: List<TaskAttention>? = null): List<Int> {
         if (lineTexts.size <= 1) return lineTexts.indices.toList()
         val roots = parseForest(lineTexts.drop(1))
@@ -248,7 +248,7 @@ object CompletedLineUtils {
 
     /**
      * Recursively partitions children: within each section (separated by spacer nodes),
-     * unchecked subtrees come first, checked subtrees come last.
+     * subtrees are ordered into the four visibility bands (future, active, hidden, completed).
      */
     private fun partitionNodes(nodes: List<TreeNode>, nowMs: Long, zoneId: String, configs: List<TaskAttention>? = null): List<TreeNode> {
         // Split into sections separated by spacer nodes
@@ -280,11 +280,14 @@ object CompletedLineUtils {
                 val recursed = section.map { node ->
                     TreeNode(node.text, node.originalIndex, partitionNodes(node.children, nowMs, zoneId, configs).toMutableList())
                 }
-                val classified = recursed.map { node -> node to (configs?.get(node.originalIndex) ?: TaskAttention.compile(node.text, zoneId)) }
-                result.addAll(classified.sortedWith(compareBy<Pair<TreeNode, TaskAttention>> { it.second.band(nowMs).ordinal }
-                    .thenByDescending { if (it.second.band(nowMs) == VisibilityBand.Future)
-                        it.second.anchorMs.takeIf { ms -> ms != 0L } ?: it.second.startMs ?: 0L else 0L })
-                    .map { it.first })
+                // Classify each node once (band + future time), then sort — as web's partitionNodes.
+                data class Classified(val node: TreeNode, val band: VisibilityBand, val time: Long)
+                val classified = recursed.map { node ->
+                    val config = configs?.get(node.originalIndex) ?: TaskAttention.compile(node.text, zoneId)
+                    val band = config.band(nowMs)
+                    Classified(node, band, if (band == VisibilityBand.Future) config.anchorMs.takeIf { it != 0L } ?: config.startMs ?: 0L else 0L)
+                }
+                result.addAll(classified.sortedWith(compareBy<Classified> { it.band.ordinal }.thenByDescending { it.time }).map { it.node })
             }
         }
         return result

@@ -42,16 +42,17 @@ export function EditorLineRow({
   lineIndexAttr,
   extraAttrs,
 }: EditorLineRowProps) {
-  const text = lineProps.editorState.lines[lineProps.lineIndex]?.text
   const state = lineProps.editorState
   const index = lineProps.lineIndex
+  const line = state.lines[index]!
+  const isFuture = state.futureLineIds.has(line.effectiveId)
   return (<>
-    <DisplayAncestorsContext.Provider value={[state.lines[index]!.effectiveId, ...bandAncestors(state.lines, index, state.parentId, state.displayAncestors)]}>
+    <DisplayAncestorsContext.Provider value={[line.effectiveId, ...bandAncestors(state.lines, index, state.parentId, state.displayAncestors)]}>
     <div
-      {...{ [lineIndexAttr]: lineProps.lineIndex }}
+      {...{ [lineIndexAttr]: index }}
       {...extraAttrs}
       className={rowClassName}
-      style={{ '--line-text-color': lineProps.editorState.futureLineIds.has(lineProps.editorState.lines[lineProps.lineIndex]!.effectiveId) ? 'var(--color-task-future)' : 'initial', backgroundColor: lineProps.editorState.recentlyActivatedIds.has(lineProps.editorState.lines[lineProps.lineIndex]!.effectiveId) ? 'var(--color-recently-activated)' : undefined, '--line-opacity': rowOpacityStyle(faded, text)?.opacity ?? 1, '--gutter-opacity': rowGutterOpacity(faded, text, lineProps.editorState.futureLineIds.has(lineProps.editorState.lines[lineProps.lineIndex]!.effectiveId)) } as CSSProperties}
+      style={{ '--line-text-color': isFuture ? 'var(--color-task-future)' : 'initial', backgroundColor: state.recentlyActivatedIds.has(line.effectiveId) ? 'var(--color-recently-activated)' : undefined, '--line-opacity': rowOpacityStyle(faded, line.text)?.opacity ?? 1, '--gutter-opacity': rowGutterOpacity(faded, line.text, isFuture) } as CSSProperties}
     >
       <EditorLine {...lineProps} />
     </div>

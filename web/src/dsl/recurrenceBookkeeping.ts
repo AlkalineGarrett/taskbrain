@@ -1,7 +1,7 @@
 import { DateTimeFormatter, Instant, LocalDate, LocalDateTime, ZoneId } from '@js-joda/core'
 import { TASK_ATTRIBUTES } from './taskAttributes'
 import '@js-joda/timezone'
-import { CLOSED_GLYPHS, CLOSED_PREFIX_RE, UNCHECKED_GLYPH, isClosedLine } from '../data/checkbox'
+import { CANCELLED_GLYPH, CHECKED_GLYPH, CLOSED_GLYPHS, CLOSED_PREFIX_RE, UNCHECKED_GLYPH, isClosedLine } from '../data/checkbox'
 import { extractTaskConfig } from './taskConfig'
 import { findDirectives } from './directives/DirectiveFinder'
 import { nextOccurrence } from '../data/RecurrenceEngine'
@@ -46,7 +46,7 @@ export function nextCompletedOccurrenceAt(lineText: string, zoneId: string): num
 /** Stamp the save-time resolution audit. Any checked task, or a recurring cancelled task, qualifies; recurring tasks also need a due anchor. A standalone `▣` is deliberately excluded — it never gains `resolved_at`, so it never advances on its own (it advances only when its parent advances, via `advanceImpliedDescendant`). Idempotent once resolved_at exists. */
 export function stampResolvedAt(lineText: string, nowMs: number, zoneId: string): string | null {
   const config = extractTaskConfig(lineText)
-  if (config.glyph !== '☑' && !(config.recurrence.kind !== 'none' && config.glyph === '⊘')) return null
+  if (config.glyph !== CHECKED_GLYPH && !(config.recurrence.kind !== 'none' && config.glyph === CANCELLED_GLYPH)) return null
   if (config.attrs.resolvedAt != null) return null
   const stamp = wallClock(nowMs, zoneId)
   // Recurring lines need a {.due} occurrence anchor (insert if missing); a plain completed task
@@ -61,7 +61,7 @@ export function stampResolvedAt(lineText: string, nowMs: number, zoneId: string)
 /** Stamp the cancellation audit for a plain cancelled task. Recurring terminal tasks use stampResolvedAt and advance at save. */
 export function stampCanceledAt(lineText: string, nowMs: number, zoneId: string): string | null {
   const config = extractTaskConfig(lineText)
-  if (config.glyph !== '⊘') return null
+  if (config.glyph !== CANCELLED_GLYPH) return null
   if (config.attrs.canceledAt != null) return null
   return setTemporalDirective(lineText, 'canceled_at', wallClock(nowMs, zoneId))
 }

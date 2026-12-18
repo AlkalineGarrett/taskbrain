@@ -1,13 +1,13 @@
 package org.alkaline.taskbrain.data
 
+data class HistoryChange(val entry: LineHistoryEntry, val remove: Boolean = false)
+
 /**
  * A line within a note tree at save time. [branchId] is always present —
  * a real Firestore document ID allocated when the line is created.
  * The save planner enforces this at runtime; the type system captures it
  * here so upstream paths can't silently produce nulls.
  */
-data class HistoryChange(val entry: LineHistoryEntry, val remove: Boolean = false)
-
 data class NoteLine(
     val content: String,
     val branchId: String,
@@ -56,6 +56,23 @@ internal fun List<NoteLine>.structuralSignature(): List<Pair<String, String?>> =
     zip(resolvedParentBranchIds()) { line, parent -> line.content.trimStart('\t') to parent }
 
 /**
+ * Each line's text with its depth as leading tabs, derived from structure (not from tabs in
+ * content, which only reconstructed lines carry — the editor's save payload is tab-free).
+ * Top-level lines (children of the note root, line 0) have depth 0, like the editor's form.
+ */
+internal fun List<NoteLine>.structuralTabbedTexts(): List<String> {
+    val parents = resolvedParentBranchIds()
+    val indexById = HashMap<String, Int>()
+    val depth = IntArray(size)
+    forEachIndexed { i, line ->
+        val parentIndex = parents[i]?.let { indexById[it] }
+        depth[i] = if (i == 0 || parentIndex == null || parentIndex == 0) 0 else depth[parentIndex] + 1
+        indexById.putIfAbsent(line.branchId, i)
+    }
+    return mapIndexed { i, line -> "\t".repeat(depth[i]) + line.content.trimStart('\t') }
+}
+
+/**
  * Each line's structural parent as a head branchId, whichever form the lines carry. The ONE reading
  * of NoteLine structure: the reload decision ([structuralSignature]) and the reload itself
  * (`EditorState.initFromNoteLines`) both use it, so they can't disagree. (They did: the screen
@@ -68,21 +85,6 @@ internal fun List<NoteLine>.structuralSignature(): List<Pair<String, String?>> =
  * line 0 (→ null). parentIndex is always < i (forward/cyclic pointers collapsed to 0 by
  * structuralParentIndices), so the lookup is well-defined.
  */
-internal fun List<NoteLine>.structuralTabbedTexts(): List<String> {
-    // Each line's text with its depth as leading tabs, derived from structure (not from tabs in
-    // content, which only reconstructed lines carry — the editor's save payload is tab-free).
-    // Top-level lines (children of the note root, line 0) have depth 0, like the editor's form.
-    val parents = resolvedParentBranchIds()
-    val indexById = HashMap<String, Int>()
-    val depth = IntArray(size)
-    forEachIndexed { i, line ->
-        val parentIndex = parents[i]?.let { indexById[it] }
-        depth[i] = if (i == 0 || parentIndex == null || parentIndex == 0) 0 else depth[parentIndex] + 1
-        indexById.putIfAbsent(line.branchId, i)
-    }
-    return mapIndexed { i, line -> "\t".repeat(depth[i]) + line.content.trimStart('\t') }
-}
-
 internal fun List<NoteLine>.resolvedParentBranchIds(): List<String?> =
     mapIndexed { i, line ->
         line.parentBranchId ?: line.parentIndex?.let { pi -> if (i == 0) null else getOrNull(pi)?.branchId }

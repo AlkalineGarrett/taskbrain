@@ -1,0 +1,42 @@
+/* A thin row over the content column: a rule across it, with a small circled "+" centered on the
+ * rule that overhangs the rows above and below (it takes only the row's height). Android:
+ * rendering/AddLineButton.kt (EditorConfig.AddLineRowHeight). */
+.row {
+  grid-column: content;
+  position: relative;
+  height: 8px;
+}
+
+.row::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px solid color-mix(in srgb, var(--color-view-icon) 30%, transparent);
+}
+
+.button {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--color-view-icon) 60%, transparent);
+  border-radius: 50%;
+  background: var(--color-bg);
+  color: var(--color-view-icon);
+  cursor: pointer;
+  opacity: 0.8;
+  transition: opacity 0.15s;
+}
+
+.button:hover {
+  opacity: 1;
+}

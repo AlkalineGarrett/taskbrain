@@ -57,7 +57,12 @@ internal fun EditorLineList(
     symbolOverlaysFor: (index: Int, lineState: LineState) -> List<SymbolOverlay> = { _, _ -> emptyList() },
     rowModifierFor: (lineState: LineState) -> Modifier = { Modifier },
     lineExtras: @Composable (index: Int, lineState: LineState) -> Unit = { _, _ -> },
+    /** Gap → depth of the "+" buttons (see [org.alkaline.taskbrain.ui.currentnote.addLineGaps]); the main editor only. */
+    addLineGaps: Map<Int, Int> = emptyMap(),
+    addLineRows: AddLineRows? = null,
 ) {
+    // The top row sits above every line; LineGutter insets its top to match (topInset).
+    if (addLineRows != null) addLineGaps[0]?.let { depth -> AddLineRow(0, depth, addLineRows) }
     // One effectiveId→line map per render, reused by every row's bandAncestors call.
     val bandById = org.alkaline.taskbrain.ui.currentnote.bandAncestorsById(state.lines)
     for ((itemIdx, item) in displayItems.withIndex()) {
@@ -138,12 +143,11 @@ internal fun EditorLineList(
                 if (slotId != null && state.projectionHeights[slotId] != size.height.toFloat())
                     state.projectionHeights[slotId] = size.height.toFloat()
             }) {
+            // The gap below this item's last line. First in the slot: the gutter puts a slot's
+            // unaccounted height before its occurrence rows (projectionGutterSegments).
+            if (addLineRows != null) addLineGaps[slotEnd + 1]?.let { depth -> AddLineRow(slotEnd + 1, depth, addLineRows) }
             if (item is CompletedLineUtils.DisplayItem.VisibleLine && item.realIndex == 0) state.occurrenceError?.let { androidx.compose.material3.Text(it) }
-            OccurrenceViews(controller,
-                when (item) {
-                    is CompletedLineUtils.DisplayItem.VisibleLine -> item.realIndex
-                    is CompletedLineUtils.DisplayItem.CompletedPlaceholder -> CompletedLineUtils.blockEndExclusive(displayItems, itemIdx, state.lines.size) - 1
-                },
+            OccurrenceViews(controller, slotEnd,
                 if (item is CompletedLineUtils.DisplayItem.CompletedPlaceholder && !item.scheduled) item.indentLevel else null,
                 textStyle)
 

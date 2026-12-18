@@ -169,7 +169,7 @@ internal fun ControlledLineView(
     // On the DISPLAYED prefix (render-only markers + the line's prefix), which is what the
     // prefix box draws — a prefix-only range would sit over the markers, not the checkbox.
     val prefixSelectionRange = selectionRange?.let {
-        lineSelectionToDisplayPrefixSelection(it, prefix.length, markerLength = displayPrefix.length - prefix.length)
+        lineSelectionToDisplayPrefixSelection(it, prefix, markerLength = displayPrefix.length - prefix.length)
     }
 
     // Hide cursor whenever there's ANY selection in the editor (not just on this line)

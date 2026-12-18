@@ -43,7 +43,6 @@ class EditorState {
     internal val savedBranchIds: MutableSet<String> = mutableSetOf()
     val historyChanges = mutableMapOf<String, org.alkaline.taskbrain.data.HistoryChange>()
     val occurrenceReversals = androidx.compose.runtime.mutableStateMapOf<String, org.alkaline.taskbrain.data.LineHistoryEntry>()
-    var displayContextId = ""
     var displayAncestors: List<String> = emptyList()
     var bandHeaders: Map<Int, BandHeader> = emptyMap()
     var setBandCollapsed: (Int, Boolean, org.alkaline.taskbrain.data.CollapsibleBand?) -> Unit = { _, _, _ -> }

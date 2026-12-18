@@ -52,7 +52,6 @@ export class EditorState {
   savedBranchIds: Set<string> = new Set()
   historyChanges = new Map<string, NonNullable<NoteLine['historyChange']>>()
   occurrenceReversals = new Map<string, import('@/data/LineHistoryRepository').LineHistoryEntry>()
-  displayContextId = ''
   displayAncestors: readonly string[] = []
   bandHeaders = new Map<number, { band: import('@/data/DisplaySettingsStore').CollapsibleBand; count: number }>()
   setBandCollapsed: (index: number, collapsed: boolean, band?: import('@/data/DisplaySettingsStore').CollapsibleBand) => void = () => {}
@@ -210,11 +209,7 @@ export class EditorState {
     const covered = this.lines.slice(this.lines.indexOf(start.line), this.lines.indexOf(end.line) + 1)
     return () => {
       const indices = covered.map((line) => this.lines.indexOf(line))
-      if (indices.some((index, k) => k > 0 && index !== indices[k - 1]! + 1)) {
-        this.clearSelection()
-        return
-      }
-      if (indices.some((index) => index < 0)) {
+      if (indices.some((index, k) => index < 0 || (k > 0 && index !== indices[k - 1]! + 1))) {
         this.clearSelection()
         return
       }

@@ -2,6 +2,7 @@ package org.alkaline.taskbrain.ui.currentnote.rendering
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +27,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
@@ -42,6 +44,7 @@ import org.alkaline.taskbrain.dsl.directives.DirectiveResult
 import org.alkaline.taskbrain.dsl.directives.onceAwareKey
 import org.alkaline.taskbrain.dsl.ui.DirectiveEditRow
 import org.alkaline.taskbrain.ui.currentnote.EditorConfig
+import androidx.compose.ui.unit.dp
 import org.alkaline.taskbrain.ui.currentnote.EditorController
 import org.alkaline.taskbrain.ui.currentnote.EditorId
 import org.alkaline.taskbrain.ui.currentnote.EditorState
@@ -420,6 +423,12 @@ private fun EditorRow(
     // (gutter selection doesn't reorder lines, so a per-composition snapshot is fine).
     val orderedLayouts = cache.ordered(state.lines)
 
+    val visibleIndices = attention.display.displayItems
+        .mapNotNull { (it as? CompletedLineUtils.DisplayItem.VisibleLine)?.realIndex }.toSet()
+    val addLineGaps = org.alkaline.taskbrain.ui.currentnote.addLineGaps(
+        state.lines.size, inlineEditLineIndices intersect visibleIndices, state.tabDepthsFromStructure(),
+    )
+
     Row(modifier = Modifier.fillMaxWidth()) {
         if (showGutter) {
             LineGutter(
@@ -429,6 +438,7 @@ private fun EditorRow(
                 directiveResults = directiveResults,
                 directiveEditHeights = directiveEditHeights,
                 inlineEditLineIndices = inlineEditLineIndices,
+                topInset = if (0 in addLineGaps) EditorConfig.AddLineRowHeight else 0.dp,
                 onLineSelected = { lineIndex, yPosition ->
                     val coordinator = gutterCoordinator
                     if (lineIndex in inlineEditLineIndices) {
@@ -506,6 +516,7 @@ private fun EditorRow(
             directiveCallbacks = directiveCallbacks,
             buttonCallbacks = buttonCallbacks,
             inlineEditLineIndices = inlineEditLineIndices,
+            addLineGaps = addLineGaps,
             onDirectiveEditHeightMeasured = { key, height -> directiveEditHeights[key] = height },
             onSymbolTap = onSymbolTap,
             symbolOverlaysProvider = symbolOverlaysProvider,
@@ -676,12 +687,17 @@ private fun EditorContent(
     buttonCallbacks: ButtonCallbacks,
     onDirectiveEditHeightMeasured: ((directiveKey: String, heightPx: Int) -> Unit)?,
     inlineEditLineIndices: Set<Int> = emptySet(),
+    addLineGaps: Map<Int, Int> = emptyMap(),
     onSymbolTap: ((lineIndex: Int, charOffsetInLine: Int) -> Unit)? = null,
     symbolOverlaysProvider: ((lineIndex: Int) -> List<SymbolOverlay>)? = null,
     modifier: Modifier = Modifier
 ) {
+    val addLineRows = remember { AddLineRows() }
+    Box(modifier) {
     Column(
-        modifier = modifier
+        modifier = Modifier
+            .fillMaxWidth()
+            .onPlaced { addLineRows.container = it }
             .focusGroup()
             .editorPointerInput(
                 state = state,
@@ -764,6 +780,8 @@ private fun EditorContent(
             },
             onSymbolTap = onSymbolTap,
             symbolOverlaysFor = { index, _ -> symbolOverlaysProvider?.invoke(index) ?: emptyList() },
+            addLineGaps = addLineGaps,
+            addLineRows = addLineRows,
             lineExtras = { index, lineState ->
                 // Generic directive edit rows for this line whose result asks for one.
                 // Guard on directiveResults so a note with no directives skips the per-line
@@ -804,6 +822,9 @@ private fun EditorContent(
                 }
             },
         )
+    }
+    // After the column, so it's on top: the circled "+" of each add-line row (see AddLineRows).
+    AddLineOverlay(addLineRows, onAdd = controller::insertEmptyLine, modifier = Modifier.matchParentSize())
     }
 }
 

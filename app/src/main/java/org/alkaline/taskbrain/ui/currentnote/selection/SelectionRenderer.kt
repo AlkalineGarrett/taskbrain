@@ -150,22 +150,21 @@ fun lineSelectionToContentSelection(
 }
 
 /**
- * Converts a line selection range to prefix selection range.
- * Returns null if there's no selection in the prefix area.
+ * [lineSelection] mapped onto the displayed prefix: the line's own [prefix] with [markerLength]
+ * render-only markers (⧖, ↺) inserted where LinePrefixes.withMarkers puts them. Null if the
+ * selection doesn't touch the prefix. A selection spanning the insertion point covers the markers.
  */
-/**
- * [lineSelection] mapped onto the displayed prefix: the line's own prefix of [prefixLength] with
- * [markerLength] render-only markers (⧖, ↺) inserted where LinePrefixes.withMarkers puts them
- * (after the glyph, before the trailing space). Null if the selection doesn't touch the prefix.
- * A selection spanning the insertion point covers the markers.
- */
-fun lineSelectionToDisplayPrefixSelection(lineSelection: IntRange, prefixLength: Int, markerLength: Int): IntRange? {
-    val inPrefix = lineSelectionToPrefixSelection(lineSelection, prefixLength) ?: return null
-    val insertAt = (prefixLength - 1).coerceAtLeast(0) // every line prefix ends with a space
+fun lineSelectionToDisplayPrefixSelection(lineSelection: IntRange, prefix: String, markerLength: Int): IntRange? {
+    val inPrefix = lineSelectionToPrefixSelection(lineSelection, prefix.length) ?: return null
+    val insertAt = org.alkaline.taskbrain.data.LinePrefixes.markerInsertIndex(prefix)
     fun toDisplay(i: Int) = if (i < insertAt) i else i + markerLength
     return toDisplay(inPrefix.first)..toDisplay(inPrefix.last)
 }
 
+/**
+ * Converts a line selection range to prefix selection range.
+ * Returns null if there's no selection in the prefix area.
+ */
 fun lineSelectionToPrefixSelection(
     lineSelection: IntRange,
     prefixLength: Int

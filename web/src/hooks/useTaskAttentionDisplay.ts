@@ -39,9 +39,11 @@ export function useTaskAttentionDisplay(base: AttentionDisplay, lines: LineState
     if (!ancestry.has(index)) ancestry.set(index, bandAncestors(lines, index, controller.state.parentId ?? context, inherited, byId))
     return ancestry.get(index)!
   }
+  const isCollapsed = (index: number, band: CollapsibleBand) =>
+    displaySettingsStore.resolve(context, ancestors(index), band, legacy) === 'collapsed'
   const collapse = (index: number, band: VisibilityBand) => {
     const type = collapsibleBand(band)
-    return type != null && displaySettingsStore.resolve(context, ancestors(index), type, legacy) === 'collapsed'
+    return type != null && isCollapsed(index, type)
   }
   const saveVersion = controller.state.attentionSaveVersion
   // Snapshot persisted placement by identity; new draft lines stay active until save.
@@ -131,11 +133,10 @@ export function useTaskAttentionDisplay(base: AttentionDisplay, lines: LineState
     const band = explicitBand ?? collapsibleBand(taskBand(placementConfigs[index]!, now))
     if (band) void displaySettingsStore.set(context, ancestors(index)[0] ?? context, band, collapsed ? 'collapsed' : 'expanded').catch(() => refreshDisplay(v => v + 1))
   }
-  controller.state.displayContextId = context
   controller.state.displayAncestors = inherited
   controller.state.bandHeaders = bandHeaders
   controller.state.setBandCollapsed = setCollapsed
-  controller.state.isBandCollapsed = (index, band) => displaySettingsStore.resolve(context, ancestors(index), band, legacy) === 'collapsed'
+  controller.state.isBandCollapsed = isCollapsed
   {
     const slots = new Map<number, string[]>()
     configs.forEach((config, i) => {
