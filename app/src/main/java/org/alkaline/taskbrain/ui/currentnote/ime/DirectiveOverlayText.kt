@@ -59,6 +59,16 @@ private object DirectiveBoxStyle {
     val padding = 2.dp
 }
 
+/**
+ * The dashed box around a directive whose text occupies [bounds] (a character bounding box, which
+ * in Compose spans the whole line). Padded horizontally; vertically it stays inside the line,
+ * inset by half the stroke so the whole dash is visible.
+ */
+internal fun directiveBoxRect(bounds: androidx.compose.ui.geometry.Rect, padding: Float, strokeWidth: Float) =
+    androidx.compose.ui.geometry.Rect(
+        bounds.left - padding, bounds.top + strokeWidth / 2, bounds.right + padding, bounds.bottom - strokeWidth / 2,
+    )
+
 private val EmptyDirectiveTapWidth = 16.dp
 // Match the View directive's gear (Material Settings) sizing so all
 // gear affordances look the same across directive types.
@@ -293,11 +303,11 @@ internal fun DirectiveOverlayText(
                         val boxColor = box.range.boxColor()
                         when (box) {
                             is DirectiveBoxGeometry.NonEmpty -> {
-                                val b = box.bounds
+                                val rect = directiveBoxRect(box.bounds, padding, strokeWidth)
                                 drawRoundRect(
                                     color = boxColor,
-                                    topLeft = Offset(b.left - padding, b.top - padding),
-                                    size = Size(b.width + padding * 2, b.height + padding * 2),
+                                    topLeft = rect.topLeft,
+                                    size = rect.size,
                                     cornerRadius = CornerRadius(cornerRadius),
                                     style = Stroke(
                                         width = strokeWidth,
