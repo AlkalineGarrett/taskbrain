@@ -23,7 +23,7 @@ describe('implicit occurrence views', () => {
     const original = state.text
     const props = { controller, endIndex: 1, combinedSummary: null }
     const { rerender } = render(<OccurrenceViews {...props} />)
-    expect(screen.getByRole('checkbox')).toHaveTextContent('↺⊘')
+    expect(screen.getByRole('checkbox')).toHaveTextContent('⊘↺')
     expect(screen.getByText(/Current prose/)).toBeInTheDocument()
     expect(screen.getByTitle('{.due: parse_datetime("2026-01-02 12:00:00")}')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('checkbox'))
@@ -76,6 +76,6 @@ it('renders child ghosts before parent ghosts and never shows a branch id for a 
   state.occurrenceEntries.set('childBranch2', entry('childBranch2', '▣'))
   state.occurrenceSlots.set(2, ['parentBranch1', 'childBranch2'])
   render(<OccurrenceViews controller={controller} endIndex={2} combinedSummary={null} />)
-  expect(screen.getAllByRole('checkbox').map(c => c.textContent?.trim())).toEqual(['↺▣', '↺☑'])
+  expect(screen.getAllByRole('checkbox').map(c => c.textContent?.trim())).toEqual(['▣↺', '☑↺'])
   expect(screen.queryByText(/parentBranch1|childBranch2/)).toBeNull()
 })

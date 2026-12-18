@@ -41,6 +41,14 @@ object EditorConfig {
     /** Default gutter start padding */
     val GutterStartPadding = 4.dp
 
+    /**
+     * Gap between the gutter and the start of every editor row's content (web: the content
+     * column's 0.25rem padding). Lines, band summary rows and completed-occurrence rows all start
+     * after it so they stay aligned; a line reports it as part of its leading width so taps and
+     * selection handles map to the right character.
+     */
+    val ContentStartGap = 4.dp
+
     /** Default gutter end padding */
     val GutterEndPadding = 8.dp
 

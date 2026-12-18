@@ -28,6 +28,21 @@ object LinePrefixes {
     // prefix stripping/replacement, clipboard). Cancelled and implied-complete are
     // recognized here so editing such a line behaves like any other task line;
     // continuation maps it back to unchecked.
+    /**
+     * [prefix] as displayed with render-only [markers] (⧖ future, ↺ recurring): after the glyph,
+     * before its trailing space ("☐ " + "⧖" → "☐⧖ "), so glyphs stay aligned with unmarked lines.
+     * The one place markers are placed; selection mapping uses [markerInsertIndex]. Web mirror:
+     * withMarkers in editor/LinePrefixes.ts.
+     */
+    fun withMarkers(prefix: String, markers: String): String {
+        if (markers.isEmpty()) return prefix
+        val at = markerInsertIndex(prefix)
+        return prefix.substring(0, at) + markers + prefix.substring(at)
+    }
+
+    /** Where [withMarkers] puts markers in [prefix]: before its trailing space, else at its end. */
+    fun markerInsertIndex(prefix: String): Int = if (prefix.endsWith(" ")) prefix.length - 1 else prefix.length
+
     val LINE_PREFIXES = listOf(BULLET, CHECKBOX_UNCHECKED, CHECKBOX_CHECKED, CHECKBOX_CANCELLED, CHECKBOX_IMPLIED)
 
     /** The four checkbox-family (task-line) prefixes, in no particular order. */

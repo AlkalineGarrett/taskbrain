@@ -154,14 +154,16 @@ fun lineSelectionToContentSelection(
  * Returns null if there's no selection in the prefix area.
  */
 /**
- * [lineSelection] mapped onto the displayed prefix: [markerLength] render-only markers (⧖, ↺)
- * followed by the line's own prefix of [prefixLength]. Null if the selection doesn't touch the prefix.
+ * [lineSelection] mapped onto the displayed prefix: the line's own prefix of [prefixLength] with
+ * [markerLength] render-only markers (⧖, ↺) inserted where LinePrefixes.withMarkers puts them
+ * (after the glyph, before the trailing space). Null if the selection doesn't touch the prefix.
+ * A selection spanning the insertion point covers the markers.
  */
 fun lineSelectionToDisplayPrefixSelection(lineSelection: IntRange, prefixLength: Int, markerLength: Int): IntRange? {
     val inPrefix = lineSelectionToPrefixSelection(lineSelection, prefixLength) ?: return null
-    // The markers belong to the line: a selection from the line's start covers them too.
-    val start = if (inPrefix.first == 0) 0 else inPrefix.first + markerLength
-    return start..(inPrefix.last + markerLength)
+    val insertAt = (prefixLength - 1).coerceAtLeast(0) // every line prefix ends with a space
+    fun toDisplay(i: Int) = if (i < insertAt) i else i + markerLength
+    return toDisplay(inPrefix.first)..toDisplay(inPrefix.last)
 }
 
 fun lineSelectionToPrefixSelection(

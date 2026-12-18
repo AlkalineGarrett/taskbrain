@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import type { EditorController } from '@/editor/EditorController'
 import type { EditorState } from '@/editor/EditorState'
 import type { DirectiveResult } from '@/dsl/directives/DirectiveResult'
-import { hasCheckbox, hasAnyPrefix, getPrefix, CHECKBOX_UNCHECKED, CHECKBOX_CHECKED, CHECKBOX_IMPLIED, CHECKBOX_CANCELLED, BULLET } from '@/editor/LinePrefixes'
+import { hasCheckbox, hasAnyPrefix, getPrefix, withMarkers, CHECKBOX_UNCHECKED, CHECKBOX_CHECKED, CHECKBOX_IMPLIED, CHECKBOX_CANCELLED, BULLET } from '@/editor/LinePrefixes'
 import { isCancelledLine } from '@/data/checkbox'
 import { GLYPH_LABELS } from '@/strings'
 import { structuralIndentLevels } from '@/editor/deriveParentBranchIds'
@@ -89,7 +89,7 @@ export function EditorLine({
   // held across a reorder can come to mean another line (B2).
   const lineId = line.effectiveId
   const lineText = line.text
-  const displayPrefix = (editorState.taskMarkers.get(line.effectiveId) ?? '') + prefix
+  const displayPrefix = withMarkers(prefix, editorState.taskMarkers.get(line.effectiveId) ?? '')
 
   const lineSelection = editorState.getLineSelection(lineIndex)
   const contentSelection = lineSelection

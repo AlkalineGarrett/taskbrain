@@ -50,6 +50,17 @@ export function demoteToUnchecked(s: string): string {
     .replace(CHECKBOX_IMPLIED, CHECKBOX_UNCHECKED)
 }
 
+/**
+ * [prefix] as displayed with render-only [markers] (⧖ future, ↺ recurring): after the glyph, before
+ * its trailing space ("☐ " + "⧖" → "☐⧖ "), so glyphs stay aligned with unmarked lines.
+ * Android mirror: LinePrefixes.withMarkers.
+ */
+export function withMarkers(prefix: string, markers: string): string {
+  if (!markers) return prefix
+  const at = prefix.endsWith(' ') ? prefix.length - 1 : prefix.length
+  return prefix.slice(0, at) + markers + prefix.slice(at)
+}
+
 export function getPrefix(lineContent: string): string | null {
   const trimmed = lineContent.replace(/^\t+/, '')
   return LINE_PREFIXES.find((p) => trimmed.startsWith(p)) ?? null

@@ -27,5 +27,5 @@ test("a checkbox toggles its own line after a save reorders lines", async ({ pag
 
   await row(page, 'Active task').locator('[class*="_prefix_"]').first().click()
   await expect.poll(() => glyph(page, 'Active task')).toBe('☑')
-  expect(await glyph(page, 'Ping')).toBe('↺☐')
+  expect(await glyph(page, 'Ping')).toBe('☐↺')
 })

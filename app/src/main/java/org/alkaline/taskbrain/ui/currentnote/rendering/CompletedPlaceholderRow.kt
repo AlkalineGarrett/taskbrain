@@ -1,5 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote.rendering
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
@@ -38,7 +39,8 @@ fun CompletedPlaceholderRow(
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()
         .then(if (isSelected && !hopper) Modifier.background(EditorConfig.SelectionColor) else Modifier)
         .onGloballyPositioned { onHeightMeasured(it.size.height.toFloat()) }) {
-        BasicText("\t".repeat(indentLevel) + stringResource(label, count), style = textStyle.copy(color = color), modifier = Modifier.weight(1f))
+        BasicText("\t".repeat(indentLevel) + stringResource(label, count), style = textStyle.copy(color = color),
+            modifier = Modifier.weight(1f).padding(start = org.alkaline.taskbrain.ui.currentnote.EditorConfig.ContentStartGap))
         if (onToggle != null) BandCaret(
             if (future) org.alkaline.taskbrain.data.CollapsibleBand.Future else if (scheduled) org.alkaline.taskbrain.data.CollapsibleBand.Hidden else org.alkaline.taskbrain.data.CollapsibleBand.Completed,
             expanded = false, onToggle = onToggle, textStyle = textStyle)

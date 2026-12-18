@@ -51,8 +51,8 @@ class IndentSurvivesSaveFlowTest {
         fun childLeft() = composeTestRule.onNodeWithText(child, substring = true).fetchSemanticsNode().boundsInRoot.left
         val indentedLeft = childLeft()
 
-        // Check the recurring top-level task (tap its ↺☐ checkbox) and save — the device repro.
-        composeTestRule.onNodeWithText("↺☐", substring = true).performClick()
+        // Check the recurring top-level task (tap its ☐↺ checkbox) and save — the device repro.
+        composeTestRule.onNodeWithText("☐↺", substring = true).performClick()
         composeTestRule.waitAndClickText(activity.getString(R.string.action_save))
         composeTestRule.waitUntilAtLeastOneExists(hasText(activity.getString(R.string.status_saved)), 10_000)
         // The save really advanced the recurring task (otherwise this test proves nothing).

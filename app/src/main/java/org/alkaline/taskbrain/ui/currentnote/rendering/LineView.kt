@@ -1,5 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote.rendering
 
+import org.alkaline.taskbrain.ui.currentnote.EditorConfig
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -129,7 +130,7 @@ internal fun ControlledLineView(
 ) {
     val prefix = lineState.prefix
     val content = lineState.content
-    val displayPrefix = (controller.state.taskMarkers[lineState.effectiveId] ?: "") + prefix
+    val displayPrefix = LinePrefixes.withMarkers(prefix, controller.state.taskMarkers[lineState.effectiveId] ?: "")
     val (prefixWidth, prefixWidthPx) = measurePrefixWidth(displayPrefix, textStyle)
     // leading structural indent, measured as the width `indentLevel` tabs
     // would occupy (the tabs no longer live in the text). Empty string → (0, 0).
@@ -138,9 +139,10 @@ internal fun ControlledLineView(
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
 
-    // Report total leading width (indent + prefix) in pixels for handle positioning.
-    LaunchedEffect(indentWidthPx, prefixWidthPx) {
-        onPrefixWidthMeasured(indentWidthPx + prefixWidthPx)
+    val contentStartGapPx = with(density) { EditorConfig.ContentStartGap.toPx() }
+    // Report total leading width (gap + indent + prefix) in pixels: taps and handles map x by it.
+    LaunchedEffect(indentWidthPx, prefixWidthPx, contentStartGapPx) {
+        onPrefixWidthMeasured(contentStartGapPx + indentWidthPx + prefixWidthPx)
     }
 
     // Measure space width for newline visualization
@@ -198,10 +200,8 @@ internal fun ControlledLineView(
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
     ) {
-        // Rendered even when the line has no bullet.
-        if (indentLevel > 0) {
-            Box(modifier = Modifier.width(indentWidth))
-        }
+        // The gap after the gutter, then the structural indent (rendered even with no bullet).
+        Box(modifier = Modifier.width(EditorConfig.ContentStartGap + indentWidth))
         // Prefix area: tap a checkbox to toggle, long-press any glyph to choose its style.
         if (displayPrefix.isNotEmpty()) {
             Box(

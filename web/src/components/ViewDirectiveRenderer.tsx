@@ -75,7 +75,7 @@ export function ViewDirectiveRenderer(props: ViewDirectiveRendererProps | { occu
       <div className={lineStyles.selectionGutter} aria-hidden="true" style={{ cursor: 'default' }} />
       <div className={styles.occurrenceContent} style={{ '--line-opacity': 0.55, paddingLeft: `calc(${0.25 + (source.indentLevel ?? 0) * 0.6}rem + var(--embedded-content-inset, 0px))` } as import('react').CSSProperties}>
         <button className={`${lineStyles.gutter} ${styles.occurrenceGlyph}`} type="button" role="checkbox" aria-checked={source.checked}
-          onClick={() => source.onCheckedChange(!source.checked)}><span className={lineStyles.prefix}>↺{source.checked ? (taskGlyph(source.text) ?? CHECKED_GLYPH) : UNCHECKED_GLYPH}{' '}</span></button>
+          onClick={() => source.onCheckedChange(!source.checked)}><span className={lineStyles.prefix}>{source.checked ? (taskGlyph(source.text) ?? CHECKED_GLYPH) : UNCHECKED_GLYPH}↺{' '}</span></button>
         <div className={lineStyles.inputWrapper}><DirectiveLineContent readOnly content={removePrefix(source.text)}
           lineId={'history:' + source.branchId} lineBranchId={source.branchId}
           results={executeReadOnlyLineDirectives(removePrefix(source.text), noteStore.getSnapshot(),

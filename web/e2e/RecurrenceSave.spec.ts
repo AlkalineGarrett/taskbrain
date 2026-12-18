@@ -47,7 +47,7 @@ for (const embedded of [false, true]) {
     await save(page)
     await expect(row.getByText('☐').first()).toBeVisible()
     await expect(ghost).toHaveCount(1)
-    await expect(ghost).toHaveText('↺☑')
+    await expect(ghost).toHaveText('☑↺')
     // The completed occurrence renders like a live line: its directives evaluated, not source.
     const ghostRow = page.locator('[data-occurrence-branch-id]')
     await expect(ghostRow).not.toContainText('parse_datetime(')

@@ -47,8 +47,8 @@ class OccurrenceRowFlowTest {
         composeTestRule.waitAndClickText(activity.getString(R.string.title_note_list))
         composeTestRule.waitAndClickText(title)
 
-        composeTestRule.waitUntilAtLeastOneExists(hasText("↺☐", substring = true), 10_000)
-        composeTestRule.onNodeWithText("↺☐", substring = true).performClick()
+        composeTestRule.waitUntilAtLeastOneExists(hasText("☐↺", substring = true), 10_000)
+        composeTestRule.onNodeWithText("☐↺", substring = true).performClick()
         composeTestRule.waitAndClickText(activity.getString(R.string.action_save))
         // A new note's completed band starts collapsed: expand it to show the occurrence row.
         val summary = activity.getString(R.string.completed_band_count, 1)
