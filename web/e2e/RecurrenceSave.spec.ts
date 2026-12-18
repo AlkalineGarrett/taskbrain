@@ -89,3 +89,21 @@ test('clicking a ghost row gutter box selects no line', async ({ page }) => {
   await page.locator('[data-line-index="2"] [class*="selectionGutter"]').first().click()
   await expect(selected).toHaveCount(1)
 })
+
+/** The "+" at the end of the note goes below the last line's ghost rows, not between the line and them. Mirrors Android `OccurrenceRowFlowTest`. */
+test('the bottom plus sits below the last line ghost rows', async ({ page }) => {
+  await gotoApp(page)
+  const title = unique('ghost-plus')
+  const taskId = await seedMultiLineNote(page, title + '\n☐ Ping {recur(after: "1d")}')
+  await waitForNoteInStore(page, taskId)
+  await page.getByRole('button', { name: 'All notes' }).click()
+  await page.getByRole('button', { name: title }).click()
+  await page.locator('[data-line-index="1"]').getByText('☐').first().click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await waitForSaved(page)
+  const ghost = page.locator('[data-occurrence-branch-id]')
+  await expect(ghost).toHaveCount(1)
+  const ghostBox = (await ghost.boundingBox())!
+  const plusBox = (await page.getByRole('button', { name: 'Add line' }).last().boundingBox())!
+  expect(plusBox.y + plusBox.height / 2).toBeGreaterThan(ghostBox.y + ghostBox.height)
+})

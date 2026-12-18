@@ -264,16 +264,17 @@ data class ProjectionRow(val key: String, val ghost: Boolean)
 data class GutterSegment(val height: Float, val row: ProjectionRow?)
 
 /**
- * The gutter beside a slot's rows, in render order: a leading gap for whatever isn't a registered
- * row (e.g. an error line), then each row at its measured height. Always sums to [total] (the
+ * The gutter beside a slot's rows, in render order: each row at its measured height, then a
+ * trailing gap for whatever isn't a registered row (an error line, an add-line row — both render
+ * after the occurrence rows in EditorLineList). Always sums to [total] (the
  * slot's measured height) so the gutter stays aligned with the content and with hit-testing.
  */
 internal fun projectionGutterSegments(total: Float, rows: List<ProjectionRow>, heights: Map<String, Float>): List<GutterSegment> {
     val measured = rows.mapNotNull { row -> heights[row.key]?.let { GutterSegment(it, row) } }
     var budget = total
     val fitted = measured.map { seg -> GutterSegment(minOf(seg.height, budget).also { budget -= it }, seg.row) }.filter { it.height > 0f }
-    val leading = total - fitted.sumOf { it.height.toDouble() }.toFloat()
-    return (if (leading > 0.5f) listOf(GutterSegment(leading, null)) else emptyList()) + fitted
+    val trailing = total - fitted.sumOf { it.height.toDouble() }.toFloat()
+    return fitted + (if (trailing > 0.5f) listOf(GutterSegment(trailing, null)) else emptyList())
 }
 
 /**

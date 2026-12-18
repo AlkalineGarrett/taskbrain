@@ -615,10 +615,10 @@ export function NoteEditorScreen() {
               </DisplayAncestorsContext.Provider>
             )
           })()}
-          {/* The gap below this item's last line — same spot as Android's slot (EditorLineList). */}
-          {addLineButton((item.type === 'visible' ? item.realIndex : item.endIndex) + 1)}
           <OccurrenceViews controller={controller}
             endIndex={item.type === 'visible' ? item.realIndex : item.endIndex} combinedSummary={item.type === 'placeholder' && !item.scheduled ? item.indentLevel : null} />
+          {/* The gap below this item's last line and its occurrence rows — same spot as Android's slot (EditorLineList). */}
+          {addLineButton((item.type === 'visible' ? item.realIndex : item.endIndex) + 1)}
           </Fragment>,
         )}
       </div>

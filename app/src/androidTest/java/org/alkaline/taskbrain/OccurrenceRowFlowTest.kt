@@ -4,6 +4,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.geometry.Offset
@@ -113,6 +114,35 @@ class OccurrenceRowFlowTest {
         val after = composeTestRule.onNodeWithText("After-$ts", substring = true).fetchSemanticsNode().boundsInRoot
         tapGutterAt(after.center.y)
         composeTestRule.waitUntilAtLeastOneExists(hasText(deleteLabel), 5_000)
+    }
+
+    /** The "+" at the end of the note goes below the last line's ghost rows. Mirrors web RecurrenceSave e2e. */
+    @Test
+    fun bottomPlusSitsBelowTheLastLinesGhostRows() {
+        val ts = System.currentTimeMillis()
+        val title = "ghost-plus-$ts"
+        val seedId = seedMultiLineNote("$title\n☐ Ping-$ts {recur(after: \"1d\")}")
+        composeTestRule.waitForNoteInStore(seedId, timeoutMillis = 15_000)
+        val activity = composeTestRule.activity
+        composeTestRule.waitAndClickText(activity.getString(R.string.title_note_list))
+        composeTestRule.waitAndClickText(title)
+        composeTestRule.waitUntilAtLeastOneExists(hasText("☐↺", substring = true), 10_000)
+        composeTestRule.onNodeWithText("☐↺", substring = true).performClick()
+        composeTestRule.waitAndClickText(activity.getString(R.string.action_save))
+        val summary = activity.getString(R.string.completed_band_count, 1)
+        composeTestRule.waitUntil(15_000) {
+            composeTestRule.onAllNodes(hasTestTag(OCCURRENCE_ROW_TAG)).fetchSemanticsNodes().isNotEmpty() ||
+                composeTestRule.onAllNodes(hasText(summary)).fetchSemanticsNodes().isNotEmpty()
+        }
+        if (composeTestRule.onAllNodes(hasTestTag(OCCURRENCE_ROW_TAG)).fetchSemanticsNodes().isEmpty()) {
+            composeTestRule.onNodeWithText(summary).performClick()
+        }
+        composeTestRule.waitUntilAtLeastOneExists(hasTestTag(OCCURRENCE_ROW_TAG), 10_000)
+        composeTestRule.waitForIdle()
+
+        val ghost = composeTestRule.onNodeWithTag(OCCURRENCE_ROW_TAG, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val plus = composeTestRule.onAllNodesWithContentDescription("Add line").fetchSemanticsNodes().maxBy { it.boundsInRoot.top }.boundsInRoot
+        assertTrue("bottom + (center ${plus.center.y}) should be below the ghost row (bottom ${ghost.bottom})", plus.center.y > ghost.bottom)
     }
 
     private fun collectText(node: androidx.compose.ui.semantics.SemanticsNode): List<String> =

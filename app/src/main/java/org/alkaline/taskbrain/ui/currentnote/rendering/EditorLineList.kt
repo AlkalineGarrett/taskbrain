@@ -143,13 +143,14 @@ internal fun EditorLineList(
                 if (slotId != null && state.projectionHeights[slotId] != size.height.toFloat())
                     state.projectionHeights[slotId] = size.height.toFloat()
             }) {
-            // The gap below this item's last line. First in the slot: the gutter puts a slot's
-            // unaccounted height before its occurrence rows (projectionGutterSegments).
-            if (addLineRows != null) addLineGaps[slotEnd + 1]?.let { depth -> AddLineRow(slotEnd + 1, depth, addLineRows) }
-            if (item is CompletedLineUtils.DisplayItem.VisibleLine && item.realIndex == 0) state.occurrenceError?.let { androidx.compose.material3.Text(it) }
             OccurrenceViews(controller, slotEnd,
                 if (item is CompletedLineUtils.DisplayItem.CompletedPlaceholder && !item.scheduled) item.indentLevel else null,
                 textStyle)
+            // Everything else in the slot comes AFTER its occurrence rows: the gutter puts a slot's
+            // unaccounted height after their boxes (projectionGutterSegments).
+            if (item is CompletedLineUtils.DisplayItem.VisibleLine && item.realIndex == 0) state.occurrenceError?.let { androidx.compose.material3.Text(it) }
+            // The gap below this item's last line and its occurrence rows.
+            if (addLineRows != null) addLineGaps[slotEnd + 1]?.let { depth -> AddLineRow(slotEnd + 1, depth, addLineRows) }
 
             }
         }

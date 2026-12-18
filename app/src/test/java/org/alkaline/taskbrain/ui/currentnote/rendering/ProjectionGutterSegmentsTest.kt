@@ -13,9 +13,10 @@ class ProjectionGutterSegmentsTest {
     private val ghostB = ProjectionRow("occ:b", ghost = true)
     private val summary = ProjectionRow("summary:x", ghost = false)
 
-    @Test fun `each completed row gets its own striped box, after any leading remainder`() {
+    @Test fun `each completed row gets its own striped box, before any trailing remainder`() {
+        // The remainder (an add-line row, an error) renders after the occurrence rows (EditorLineList).
         val segments = projectionGutterSegments(total = 80f, rows = listOf(ghostA, ghostB), heights = mapOf("occ:a" to 24f, "occ:b" to 48f))
-        assertEquals(listOf(GutterSegment(8f, null), GutterSegment(24f, ghostA), GutterSegment(48f, ghostB)), segments)
+        assertEquals(listOf(GutterSegment(24f, ghostA), GutterSegment(48f, ghostB), GutterSegment(8f, null)), segments)
     }
 
     @Test fun `a collapsed summary is a plain box`() {
