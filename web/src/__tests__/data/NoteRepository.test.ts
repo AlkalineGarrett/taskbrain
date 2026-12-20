@@ -81,7 +81,7 @@ function setupSaveBatch(): {
 beforeEach(async () => {
   vi.restoreAllMocks()
   vi.resetAllMocks()
-  noteStore.detach()
+  noteStore.clearAccount()
   const { setDoc, serverTimestamp, deleteField } = await import('firebase/firestore')
   vi.mocked(setDoc).mockResolvedValue(undefined)
   vi.mocked(serverTimestamp).mockReturnValue('SERVER_TIMESTAMP' as any)

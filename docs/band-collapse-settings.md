@@ -27,7 +27,7 @@ users/{uid}/displaySettings/{deviceId}/contexts/{contextNoteId}
 
 `DEFAULT_DEVICE = "default"`; `currentDeviceId()` currently returns it. There is no generated identity or device registry. When real devices are introduced, existing default documents remain the baseline.
 
-Stores deduplicate listeners for an open context, release them when the last subscriber leaves, and clear account data at lifecycle detach/logout. A synthetic device loads its own context slice and the baseline. Leaf-merge writes apply optimistically, preserve other bands, and roll back failures. Snapshot reads, local echoes, writes, and migration transactions are recorded in FirestoreUsage. The existing recursive owner-only `users/{uid}` rule covers this collection; no new rule is required.
+Stores deduplicate listeners for an open context, release them when the last subscriber leaves, keep their data across a lifecycle detach (tab idle, so collapse state doesn't revert while the editor stays on screen), and clear it on sign-out or account change (`clearAccount`). A synthetic device loads its own context slice and the baseline. Leaf-merge writes apply optimistically, preserve other bands, and roll back failures. Snapshot reads, local echoes, writes, and migration transactions are recorded in FirestoreUsage. The existing recursive owner-only `users/{uid}` rule covers this collection; no new rule is required.
 
 ## Migration and field retirement
 

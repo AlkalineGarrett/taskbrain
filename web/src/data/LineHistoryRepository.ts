@@ -94,6 +94,11 @@ export class LineHistoryRepository {
     this.db = null
   }
 
+  /** Holds no account data; see firebase/bootstrap clearAccountData. */
+  clearAccount(): void {
+    this.detach()
+  }
+
   private requireDb(): Firestore {
     if (!this.db) throw new Error('LineHistoryRepository not attached')
     return this.db

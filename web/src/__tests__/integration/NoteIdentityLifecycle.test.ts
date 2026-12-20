@@ -68,12 +68,12 @@ vi.mock('firebase/firestore', async (importOriginal) => {
 })
 
 beforeEach(() => {
-  noteStore.detach()
+  noteStore.clearAccount()
   localStorage.clear()
   transport.documents.clear()
   transport.nextId = 0
 })
-afterEach(() => noteStore.detach())
+afterEach(() => noteStore.clearAccount())
 
 class RepositoryHarness {
   readonly repository = new NoteRepository({} as Firestore, { currentUser: { uid: 'user' } } as Auth)

@@ -5,7 +5,7 @@ import lineStyles from './EditorLine.module.css'
 import { OccurrenceViews } from './OccurrenceViews'
 import { DirectiveLineContent } from './DirectiveLineContent'
 import { useTaskAttentionDisplay } from '@/hooks/useTaskAttentionDisplay'
-import { Fragment, useState, useCallback, useRef, useEffect, useMemo } from 'react'
+import { Fragment, useState, useCallback, useRef, useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { Note } from '@/data/Note'
 import type { NoteMutation } from '@/dsl/runtime/NoteMutation'
 import type { ViewVal } from '@/dsl/runtime/DslValue'
@@ -75,10 +75,13 @@ export function ViewDirectiveRenderer(props: ViewDirectiveRendererProps | { occu
 /** A completed recurring occurrence, rendered like a live line (directives evaluated, read-only). */
 function OccurrenceRow({ source }: { source: OccurrenceProjection }) {
   const content = removePrefix(source.text)
+  // Subscribed, not read once: a host note that is momentarily absent (store not loaded yet) must
+  // not pin its absence into the memoized results.
+  const host = useSyncExternalStore(noteStore.subscribe, () => noteStore.getNote(source.hostNoteId) ?? null)
   // Evaluated once per content/host, not on every render (it may scan the note set).
   const results = useMemo(
-    () => executeReadOnlyLineDirectives(content, noteStore.getSnapshot(), noteStore.getNote(source.hostNoteId) ?? null, source.branchId),
-    [content, source.hostNoteId, source.branchId],
+    () => executeReadOnlyLineDirectives(content, noteStore.getSnapshot(), host, source.branchId),
+    [content, host, source.branchId],
   )
   return <div className={lineStyles.line} data-occurrence-branch-id={source.branchId}>
       <div className={lineStyles.noteIdCell} aria-hidden="true">{'\u00A0'}</div>

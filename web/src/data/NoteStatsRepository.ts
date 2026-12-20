@@ -58,16 +58,23 @@ export class NoteStatsRepository {
     // do here. If a load was pending across a detach, it'll resume next call.
   }
 
+  /** Lifecycle stop (tab idle): stop listening but keep the cached stats, so the UI doesn't blank
+   *  while asleep. [clearAccount] drops them. */
   detach(): void {
     this.unsubscribe?.()
     this.unsubscribe = null
     this.loadPromise = null
     this.loadResolve = null
-    this.cachedStats = new Map()
     this.db = null
     this.auth = null
     // Subscribers are kept — same React subscribers will receive updates when
     // the listener is reattached.
+  }
+
+  /** Drop the account's cached stats (sign-out / account change; firebase/bootstrap). */
+  clearAccount(): void {
+    this.detach()
+    this.cachedStats = new Map()
   }
 
   private requireDb(): Firestore {

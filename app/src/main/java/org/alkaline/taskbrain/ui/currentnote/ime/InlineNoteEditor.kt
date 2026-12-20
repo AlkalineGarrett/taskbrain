@@ -12,6 +12,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -461,10 +462,13 @@ internal fun InlineNoteEditor(source: OccurrenceProjection, textStyle: TextStyle
         // Rendered like a live line (the same chip renderer), with its directives evaluated
         // read-only against the host note — not printed as source.
         val content = org.alkaline.taskbrain.data.LinePrefixes.removePrefix(source.text)
-        val displayResult = remember(content, source.hostNoteId, source.branchId) {
+        // Observed, not read once: a host note momentarily absent (store not loaded yet) must not pin
+        // its absence into the remembered result. Web: OccurrenceRow.
+        val notes by org.alkaline.taskbrain.data.NoteStore.notes.collectAsState()
+        val host = notes.find { it.id == source.hostNoteId }
+        val displayResult = remember(content, host, source.branchId) {
             val results = DirectiveFinder.executeReadOnlyLineDirectives(
-                content, org.alkaline.taskbrain.data.NoteStore.notes.value,
-                org.alkaline.taskbrain.data.NoteStore.getNote(source.hostNoteId), source.branchId.ifEmpty { null })
+                content, notes, host, source.branchId.ifEmpty { null })
             org.alkaline.taskbrain.dsl.directives.DirectiveSegmenter.buildDisplayText(content, results, source.branchId.ifEmpty { null })
         }
         androidx.compose.foundation.layout.Box(Modifier.weight(1f).alpha(0.55f)) {

@@ -160,6 +160,17 @@ class TaskConfigExtractorTest {
     }
 
 
+    // Parity: web taskConfig.test 'task attributes evaluate without a current note'.
+    @Test fun `task attributes evaluate without a current note (a completed occurrence row has none)`() {
+        for (key in listOf("due", "resolved_at", "canceled_at", "start", "prominence", "reactivated_at")) {
+            assertNull(key, org.alkaline.taskbrain.dsl.directives.DirectiveFinder.executeDirective(
+                """{.$key: parse_datetime("2026-01-02 12:00")}""", emptyList(), null).result.error)
+        }
+        // Other note access still needs the note.
+        assertTrue(org.alkaline.taskbrain.dsl.directives.DirectiveFinder.executeDirective(
+            """{.name}""", emptyList(), null).result.error!!.contains("No current note"))
+    }
+
     @Test fun `scheduling attribute diagnostics name the accepted values (exact text, parity with web)`() {
         fun error(directive: String, line: String = "☐ Task $directive") = TaskConfigExtractor.attributeDisplayError(directive, line)
         assertEquals("Unrecognized start: use a date or datetime, or a due-relative day/time offset.", error("""{.start: "tomorrow"}"""))

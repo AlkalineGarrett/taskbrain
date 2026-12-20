@@ -114,14 +114,24 @@ describe('RecentTabsRepository', () => {
       expect(subscriber).not.toHaveBeenCalled()
     })
 
-    it('detach drops cached tabs and listener but keeps React subscribers', async () => {
+    it('detach (tab idle) keeps cached tabs, clearAccount (sign-out) drops them', async () => {
+      void repo.getOpenTabs()
+      await Promise.resolve()
+      registeredListener!(fakeSnapshot({ tabIds: ['a', 'b'] }))
+      repo.detach()
+      expect(repo.getCachedTabs().map(t => t.noteId)).toEqual(['a', 'b'])
+      repo.clearAccount()
+      expect(repo.getCachedTabs()).toEqual([])
+    })
+
+    it('clearAccount drops cached tabs and listener but keeps React subscribers', async () => {
       void repo.getOpenTabs()
       await Promise.resolve()
       registeredListener!(fakeSnapshot({ tabIds: ['a', 'b'] }))
       const subscriber = vi.fn()
       repo.subscribe(subscriber)
 
-      repo.detach()
+      repo.clearAccount()
 
       expect(repo.getCachedTabs()).toEqual([])
       // Subscribers persist across detach so that on the next lifecycle.start

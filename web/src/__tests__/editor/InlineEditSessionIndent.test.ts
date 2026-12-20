@@ -21,7 +21,7 @@ import { branch } from '../factories'
  */
 describe('InlineEditSession — embedded indent parity (tab-free + structural parentBranchId)', () => {
   beforeEach(() => {
-    noteStore.detach()
+    noteStore.clearAccount()
   })
 
   function seedThreeLevelNote() {

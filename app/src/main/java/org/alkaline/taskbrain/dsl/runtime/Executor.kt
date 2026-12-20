@@ -266,6 +266,9 @@ class Executor {
             }
             is PropertyAccess -> {
                 // Property assignment: {.path: "foo"} or {note.path: "bar"}
+                // `{.due: …}` etc. are inert attributes of the line's own task (NotePropertyHandler.setProperty):
+                // they need no note, so a line rendered outside one (a completed occurrence) doesn't error.
+                if (target.target is CurrentNoteRef && org.alkaline.taskbrain.dsl.TaskAttribute.of(target.property) != null) return value
                 val targetObj = evaluate(target.target, env)
                 when (targetObj) {
                     is NoteVal -> {

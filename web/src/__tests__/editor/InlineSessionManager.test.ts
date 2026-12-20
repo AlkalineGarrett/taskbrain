@@ -33,7 +33,7 @@ import { branch, note } from "../factories"
  */
 describe('InlineSessionManager — 581c5a1 content-drop regression', () => {
   beforeEach(() => {
-    noteStore.detach()
+    noteStore.clearAccount()
   })
 
   function seedMultiLineNote(noteId: string) {

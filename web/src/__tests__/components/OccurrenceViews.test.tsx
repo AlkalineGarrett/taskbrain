@@ -1,4 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { noteStore } from '@/data/NoteStore'
+import { note } from '../factories'
 import { describe, expect, it } from 'vitest'
 import { OccurrenceViews } from '@/components/OccurrenceViews'
 import { EditorState } from '@/editor/EditorState'
@@ -26,6 +28,8 @@ describe('implicit occurrence views', () => {
     expect(screen.getByRole('checkbox')).toHaveTextContent('⊘↺')
     expect(screen.getByText(/Current prose/)).toBeInTheDocument()
     expect(screen.getByTitle('{.due: parse_datetime("2026-01-02 12:00:00")}')).toBeInTheDocument()
+    // The history dates render as task attributes, not as errors (the fixture's host isn't in the store).
+    expect(document.body.textContent).not.toMatch(/Error/)
     fireEvent.click(screen.getByRole('checkbox'))
     rerender(<OccurrenceViews {...props} />)
     expect(screen.getByRole('checkbox')).toHaveAttribute('aria-checked', 'false')
@@ -81,5 +85,25 @@ it('renders child ghosts before parent ghosts and never shows a branch id for a 
   // A completed occurrence isn't a document line: its gutter cell is drawn dashed, not as a line's box.
   for (const row of document.querySelectorAll('[data-occurrence-branch-id]')) {
     expect(row.querySelector('[class*="ghostGutter"]')).not.toBeNull()
+  }
+})
+
+it('re-evaluates a ghost row against its host note once the store has it', () => {
+  const state = new EditorState()
+  state.initFromNoteLines([
+    { text: 'Host title', branchIds: ['hostNote'] },
+    { text: '☐ Ping {recur(after: "1d")} {.name}', branchIds: ['task'] },
+  ])
+  state.occurrenceEntries.set('task', { branchId: 'task', anchorMs: Date.UTC(2026, 0, 2), glyph: '☑', due: '2026-01-02', resolvedAt: '2026-01-02T10:00:00' })
+  state.occurrenceSlots.set(1, ['task'])
+  try {
+    render(<OccurrenceViews controller={new EditorController(state)} endIndex={1} combinedSummary={null} />)
+    // The store doesn't have the host yet (e.g. mid-reload): `{.}` has nothing to resolve.
+    expect(document.body.textContent).toMatch(/No current note/)
+    act(() => noteStore.addNote(note({ id: 'hostNote', text: 'Host title\nPing' })))
+    expect(document.body.textContent).not.toMatch(/No current note/)
+    expect(document.body.textContent).toMatch(/Host title/)
+  } finally {
+    noteStore.clearAccount()
   }
 })

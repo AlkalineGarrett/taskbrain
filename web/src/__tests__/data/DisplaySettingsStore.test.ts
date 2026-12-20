@@ -110,6 +110,20 @@ it('enables caret writes when auth finishes restoring after bootstrap', async ()
   expect(io.onSnapshot).toHaveBeenCalledTimes(1)
 })
 
+it('keeps settings across a lifecycle detach (tab idle) and drops them on clearAccount (sign-out)', async () => {
+  const store = new DisplaySettingsStore()
+  store.attach(db, auth)
+  store.subscribe('N', () => {})
+  await store.set('N', 'parent', 'hidden', 'expanded')
+  store.detach()
+  // The editor keeps rendering while asleep: collapse state must not revert to defaults.
+  expect(store.resolve('N', ['parent'], 'hidden')).toBe('expanded')
+  store.attach(db, auth)
+  expect(store.resolve('N', ['parent'], 'hidden')).toBe('expanded')
+  store.clearAccount()
+  expect(store.resolve('N', ['parent'], 'hidden')).toBe('collapsed')
+})
+
 it('observes sign-out and ignores auth callbacks after lifecycle detach', async () => {
   const store = new DisplaySettingsStore()
   store.attach(db, auth)

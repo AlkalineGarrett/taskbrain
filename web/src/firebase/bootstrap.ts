@@ -9,9 +9,21 @@ import { lineHistoryRepo } from '@/data/LineHistoryRepository'
 import { firestoreLifecycle } from './lifecycle'
 import { startIdleLifecycleObserver } from './idleLifecycleObserver'
 
+/**
+ * detach (lifecycle stop, e.g. tab idle) stops listening but keeps the last-known data, so the UI
+ * keeps rendering it while asleep; clearAccount drops the account's data on sign-out / account change.
+ */
 interface LifecycleBoundRepo {
   attach(db: Firestore, auth: Auth): void
   detach(): void
+  clearAccount(): void
+}
+
+const repos = (): LifecycleBoundRepo[] => [noteStore, noteStatsRepo, recentTabsRepo, lineHistoryRepo, displaySettingsStore]
+
+/** Drop every lifecycle-bound repo's data for the account that is signing out or being replaced. */
+export function clearAccountData(): void {
+  for (const repo of repos()) repo.clearAccount()
 }
 
 let installed = false
@@ -26,7 +38,7 @@ export function installFirestoreBootstrap(): void {
   if (installed) return
   installed = true
 
-  for (const repo of [noteStore, noteStatsRepo, recentTabsRepo, lineHistoryRepo, displaySettingsStore] as LifecycleBoundRepo[]) {
+  for (const repo of repos()) {
     firestoreLifecycle.subscribe(
       ({ db, auth }) => repo.attach(db, auth),
       () => repo.detach(),
@@ -38,15 +50,19 @@ export function installFirestoreBootstrap(): void {
 }
 
 /**
- * Signed out some other way than the sign-out button (a revoked token, another tab): restart the
- * lifecycle so every lifecycle-bound repo detaches its listeners and drops the account's data. The
- * button path stops the lifecycle before signing out; stop/start are idempotent, so both paths
- * coexist. Android: the auth-state listener in TaskBrainApplication.
+ * Signed out some other way than the sign-out button (a revoked token, another tab), or switched
+ * accounts: drop the old account's data and restart the lifecycle so every lifecycle-bound repo
+ * detaches its listeners. The button path does the same before signing out; stop/start are
+ * idempotent, so both paths coexist. Android: the auth-state listener in TaskBrainApplication.
  */
 function endSessionOnSignOut(): void {
-  let signedIn = auth.currentUser != null
+  let uid = auth.currentUser?.uid ?? null
   onAuthStateChanged(auth, (user) => {
-    if (signedIn && !user) void firestoreLifecycle.stop().then(() => firestoreLifecycle.start())
-    signedIn = user != null
+    const next = user?.uid ?? null
+    if (uid != null && next !== uid) {
+      clearAccountData()
+      void firestoreLifecycle.stop().then(() => firestoreLifecycle.start())
+    }
+    uid = next
   })
 }

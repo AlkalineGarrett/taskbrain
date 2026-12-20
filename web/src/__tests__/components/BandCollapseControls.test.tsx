@@ -21,7 +21,7 @@ vi.mock('firebase/firestore', async importOriginal => ({
   doc: (_db: unknown, ...path: string[]) => path.join('/'),
   onSnapshot: io.onSnapshot, setDoc: io.setDoc,
 }))
-afterEach(() => { act(() => displaySettingsStore.detach()); vi.restoreAllMocks() })
+afterEach(() => { act(() => displaySettingsStore.clearAccount()); vi.restoreAllMocks() })
 
 it('caret clicks update the rendered band after delayed sign-in, without changing content or waiting for sync', async () => {
   vi.spyOn(noteStore, 'getBranch').mockReturnValue(undefined)

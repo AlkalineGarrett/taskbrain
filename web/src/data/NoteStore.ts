@@ -365,23 +365,28 @@ export class NoteStore {
   }
 
   /**
-   * Detach the engine and reset in-memory state. Counterpart to attach();
-   * called by the FirestoreLifecycle on lifecycle.stop() (tab idle) so the
-   * subsequent terminate(db) has nothing to drain. The persistent cache
-   * survives — the next attach reloads from it without server reads in the
-   * common case.
+   * Stop the engine and listeners; called by the FirestoreLifecycle on lifecycle.stop() (tab idle)
+   * so the subsequent terminate(db) has nothing to drain. The notes stay: the editor keeps
+   * rendering through an idle sleep, and its lookups (host notes, ancestors) must keep resolving
+   * until the next attach's full pull replaces them. Dropping the account's data is
+   * [clearAccount]'s job (sign-out / account change).
    */
   detach(): void {
     this.pendingAuthUnsub?.()
     this.pendingAuthUnsub = null
     this.pullEngine.clear()
     SignalListener.clear()
+    this._error = null
+    this.emitErrorChange()
+  }
+
+  /** Detach and drop the signed-in account's notes (sign-out / account change; firebase/bootstrap). */
+  clearAccount(): void {
+    this.detach()
     this.branches.clear()
     this.reconstructedNotes = []
-    this._error = null
     this._notesNeedingFix = new Set()
     this.emitChange()
-    this.emitErrorChange()
     this.emitNeedsFixChange()
   }
 

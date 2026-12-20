@@ -60,15 +60,22 @@ export class RecentTabsRepository {
     this.auth = auth
   }
 
+  /** Lifecycle stop (tab idle): stop listening but keep the cached tabs, so the UI doesn't blank
+   *  while asleep. [clearAccount] drops them. */
   detach(): void {
     this.unsubscribe?.()
     this.unsubscribe = null
     this.loadPromise = null
     this.loadResolve = null
-    this.cachedTabs = []
     this.db = null
     this.auth = null
     // Subscribers persist; they'll receive updates again on the next attach.
+  }
+
+  /** Drop the account's cached tabs (sign-out / account change; firebase/bootstrap). */
+  clearAccount(): void {
+    this.detach()
+    this.cachedTabs = []
   }
 
   private requireDb(): Firestore {

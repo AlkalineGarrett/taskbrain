@@ -30,6 +30,8 @@ export class DisplaySettingsStore {
   private tokens = new Map<string, object>()
   private db: Firestore | null = null
   private uid: string | null = null
+  /** The account the cached settings belong to; survives detach, unlike [uid]. */
+  private dataUid: string | null = null
   private slices = new Map<string, DisplaySettings>()
   private pending = new Map<string, DisplaySettings>()
   private listeners = new Map<string, () => void>()
@@ -42,6 +44,9 @@ export class DisplaySettingsStore {
     this.detach()
     this.db = db
     this.uid = auth.currentUser?.uid ?? null
+    // Settings kept across a detach belong to [dataUid]; a different account must not see them.
+    if (this.uid != null && this.dataUid != null && this.uid !== this.dataUid) this.clearAccount()
+    if (this.uid != null) this.dataUid = this.uid
     const attachment = {}
     this.authAttachment = attachment
     for (const context of this.subscribers.keys()) this.listen(context)
@@ -53,23 +58,34 @@ export class DisplaySettingsStore {
       if (uid === this.uid) return
       this.clearAccount()
       this.uid = uid
+      this.dataUid = uid
       for (const context of this.subscribers.keys()) this.listen(context)
       this.emit()
     })
     this.emit()
   }
+  /**
+   * Lifecycle stop (tab idle): stop listening but keep the settings, so collapse state doesn't
+   * revert to defaults while the editor keeps rendering. [clearAccount] drops them.
+   */
   detach() {
     this.authAttachment = null
     this.authUnsubscribe?.(); this.authUnsubscribe = null
-    this.clearAccount()
+    this.stopListeners()
     this.db = null; this.uid = null
     this.emit()
   }
-  private clearAccount() {
+  /** Drop the account's settings (sign-out / account change; firebase/bootstrap). */
+  clearAccount() {
     this.epoch++; this.tokens.clear(); this.error = null
+    this.stopListeners()
+    this.slices.clear(); this.pending.clear(); this.seeding.clear()
+    this.dataUid = null
+    this.emit()
+  }
+  private stopListeners() {
     for (const stop of this.listeners.values()) stop()
     this.listeners.clear()
-    this.slices.clear(); this.pending.clear(); this.seeding.clear()
   }
   private key(context: string, device: string) { return `${device}/${context}` }
   private ref(context: string, device: string) {

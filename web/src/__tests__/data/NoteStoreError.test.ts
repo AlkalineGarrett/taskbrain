@@ -46,7 +46,7 @@ describe('NoteStore error subscription', () => {
     expect(listener).not.toHaveBeenCalled()
   })
 
-  it('detach resets both note and error listeners', () => {
+  it('detach (tab idle) keeps the notes; clearAccount (sign-out) drops them', () => {
     const noteListener = vi.fn()
     const errorListener = vi.fn()
     store.subscribe(noteListener)
@@ -55,8 +55,15 @@ describe('NoteStore error subscription', () => {
     store.addNote(note({ id: 'a', text: 'test' }))
     expect(noteListener).toHaveBeenCalledTimes(1)
 
+    // The editor keeps rendering through an idle sleep: its host-note lookups must keep resolving.
     store.detach()
-    expect(noteListener).toHaveBeenCalledTimes(2) // addNote + detach
-    expect(errorListener).toHaveBeenCalledTimes(1) // detach
+    expect(store.getNote('a')?.text).toBe('test')
+    expect(noteListener).toHaveBeenCalledTimes(1)
+    expect(errorListener).toHaveBeenCalledTimes(1)
+
+    store.clearAccount()
+    expect(store.getNote('a')).toBeUndefined()
+    expect(store.getSnapshot()).toEqual([])
+    expect(noteListener).toHaveBeenCalledTimes(2)
   })
 })

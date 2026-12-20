@@ -18,6 +18,7 @@ import { normalize } from '../cache/AstNormalizer'
 import { callMethod } from './MethodHandler'
 import * as NotePropertyHandler from './NotePropertyHandler'
 import { callNoteMethod } from './NoteMethodHandler'
+import { taskAttribute } from '../taskAttributes'
 
 /**
  * Evaluates DSL expressions and produces runtime values.
@@ -132,6 +133,9 @@ export class Executor {
     if (expr.target.kind === 'VariableRef') {
       env.define(expr.target.name, value)
     } else if (expr.target.kind === 'PropertyAccess') {
+      // `{.due: …}` etc. are inert attributes of the line's own task (NotePropertyHandler.setProperty):
+      // they need no note, so a line rendered outside one (a completed occurrence) doesn't error.
+      if (expr.target.target.kind === 'CurrentNoteRef' && taskAttribute(expr.target.property)) return value
       const targetObj = this.evaluate(expr.target.target, env)
       if (targetObj.kind === 'NoteVal') {
         env.trackMutation(NotePropertyHandler.setProperty(targetObj, expr.target.property, value, env))

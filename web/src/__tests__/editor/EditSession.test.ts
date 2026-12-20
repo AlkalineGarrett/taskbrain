@@ -15,7 +15,7 @@ import { branch } from '../factories'
  */
 describe('EditSession — shared main/inline session core', () => {
   beforeEach(() => {
-    noteStore.detach()
+    noteStore.clearAccount()
   })
 
   function seedFlatNote() {

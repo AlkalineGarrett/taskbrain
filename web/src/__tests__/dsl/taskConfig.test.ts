@@ -1,3 +1,4 @@
+import { executeDirective } from '@/dsl/directives/DirectiveExecutor'
 import { setProperty } from '@/dsl/runtime/NotePropertyHandler'
 import { describe, it, expect } from 'vitest'
 import { extractTaskConfig, extractAttrs, taskAttributeDisplayError } from '../../dsl/taskConfig'
@@ -121,6 +122,15 @@ it('reactivation is an inert occurrence attribute that round-trips through the d
   await expect(setProperty({} as never, 'reactivated_at', value, {} as never)).resolves.toBeUndefined()
   const text = '{.reactivated_at: parse_datetime("2026-01-02 12:00:00")}'
   expect(extractAttrs(text)).toEqual({ reactivated_at: '2026-01-02T12:00:00' })
+})
+
+// Parity: TaskConfigExtractorTest 'task attributes evaluate without a current note'.
+it('task attributes evaluate without a current note (a completed occurrence row has none)', () => {
+  for (const key of ['due', 'resolved_at', 'canceled_at', 'start', 'prominence', 'reactivated_at']) {
+    expect(executeDirective(`{.${key}: parse_datetime("2026-01-02 12:00")}`, [], null).error).toBeNull()
+  }
+  // Other note access still needs the note.
+  expect(executeDirective('{.name}', [], null).error).toMatch(/No current note/)
 })
 
 describe('scheduling attribute diagnostics (exact text, parity with Android)', () => {
