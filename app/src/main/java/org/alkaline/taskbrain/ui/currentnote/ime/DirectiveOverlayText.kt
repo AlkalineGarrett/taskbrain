@@ -1,7 +1,7 @@
 package org.alkaline.taskbrain.ui.currentnote.ime
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import org.alkaline.taskbrain.ui.currentnote.gestures.detectLineTap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -221,8 +221,8 @@ internal fun DirectiveOverlayText(
             modifier = Modifier
                 .fillMaxWidth()
                 .pointerInput(displayResult, urlSpans, isFocused, onSymbolTap, onTapAtSourcePosition) {
-                    detectTapGestures { offset ->
-                        val layout = textLayoutResult ?: return@detectTapGestures
+                    detectLineTap { offset ->
+                        val layout = textLayoutResult ?: return@detectLineTap
                         val displayPosition = layout.getOffsetForPosition(offset)
                         val sourcePosition = mapDisplayToSourceOffset(displayPosition, displayResult)
 
@@ -246,7 +246,7 @@ internal fun DirectiveOverlayText(
                                 offset.x <= alarmBounds.right
                             if (tapHitsAlarm) {
                                 onSymbolTap(lineIndex, alarmDirective.sourceRange.first)
-                                return@detectTapGestures
+                                return@detectLineTap
                             }
                         }
 
@@ -261,7 +261,7 @@ internal fun DirectiveOverlayText(
                         )
                         if (symbolIndex != null && onSymbolTap != null) {
                             onSymbolTap(lineIndex, symbolIndex)
-                            return@detectTapGestures
+                            return@detectLineTap
                         }
                         // Open a bare URL only while the line isn't being edited;
                         // a focused line places the cursor instead.
@@ -269,7 +269,7 @@ internal fun DirectiveOverlayText(
                             val url = LinkDetection.urlAt(urlSpans, displayPosition)
                             if (url != null) {
                                 openUrlInBrowser(context, url)
-                                return@detectTapGestures
+                                return@detectLineTap
                             }
                         }
                         onTapAtSourcePosition(sourcePosition, offset)

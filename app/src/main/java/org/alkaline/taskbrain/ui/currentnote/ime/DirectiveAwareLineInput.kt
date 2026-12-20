@@ -1,7 +1,7 @@
 package org.alkaline.taskbrain.ui.currentnote.ime
 
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectTapGestures
+import org.alkaline.taskbrain.ui.currentnote.gestures.detectLineTap
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -221,8 +221,8 @@ internal fun DirectiveAwareLineInput(
                 modifier = Modifier
                     .fillMaxWidth()
                     .pointerInput(content, urlSpans, isFocused, onSymbolTap, onTapStarting, controller, onTapInsideSelection) {
-                        detectTapGestures { offset ->
-                            val layout = textLayoutResultState ?: return@detectTapGestures
+                        detectLineTap { offset ->
+                            val layout = textLayoutResultState ?: return@detectLineTap
                             val position = layout.getOffsetForPosition(offset)
                             if (hasTappableSymbol) {
                                 val symbolIndex = findTappedSymbol(
@@ -230,20 +230,20 @@ internal fun DirectiveAwareLineInput(
                                 )
                                 if (symbolIndex != null) {
                                     onSymbolTap?.invoke(lineIndex, symbolIndex)
-                                    return@detectTapGestures
+                                    return@detectLineTap
                                 }
                             }
                             if (!isFocused && urlSpans.isNotEmpty()) {
                                 val url = LinkDetection.urlAt(urlSpans, position)
                                 if (url != null) {
                                     openUrlInBrowser(context, url)
-                                    return@detectTapGestures
+                                    return@detectLineTap
                                 }
                             }
                             if (onTapInsideSelection != null
                                 && controller.isContentOffsetInSelection(lineIndex, position)) {
                                 onTapInsideSelection(offset)
-                                return@detectTapGestures
+                                return@detectLineTap
                             }
                             onTapStarting?.invoke()
                             controller.setContentCursorAt(lineIndex, position)
