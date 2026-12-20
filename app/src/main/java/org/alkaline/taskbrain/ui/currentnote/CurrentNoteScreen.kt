@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -708,15 +707,29 @@ fun CurrentNoteScreen(
             onCollapsedStateChange = { showOfflineIcon = it }
         )
 
-        // Loading indicator
-        val isInitialLoad = loadStatus is LoadStatus.Loading && editorContent.userContent.isEmpty()
-        if (isInitialLoad) {
+        // Loading indicator: also covers a loaded note the editor hasn't drawn yet (before the
+        // first load result, and the frame before the editor's first composition with content,
+        // which takes ~1s on a slow phone) — otherwise the editor shows blank meanwhile.
+        val awaitingContent = editorContent.userContent.isEmpty() && when (val status = loadStatus) {
+            null, is LoadStatus.Loading -> true
+            is LoadStatus.Success -> status.lines.any { it.content.isNotEmpty() }
+            else -> false
+        }
+        if (awaitingContent) {
             Box(
                 modifier = Modifier.weight(1f).fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator()
+                    // The platform spinner animates on the render thread, so it keeps turning while
+                    // the main thread composes the editor; Compose's CircularProgressIndicator would freeze.
+                    androidx.compose.ui.viewinterop.AndroidView(factory = { context ->
+                        android.widget.ProgressBar(context).apply {
+                            isIndeterminate = true
+                            // The theme's primary (the "New note" button / splash purple).
+                            indeterminateTintList = android.content.res.ColorStateList.valueOf(context.getColor(R.color.purple_500))
+                        }
+                    })
                     Text(
                         text = stringResource(R.string.loading_note),
                         style = MaterialTheme.typography.bodyMedium,
@@ -788,7 +801,7 @@ fun CurrentNoteScreen(
         }
 
         // Editor
-        if (!isInitialLoad) {
+        if (!awaitingContent) {
             NoteEditorBody(
                 displayedNoteId = displayedNoteId,
                 editorContent = editorContent,
