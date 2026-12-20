@@ -622,5 +622,5 @@ fun shouldReExecute(cached: CachedDirectiveResult): Boolean {
 |-------|--------|
 | Note deleted | Clear that note's cache |
 | User logs out | Clear all caches |
-| App force stopped | In-memory lost; Firestore L2 persists |
+| App force stopped | In-memory lost; directives re-execute on next start (no L2) |
 | Manual refresh request | Clear specific directive's cache |

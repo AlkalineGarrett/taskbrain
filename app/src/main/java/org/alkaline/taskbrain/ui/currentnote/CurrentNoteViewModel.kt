@@ -40,7 +40,6 @@ import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.data.PrompterAgent
 import org.alkaline.taskbrain.data.RecurringAlarmRepository
 import org.alkaline.taskbrain.dsl.cache.MetadataHasher
-import org.alkaline.taskbrain.dsl.directives.DirectiveResultRepository
 import org.alkaline.taskbrain.dsl.runtime.NoteRepositoryOperations
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.alkaline.taskbrain.service.AlarmScheduler
@@ -60,7 +59,6 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     private val alarmStateManager: AlarmStateManager = AlarmStateManager(application),
     private val sharedPreferences: SharedPreferences = application.getSharedPreferences(org.alkaline.taskbrain.data.AccountPrefs.FILE, Context.MODE_PRIVATE),
     private val agent: PrompterAgent = PrompterAgent(),
-    private val directiveResultRepository: DirectiveResultRepository = DirectiveResultRepository(),
     // For testing: provide a way to override noteOperations without Firebase
     private val noteOperationsProvider: (() -> NoteRepositoryOperations?)? = null,
     private val recurringAlarmRepository: RecurringAlarmRepository = RecurringAlarmRepository(),
@@ -72,7 +70,6 @@ class CurrentNoteViewModel @JvmOverloads constructor(
     val directiveManager = NoteDirectiveManager(
         scope = viewModelScope,
         repository = repository,
-        directiveResultRepository = directiveResultRepository,
         noteOperationsProvider = noteOperationsProvider,
         getCurrentNoteId = { currentNoteId }
     )
@@ -464,7 +461,16 @@ class CurrentNoteViewModel @JvmOverloads constructor(
             containedNoteIds = containedNoteIds,
             directiveResults = results,
         )
-        viewModelScope.launch(Dispatchers.IO) { NoteSnapshotStore.write(uid, snapshot) }
+        val settings = org.alkaline.taskbrain.data.DisplaySettingsStore.authoritativeSlices(noteId)
+        viewModelScope.launch(Dispatchers.IO) {
+            // Sections maintained by their own patches (settings, occurrences) carry over when not
+            // known yet, so a content save never blanks them.
+            val previous = NoteSnapshotStore.read(uid, noteId)
+            NoteSnapshotStore.write(uid, snapshot.copy(
+                displaySettings = settings ?: previous?.displaySettings.orEmpty(),
+                occurrences = previous?.occurrences.orEmpty(),
+            ))
+        }
     }
 
     /**
@@ -644,6 +650,10 @@ class CurrentNoteViewModel @JvmOverloads constructor(
             if (snapshot != null && !snapshot.dirty) {
                 Log.d(TAG, "loadContent: cold-start snapshot serve for $noteId (${snapshot.lines.size} lines, ${snapshot.directiveResults.size} directives, ${snapshot.containedNoteIds.size} embedded notes)")
                 directiveManager.primeBootstrapResults(noteId, snapshot.directiveResults)
+                // Collapse state and completed-occurrence rows come from Firestore reads that queue
+                // behind the hydrate; serve them from the snapshot so the first paint is the final one.
+                org.alkaline.taskbrain.data.DisplaySettingsStore.prime(uid, noteId, snapshot.displaySettings)
+                org.alkaline.taskbrain.data.SnapshotOccurrences.prime(noteId, snapshot.occurrences)
                 applyNoteContent(noteId, snapshot.lines, snapshot.isDeleted, snapshot.showCompleted)
                 scheduleRecordView(noteId)
                 reconcileMainNoteAfterHydrate(noteId)
@@ -1376,6 +1386,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
             _saveStatus.value = UnifiedSaveStatus.Idle
         }
     }
+
 }
 
 /**
@@ -1395,6 +1406,7 @@ sealed class UnifiedSaveStatus {
     /** @param noteId the note that was saved (may differ from currentNoteId after a tab switch) */
     data class Saved(val noteId: String) : UnifiedSaveStatus()
     data class PartialError(val failedNoteIds: List<String>, val error: Throwable) : UnifiedSaveStatus()
+
 }
 
 sealed class LoadStatus {

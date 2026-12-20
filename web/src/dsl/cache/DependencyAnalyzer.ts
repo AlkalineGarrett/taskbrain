@@ -1,3 +1,4 @@
+import { taskAttribute } from '../taskAttributes'
 import type { Expression } from '../language/Expression'
 import type { DirectiveDependencies, HierarchyPath, HierarchyAccessPattern } from './DirectiveDependencies'
 import { NoteField, EMPTY_DEPENDENCIES } from './DirectiveDependencies'
@@ -111,7 +112,10 @@ function analyzeExpression(expr: Expression, ctx: AnalysisContext): void {
       break
 
     case 'Assignment':
-      ctx.isMutating = true
+      // Inert task attributes on the line's own note ({.due: …}) change nothing: not mutating.
+      if (!(expr.target.kind === 'PropertyAccess' && expr.target.target.kind === 'CurrentNoteRef' && taskAttribute(expr.target.property))) {
+        ctx.isMutating = true
+      }
       analyzeExpression(expr.target, ctx)
       analyzeExpression(expr.value, ctx)
       break

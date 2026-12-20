@@ -99,4 +99,39 @@ class DisplaySettingsSyncTest {
         assertEquals(BandState.Collapsed, DisplaySettingsStore.resolve("N", listOf("dormant"), CollapsibleBand.Completed))
         verify(exactly = 1) { context.addSnapshotListener(MetadataChanges.INCLUDE, any<EventListener<DocumentSnapshot>>()) }
     }
+
+    private fun listenerSnapshot(data: Map<String, Any>?, fromCache: Boolean): DocumentSnapshot = mockk(relaxed = true) {
+        every { this@mockk.data } returns data
+        every { exists() } returns (data != null)
+        every { metadata } returns mockk { every { hasPendingWrites() } returns false; every { isFromCache } returns fromCache }
+    }
+
+    // Cold start: a snapshot-primed collapse state paints before the listener (which waits behind the hydrate).
+    @Test fun snapshotPrimedSettingsServeUntilTheServerAnswersAndOnlyServerDataIsSnapshotted() {
+        val listener = slot<EventListener<DocumentSnapshot>>()
+        every { context.addSnapshotListener(MetadataChanges.INCLUDE, capture(listener)) } returns mockk(relaxed = true)
+        DisplaySettingsStore.clear()
+        DisplaySettingsStore.prime("user", "N", mapOf(DEFAULT_DEVICE to mapOf("parent" to mapOf("future" to "collapsed"))))
+        DisplaySettingsStore.start(db, "user")
+        DisplaySettingsStore.subscribe("N")
+        assertEquals(BandState.Collapsed, DisplaySettingsStore.resolve("N", listOf("parent"), CollapsibleBand.Future))
+        assertNull("primed data is never written back as authoritative", DisplaySettingsStore.authoritativeSlices("N"))
+        // A cache miss says nothing: the primed state stays.
+        listener.captured.onEvent(listenerSnapshot(null, fromCache = true), null)
+        assertEquals(BandState.Collapsed, DisplaySettingsStore.resolve("N", listOf("parent"), CollapsibleBand.Future))
+        // The server answer replaces it and becomes snapshot-worthy.
+        listener.captured.onEvent(listenerSnapshot(mapOf("parent" to mapOf("future" to "expanded")), fromCache = false), null)
+        assertEquals(BandState.Expanded, DisplaySettingsStore.resolve("N", listOf("parent"), CollapsibleBand.Future))
+        assertEquals(mapOf(DEFAULT_DEVICE to mapOf("parent" to mapOf("future" to "expanded"))), DisplaySettingsStore.authoritativeSlices("N"))
+        // Once the server has answered, a later prime can't override it.
+        DisplaySettingsStore.prime("user", "N", mapOf(DEFAULT_DEVICE to mapOf("parent" to mapOf("future" to "collapsed"))))
+        assertEquals(BandState.Expanded, DisplaySettingsStore.resolve("N", listOf("parent"), CollapsibleBand.Future))
+    }
+
+    @Test fun anotherAccountsPrimedSettingsAreDroppedOnStart() {
+        DisplaySettingsStore.clear()
+        DisplaySettingsStore.prime("someone-else", "N", mapOf(DEFAULT_DEVICE to mapOf("parent" to mapOf("future" to "collapsed"))))
+        DisplaySettingsStore.start(db, "user")
+        assertEquals(BandState.Expanded, DisplaySettingsStore.resolve("N", listOf("parent"), CollapsibleBand.Future))
+    }
 }

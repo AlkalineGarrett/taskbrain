@@ -34,6 +34,19 @@ independent of Firestore. `NoteSnapshotStore` writes one JSON file per note unde
   `{view}` result** — a serialized `ViewVal` carrying every embedded note's
   rendered content, so the embedded view paints too;
 - the ids of every embedded note (for invalidation).
+- the note context's band-collapse settings (`DisplaySettingsStore` slices, by device);
+- the newest occurrence of each recurring line (`LineHistoryRepository`), which the
+  completed-occurrence rows render.
+
+**Rule: anything the first paint reads from Firestore belongs in the snapshot.** Every
+Firestore read queues behind the hydrate, so a section missing here paints wrong (or not at
+all) for the length of the hydrate — seconds on a slow phone — and then visibly corrects.
+Collapse settings and occurrence history were added after the snapshot and were missing from
+it until 2026-12-20 (bands expanded, completed rows absent until the hydrate). When adding UI
+state that comes from Firestore, add it here: a field on `NoteSnapshot`, written only from
+authoritative data (never a pre-hydrate guess — `DisplaySettingsStore.authoritativeSlices`
+returns null until the server has answered), primed on Path 0, and patched
+(`NoteSnapshotStore.patch`) when it changes without a note save.
 
 Reading a snapshot is plain file IO on no shared worker, so first paint drops
 from ~1.4s to tens of ms. Measured: the snapshot serve fires *before the hydrate

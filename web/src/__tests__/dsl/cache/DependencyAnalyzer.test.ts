@@ -106,6 +106,12 @@ describe('DependencyAnalyzer', () => {
       expect(result.isMutating).toBe(true)
     })
 
+    it('inert task attributes on the current note are not mutating', () => {
+      // Parity: DependencyAnalyzerTest "inert task attributes are not mutating".
+      const expr = { kind: 'Assignment', target: prop(selfRef(), 'start'), value: prop(selfRef(), 'name'), position: 0 } as Expression
+      expect(analyze(expr).isMutating).toBe(false)
+    })
+
     it('non-mutating expression is not flagged', () => {
       const result = analyze(prop(selfRef(), 'name'))
       expect(result.isMutating).toBe(false)

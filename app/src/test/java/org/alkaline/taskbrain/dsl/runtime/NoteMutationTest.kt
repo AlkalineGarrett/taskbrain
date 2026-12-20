@@ -147,6 +147,20 @@ class NoteMutationTest {
         assertEquals(testNote.id to "new/path", mockOps.updatedPaths[0])
     }
 
+    // Parity: web NoteMutation.test "an unchanged path or name writes nothing".
+    // Mutating directives re-run once per session (no cross-session result store), so the
+    // common re-run — the value is already set — must cost no query and no write.
+    @Test
+    fun `an unchanged path or name writes nothing`() {
+        mockOps.addNote(testNote)
+
+        execute("{.path: \"journal/2026-01-25\"}", currentNote = testNote.toNote())
+        execute("{.name: \"Test content\"}", currentNote = testNote.toNote())
+
+        assertEquals(emptyList<Pair<String, String>>(), mockOps.updatedPaths)
+        assertEquals(emptyList<Pair<String, String>>(), mockOps.updatedContents)
+    }
+
     @Test
     fun `assign name to current note`() {
         mockOps.addNote(testNote)

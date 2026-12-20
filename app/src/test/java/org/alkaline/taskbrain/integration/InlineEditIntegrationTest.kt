@@ -9,7 +9,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStore
-import org.alkaline.taskbrain.dsl.directives.DirectiveResultRepository
 import org.alkaline.taskbrain.ui.currentnote.NoteDirectiveManager
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -35,7 +34,6 @@ class InlineEditIntegrationTest {
         val manager = NoteDirectiveManager(
             scope = this,
             repository = repository,
-            directiveResultRepository = mockk<DirectiveResultRepository>(),
             noteOperationsProvider = { null },
             getCurrentNoteId = { "host" },
         )
@@ -66,7 +64,6 @@ class InlineEditIntegrationTest {
         val manager = NoteDirectiveManager(
             scope = this,
             repository = repository,
-            directiveResultRepository = mockk<DirectiveResultRepository>(),
             noteOperationsProvider = { null },
             getCurrentNoteId = { "host" },
         )

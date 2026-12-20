@@ -21,6 +21,8 @@ object IndentationUtils {
 
     /**
      * Root and top-level are 0. Returns 0 if the line index is out of bounds.
+     * O(lines): derives the whole note's structure. For several lines, call
+     * [structuralIndentLevels] once and index it — per-line calls are O(n²).
      */
     fun getIndentLevel(lines: List<LineState>, lineIndex: Int): Int {
         if (lineIndex < 0 || lineIndex >= lines.size) return 0
@@ -33,10 +35,11 @@ object IndentationUtils {
      */
     fun getLogicalBlock(lines: List<LineState>, startIndex: Int): IntRange {
         if (startIndex !in lines.indices) return startIndex..startIndex
-        val startIndent = getIndentLevel(lines, startIndex)
+        val levels = structuralIndentLevels(lines)
+        val startIndent = levels[startIndex]
         var endIndex = startIndex
         for (i in (startIndex + 1) until lines.size) {
-            if (getIndentLevel(lines, i) <= startIndent) break
+            if (levels[i] <= startIndent) break
             endIndex = i
         }
         return startIndex..endIndex

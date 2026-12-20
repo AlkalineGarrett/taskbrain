@@ -27,7 +27,6 @@ import org.alkaline.taskbrain.dsl.cache.RefreshScheduler
 import org.alkaline.taskbrain.dsl.cache.RefreshTriggerAnalyzer
 import org.alkaline.taskbrain.dsl.directives.DirectiveFinder
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
-import org.alkaline.taskbrain.dsl.directives.DirectiveResultRepository
 import org.alkaline.taskbrain.dsl.directives.DirectiveSegment
 import org.alkaline.taskbrain.dsl.directives.ScheduleManager
 import org.alkaline.taskbrain.dsl.directives.onceAwareKey
@@ -46,16 +45,11 @@ import org.alkaline.taskbrain.dsl.runtime.NoteRepositoryOperations
 import org.alkaline.taskbrain.dsl.runtime.PersistableOnceCache
 import org.alkaline.taskbrain.dsl.runtime.values.AlarmVal
 import org.alkaline.taskbrain.dsl.runtime.values.ButtonVal
-import org.alkaline.taskbrain.dsl.runtime.values.DateTimeVal
-import org.alkaline.taskbrain.dsl.runtime.values.DateVal
-import org.alkaline.taskbrain.dsl.runtime.values.TimeVal
-import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.alkaline.taskbrain.dsl.ui.ButtonExecutionState
 
 class NoteDirectiveManager(
     private val scope: CoroutineScope,
     private val repository: NoteRepository,
-    private val directiveResultRepository: DirectiveResultRepository,
     private val noteOperationsProvider: (() -> NoteRepositoryOperations?)?,
     private val getCurrentNoteId: () -> String
 ) {
@@ -247,19 +241,6 @@ class NoteDirectiveManager(
                     )
                     allMutations.addAll(cachedResult.mutations)
                     registerRefreshTriggersIfNeeded(directive.sourceText, currentNote?.id)
-
-                    // Store in Firestore using text hash (skip view/alarm results)
-                    val resultValue = cachedResult.result.toValue()
-                    val isViewResult = resultValue is ViewVal
-                    val isAlarmResult = resultValue is AlarmVal
-                    if (!isViewResult && !isAlarmResult) {
-                        val textHash = DirectiveResult.hashDirective(directive.sourceText)
-                        directiveResultRepository.saveResult(savedNoteId, textHash, cachedResult.result)
-                            .onFailure { e ->
-                                Log.e(TAG, "Failed to save directive result: $textHash", e)
-                                _saveWarning.postValue("Failed to save directive result: ${e.message}")
-                            }
-                    }
                 }
             }
 
@@ -320,74 +301,26 @@ class NoteDirectiveManager(
             return
         }
 
-        // Load cached results from Firestore (keyed by text hash)
-        val cachedByHash = directiveResultRepository.getResults(noteId)
-            .getOrElse { e ->
-                Log.e(TAG, "Failed to load directive results", e)
-                emptyMap()
-            }
-
-        // Prime the L1 cache with Firestore results (skip stale/unreliable types)
-        val directiveTexts = mutableSetOf<String>()
+        // Results aren't shared through Firestore (web parity; docs/directive-caching.md): a result
+        // persisted by another build — an older phone — is served as if current and can outlive the
+        // fix for it. Every directive executes locally against the store; the in-memory cache dedupes.
+        val directiveTexts = linkedSetOf<String>()
         for (line in content.lines()) {
             for (directive in DirectiveFinder.findDirectives(line)) {
-                directiveTexts.add(directive.sourceText)
+                // Once-directives are handled by computeDirectiveResults with per-line
+                // PersistableOnceCache — don't execute them here.
+                if (!directive.sourceText.contains("once{")) directiveTexts.add(directive.sourceText)
             }
         }
 
-        val missingTexts = mutableListOf<String>()
-        for (sourceText in directiveTexts) {
-            // Once-directives are handled by computeDirectiveResults with per-line
-            // PersistableOnceCache — don't prime or re-execute them here.
-            if (sourceText.contains("once{")) continue
-
-            val textHash = DirectiveResult.hashDirective(sourceText)
-            val cached = cachedByHash[textHash]
-            val cachedValue = cached?.toValue()
-            val cachedResultType = cached?.result?.get("type") as? String
-
-            // Skip view/temporal/alarm results — re-execute these fresh
-            val isViewResult = cachedValue is ViewVal || cachedResultType == "view"
-            val isBareTemporalResult = cachedValue is DateVal ||
-                    cachedValue is TimeVal ||
-                    cachedValue is DateTimeVal ||
-                    cachedResultType in listOf("date", "time", "datetime")
-            val isAlarmResult = cachedValue is AlarmVal || cachedResultType == "alarm"
-
-            if (cached != null && !isViewResult && !isBareTemporalResult && !isAlarmResult) {
-                cachedDirectiveExecutor.primeCache(sourceText, noteId, cached)
-            } else {
-                missingTexts.add(sourceText)
-            }
-        }
-
-        if (missingTexts.isEmpty()) {
-            if (noteId == getCurrentNoteId()) {
-                _directiveCacheGeneration.postValue((_directiveCacheGeneration.value ?: 0) + 1)
-            }
-            return
-        }
-
-        // Load notes and execute missing directives
+        // Load notes and execute the directives
         val notes = ensureNotesLoaded()
         val currentNote = NoteStore.getNote(noteId)
         val allMutations = mutableListOf<NoteMutation>()
-        for (sourceText in missingTexts) {
+        for (sourceText in directiveTexts) {
             val cachedResult = cachedDirectiveExecutor.execute(sourceText, notes, currentNote, noteOperations)
             allMutations.addAll(cachedResult.mutations)
             registerRefreshTriggersIfNeeded(sourceText, currentNote?.id)
-
-            val resultValue = cachedResult.result.toValue()
-            val isViewResult = resultValue is ViewVal
-            val isAlarmResult = resultValue is AlarmVal
-            if (!isViewResult && !isAlarmResult) {
-                val textHash = DirectiveResult.hashDirective(sourceText)
-                directiveResultRepository.saveResult(noteId, textHash, cachedResult.result)
-                    .onFailure { e ->
-                        Log.e(TAG, "Failed to save directive result: $textHash", e)
-                        _saveWarning.postValue("Failed to save directive result: ${e.message}")
-                    }
-            }
         }
         processMutations(allMutations, skipEditorCallback = true)
 

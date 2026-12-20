@@ -169,6 +169,22 @@ describe('NoteMutation', () => {
     })
   })
 
+  // Parity: NoteMutationTest "an unchanged path or name writes nothing". Mutating directives re-run
+  // once per page load, so the common re-run (value already set) must cost no query and no write.
+  describe('property assignment - unchanged', () => {
+    it('an unchanged path or name writes nothing', async () => {
+      const note = makeNote({ id: 'n1', path: 'same/path', text: 'Same Name\nLine 2' })
+      const ops = createMockNoteOperations([note])
+      const env = Environment.withAll([note], note, ops)
+      await executeAsync('{.path: "same/path"}', env)
+      await executeAsync('{.name: "Same Name"}', env)
+      expect(ops.findByPath).not.toHaveBeenCalled()
+      expect(ops.updatePath).not.toHaveBeenCalled()
+      expect(ops.getNoteById).not.toHaveBeenCalled()
+      expect(ops.updateContent).not.toHaveBeenCalled()
+    })
+  })
+
   describe('property assignment - name', () => {
     it('should assign name property', () => {
       const note = makeNote({ id: 'n1', path: 'test', text: 'Old Name\nLine 2' })

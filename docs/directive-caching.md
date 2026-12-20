@@ -80,7 +80,7 @@ The `remember` depends on:
 - `userContent` (the editor text)
 - `directiveCacheGeneration` (bumped after async cache population or explicit invalidation)
 
-On cold start, the L1 cache is empty and directives execute fresh. An async path (`loadDirectiveResults`) loads cached results from Firestore L2 and populates the L1 cache, then bumps the generation counter to trigger recomposition with cache hits.
+On cold start, the L1 cache is empty and directives execute fresh. The first paint comes from the on-disk snapshot (docs/cold-start-snapshots.md); `loadDirectiveResults` executes the note's directives against the hydrated store into L1, then bumps the generation counter to trigger recomposition with cache hits.
 
 ## Cache Invalidation
 
@@ -107,17 +107,19 @@ During inline editing of a viewed note, cache invalidation for the host note is 
 - Cleared on invalidation
 - Lost on app/page restart
 
-### L2: Firestore (Android only)
+### No L2 (either platform)
 
-- Stored at `notes/{noteId}/directiveResults/{directiveHash}`
-- Loaded on note open, populates L1
-- Written after fresh execution
-- **Excluded**: `ViewVal` results (depend on other notes, stale quickly), alarm results (trivial to re-execute)
-- Survives app restarts
+Neither platform persists directive results; both re-execute on every app start / page load (the
+cold-start snapshot covers Android's first paint). Android had a Firestore L2
+(`notes/{noteId}/directiveResults/{directiveHash}`) until 2026-12-20; it was removed because a result
+written by another build — e.g. an older phone that didn't know the `{.start: …}` task attribute — was
+served to every client as current and never re-executed, outliving the code that fixed it. Web dropped
+its copy in 2026-03 (`354a0a6d`). Existing docs remain in Firestore, unread; older builds still read and
+write them, which is why the security rules keep that path.
 
-### Web has no L2
-
-Web loses all cached results on page reload. All directives re-execute on every page visit. The synchronous `useMemo` approach ensures no flash of raw directive text during this re-execution.
+Consequence for mutating directives (`{.path: …}`, `{.name: …}`): they re-run once per session per
+device, not once ever. The setters skip the query and write when the value is already set, so the
+re-run is free.
 
 ## Flash Prevention
 

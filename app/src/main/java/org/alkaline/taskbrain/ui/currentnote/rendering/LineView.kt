@@ -72,22 +72,35 @@ private suspend fun AwaitPointerEventScope.consumeUntilRelease(pointerId: Pointe
 /**
  * Measures the rendered width of a prefix string.
  * Returns both the Dp value for layout and the pixel value for coordinate calculations.
+ * Shared across lines: a note has a handful of distinct prefixes (☐, ☑, ↺ …), so measuring
+ * per line repeated the same text layout for every row on first composition.
  */
 @Composable
 internal fun measurePrefixWidth(prefix: String, textStyle: TextStyle): Pair<Dp, Float> {
-    val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
-
     if (prefix.isEmpty()) {
         return 0.dp to 0f
     }
-
-    val widthPx = remember(prefix, textStyle) {
-        val result = textMeasurer.measure(prefix, textStyle)
-        result.size.width.toFloat()
+    val fontFamilyResolver = androidx.compose.ui.platform.LocalFontFamilyResolver.current
+    val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val widthPx = SharedPrefixWidths.get(prefix, textStyle, density, layoutDirection) {
+        androidx.compose.ui.text.TextMeasurer(fontFamilyResolver, density, layoutDirection, cacheSize = 0)
+            .measure(prefix, textStyle).size.width.toFloat()
     }
-
     return with(density) { widthPx.toDp() } to widthPx
+}
+
+/** Main-thread memo of prefix widths, keyed by everything that changes the measurement. */
+private object SharedPrefixWidths {
+    private data class Key(val prefix: String, val style: TextStyle, val density: Float, val fontScale: Float, val direction: androidx.compose.ui.unit.LayoutDirection)
+    private const val MAX_ENTRIES = 256
+    private val widths = HashMap<Key, Float>()
+    fun get(prefix: String, style: TextStyle, density: androidx.compose.ui.unit.Density, direction: androidx.compose.ui.unit.LayoutDirection, measure: () -> Float): Float {
+        val key = Key(prefix, style, density.density, density.fontScale, direction)
+        widths[key]?.let { return it }
+        if (widths.size >= MAX_ENTRIES) widths.clear()
+        return measure().also { widths[key] = it }
+    }
 }
 
 // =============================================================================

@@ -38,6 +38,14 @@ internal fun rememberTaskAttentionDisplay(
     val showCompleted by showCompletedFlow.collectAsState(NoteStore.notes.value.find { it.id == context }?.showCompleted)
     val version by DisplaySettingsStore.version.collectAsState()
     val scope = rememberCoroutineScope()
+    // Keep the cold-start snapshot's collapse state current (only from server-delivered settings).
+    LaunchedEffect(context, version) {
+        val slices = DisplaySettingsStore.authoritativeSlices(context) ?: return@LaunchedEffect
+        val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: return@LaunchedEffect
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            org.alkaline.taskbrain.data.NoteSnapshotStore.patch(uid, context) { it.copy(displaySettings = slices) }
+        }
+    }
     DisposableEffect(context) { val stop = DisplaySettingsStore.subscribe(context); onDispose { stop() } }
     LaunchedEffect(context, showCompleted, version) { showCompleted?.let { DisplaySettingsStore.seed(context, it) } }
     val byId = remember(lines, lines.map { it.effectiveId }) { bandAncestorsById(lines) }
@@ -72,7 +80,9 @@ internal fun rememberTaskAttentionDisplay(
         }
     }
     val historyIds = ids.filterIndexed { i, id -> configs[i].recurring && controller.state.isSavedBranchId(id) }.sorted()
-    var history by remember(controller) { mutableStateOf<Map<String, org.alkaline.taskbrain.data.LineHistoryEntry>>(emptyMap()) }
+    // Starts from the cold-start snapshot (if any) so completed rows paint before the live read,
+    // which queues behind the note hydrate; the read replaces it.
+    var history by remember(controller, controller.state.parentId) { mutableStateOf(org.alkaline.taskbrain.data.SnapshotOccurrences.get(controller.state.parentId)) }
     LaunchedEffect(historyIds, controller.state.attentionSaveVersion) {
         if (historyIds.isEmpty()) { history = emptyMap(); controller.state.occurrenceError = null; return@LaunchedEffect }
         try {
@@ -80,6 +90,13 @@ internal fun rememberTaskAttentionDisplay(
             history = coroutineScope { historyIds.map { async { repo.readPage(it, 1, newestFirst = true) } }.awaitAll() }
                 .flatten().associateBy { it.branchId }
             controller.state.occurrenceError = null
+            val noteId = controller.state.parentId
+            val read = history.values.toList()
+            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid?.let { uid ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    org.alkaline.taskbrain.data.NoteSnapshotStore.patch(uid, noteId) { it.copy(occurrences = read) }
+                }
+            }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { controller.state.occurrenceError = e.message }
     }

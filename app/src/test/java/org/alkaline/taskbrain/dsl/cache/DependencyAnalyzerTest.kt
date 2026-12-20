@@ -297,4 +297,12 @@ class DependencyAnalyzerTest {
         val directive = Parser(tokens, code).parseDirective()
         return DependencyAnalyzer.analyze(directive.expression)
     }
+
+    // Parity: web DependencyAnalyzer.test "inert task attributes on the current note are not mutating".
+    @Test
+    fun `inert task attributes are not mutating`() {
+        assertFalse(analyze("""{.start: parse_datetime("2099-01-01 09:00")}""").isMutating)
+        assertFalse(analyze("""{.resolved_at: parse_datetime("2026-12-06 11:27:48")}""").isMutating)
+        assertTrue(analyze("""{.path: "inbox"}""").isMutating)
+    }
 }

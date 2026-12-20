@@ -66,6 +66,8 @@ object NotePropertyHandler {
             "path" -> {
                 val newPath = (value as? StringVal)?.value
                     ?: throw ExecutionException("path must be a string")
+                // Already set (the usual case for a re-run, once per session): no query, no write.
+                if (newPath == note.path) return
                 val updatedNote = kotlinx.coroutines.runBlocking {
                     ops.updatePath(note.id, newPath)
                 }
@@ -74,6 +76,7 @@ object NotePropertyHandler {
             "name" -> {
                 val newName = (value as? StringVal)?.value
                     ?: throw ExecutionException("name must be a string")
+                if (newName == note.text.lines().firstOrNull()) return
                 // Fetch fresh content from Firestore to avoid stale cache issues
                 val freshNote = kotlinx.coroutines.runBlocking {
                     ops.getNoteById(note.id)

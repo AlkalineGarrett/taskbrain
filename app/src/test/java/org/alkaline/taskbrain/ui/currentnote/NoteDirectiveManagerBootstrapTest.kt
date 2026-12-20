@@ -16,7 +16,6 @@ import org.alkaline.taskbrain.data.NoteRepository
 import org.alkaline.taskbrain.data.NoteStore
 import org.alkaline.taskbrain.data.toNote
 import org.alkaline.taskbrain.dsl.directives.DirectiveResult
-import org.alkaline.taskbrain.dsl.directives.DirectiveResultRepository
 import org.alkaline.taskbrain.dsl.directives.onceAwareKey
 import org.alkaline.taskbrain.dsl.runtime.values.ViewVal
 import org.junit.After
@@ -52,7 +51,6 @@ class NoteDirectiveManagerBootstrapTest {
         manager = NoteDirectiveManager(
             scope = CoroutineScope(Dispatchers.Unconfined),
             repository = mockk(relaxed = true),
-            directiveResultRepository = mockk<DirectiveResultRepository>(relaxed = true),
             noteOperationsProvider = null,
             getCurrentNoteId = { "note_1" },
         )
@@ -122,7 +120,6 @@ class NoteDirectiveManagerBootstrapTest {
         val mgr = NoteDirectiveManager(
             scope = CoroutineScope(Dispatchers.Unconfined),
             repository = mockk(relaxed = true),
-            directiveResultRepository = mockk<DirectiveResultRepository>(relaxed = true),
             noteOperationsProvider = { null },
             getCurrentNoteId = { "note_1" },
         )
@@ -153,7 +150,6 @@ class NoteDirectiveManagerBootstrapTest {
         val mgr = NoteDirectiveManager(
             scope = CoroutineScope(Dispatchers.Unconfined),
             repository = mockk(relaxed = true),
-            directiveResultRepository = mockk<DirectiveResultRepository>(relaxed = true),
             noteOperationsProvider = { null },
             getCurrentNoteId = { "main_n" },
         )

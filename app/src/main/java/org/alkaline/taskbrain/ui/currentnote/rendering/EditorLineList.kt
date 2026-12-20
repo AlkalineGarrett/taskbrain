@@ -65,6 +65,7 @@ internal fun EditorLineList(
     if (addLineRows != null) addLineGaps[0]?.let { depth -> AddLineRow(0, depth, addLineRows) }
     // One effectiveId→line map per render, reused by every row's bandAncestors call.
     val bandById = org.alkaline.taskbrain.ui.currentnote.bandAncestorsById(state.lines)
+    val indentLevels = org.alkaline.taskbrain.ui.currentnote.structuralIndentLevels(state.lines)
     for ((itemIdx, item) in displayItems.withIndex()) {
         // Key by `tempId` (NOT effectiveId): the LineState instance survives a move AND the
         // save (same instance), changing only on a full reconcile;
@@ -129,6 +130,7 @@ internal fun EditorLineList(
                         symbolOverlays = symbolOverlaysFor(index, lineState),
                         rowModifier = rowModifierFor(lineState),
                         bandById = bandById,
+                        indentLevels = indentLevels,
                     )
                     lineExtras(index, lineState)
                     }

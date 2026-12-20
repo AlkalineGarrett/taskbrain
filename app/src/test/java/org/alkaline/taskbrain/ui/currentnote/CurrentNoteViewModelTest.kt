@@ -52,7 +52,6 @@ class CurrentNoteViewModelTest {
             statsRepository = stats, alarmRepository = mockk(),
             alarmScheduler = mockk(), alarmStateManager = mockk(),
             sharedPreferences = prefs, agent = mockk(),
-            directiveResultRepository = mockk(relaxed = true),
             noteOperationsProvider = { null }, recurringAlarmRepository = mockk(),
             templateManager = mockk(), auth = auth, firestore = firestore,
         )

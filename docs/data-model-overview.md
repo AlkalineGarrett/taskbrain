@@ -37,7 +37,7 @@ Views edit the referenced backing note/subtree; they do not add a second structu
 
 ```text
 /notes/{branchId}                               — note branches
-/notes/{noteId}/directiveResults/{hash}          — Android L2 display results
+/notes/{noteId}/directiveResults/{hash}          — legacy directive results (unread by current builds)
 /lineHistory/{branchId}/occurrences/{id}         — paged occurrence history
 /users/{userId}                                 — change-signal fields
 /users/{userId}/alarms/{alarmId}                 — Android alarm instances
@@ -48,7 +48,7 @@ Views edit the referenced backing note/subtree; they do not add a second structu
 /users/{userId}/noteStats/{noteId}               — view statistics
 ```
 
-Firestore is the authoritative backend. Its persistent cache supports local reads; Android also keeps per-note cold-start snapshots and a recent-tabs cache. These bootstrap caches are not authoritative and must reconcile with the store. Directive dependency caches are in memory on both platforms; only Android persists L2 display results.
+Firestore is the authoritative backend. Its persistent cache supports local reads; Android also keeps per-note cold-start snapshots and a recent-tabs cache. These bootstrap caches are not authoritative and must reconcile with the store. Directive dependency caches are in memory on both platforms; neither persists directive display results.
 
 ## Tasks and alarms
 

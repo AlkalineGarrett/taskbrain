@@ -211,12 +211,12 @@ Path: `/users/{userId}/scheduleExecutions/{executionId}`
 
 ## Directive dependency cache (in memory)
 
-Android separately persists display results in `directiveResults` below; web has no Firestore L2 result cache. See [directive caching](directive-caching.md).
+Neither platform persists directive display results any more; `directiveResults` below is legacy. See [directive caching](directive-caching.md).
 
 ## Collection: `directiveResults` (per note)
 Path: `/notes/{noteId}/directiveResults/{directiveHash}`
 
-Android writes L2 display results here. There is no current second user-scoped L2 path.
+Legacy: current builds neither read nor write here (removed 2026-12-20, docs/directive-caching.md). Builds older than that still do, so the rules keep the path; the docs are otherwise orphaned and safe to delete once no old build is in use.
 
 ### Document Structure
 ```json

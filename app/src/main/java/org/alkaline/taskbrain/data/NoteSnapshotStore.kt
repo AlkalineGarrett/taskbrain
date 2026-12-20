@@ -19,6 +19,13 @@ import java.io.File
  * paint before the full note store has hydrated.
  * - [containedNoteIds]: ids of every note the view embeds, so a delta pull can
  * mark this snapshot dirty when one of them changes remotely.
+ * - [displaySettings]: the note context's band-collapse settings, by device ([DisplaySettingsStore]).
+ * - [occurrences]: the newest history entry of each recurring line ([LineHistoryRepository]), which
+ * the completed-occurrence rows render.
+ *
+ * Anything the first paint reads from Firestore belongs here: without it the cold-start paint differs
+ * from the hydrated one (bands expanded, occurrence rows missing) until the hydrate frees Firestore's
+ * worker — seconds on a slow phone. See docs/cold-start-snapshots.md.
  *
  * A snapshot is a NON-AUTHORITATIVE bootstrap cache. The background hydrate is always the authority and
  * always reconciles: a snapshot only has to be good enough for the first paint, and is corrected within the
@@ -32,7 +39,21 @@ data class NoteSnapshot(
     val containedNoteIds: List<String>,
     val directiveResults: Map<String, DirectiveResult>,
     val dirty: Boolean = false,
+    val displaySettings: Map<String, DisplaySettings> = emptyMap(),
+    val occurrences: List<LineHistoryEntry> = emptyList(),
 )
+
+/**
+ * Cold-start occurrence history served from a [NoteSnapshot], by note id, until the live read
+ * replaces it (rememberTaskAttentionDisplay). Non-authoritative, like the rest of the snapshot.
+ */
+object SnapshotOccurrences : SessionScoped {
+    init { SignedInSession.register(this) }
+    override fun endSession() = byNote.clear()
+    private val byNote = java.util.concurrent.ConcurrentHashMap<String, Map<String, LineHistoryEntry>>()
+    fun prime(noteId: String, entries: List<LineHistoryEntry>) { byNote[noteId] = entries.associateBy { it.branchId } }
+    fun get(noteId: String): Map<String, LineHistoryEntry> = byNote[noteId].orEmpty()
+}
 
 /**
  * On-disk, per-user cache of [NoteSnapshot]s — one JSON file per note under
@@ -96,6 +117,22 @@ object NoteSnapshotStore {
             evictIfNeeded(userId)
         } catch (e: Exception) {
             Log.w(TAG, "write failed for ${snapshot.noteId}: ${e.message}")
+        }
+    }
+
+    /**
+     * Rewrite an existing snapshot's sections (no-op when the note has none). For sections that change
+     * without a note save — collapse settings, occurrence history — so the next cold start sees them.
+     */
+    fun patch(userId: String, noteId: String, transform: (NoteSnapshot) -> NoteSnapshot) {
+        val file = fileFor(userId, noteId) ?: return
+        if (!file.exists()) return
+        try {
+            val current = deserialize(JSONObject(file.readText()))
+            val next = transform(current)
+            if (next != current) file.writeText(serialize(next).toString())
+        } catch (e: Exception) {
+            Log.w(TAG, "patch failed for $noteId: ${e.message}")
         }
     }
 
@@ -177,6 +214,20 @@ object NoteSnapshotStore {
                 })
             }
         })
+        put("displaySettings", JSONObject().apply {
+            s.displaySettings.forEach { (device, slice) -> put(device, valueToJson(slice)) }
+        })
+        put("occurrences", JSONArray().apply {
+            s.occurrences.forEach { e ->
+                put(JSONObject().apply {
+                    put("branchId", e.branchId)
+                    put("anchorMs", e.anchorMs)
+                    put("glyph", e.glyph ?: JSONObject.NULL)
+                    put("due", e.due ?: JSONObject.NULL)
+                    put("resolvedAt", e.resolvedAt ?: JSONObject.NULL)
+                })
+            }
+        })
     }
 
     private fun deserialize(obj: JSONObject): NoteSnapshot {
@@ -209,6 +260,17 @@ object NoteSnapshotStore {
                 collapsed = r.optBoolean("collapsed", true),
             )
         }
+        val settingsObj = obj.optJSONObject("displaySettings") ?: JSONObject()
+        val displaySettings = settingsObj.keys().asSequence().associateWith { device ->
+            @Suppress("UNCHECKED_CAST")
+            (jsonToValue(settingsObj.getJSONObject(device)) as Map<String, Map<String, String>>)
+        }
+        val occArr = obj.optJSONArray("occurrences") ?: JSONArray()
+        val occurrences = (0 until occArr.length()).map { i ->
+            val o = occArr.getJSONObject(i)
+            fun str(key: String) = o.opt(key).takeUnless { it == JSONObject.NULL } as? String
+            LineHistoryEntry(o.getString("branchId"), o.getLong("anchorMs"), str("glyph"), str("due"), str("resolvedAt"))
+        }
         return NoteSnapshot(
             noteId = obj.getString("noteId"),
             isDeleted = obj.optBoolean("isDeleted", false),
@@ -217,6 +279,8 @@ object NoteSnapshotStore {
             containedNoteIds = contained,
             directiveResults = results,
             dirty = obj.optBoolean("dirty", false),
+            displaySettings = displaySettings,
+            occurrences = occurrences,
         )
     }
 

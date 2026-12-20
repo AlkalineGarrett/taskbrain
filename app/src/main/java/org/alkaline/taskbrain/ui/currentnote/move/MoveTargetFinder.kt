@@ -1,5 +1,6 @@
 package org.alkaline.taskbrain.ui.currentnote.move
 
+import org.alkaline.taskbrain.ui.currentnote.structuralIndentLevels
 import org.alkaline.taskbrain.ui.currentnote.LineState
 import org.alkaline.taskbrain.ui.currentnote.move.MoveTargetFinder.findMoveDownTarget
 import org.alkaline.taskbrain.ui.currentnote.selection.EditorSelection
@@ -22,12 +23,13 @@ object MoveTargetFinder {
         lineRange: IntRange,
         hiddenIndices: Set<Int> = emptySet()
     ): Int? {
+        val levels = structuralIndentLevels(lines)
         if (lineRange.first <= 0) return null
-        val firstIndent = IndentationUtils.getIndentLevel(lines, lineRange.first)
+        val firstIndent = levels.getOrElse(lineRange.first) { 0 }
         var target = lineRange.first - 1
 
         // Skip hidden lines and deeper lines (children of a previous group)
-        while (target > 0 && (hiddenIndices.contains(target) || IndentationUtils.getIndentLevel(lines, target) > firstIndent)) {
+        while (target > 0 && (hiddenIndices.contains(target) || levels.getOrElse(target) { 0 } > firstIndent)) {
             target--
         }
         // If target itself is hidden, no valid move
@@ -39,12 +41,12 @@ object MoveTargetFinder {
         // and the separator should be treated as one unit for move purposes.
         // Only skip if the block's shallowest indent <= the target's indent
         // (don't jump across indent boundaries).
-        val targetIndent = IndentationUtils.getIndentLevel(lines, target)
+        val targetIndent = levels.getOrElse(target) { 0 }
         var probe = target
         var shallowest = Int.MAX_VALUE
         while (probe > 0 && hiddenIndices.contains(probe - 1)) {
             probe--
-            shallowest = minOf(shallowest, IndentationUtils.getIndentLevel(lines, probe))
+            shallowest = minOf(shallowest, levels.getOrElse(probe) { 0 })
         }
         if (shallowest <= targetIndent || shallowest <= firstIndent) {
             target = probe
@@ -62,6 +64,7 @@ object MoveTargetFinder {
         lineRange: IntRange,
         hiddenIndices: Set<Int> = emptySet()
     ): Int? {
+        val levels = structuralIndentLevels(lines)
         // Find first non-hidden line after the range
         var target = lineRange.last + 1
         while (target <= lines.lastIndex && hiddenIndices.contains(target)) {
@@ -69,8 +72,8 @@ object MoveTargetFinder {
         }
         if (target > lines.lastIndex) return null
 
-        val firstIndent = IndentationUtils.getIndentLevel(lines, lineRange.first)
-        val targetIndent = IndentationUtils.getIndentLevel(lines, target)
+        val firstIndent = levels.getOrElse(lineRange.first) { 0 }
+        val targetIndent = levels.getOrElse(target) { 0 }
 
         // Expand through the target's logical block (deeper-indented children) only
         // when the target is a sibling (same indent) or deeper. When the target is
@@ -79,7 +82,7 @@ object MoveTargetFinder {
         if (targetIndent >= firstIndent) {
             while (target < lines.lastIndex) {
                 val next = target + 1
-                if (IndentationUtils.getIndentLevel(lines, next) > targetIndent) {
+                if (levels.getOrElse(next) { 0 } > targetIndent) {
                     target++
                 } else {
                     break
@@ -103,6 +106,7 @@ object MoveTargetFinder {
         moveUp: Boolean,
         hiddenIndices: Set<Int> = emptySet()
     ): Int? {
+        val levels = structuralIndentLevels(lines)
         val range = if (hasSelection) {
             SelectionCoordinates.getSelectedLineRange(lines, selection, focusedLineIndex)
         } else {
@@ -111,8 +115,8 @@ object MoveTargetFinder {
 
         if (hasSelection) {
             // Check if first selected line is the shallowest
-            val shallowest = range.minOfOrNull { IndentationUtils.getIndentLevel(lines, it) } ?: 0
-            val firstIndent = IndentationUtils.getIndentLevel(lines, range.first)
+            val shallowest = range.minOfOrNull { levels.getOrElse(it) { 0 } } ?: 0
+            val firstIndent = levels.getOrElse(range.first) { 0 }
             if (firstIndent > shallowest) {
                 // First line isn't shallowest - move one line only
                 return if (moveUp) {
@@ -137,12 +141,13 @@ object MoveTargetFinder {
         selection: EditorSelection,
         focusedLineIndex: Int
     ): Boolean {
+        val levels = structuralIndentLevels(lines)
         if (!hasSelection) return false
         val selectedRange = SelectionCoordinates.getSelectedLineRange(lines, selection, focusedLineIndex)
 
         // Check if first line isn't the shallowest (selecting children without their context)
-        val shallowest = selectedRange.minOfOrNull { IndentationUtils.getIndentLevel(lines, it) } ?: 0
-        val firstIndent = IndentationUtils.getIndentLevel(lines, selectedRange.first)
+        val shallowest = selectedRange.minOfOrNull { levels.getOrElse(it) { 0 } } ?: 0
+        val firstIndent = levels.getOrElse(selectedRange.first) { 0 }
         if (firstIndent > shallowest) {
             return true
         }
@@ -191,20 +196,21 @@ object MoveTargetFinder {
         lines: List<LineState>,
         sourceRange: IntRange
     ): Int? {
+        val levels = structuralIndentLevels(lines)
         if (sourceRange.first < 0 || sourceRange.last >= lines.size || sourceRange.first > sourceRange.last) return null
-        val sourceIndent = IndentationUtils.getIndentLevel(lines, sourceRange.first)
+        val sourceIndent = levels.getOrElse(sourceRange.first) { 0 }
         val sourceState = lineRecycleState(lines[sourceRange.first].text)
         if (sourceState.isNonRecyclableSource()) return null
 
         var target = sourceRange.last + 1
         while (target < lines.size) {
-            val indent = IndentationUtils.getIndentLevel(lines, target)
+            val indent = levels.getOrElse(target) { 0 }
             if (indent != sourceIndent) break
             val state = lineRecycleState(lines[target].text)
             if (state != sourceState) break
             // Eligible sibling — leapfrog its full subtree.
             target++
-            while (target < lines.size && IndentationUtils.getIndentLevel(lines, target) > sourceIndent) {
+            while (target < lines.size && levels.getOrElse(target) { 0 } > sourceIndent) {
                 target++
             }
         }
@@ -228,6 +234,7 @@ object MoveTargetFinder {
         selection: EditorSelection,
         focusedLineIndex: Int
     ): RecyclePlan? {
+        val levels = structuralIndentLevels(lines)
         val sourceRange: IntRange = if (hasSelection) {
             if (wouldOrphanChildren(lines, hasSelection, selection, focusedLineIndex)) return null
             SelectionCoordinates.getSelectedLineRange(lines, selection, focusedLineIndex)
@@ -236,12 +243,12 @@ object MoveTargetFinder {
         }
         if (sourceRange.first < 0 || sourceRange.last >= lines.size) return null
 
-        val sourceIndent = IndentationUtils.getIndentLevel(lines, sourceRange.first)
+        val sourceIndent = levels.getOrElse(sourceRange.first) { 0 }
         val sourceState = lineRecycleState(lines[sourceRange.first].text)
         if (sourceState.isNonRecyclableSource()) return null
 
         for (i in sourceRange) {
-            if (IndentationUtils.getIndentLevel(lines, i) != sourceIndent) continue
+            if (levels.getOrElse(i) { 0 } != sourceIndent) continue
             if (lineRecycleState(lines[i].text) != sourceState) return null
         }
 

@@ -92,8 +92,13 @@ object DependencyAnalyzer {
             is CallExpr -> analyzeCallExpr(expr, ctx)
 
             is Assignment -> {
-                // Assignments are mutating - they modify note properties
-                ctx.isMutating = true
+                // Assignments are mutating - they modify note properties. Except the inert task
+                // attributes on the line's own note ({.due: …}): they change nothing, so they take
+                // the normal staleness path rather than the run-once mutation path.
+                val target = expr.target
+                val inert = target is PropertyAccess && target.target is CurrentNoteRef &&
+                    org.alkaline.taskbrain.dsl.TaskAttribute.of(target.property) != null
+                if (!inert) ctx.isMutating = true
                 analyzeExpression(expr.target, ctx)
                 analyzeExpression(expr.value, ctx)
             }

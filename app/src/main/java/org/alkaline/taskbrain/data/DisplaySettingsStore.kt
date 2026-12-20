@@ -36,13 +36,19 @@ object DisplaySettingsStore : SessionScoped {
     private val listeners = mutableMapOf<Pair<String, String>, ListenerRegistration>()
     private val contexts = mutableMapOf<String, Int>()
     private val seeding = mutableSetOf<String>()
+    /** Slices delivered by the server listener (not primed from a snapshot or cache-only). */
+    private val authoritative = mutableSetOf<Pair<String, String>>()
+    /** The account the held slices belong to; set by [prime] before [start] attaches. */
+    private var dataUid: String? = null
     private val _version = MutableStateFlow(0)
     val version = _version.asStateFlow()
     var error: String? = null
         private set
     private fun emit() { _version.value++ }
     fun start(database: FirebaseFirestore, userId: String) {
-        if (uid != userId) { clear(); uid = userId }
+        // Slices primed from this account's snapshot survive the attach; anything else is cleared.
+        if (uid != userId && (uid != null || (dataUid != null && dataUid != userId))) clear()
+        uid = userId; dataUid = userId
         db = database
         contexts.keys.toList().forEach(::listen)
         emit()
@@ -50,7 +56,31 @@ object DisplaySettingsStore : SessionScoped {
     fun clear() {
         epoch++; error = null
         listeners.values.forEach { it.remove() }; listeners.clear()
-        slices.clear(); pending.clear(); seeding.clear(); db = null; uid = null; emit()
+        slices.clear(); pending.clear(); seeding.clear(); authoritative.clear(); db = null; uid = null; dataUid = null; emit()
+    }
+
+    /**
+     * Cold start: seed [context]'s slices from [userId]'s on-disk snapshot so the first paint has the
+     * collapse state, before the listener (which waits behind the note hydrate) delivers. Never
+     * overrides a slice the listener already delivered; the listener overwrites these when it does.
+     */
+    fun prime(userId: String, context: String, byDevice: Map<String, DisplaySettings>) {
+        if (dataUid != null && dataUid != userId) return
+        dataUid = userId
+        var changed = false
+        for ((device, slice) in byDevice) {
+            val key = device to context
+            if (key in authoritative) continue
+            slices[key] = slice; changed = true
+        }
+        if (changed) emit()
+    }
+
+    /** [context]'s slices by device, once the server has delivered all of them; null before (never snapshot a guess). */
+    fun authoritativeSlices(context: String): Map<String, DisplaySettings>? {
+        val devices = setOf(currentDeviceId(), DEFAULT_DEVICE)
+        if (devices.any { (it to context) !in authoritative }) return null
+        return devices.associateWith { slices[it to context].orEmpty() }
     }
     private fun ref(context: String, device: String) = requireNotNull(db).collection("users").document(requireNotNull(uid))
         .collection("displaySettings").document(device).collection("contexts").document(context)
@@ -75,7 +105,10 @@ object DisplaySettingsStore : SessionScoped {
                 if (failure != null) { if (generation == epoch) { error = failure.message; emit() }; return@addSnapshotListenerRecorded }
                 if (snapshot == null) return@addSnapshotListenerRecorded
                 val local = snapshot.metadata.hasPendingWrites()
-                if (!local && generation == epoch) {
+                // A cache miss (no doc cached yet) says nothing; keep a snapshot-primed slice until the server answers.
+                val cacheMiss = snapshot.metadata.isFromCache && !snapshot.exists() && key in slices
+                if (!local && !cacheMiss && generation == epoch) {
+                    if (!snapshot.metadata.isFromCache) authoritative.add(key)
                     slices[key] = snapshot.data.orEmpty().mapNotNull { (id, fields) ->
                         (fields as? Map<*, *>)?.let { id to it.entries.mapNotNull { field ->
                             val name = field.key as? String; val value = field.value as? String

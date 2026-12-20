@@ -66,6 +66,9 @@ internal fun EditorLineItem(
     /** Per-render effectiveId→line map, built once by the caller and threaded into
      *  [bandAncestors] to avoid the O(n) `.find` walk. Null falls back to building it here. */
     bandById: Map<String, LineState>? = null,
+    /** Per-render structural indent levels for every line, built once by the caller
+     *  (each line deriving the whole note's structure is O(n²)). Null computes it here. */
+    indentLevels: List<Int>? = null,
 ) {
     val lineSelection = state.getLineSelection(index)
     val lineEndOffset = state.getLineStartOffset(index) + lineState.text.length
@@ -83,7 +86,7 @@ internal fun EditorLineItem(
         textStyle = if (lineState.effectiveId in state.futureLineIds) textStyle.copy(color = androidx.compose.ui.res.colorResource(org.alkaline.taskbrain.R.color.task_future)) else textStyle,
         focusRequester = focusRequester,
         selectionRange = lineSelection,
-        indentLevel = IndentationUtils.getIndentLevel(state.lines, index),
+        indentLevel = indentLevels?.getOrNull(index) ?: IndentationUtils.getIndentLevel(state.lines, index),
         selectionIncludesNewline = selectionIncludesNewline,
         onFocusChanged = { isFocused ->
             if (isFocused) {

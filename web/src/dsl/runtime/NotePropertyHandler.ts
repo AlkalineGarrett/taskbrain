@@ -50,12 +50,15 @@ export async function setProperty(nv: NoteVal, property: string, value: DslValue
   switch (property) {
     case 'path': {
       if (value.kind !== 'StringVal') throw new ExecutionException('path must be a string')
+      // Already set (the usual case for a re-run, once per page load): no query, no write.
+      if (value.value === note.path) return
       const updatedNote = await ops.updatePath(note.id, value.value)
       env.registerMutation({ noteId: note.id, updatedNote, mutationType: MutationType.PATH_CHANGED })
       break
     }
     case 'name': {
       if (value.kind !== 'StringVal') throw new ExecutionException('name must be a string')
+      if (value.value === (note.text.split('\n')[0] ?? '')) return
       const freshNote = await ops.getNoteById(note.id)
       if (!freshNote) throw new ExecutionException(`Note not found: ${note.id}`)
       const lines = freshNote.text.split('\n')

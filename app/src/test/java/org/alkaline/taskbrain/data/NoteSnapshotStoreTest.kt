@@ -186,4 +186,23 @@ class NoteSnapshotStoreTest {
             .writeText("{ not valid json")
         assertNull(NoteSnapshotStore.read(user, "note_1"))
     }
+
+    // The first paint needs the collapse state and completed-occurrence rows, not just lines + directives.
+    @Test
+    fun `collapse settings and occurrence history round-trip and patch without a content write`() {
+        val settings = mapOf(DEFAULT_DEVICE to mapOf("parent" to mapOf("future" to "collapsed"), DISPLAY_DEFAULT to mapOf("completed" to "expanded")))
+        val occurrence = LineHistoryEntry("ping", 1_766_000_000_000L, "☑", "2026-12-25T11:41:21", null)
+        NoteSnapshotStore.write(user, snapshot("n1").copy(displaySettings = settings, occurrences = listOf(occurrence)))
+        val read = NoteSnapshotStore.read(user, "n1")!!
+        assertEquals(settings, read.displaySettings)
+        assertEquals(listOf(occurrence), read.occurrences)
+
+        val newer = occurrence.copy(anchorMs = occurrence.anchorMs + 86_400_000L, resolvedAt = "2026-12-26T09:00:00")
+        NoteSnapshotStore.patch(user, "n1") { it.copy(occurrences = listOf(newer)) }
+        assertEquals(listOf(newer), NoteSnapshotStore.read(user, "n1")!!.occurrences)
+        assertEquals(settings, NoteSnapshotStore.read(user, "n1")!!.displaySettings)
+        // No snapshot, no file: a patch never creates one (only a loaded note writes a whole snapshot).
+        NoteSnapshotStore.patch(user, "absent") { it.copy(occurrences = listOf(newer)) }
+        assertNull(NoteSnapshotStore.read(user, "absent"))
+    }
 }
