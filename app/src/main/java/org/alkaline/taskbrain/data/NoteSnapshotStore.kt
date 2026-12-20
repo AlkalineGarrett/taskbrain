@@ -151,15 +151,16 @@ object NoteSnapshotStore {
     /** Mark any snapshot dirty whose main note, or an embedded note, is in
      *  [changedNoteIds] — a remote change means first paint should distrust it.
      *  Reads each of the (≤ [MAX_SNAPSHOTS_PER_USER]) files once, checking the
-     *  whole set in a single pass. */
-    fun invalidateContaining(userId: String, changedNoteIds: Set<String>) {
+     *  whole set in a single pass. [exceptNoteId]: the open note, whose snapshot its ViewModel rewrites
+     *  instead (marking it dirty would make our own save's echo distrust it). */
+    fun invalidateContaining(userId: String, changedNoteIds: Set<String>, exceptNoteId: String? = null) {
         if (changedNoteIds.isEmpty()) return
         val dir = userDir(userId) ?: return
         val files = dir.listFiles() ?: return
         for (file in files) {
             try {
                 val snap = deserialize(JSONObject(file.readText()))
-                if (snap.dirty) continue
+                if (snap.dirty || snap.noteId == exceptNoteId) continue
                 if (snap.noteId in changedNoteIds ||
                     snap.containedNoteIds.any { it in changedNoteIds }
                 ) {

@@ -95,9 +95,14 @@ snapshot can't know without the full store) — but we don't need it, because:
   edited (`dirty`/`saving` guard) and the content actually differs — otherwise
   it just adopts refreshed branchIds. This catches remote edits made while the
   app was closed (which the live invalidation below can't see).
-- **Live invalidation (belt to reconcile's suspenders):** while the app is open,
-  `NoteStore.changedNoteIds` marks any snapshot dirty whose main or embedded note
-  changed remotely (`invalidateContaining`); Path 0 distrusts dirty snapshots.
+- **Live invalidation (belt to reconcile's suspenders):** while the app is open, a
+  `NoteStore.changedNoteIds` change to the *open* note (or a note its view embeds)
+  rewrites that note's snapshot from the store (`persistSnapshotIfLoaded`); any other
+  snapshot whose main or embedded note changed is marked dirty (`invalidateContaining`,
+  which skips the open note), and Path 0 distrusts dirty snapshots. The open note is
+  never dirtied: `changedNoteIds` can't tell our own save's echo from a remote change,
+  and dirtying on our own echo sent every edit-save-restart down the slow path
+  (spinner) until 2026-12-20 (`SaveKeepsSnapshotCleanFlowTest`).
 
 ## Honest limits
 

@@ -205,4 +205,14 @@ class NoteSnapshotStoreTest {
         NoteSnapshotStore.patch(user, "absent") { it.copy(occurrences = listOf(newer)) }
         assertNull(NoteSnapshotStore.read(user, "absent"))
     }
+
+    // The open note's snapshot is rewritten by its ViewModel, not dirtied (our own save's echo).
+    @Test
+    fun `invalidation skips the open note but still dirties others embedding the change`() {
+        NoteSnapshotStore.write(user, snapshot("open", contained = listOf("embedded")))
+        NoteSnapshotStore.write(user, snapshot("other", contained = listOf("open")))
+        NoteSnapshotStore.invalidateContaining(user, setOf("open", "embedded"), exceptNoteId = "open")
+        assertFalse(NoteSnapshotStore.read(user, "open")!!.dirty)
+        assertTrue(NoteSnapshotStore.read(user, "other")!!.dirty)
+    }
 }

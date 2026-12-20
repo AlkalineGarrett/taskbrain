@@ -240,16 +240,20 @@ class CurrentNoteViewModel @JvmOverloads constructor(
 
                 detectFlattenOnReconstruct(changedIds, noteId)
 
-                // Mark any on-disk snapshot dirty whose main or embedded note
-                // just changed remotely, so a future cold start distrusts it and
-                // takes the authoritative path. (Changes made while the app was
-                // closed aren't seen here — those are caught by the post-hydrate
-                // reconcile instead; this is the belt to that's suspenders.)
+                // Keep on-disk snapshots trustworthy. The open note's snapshot (its main note or an
+                // embedded one changed) is rewritten from the store: this VM can recompute it, and
+                // marking it dirty instead made our own save's echo send the next cold start down the
+                // slow path (spinner). Other notes' snapshots can't be recomputed here, so they're
+                // marked dirty and a cold start distrusts them. (Changes made while the app was
+                // closed are caught by the post-hydrate reconcile.)
                 currentUserId()?.let { uid ->
                     if (changedIds.isNotEmpty()) {
                         val changedSet = changedIds.toSet()
                         viewModelScope.launch(Dispatchers.IO) {
-                            NoteSnapshotStore.invalidateContaining(uid, changedSet)
+                            NoteSnapshotStore.invalidateContaining(uid, changedSet, exceptNoteId = noteId)
+                        }
+                        if (noteId in changedSet || snapshotContainedNoteIds.any { it in changedSet }) {
+                            persistSnapshotIfLoaded(noteId)
                         }
                     }
                 }
@@ -441,11 +445,16 @@ class CurrentNoteViewModel @JvmOverloads constructor(
      * No-op when the store isn't loaded, the note changed under us, or there's
      * no uid. See [NoteSnapshotStore].
      */
+    /** Notes embedded in the open note's last-written snapshot (see the changedNoteIds collector). */
+    private var snapshotContainedNoteIds: Set<String> = emptySet()
+
     private fun persistSnapshotIfLoaded(noteId: String) {
         if (!NoteStore.isLoaded()) return
         if (currentNoteId != noteId) return
         val uid = currentUserId() ?: return
-        val lines = currentNoteLines
+        // The store's lines are the persisted state (a snapshot never holds unsaved edits — those
+        // are the dirty-editor cache's job); fall back to ours for a note the store heals.
+        val lines = NoteStore.getNote(noteId)?.lines ?: currentNoteLines
         val content = lines.joinToString("\n") { it.content }
         val results = directiveManager.computeDirectiveResults(content, noteId, lines.map { it.branchId })
         val containedNoteIds = results.values
@@ -453,6 +462,7 @@ class CurrentNoteViewModel @JvmOverloads constructor(
             .flatten()
             .map { it.id }
             .distinct()
+        snapshotContainedNoteIds = containedNoteIds.toSet()
         val snapshot = NoteSnapshot(
             noteId = noteId,
             isDeleted = _isNoteDeleted.value == true,
