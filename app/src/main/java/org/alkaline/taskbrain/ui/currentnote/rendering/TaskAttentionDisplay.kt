@@ -30,6 +30,10 @@ internal fun rememberTaskAttentionDisplay(
     base: CompletedDisplay, lines: List<LineState>, texts: List<String>, controller: EditorController, isHopper: Boolean = false,
 ): LiveAttentionDisplay {
     val context = LocalDisplayContext.current ?: controller.state.parentId
+    // Only the editor whose own note is the context (the main editor) keeps the cold-start snapshot
+    // current. A view's embedded editors share the host's context: each patching it re-read the host's
+    // whole snapshot — 180 times per tab switch to a 165-note view (1.5s of IO-thread work on a Galaxy S25).
+    val ownsSnapshot = context == controller.state.parentId
     val inherited = LocalDisplayAncestors.current
     // Only the context note's showCompleted (null = not loaded) — not every NoteStore emission.
     val showCompletedFlow = remember(context) {
@@ -38,9 +42,14 @@ internal fun rememberTaskAttentionDisplay(
     val showCompleted by showCompletedFlow.collectAsState(NoteStore.notes.value.find { it.id == context }?.showCompleted)
     val version by DisplaySettingsStore.version.collectAsState()
     val scope = rememberCoroutineScope()
-    // Keep the cold-start snapshot's collapse state current (only from server-delivered settings).
+    // Keep the cold-start snapshot's collapse state current (only from server-delivered settings),
+    // writing only when the settings changed since this editor last wrote them.
+    var patchedSlices by remember(context) { mutableStateOf<Map<String, org.alkaline.taskbrain.data.DisplaySettings>?>(null) }
     LaunchedEffect(context, version) {
+        if (!ownsSnapshot) return@LaunchedEffect
         val slices = DisplaySettingsStore.authoritativeSlices(context) ?: return@LaunchedEffect
+        if (slices == patchedSlices) return@LaunchedEffect
+        patchedSlices = slices
         val uid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: return@LaunchedEffect
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             org.alkaline.taskbrain.data.NoteSnapshotStore.patch(uid, context) { it.copy(displaySettings = slices) }
@@ -92,7 +101,7 @@ internal fun rememberTaskAttentionDisplay(
             controller.state.occurrenceError = null
             val noteId = controller.state.parentId
             val read = history.values.toList()
-            com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid?.let { uid ->
+            if (ownsSnapshot) com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid?.let { uid ->
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     org.alkaline.taskbrain.data.NoteSnapshotStore.patch(uid, noteId) { it.copy(occurrences = read) }
                 }
