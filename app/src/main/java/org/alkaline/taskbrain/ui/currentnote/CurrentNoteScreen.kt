@@ -242,6 +242,8 @@ fun CurrentNoteScreen(
     val agentCommandEnabled = BuildConfig.AGENT_COMMAND_ENABLED
 
     // --- Directives, view notes, inline sessions ---
+    val editorInteraction = remember { EditorInteraction() }
+    LaunchedEffect(editorInteraction, isFingerDownFlow) { editorInteraction.observe(isFingerDownFlow) }
     val directiveState = rememberDirectiveResultsAndSessions(
         userContent = editorContent.userContent,
         displayedNoteId = displayedNoteId,
@@ -251,6 +253,7 @@ fun CurrentNoteScreen(
         directiveManager = currentNoteViewModel.directiveManager,
         alarmManager = currentNoteViewModel.alarmManager,
         onInvalidateCache = recentTabsViewModel::invalidateCache,
+        awaitIdle = { editorInteraction.awaitIdle() },
     )
     val directiveResults = directiveState.directiveResults
     val viewNotes = directiveState.viewNotes
@@ -813,6 +816,7 @@ fun CurrentNoteScreen(
                 buttonExecutionStates = buttonExecutionStates,
                 buttonErrors = buttonErrors,
                 isFingerDownFlow = isFingerDownFlow,
+                editorInteraction = editorInteraction,
                 deletedNoteTextColor = deletedNoteTextColor,
                 currentNoteViewModel = currentNoteViewModel,
                 recentTabsViewModel = recentTabsViewModel,

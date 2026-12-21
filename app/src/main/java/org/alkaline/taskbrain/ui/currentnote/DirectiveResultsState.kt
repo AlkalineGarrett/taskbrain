@@ -66,6 +66,8 @@ fun rememberDirectiveResultsAndSessions(
     directiveManager: NoteDirectiveManager,
     alarmManager: NoteAlarmManager,
     onInvalidateCache: (String) -> Unit,
+    /** Suspends while the user is touching or scrolling the note (EditorInteraction.awaitIdle). */
+    awaitIdle: suspend () -> Unit = {},
 ): DirectiveResultsState {
     // userContent is the joined-text projection of editorState.lines (which mutates
     // in place — see CLAUDE.md). Every flow that changes a line's branchIds also
@@ -194,6 +196,10 @@ fun rememberDirectiveResultsAndSessions(
             // we build more. Turns "stall until all editors exist" into "editors
             // stream in top-to-bottom."
             for (chunk in viewNotes.drop(INITIAL_VIEW_SESSION_BATCH).chunked(INCREMENTAL_VIEW_SESSION_BATCH)) {
+                // Each batch's editors cost a whole frame (~500ms on a Galaxy A06, debug): never build
+                // them under a touch or scroll. Scrolling during "To do"'s fill went from 50% janky
+                // frames (p90 1.3s) to 2% (p90 47ms).
+                awaitIdle()
                 storeCreated += inlineEditState.ensureSessionsFromStore(chunk, linesOf)
                 withFrameNanos { }
             }

@@ -69,9 +69,16 @@ fun NoteTextField(
     buttonCallbacks: ButtonCallbacks = ButtonCallbacks.None,
     symbolOverlaysProvider: ((lineIndex: Int) -> List<SymbolOverlay>)? = null,
     isDirectiveExpanded: () -> Boolean = { false },
+    /** Told whether a scroll/fling is in progress, so heavy background work can wait it out. */
+    interaction: org.alkaline.taskbrain.ui.currentnote.EditorInteraction? = null,
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
+    if (interaction != null) {
+        androidx.compose.runtime.LaunchedEffect(scrollState, interaction) {
+            androidx.compose.runtime.snapshotFlow { scrollState.isScrollInProgress }.collect { interaction.scrolling.value = it }
+        }
+    }
     val density = LocalDensity.current
     var editorHeightDp by remember { mutableStateOf(0.dp) }
 
