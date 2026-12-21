@@ -62,7 +62,8 @@ function fixture() {
 it('includes nested, soft-deleted and orphaned owned records exactly once; excludes other accounts and absent parents', async () => {
   const { reader, scans } = fixture()
   const result = await measureAccount(reader, 'me')
-  expect(result.documentCount).toBe(9)
+  // The unstamped legacy directiveResults doc is not counted (no per-branch sweep).
+  expect(result.documentCount).toBe(8)
   expect(result.documentBytes).toBeGreaterThan(0)
   expect(scans).toContain('users/me/displaySettings/default/contexts')
   expect(scans).toContain('users/me/displaySettings/tablet/contexts')
@@ -72,7 +73,7 @@ it('includes nested, soft-deleted and orphaned owned records exactly once; exclu
 it('includes the account document when it exists', async () => {
   const { reader } = fixture()
   reader.get = async path => ({ path, data: {} })
-  expect((await measureAccount(reader, 'me')).documentCount).toBe(10)
+  expect((await measureAccount(reader, 'me')).documentCount).toBe(9)
 })
 
 it('never returns a partial total when a collection fails', async () => {
@@ -91,32 +92,27 @@ it('rejects a missing account before reading', async () => {
   expect(scans).toEqual([])
 })
 
-it('overlaps branch-cache requests with bounded concurrency instead of one round trip per line', async () => {
-  let active = 0, peak = 0
+// Parity: FirestoreAccountStatsTest "no per-branch directive cache scans". A query per branch cost
+// thousands of billed reads per run for a legacy cache.
+it('does not scan directive caches per branch', async () => {
+  const scanned: string[] = []
   const reader: InventoryReader = {
     async get() { return null },
     async *scan(path) {
-      if (path === 'notes') {
-        for (let i = 0; i < 40; i++) yield { path: `notes/${i}`, data: { userId: 'me' } }
-      } else if (path.endsWith('/directiveResults')) {
-        peak = Math.max(peak, ++active)
-        await new Promise(resolve => setTimeout(resolve, 1))
-        active--
-      }
+      scanned.push(path)
+      if (path === 'notes') for (let i = 0; i < 40; i++) yield { path: `notes/${i}`, data: { userId: 'me' } }
     },
   }
   expect((await measureAccount(reader, 'me')).documentCount).toBe(40)
-  expect(peak).toBeGreaterThan(1)
-  expect(peak).toBeLessThanOrEqual(16)
+  expect(scanned.filter(path => path.startsWith('notes/'))).toEqual([])
 })
 
-it('checks required group access before starting the expensive per-branch scan', async () => {
-  const { reader, scans } = fixture()
+it('fails on missing group access', async () => {
+  const { reader } = fixture()
   const scan = reader.scan
   reader.scan = async function* (path, owner, group) {
     if (group) throw new Error('missing index')
     yield* scan(path, owner, group)
   }
   await expect(measureAccount(reader, 'me')).rejects.toThrow('missing index')
-  expect(scans.some(path => path.startsWith('notes/') && path.endsWith('/directiveResults'))).toBe(false)
 })

@@ -5,7 +5,6 @@ import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.GeoPoint
 import com.google.firebase.firestore.FieldValue
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.delay
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -57,8 +56,9 @@ class FirestoreAccountStatsTest {
         }
     }
     @Test fun `nested soft-deleted and orphan records counted once excluding absent parents and foreign data`() = runTest {
-        assertEquals(9, FirestoreAccountStats.measure(reader(), "me").documentCount)
-        assertEquals(10, FirestoreAccountStats.measure(reader(userExists = true), "me").documentCount)
+        // The unstamped legacy directiveResults doc is not counted (no per-branch sweep).
+        assertEquals(8, FirestoreAccountStats.measure(reader(), "me").documentCount)
+        assertEquals(9, FirestoreAccountStats.measure(reader(userExists = true), "me").documentCount)
     }
     @Test fun `collection failure never returns partial totals`() = runTest {
         try {
@@ -77,27 +77,18 @@ class FirestoreAccountStatsTest {
         }
     }
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    @Test fun `branch cache scans use bounded concurrency and preserve totals`() = runTest {
-        var active = 0
-        var peak = 0
+    // A query per branch cost thousands of billed reads per run for a legacy cache.
+    @Test fun `no per-branch directive cache scans`() = runTest {
+        val scanned = mutableListOf<String>()
         val reader = object : AccountInventoryReader {
             override suspend fun get(path: String): StoredDocument? = null
             override suspend fun scan(path: String, owner: String?, group: Boolean, consume: suspend (StoredDocument) -> Unit) {
+                scanned.add(path)
                 if (path == "notes") repeat(64) { consume(StoredDocument("notes/$it", mapOf("userId" to "me"))) }
-                else if (path.endsWith("/directiveResults")) {
-                    active++
-                    peak = maxOf(peak, active)
-                    delay(10)
-                    active--
-                }
             }
         }
-        val progress = mutableListOf<String>()
-        assertEquals(64, FirestoreAccountStats.measure(reader, "me", progress::add).documentCount)
-        assertEquals(16, peak)
-        assertEquals(40L, testScheduler.currentTime)
-        assertEquals("Checking directive caches: 64 / 64 branches", progress.last())
+        assertEquals(64, FirestoreAccountStats.measure(reader, "me").documentCount)
+        assertEquals(emptyList<String>(), scanned.filter { it.startsWith("notes/") })
     }
 
     @Test fun `request failure preserves Firestore code cause and query context`() = runTest {

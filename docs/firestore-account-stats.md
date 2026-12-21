@@ -12,7 +12,7 @@ Each calculation reads every matching document. It also reads each owned branch'
 - The account's `alarms`, `recurringAlarms`, `schedules`, `scheduleExecutions`, `openTabs`, `searchHistory`, `noteStats`, and `displaySettings` collections.
 - `displaySettings/default/contexts`, even when the default device has no parent document; also contexts under any stored device documents.
 - All owned `notes`, including soft-deleted and cut-delete branches.
-- Directive results beneath owned branches (including unstamped caches), plus all ownership-stamped `directiveResults` for the account, even beneath deleted parent documents.
+- All ownership-stamped `directiveResults` for the account, even beneath deleted parent documents. These are a legacy cache (unread by current builds); unstamped ones, written before the `userId` stamp, are not counted, because finding them took a query per branch (thousands of billed reads per run).
 - All ownership-stamped `occurrences` for the account, including history beneath deleted parent documents.
 
 A path contributes only once. Other users' stamped records are excluded. Missing parent documents are not counted as documents. An unstamped orphan with no owned parent cannot be attributed to an account and is excluded.

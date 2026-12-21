@@ -66,38 +66,19 @@ export async function measureAccount(reader: InventoryReader, uid: string, onPro
   for (const device of devices) {
     for await (const record of reader.scan(`${userPath}/displaySettings/${device}/contexts`)) add(record)
   }
-  // Validate group permissions/indexes before the expensive per-branch sweep.
+  // directiveResults is legacy (unread since 2026-12-20); only ownership-stamped docs are counted.
+  // Unstamped ones (written before the userId stamp) aren't reachable without a query per branch —
+  // thousands of billed reads per run — so they're left out.
   for (const group of ['occurrences', 'directiveResults']) {
     onProgress(`Reading ${group}…`)
     for await (const record of reader.scan(group, uid, true)) add(record)
   }
-  const notes: string[] = []
+  let branches = 0
   onProgress('Reading notes…')
   for await (const note of reader.scan('notes', uid)) {
     add(note)
-    notes.push(note.path)
-    if (notes.length % 500 === 0) onProgress(`Reading notes: ${notes.length.toLocaleString()} branches…`)
+    if (++branches % 500 === 0) onProgress(`Reading notes: ${branches.toLocaleString()} branches…`)
   }
-  // A bounded worker pool preserves unstamped caches without serial network latency.
-  let next = 0, completed = 0, failed = false
-  const report = () => onProgress(`Checking directive caches: ${completed.toLocaleString()} / ${notes.length.toLocaleString()} branches`)
-  report()
-  const results = await Promise.allSettled(Array.from({ length: Math.min(16, notes.length) }, async () => {
-    try {
-      while (!failed && next < notes.length) {
-        const path = notes[next++]!
-        for await (const result of reader.scan(`${path}/directiveResults`)) {
-          if (result.data.userId == null || result.data.userId === uid) add(result)
-        }
-        completed++
-        report()
-      }
-    } catch (error) {
-      failed = true
-      throw error
-    }
-  }))
-  for (const result of results) if (result.status === 'rejected') throw result.reason
   return { documentCount: seen.size, documentBytes, measuredAt: Date.now() }
 }
 

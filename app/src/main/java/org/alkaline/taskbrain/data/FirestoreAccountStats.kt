@@ -11,10 +11,7 @@ import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.VectorValue
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.Date
 
 /** Firestore document sizing, excluding indexes and backups. */
@@ -76,35 +73,18 @@ object FirestoreAccountStats {
             }
         }
         for (device in devices) reader.scan("$userPath/displaySettings/$device/contexts", consume = ::add)
-        // Validate group permissions/indexes before the expensive per-branch sweep.
+        // directiveResults is legacy (unread since 2026-12-20); only ownership-stamped docs are
+        // counted. Unstamped ones (written before the userId stamp) aren't reachable without a query
+        // per branch — thousands of billed reads per run — so they're left out.
         for (group in listOf("occurrences", "directiveResults")) {
             onProgress("Reading $group…")
             reader.scan(group, uid, true, ::add)
         }
-        val notes = mutableListOf<String>()
+        var branches = 0
         onProgress("Reading notes…")
         reader.scan("notes", uid) {
             add(it)
-            notes.add(it.path)
-            if (notes.size % 500 == 0) onProgress("Reading notes: ${notes.size} branches…")
-        }
-        val next = AtomicInteger()
-        val completed = AtomicInteger()
-        onProgress("Checking directive caches: 0 / ${notes.size} branches")
-        // A bounded worker pool preserves unstamped caches without serial network latency.
-        coroutineScope {
-            repeat(minOf(16, notes.size)) {
-                launch {
-                    while (true) {
-                        val index = next.getAndIncrement()
-                        if (index >= notes.size) break
-                        reader.scan("${notes[index]}/directiveResults") {
-                            if (it.data["userId"] == null || it.data["userId"] == uid) add(it)
-                        }
-                        onProgress("Checking directive caches: ${completed.incrementAndGet()} / ${notes.size} branches")
-                    }
-                }
-            }
+            if (++branches % 500 == 0) onProgress("Reading notes: $branches branches…")
         }
         return AccountStats(seen.size, bytes, System.currentTimeMillis())
     }
