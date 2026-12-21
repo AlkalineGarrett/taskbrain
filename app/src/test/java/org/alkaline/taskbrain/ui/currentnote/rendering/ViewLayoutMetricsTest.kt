@@ -51,4 +51,17 @@ class ViewLayoutMetricsTest {
         val m = computeViewLayoutMetrics(notes, emptyState, 50f, 12f, 24f, 4f)
         assertEquals(0f, m.bottomGap, 0.01f)
     }
+
+    // Per-note loading hatch: a note whose editor isn't ready yet takes what it currently renders
+    // (its placeholder), so the gutter below it stays aligned while it builds.
+    @Test
+    fun `an unready note takes its rendered height, falling back to the line estimate`() {
+        val state = InlineEditState()
+        state.viewNoteRenderedHeights["n1"] = 90f
+        val notes = listOf(testNote("n1", "a\nb"), testNote("n2", "x"))
+        val m = computeViewLayoutMetrics(notes, state, 300f, 12f, 24f, 4f)
+        assertEquals(90f, m.noteHeights[0], 0.01f) // rendered, not 2 * 24
+        assertEquals(24f, m.noteHeights[1], 0.01f) // not rendered yet: estimate
+        assertEquals(false, isViewNoteMeasured(notes[0], state))
+    }
 }

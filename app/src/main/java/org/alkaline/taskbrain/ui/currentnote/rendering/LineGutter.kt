@@ -483,23 +483,6 @@ private fun GutterContent(
             val viewNotes = findViewNotesForLine(index, state, directiveResults)
 
             if (viewNotes != null && viewNotes.isNotEmpty() && inlineEditStateLocal != null) {
-                // The embedded editors populate their per-line layouts asynchronously
-                // (session creation + measurement). Until every note in the view has
-                // measured, drawing per-line boxes would paint them at fallback heights
-                // that then visibly snap into place. Instead, show a "loading" hatch
-                // spanning the view line's box until the real heights are in.
-                val viewReady = viewNotes.all { note ->
-                    val layouts = inlineEditStateLocal.viewLineLayouts[note.id]
-                    inlineEditStateLocal.viewSessions[note.id]?.editorState != null &&
-                        layouts != null && layouts.any { it.height > 0f }
-                }
-                if (!viewReady) {
-                    GutterLoadingHatch(
-                        height = with(density) { lineHeight.toDp() },
-                        width = EditorConfig.GutterWidth,
-                    )
-                    continue
-                }
                 val separatorHeightPx = with(density) { EditorConfig.NoteSeparatorHeight.toPx() }
                 val contentTopPaddingPx = with(density) { EditorConfig.ViewContentVerticalPadding.toPx() }
                 val metrics = computeViewLayoutMetrics(
@@ -520,7 +503,7 @@ private fun GutterContent(
                     val noteState = inlineEditStateLocal.viewSessions[note.id]?.editorState
                     val viewHidden = inlineEditStateLocal.viewSessions[note.id]?.controller?.hiddenIndices ?: emptySet()
 
-                    if (noteState != null) {
+                    if (noteState != null && isViewNoteMeasured(note, inlineEditStateLocal)) {
                         // Identical rows to the note's own rendered content (shared
                         // computeGutterRows → computeDisplayItemsFromHidden), so the gutter
                         // for an embedded note matches it exactly — no per-note residual to
@@ -535,19 +518,15 @@ private fun GutterContent(
                             density = density
                         )
                     } else {
-                        // Session not populated yet: one default-height box per logical line
-                        // (per-line default, NOT a uniform division of an estimate). Wrapping
-                        // resolves once the session measures. Matches how the main gutter shows
-                        // an as-yet-unmeasured line.
-                        val logicalLines = note.text.count { ch -> ch == '\n' } + 1
-                        repeat(logicalLines) {
-                            GutterBox(
-                                height = with(density) { defaultLineHeight.toDp() },
-                                width = EditorConfig.GutterWidth,
-                                isSelected = false,
-                                gutterWidthPx = gutterWidthPx
-                            )
-                        }
+                        // This note's editor isn't built or measured yet (a large view builds them a
+                        // few per frame): boxes now would sit at fallback heights and then snap. A
+                        // loading hatch as tall as what the note currently renders keeps the notes
+                        // below aligned, so each note's boxes appear as soon as it's ready rather
+                        // than the whole view waiting for its last note.
+                        GutterLoadingHatch(
+                            height = with(density) { metrics.noteHeights[noteIdx].toDp() },
+                            width = EditorConfig.GutterWidth,
+                        )
                     }
                 }
 
@@ -597,18 +576,26 @@ internal fun computeNoteViewHeight(
     inlineEditState: org.alkaline.taskbrain.ui.currentnote.InlineEditState,
     defaultLineHeight: Float
 ): Float {
-    val layouts = inlineEditState.viewLineLayouts[note.id]
     val session = inlineEditState.viewSessions[note.id]
     val noteState = session?.editorState
-    return if (layouts != null && layouts.isNotEmpty() && noteState != null) {
+    val layouts = inlineEditState.viewLineLayouts[note.id]
+    return if (layouts != null && noteState != null && isViewNoteMeasured(note, inlineEditState)) {
         // Exactly the rows the gutter draws for this note (shared [computeGutterRows],
         // which now matches the rendered content row-for-row).
         sumGutterBoxHeights(CompletedLineUtils.toTabIndentedTexts(noteState.lines), layouts, session.controller.hiddenIndices, defaultLineHeight, noteState.scheduledHiddenIndices, noteState.futureHiddenIndices, noteState.displayExtraHeights)
     } else {
-        val lineCountForNote = note.text.count { ch -> ch == '\n' } + 1
-        lineCountForNote * defaultLineHeight
+        // Not ready: what the note currently renders (its placeholder), else an estimate.
+        inlineEditState.viewNoteRenderedHeights[note.id]
+            ?: ((note.text.count { ch -> ch == '\n' } + 1) * defaultLineHeight)
     }
 }
+
+/** Whether [note]'s embedded editor exists and has measured its lines (the gutter can draw its boxes). */
+internal fun isViewNoteMeasured(
+    note: org.alkaline.taskbrain.data.Note,
+    inlineEditState: org.alkaline.taskbrain.ui.currentnote.InlineEditState,
+): Boolean = inlineEditState.viewSessions[note.id]?.editorState != null &&
+    inlineEditState.viewLineLayouts[note.id]?.any { it.height > 0f } == true
 
 /**
  * Precomputed layout metrics for a multi-note view.
@@ -720,10 +707,11 @@ private fun GutterLineBoxes(
 }
 
 /**
- * A "not loaded yet" placeholder for a view line's gutter: a diagonal light/dark
- * hatch spanning the line's height. Shown while the embedded editors are still
- * creating sessions / measuring, so the gutter never paints per-line boxes at
- * fallback heights that then visibly snap into place once measurement lands.
+ * A "not loaded yet" placeholder for one embedded note's gutter: a diagonal light/dark
+ * hatch as tall as the note currently renders. Shown while that note's editor is still
+ * being created / measured, so the gutter never paints per-line boxes at fallback heights
+ * that then visibly snap into place. Per note, so a large view's top notes get their boxes
+ * as soon as they're ready instead of the whole view waiting for its last note.
  */
 @Composable
 private fun GutterLoadingHatch(height: Dp, width: Dp) {

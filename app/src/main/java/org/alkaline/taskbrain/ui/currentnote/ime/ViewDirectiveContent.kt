@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -25,6 +26,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -98,6 +100,7 @@ internal fun ViewDirectiveInlineContent(
             )
         }
 
+        val renderedHeights = LocalInlineEditState.current?.viewNoteRenderedHeights
         Box(modifier = Modifier.fillMaxWidth()) {
             if (notes.isEmpty()) {
                 Text(
@@ -125,6 +128,8 @@ internal fun ViewDirectiveInlineContent(
                             // away so the two don't stack.
                             linkOutEndPadding =
                                 if (index == 0) ViewEditButtonSize + 4.dp else 0.dp,
+                            // The gutter sizes this note's loading hatch from it (LineGutter).
+                            modifier = Modifier.onSizeChanged { size -> renderedHeights?.set(note.id, size.height.toFloat()) },
                         )
                     }
                 }
@@ -363,17 +368,20 @@ private fun EditableViewNoteSection(
  */
 @Composable
 private fun NoteSeparator() {
+    // One EditorConfig.NoteSeparatorHeight, the line centred — exactly the gutter's separator gap.
+    // Two 6dp paddings round separately: on a Galaxy A06 that's 11+11px against the gutter's 23px
+    // (12dp), so the gutter drifted 1px per note down a long view.
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp)
+            .height(EditorConfig.NoteSeparatorHeight)
     ) {
         val dashLength = 4.dp.toPx()
         val gapLength = 3.dp.toPx()
         drawLine(
             color = ViewDividerColor,
-            start = Offset(0f, 0f),
-            end = Offset(size.width, 0f),
+            start = Offset(0f, size.height / 2),
+            end = Offset(size.width, size.height / 2),
             strokeWidth = 1.dp.toPx(),
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashLength, gapLength))
         )

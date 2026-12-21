@@ -257,6 +257,13 @@ class InlineEditState {
     internal val viewLineLayouts = mutableStateMapOf<String, List<org.alkaline.taskbrain.ui.currentnote.gestures.LineLayoutInfo>>()
 
     /**
+     * Each view note section's rendered height in px, keyed by noteId — the placeholder's before the
+     * note's editor exists, the editor's after. The gutter sizes a not-yet-ready note's loading hatch
+     * from it, so the boxes of the (ready) notes below stay aligned with their content.
+     */
+    internal val viewNoteRenderedHeights = mutableStateMapOf<String, Float>()
+
+    /**
      * Gutter selection states for view notes, keyed by noteId.
      * Decoupled from the editing session so they survive session transitions.
      */
@@ -332,6 +339,15 @@ class InlineEditState {
      * Non-suspend so it can run during composition. Returns the ids of sessions
      * created here so the caller can execute their directives.
      */
+    /**
+     * Whether [ensureSessionsFromStore] can build [note]'s session now (its full tree is in the store or
+     * its snapshot). The rest need [ensureSessionsForNotes] — e.g. a hopper on a cold start, whose
+     * backing subtree only exists once the store loads.
+     */
+    fun canCreateFromStore(note: Note, linesOf: (Note) -> List<NoteLine>?): Boolean =
+        if (note.synthesized) NoteStore.getSubtreeNote(note.id)?.lines != null
+        else linesOf(note) != null || NoteStore.getSubtreeNote(note.id)?.lines != null
+
     fun ensureSessionsFromStore(
         notes: List<Note>,
         linesOf: (Note) -> List<NoteLine>?,

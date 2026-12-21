@@ -6,6 +6,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import org.alkaline.taskbrain.data.Note
 import org.alkaline.taskbrain.data.NoteLine
 import org.alkaline.taskbrain.data.NoteStore
@@ -158,35 +160,51 @@ fun rememberDirectiveResultsAndSessions(
             )
         }
 
-        val storeCreated = initialSessionIds.toMutableList()
-        // Remaining embedded notes: create from the disk snapshot a few per frame,
-        // yielding between batches so Compose paints each batch's editors before
-        // we build more. Turns "stall until all editors exist" into "editors
-        // stream in top-to-bottom."
-        for (chunk in viewNotes.drop(INITIAL_VIEW_SESSION_BATCH).chunked(INCREMENTAL_VIEW_SESSION_BATCH)) {
-            storeCreated += inlineEditState.ensureSessionsFromStore(chunk, linesOf)
-            withFrameNanos { }
+        // Execute directives for freshly created sessions so directives inside embedded notes
+        // render collapsed instead of as raw source text.
+        fun prepare(noteIds: List<String>) {
+            for (noteId in noteIds) {
+                val session = inlineEditState.viewSessions[noteId] ?: continue
+                directiveManager.executeDirectivesForContent(session.text, session.noteId, session.getEditorBranchIds()) { results ->
+                    session.updateDirectiveResults(results)
+                }
+                // Flatten guard, live-op detection for the EMBEDDED editor: catch
+                // an indent/unindent/paste in this session that flattens it, before save.
+                session.editorState.wireFlattenGuardEditOp({ session.noteId }) { detection ->
+                    directiveManager.onFlattenDetected?.invoke(detection)
+                }
+            }
         }
 
-        // Authoritative fallback for any note not resolvable from store/snapshot
-        // (getNote null AND snapshot lines null): resolve via loadNoteAwait.
-        // ensureSessionsForNotes skips ids already created above.
-        val awaitedNoteIds = inlineEditState.ensureSessionsForNotes(viewNotes) { noteId ->
-            directiveManager.loadNoteForSession(noteId)
-        }
+        coroutineScope {
+            // Notes the store/snapshot can't resolve yet (a hopper on a cold start, whose backing subtree
+            // only exists once the store loads) resolve via loadNoteAwait (ensureSessionsForNotes) —
+            // started now, alongside the fill below. Waiting for the fill first left such a note a
+            // placeholder for the whole fill: ~30s for a 168-note view on a Galaxy A06.
+            val pending = viewNotes.filterNot { inlineEditState.canCreateFromStore(it, linesOf) }
+            val awaited = async {
+                inlineEditState.ensureSessionsForNotes(pending) { noteId ->
+                    directiveManager.loadNoteForSession(noteId)
+                }.also(::prepare)
+            }
 
-        // Execute directives for every freshly created session so directives
-        // inside embedded notes render collapsed instead of as raw source text.
-        for (noteId in storeCreated + awaitedNoteIds) {
-            val session = inlineEditState.viewSessions[noteId] ?: continue
-            directiveManager.executeDirectivesForContent(session.text, session.noteId, session.getEditorBranchIds()) { results ->
-                session.updateDirectiveResults(results)
+            val storeCreated = initialSessionIds.toMutableList()
+            // Remaining embedded notes: create from the disk snapshot a few per frame,
+            // yielding between batches so Compose paints each batch's editors before
+            // we build more. Turns "stall until all editors exist" into "editors
+            // stream in top-to-bottom."
+            for (chunk in viewNotes.drop(INITIAL_VIEW_SESSION_BATCH).chunked(INCREMENTAL_VIEW_SESSION_BATCH)) {
+                storeCreated += inlineEditState.ensureSessionsFromStore(chunk, linesOf)
+                withFrameNanos { }
             }
-            // Flatten guard, live-op detection for the EMBEDDED editor: catch
-            // an indent/unindent/paste in this session that flattens it, before save.
-            session.editorState.wireFlattenGuardEditOp({ session.noteId }) { detection ->
-                directiveManager.onFlattenDetected?.invoke(detection)
-            }
+            prepare(storeCreated)
+            awaited.await()
+
+            // Any note neither path created yet (became unresolvable mid-fill): resolve the same way.
+            // ensureSessionsForNotes skips ids already created.
+            prepare(inlineEditState.ensureSessionsForNotes(viewNotes) { noteId ->
+                directiveManager.loadNoteForSession(noteId)
+            })
         }
     }
 
